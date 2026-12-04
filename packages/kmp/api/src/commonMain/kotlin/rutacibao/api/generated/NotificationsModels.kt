@@ -33,6 +33,9 @@ public data class NotificationsListOutput(
         val href: String? = null,
         val categoryIcon: String? = null,
         val categoryColor: String? = null,
+        val actorName: String? = null,
+        val actorImage: String? = null,
+        val previewImage: String? = null,
         val readAt: Instant? = null,
         val createdAt: Instant,
     )

@@ -21,6 +21,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { appTargetHref } from "@ruta/shared/app-target";
+import { keyParam } from "@ruta/shared/open-keys";
 import { formatPhone } from "@ruta/shared/phone";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db, pool } from "@/db";
@@ -1649,7 +1650,10 @@ async function main() {
         lastReply.status === "answered" || lastReply.status === "resolved"
           ? "notifications.consultationAnswered"
           : "notifications.consultationStatusChanged",
-      params: { title: item.title, status: lastReply.status },
+      params: {
+        title: item.title,
+        status: keyParam(`consultations.status.${lastReply.status}`),
+      },
       href: appTargetHref({ kind: "consultation", ref: slugFor(item.title) }),
       readAt: lastReply.hoursAgo > 300 ? ago(lastReply.hoursAgo - 4) : null,
       createdAt: ago(lastReply.hoursAgo),

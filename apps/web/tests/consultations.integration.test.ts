@@ -19,6 +19,7 @@ import {
 } from "@/modules/consultations/open-consultation";
 import { respondToConsultation } from "@/modules/consultations/respond";
 import { decidePublication } from "@/modules/moderation/decide";
+import { replyPreviews } from "@/modules/notifications/subjects";
 import {
   assertDedicatedLocalDatabase,
   auditsFor,
@@ -265,6 +266,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("consultations", () => {
       );
     expect(firstNotice).toHaveLength(1);
     expect(firstNotice[0]?.href).toContain(created.slug);
+    expect(firstNotice[0]?.params.responseId).toBe(replies[0]?.id);
+    const previews = await replyPreviews(firstNotice, author);
+    expect(Array.from(previews.values())[0]?.actorName).toBeTruthy();
 
     const trail = await auditsFor(staff.userId, "consultation.answered");
     expect(trail.map((event) => event.subjectId)).toContain(created.id);

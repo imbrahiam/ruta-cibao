@@ -13,6 +13,9 @@ export const notificationShape = z.object({
    */
   categoryIcon: z.string().nullable(),
   categoryColor: z.string().nullable(),
+  actorName: z.string().nullish(),
+  actorImage: z.string().nullish(),
+  previewImage: z.string().nullish(),
   readAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
 });

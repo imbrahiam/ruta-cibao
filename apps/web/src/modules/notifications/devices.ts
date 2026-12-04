@@ -2,8 +2,9 @@ import type {
   SubscribeNativePushInput,
   UnsubscribeNativePushInput,
 } from "@ruta/contracts";
-import { and, eq, ne, sql } from "drizzle-orm";
-import { nativePushDevices } from "@/db/schema";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { nativePushDevices, session } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { encryptSensitive, hashLookup } from "@/lib/crypto";
 import { withIdempotency } from "@/lib/idempotency";
@@ -143,4 +144,42 @@ export async function unsubscribeNativePush(
     },
   });
   return outcome.result;
+}
+
+/**
+ * Drop push bindings when a user's last active session ends (sign-out or
+ * server-side revocation), preventing notices from reaching a signed-out phone
+ * even if the client's explicit unsubscribe call was lost offline.
+ */
+export async function revokePushDevicesWhenSignedOut(
+  userId: string,
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('native-push-devices', 0))`,
+    );
+    const [active] = await tx
+      .select({ id: session.id })
+      .from(session)
+      .where(and(eq(session.userId, userId), gt(session.expiresAt, new Date())))
+      .limit(1);
+    if (active) return 0;
+
+    const removed = await tx
+      .delete(nativePushDevices)
+      .where(eq(nativePushDevices.userId, userId))
+      .returning({ installationId: nativePushDevices.installationId });
+    for (const device of removed) {
+      await recordAudit(
+        {
+          actorUserId: userId,
+          action: "native_push.revoked_on_signout",
+          subjectType: "native_push_device",
+          subjectId: device.installationId,
+        },
+        tx,
+      );
+    }
+    return removed.length;
+  });
 }
