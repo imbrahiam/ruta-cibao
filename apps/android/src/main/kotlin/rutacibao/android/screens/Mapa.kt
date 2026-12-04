@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.contentDescription
 import rutacibao.android.platform.calmMapStyle
 import rutacibao.android.platform.hasLocationPermission
 import rutacibao.android.platform.lastKnownLocation
+import rutacibao.android.platform.openMapDestination
 import rutacibao.android.platform.mapsAvailable
 import rutacibao.android.platform.relativeTimeText
 import rutacibao.api.generated.PlacesConfirmInput
@@ -106,13 +107,15 @@ import rutacibao.presentation.map.TrafficNotice
 import rutacibao.presentation.map.TrafficSeverity
 import rutacibao.presentation.map.TrafficVerdict
 
+// Envelope of the three municipal polygons in the Santiago Rodríguez boundary snapshot.
+private val ProvinceBounds = LatLngBounds(LatLng(19.168386, -71.519675), LatLng(19.569874, -71.072007))
 private val TownCentre = LatLng(19.4757, -71.3418)
 private fun MapPlace.tint() = Tint.of(color).solid
 
 /** The province on one map: places, eco routes and what is happening on the road. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, request: Long, startSearching: Boolean = false) {
+fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, request: Long, onOpenContributions: () -> Unit, startSearching: Boolean = false) {
     val graph = LocalAppGraph.current
     val vm: MapViewModel = viewModel { graph.viewModels.map() }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -130,7 +133,7 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
     var me by remember { mutableStateOf<LatLng?>(null) }
     var handled by rememberSaveable { mutableStateOf(0L) }
     val camera = rememberCameraPositionState {
-        val start = lastKnownLocation(context)?.let { LatLng(it.latitude, it.longitude) }
+        val start = lastKnownLocation(context)?.let { LatLng(it.latitude, it.longitude) }?.takeIf(ProvinceBounds::contains)
         position = CameraPosition.fromLatLngZoom(start ?: TownCentre, 14.6f)
     }
     val fly: (com.google.android.gms.maps.CameraUpdate) -> Unit = { update -> scope.launch { runCatching { camera.animate(update, 500) } } }
@@ -186,6 +189,18 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
     val places = remember(state.places, zoom, state.sheet?.place?.id) {
         val cell = 0.0045 * Math.pow(2.0, (14.5 - zoom).toDouble())
         Clustering.declutter(state.places, cell, cell, state.sheet?.place?.id)
+    }
+
+    if (state.phase == MapUiState.Phase.Failed) {
+        if (state.error == UiError.Offline) {
+            val chrome = rutacibao.android.app.LocalTabChrome.current
+            DisposableEffect(chrome) {
+                chrome.hidden = true
+                onDispose { chrome.hidden = false }
+            }
+        }
+        ErrorView(state.error ?: UiError.Unknown, Modifier.fillMaxSize().background(p.paper), vm::retry)
+        return
     }
 
     Box(Modifier.fillMaxSize().background(p.paper2)) {
@@ -282,7 +297,7 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
                     Text(stringResource(R.string.map_search_placeholder), style = Type.body, color = p.ink3, maxLines = 1, modifier = Modifier.weight(1f))
                     Box(Modifier.size(38.dp).background(p.brand, CircleShape), Alignment.Center) { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = Color.White) }
                 }
-                HeaderActions()
+                LocalAccountButton.current()
             }
             // With something in hand the filters step aside and give the map their room.
             if (selection is MapSelection.None) HeaderFilters {
@@ -293,9 +308,9 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
                         }
                     }
                 }
-                if (state.routes.isNotEmpty()) Chip(stringResource(R.string.map_routes), state.routesSelected, vm::toggleRoutes, icon = Icons.AutoMirrored.Outlined.DirectionsWalk, onBrand = true)
-                state.categories.forEach { category ->
-                    Chip(category.name, category.id in state.selectedCategories, { vm.toggleCategory(category.id) }, icon = categoryIcon(category.icon), onBrand = true)
+                if (state.routes.isNotEmpty()) Chip(stringResource(R.string.map_routes), state.routesSelected, vm::toggleRoutes, artwork = PlaceArtwork.Adventure, icon = Icons.AutoMirrored.Outlined.DirectionsWalk, onBrand = true)
+                remember(state.categories) { state.categories.sortedByDescending { PlaceArtwork.of(it.icon)?.vividness ?: 0 } }.forEach { category ->
+                    Chip(category.name, category.id in state.selectedCategories, { vm.toggleCategory(category.id) }, artwork = PlaceArtwork.of(category.icon), icon = categoryIcon(category.icon), onBrand = true)
                 }
             }
         }
@@ -309,9 +324,6 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
             }, floating = true)
         }
 
-        if (state.phase == MapUiState.Phase.Failed) {
-            ErrorView(state.error ?: UiError.Unknown, Modifier.align(Alignment.Center).padding(32.dp).floating(RoundedCornerShape(Metrics.radiusPanel)), vm::retry)
-        }
     }
 
     if (selection !is MapSelection.None && !searching) {
@@ -334,12 +346,11 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
             }
         }
     }
-    val contribute = LocalContribute.current
     if (searching) MapSearch(
         state, onDismiss = { searching = false }, onPlace = { searching = false; vm.select(it.id) }, onRoute = { searching = false; vm.selectRoute(it.id) },
         onCategory = { id -> searching = false; vm.clearFilters(); vm.toggleCategory(id) },
         onRoutes = { searching = false; vm.clearFilters(); vm.toggleRoutes() },
-        onSuggest = { searching = false; contribute() },
+        onOpenContributions = { searching = false; onOpenContributions() },
     )
     if (state.signInRequested) SignInDialog(onDismiss = vm::signInHandled)
 }
@@ -449,11 +460,11 @@ private fun PlacePanel(sheet: PlaceSheet, vm: MapViewModel) {
     PanelHeader(place.tint(), categoryIcon(place.icon), place.name, listOfNotNull(place.categoryName, detail?.municipality?.name).joinToString(" · "), if (established) stringResource(R.string.place_trust_established) else null, onClose = vm::dismissSheet)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Pill(stringResource(R.string.place_directions), {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}")))
+            context.openMapDestination(place.latitude, place.longitude, place.name)
         }, Modifier.weight(1f), icon = Icons.Outlined.Directions)
         IconDisc(if (sheet.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, stringResource(if (sheet.saved) R.string.place_saved_label else R.string.place_save), vm::toggleSaved)
         IconDisc(Icons.Outlined.IosShare, shareLabel, {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${place.name}\nhttps://rutacibao.app/lugares/${place.slug}") }, shareLabel))
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "${place.name}\nhttps://rutacibao.app/s/place/${place.slug}") }, shareLabel))
         })
     }
     // Where it is comes first, then what it looks like.
@@ -591,7 +602,7 @@ private fun RoutePanel(route: RoutesBrowseOutput.Item, stops: List<TrailStop>, o
         }))
     }
     route.path.firstOrNull()?.let { start ->
-        Pill(stringResource(R.string.routes_to_start), { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${start.lat},${start.lng}"))) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Directions)
+        Pill(stringResource(R.string.routes_to_start), { context.openMapDestination(start.lat, start.lng, route.name) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Directions)
     }
     if (route.services.isNotEmpty()) {
         Text(stringResource(R.string.routes_services), style = Type.label, color = p.ink)
@@ -669,18 +680,21 @@ private fun TrafficPanel(notice: TrafficNotice, vm: MapViewModel) {
 
 /** Search across places and eco routes: type, see, tap (iOS's `MapSearch`). */
 @Composable
-private fun MapSearch(state: MapUiState, onDismiss: () -> Unit, onPlace: (MapPlace) -> Unit, onRoute: (RoutesBrowseOutput.Item) -> Unit, onCategory: (String) -> Unit, onRoutes: () -> Unit, onSuggest: () -> Unit) {
+private fun MapSearch(state: MapUiState, onDismiss: () -> Unit, onPlace: (MapPlace) -> Unit, onRoute: (RoutesBrowseOutput.Item) -> Unit, onCategory: (String) -> Unit, onRoutes: () -> Unit, onOpenContributions: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var query by remember { mutableStateOf("") }
         val p = Ink.colors
         val typed = query.trim()
-        val routes = remember(typed, state.routes) { state.routes.filter { typed.isEmpty() || "${it.name} ${it.municipalityName}".contains(typed, ignoreCase = true) } }
-        // Names that start with what was typed first, then names that contain it, then matches
-        // on the category or town only, so "co" finds Colmado before every bank.
-        val places = remember(typed, state.all) {
-            fun fold(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
-            val q = fold(typed)
-            state.all.sortedBy { fold(it.name) }.mapNotNull { place ->
+        fun fold(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
+        val q = fold(typed)
+        val routes = remember(q, state.routes) { state.routes.filter { fold("${it.name} ${it.municipalityName}").contains(q) } }
+        val sortedPlaces = remember(state.all) {
+            val collator = android.icu.text.Collator.getInstance(java.util.Locale.forLanguageTag("es-DO")) as android.icu.text.RuleBasedCollator
+            collator.numericCollation = true
+            state.all.sortedWith { a, b -> collator.compare(a.name, b.name) }
+        }
+        val places = remember(q, sortedPlaces, state.municipalities) {
+            sortedPlaces.mapNotNull { place ->
                 val name = fold(place.name)
                 val rank = when {
                     q.isEmpty() -> 0
@@ -711,16 +725,16 @@ private fun MapSearch(state: MapUiState, onDismiss: () -> Unit, onPlace: (MapPla
                     }
                 }
                 routes.isEmpty() && places.isEmpty() -> StateView(stringResource(R.string.search_empty_title), Modifier.weight(1f), icon = Icons.Outlined.Search, message = stringResource(R.string.search_empty_body),
-                    action = stringResource(R.string.contributions_example_place_title), onAction = onSuggest)
+                    action = stringResource(R.string.tabs_contributions), onAction = onOpenContributions)
                 else -> LazyColumn(Modifier.weight(1f)) {
                     if (routes.isNotEmpty()) {
                         item { Box(Modifier.padding(horizontal = Metrics.gutter)) { FormLabel(stringResource(R.string.map_routes)) } }
-                        items(routes, key = { "r${it.id}" }) { route -> SearchRow(Icons.AutoMirrored.Outlined.DirectionsWalk, Tint.Trail, route.name, "${route.categoryName} · ${route.municipalityName}") { onRoute(route) } }
+                        items(routes, key = { "r${it.id}" }) { route -> SearchRow(Icons.AutoMirrored.Outlined.DirectionsWalk, Tint.Trail, route.name, "${route.categoryName} · ${route.municipalityName}", PlaceArtwork.Adventure) { onRoute(route) } }
                     }
                     if (places.isNotEmpty()) {
                         item { Box(Modifier.padding(horizontal = Metrics.gutter).padding(top = 8.dp)) { FormLabel(stringResource(R.string.search_places)) } }
                         items(places, key = { "p${it.id}" }) { place ->
-                            SearchRow(categoryIcon(place.icon), Tint.of(place.color), place.name, listOfNotNull(place.categoryName, state.municipalities[place.municipalityId]).joinToString(" · ")) { onPlace(place) }
+                            SearchRow(categoryIcon(place.icon), Tint.of(place.color), place.name, listOfNotNull(place.categoryName, state.municipalities[place.municipalityId]).joinToString(" · "), PlaceArtwork.of(place.icon)) { onPlace(place) }
                         }
                     }
                 }
@@ -745,9 +759,9 @@ private fun CategoryTile(name: String, icon: ImageVector, color: Color, detail: 
 }
 
 @Composable
-private fun SearchRow(icon: ImageVector, tint: Tint, title: String, detail: String, onClick: () -> Unit) {
+private fun SearchRow(icon: ImageVector, tint: Tint, title: String, detail: String, artwork: PlaceArtwork?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Metrics.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlyphDisc(icon, tint = tint)
+        if (artwork != null) artwork.Image(Modifier.size(40.dp)) else GlyphDisc(icon, tint = tint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = Type.bodyStrong, color = Ink.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, style = Type.callout, color = Ink.colors.ink3)

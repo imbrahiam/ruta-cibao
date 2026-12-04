@@ -6,16 +6,11 @@ import SwiftUI
 struct SelectionSheet: View {
     let model: Screen<MapViewModel, MapUiState>
     let close: () -> Void
-    let directions: (Destination) -> Void
-    /// Walk an eco route stop by stop.
-    var startTrail: (EcoRoute, [TrailStop]) -> Void = { _, _ in }
     @State private var detent: PresentationDetent
 
-    init(model: Screen<MapViewModel, MapUiState>, close: @escaping () -> Void, directions: @escaping (Destination) -> Void, startTrail: @escaping (EcoRoute, [TrailStop]) -> Void) {
+    init(model: Screen<MapViewModel, MapUiState>, close: @escaping () -> Void) {
         self.model = model
         self.close = close
-        self.directions = directions
-        self.startTrail = startTrail
         _detent = State(initialValue: Self.resting(for: model.state))
     }
 
@@ -56,10 +51,10 @@ struct SelectionSheet: View {
         Group {
             switch onEnum(of: model.state.selection) {
             case .none: Color.clear
-            case .place(let place): PlacePanel(sheet: place.sheet, vm: model.vm, close: close, directions: directions)
+            case .place(let place): PlacePanel(sheet: place.sheet, vm: model.vm, close: close)
             case .route(let route):
-                RoutePanel(route: route.route, stops: TrailStops.of(route.route, places: model.state.all), close: close, directions: directions,
-                           startTrail: startTrail, openPlace: { model.vm.select(placeId: $0) })
+                RoutePanel(route: route.route, stops: TrailStops.of(route.route, places: model.state.all), close: close,
+                           openPlace: { model.vm.select(placeId: $0) })
             case .traffic:
                 if let notice = model.state.selectedTraffic { TrafficPanel(notice: notice, vm: model.vm, close: close) }
             }
@@ -130,7 +125,6 @@ private struct PlacePanel: View {
     let sheet: PlaceSheet
     let vm: MapViewModel
     let close: () -> Void
-    let directions: (Destination) -> Void
     @Environment(\.openURL) private var openURL
     @State private var verifying = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -155,15 +149,11 @@ private struct PlacePanel: View {
                             verified: sheet.detail.flatMap { $0.trust.state == .established ? L10n.Place.Trust.established : nil }, close: close)
 
                 HStack(spacing: 10) {
-                    Button { directions(Destination(name: place.name, coordinate: place.coordinate)) } label: {
-                        Label(L10n.Place.directions, systemImage: "arrow.triangle.turn.up.right.diamond")
-                    }
-                    // The same colour as the place's disc above it: one thing, not two.
-                    .buttonStyle(.ink)
+                    ExternalDirectionsButton(title: L10n.Place.directions, name: place.name, coordinate: place.coordinate)
                     IconButton(symbol: sheet.saved ? "bookmark.fill" : "bookmark", label: sheet.saved ? L10n.Place.savedLabel : L10n.Place.save) { vm.toggleSaved() }
                         .symbolEffect(.bounce, value: sheet.saved)
                         .sensoryFeedback(.impact(weight: .light), trigger: sheet.saved)
-                    ShareLink(item: URL(string: "https://rutacibao.app/lugares/\(place.slug)")!, subject: Text(place.name)) {
+                    ShareLink(item: placeShareURL(place.slug), subject: Text(place.name)) {
                         Image(systemName: "square.and.arrow.up").font(.system(size: 17)).foregroundStyle(Color.ink)
                             .frame(width: 44, height: 44).background(Color.paper2, in: Circle())
                     }
@@ -262,9 +252,10 @@ private struct PlacePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(reduceMotion ? nil : Motion.quick) { verifying.toggle() } } label: {
                 HStack(spacing: 10) {
-                    CategoryArtwork(model: .placeCheck, symbol: "mappin", size: 23)
+                    Image(systemName: "checkmark.circle")
+                        .font(.title3)
+                        .foregroundStyle(Color.brandDeep)
                         .frame(width: 36, height: 36)
-                        .background(Color.brandSoft, in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(L10n.Place.stillThere).type(.bodyStrong)
@@ -407,8 +398,6 @@ private struct RoutePanel: View {
     let route: EcoRoute
     let stops: [TrailStop]
     let close: () -> Void
-    let directions: (Destination) -> Void
-    let startTrail: (EcoRoute, [TrailStop]) -> Void
     let openPlace: (String) -> Void
     @State private var showingAll = false
 
@@ -431,14 +420,8 @@ private struct RoutePanel: View {
                 .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
 
                 if let start = route.start {
-                    Button { directions(Destination(name: route.name, coordinate: start)) } label: {
-                        Label(L10n.Routes.toStart, systemImage: "arrow.triangle.turn.up.right.diamond")
-                    }
-                    .buttonStyle(.ink)
+                    ExternalDirectionsButton(title: L10n.Routes.toStart, name: route.name, coordinate: start)
                 }
-                // At the trailhead, the walk itself: stop by stop, without leaving the app.
-                Button { startTrail(route, stops) } label: { Label(L10n.Routes.startTrail, systemImage: "figure.hiking") }
-                    .buttonStyle(.pill(.outline))
 
                 if !route.services.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -447,8 +430,10 @@ private struct RoutePanel: View {
                             HStack(spacing: 8) {
                                 ForEach(route.services.map(\.name), id: \.self) { service in
                                     VStack(spacing: 5) {
-                                        RouteServiceModel(service: service)
-                                            .frame(width: 64, height: 54)
+                                        Image(systemName: RouteService.symbol(service))
+                                            .font(.title2)
+                                            .foregroundStyle(PinTone.trail.color)
+                                            .frame(width: 44, height: 36)
                                             .accessibilityHidden(true)
                                         Text(RouteService.label(service)).type(.caption).multilineTextAlignment(.center)
                                     }
@@ -485,7 +470,7 @@ private struct RoutePanel: View {
             .readable()
         }
         .sheet(isPresented: $showingAll) {
-            RoutePage(route: route, stops: stops, startTrail: { startTrail(route, stops) }, openPlace: openPlace)
+            RoutePage(route: route, stops: stops, openPlace: openPlace)
         }
     }
 
@@ -651,13 +636,13 @@ struct MapSearch: View {
                         // Routes first, as on the map's filter row.
                         if let pickRoutes, !routes.isEmpty {
                             Button(action: pickRoutes) {
-                                CategoryTile(name: L10n.Map.routes, symbol: "figure.hiking", model: .adventure, color: PinTone.trail.color, detail: L10n.Map.routesCount(count: routes.count))
+                                CategoryTile(name: L10n.Map.routes, symbol: "figure.hiking", color: PinTone.trail.color, detail: L10n.Map.routesCount(count: routes.count))
                             }
                             .buttonStyle(Pressable(scale: 0.97))
                         }
                         ForEach(categories, id: \.id) { category in
                             Button { pickCategory(category) } label: {
-                                CategoryTile(name: category.name, symbol: Glyph.symbol(category.icon, filled: true), model: PlaceModel(icon: category.icon), color: PinTone.of(hex: category.color).color, detail: L10n.Explore.placesCount(count: Int(category.count)))
+                                CategoryTile(name: category.name, symbol: Glyph.symbol(category.icon, filled: true), color: PinTone.of(hex: category.color).color, detail: L10n.Explore.placesCount(count: Int(category.count)))
                             }
                             .buttonStyle(Pressable(scale: 0.97))
                         }
@@ -721,13 +706,12 @@ struct MapSearch: View {
 private struct CategoryTile: View {
     let name: String
     let symbol: String
-    let model: PlaceModel?
     let color: Color
     let detail: String
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryArtwork(model: model, symbol: symbol, size: 22)
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Color.onInk)
                 .frame(width: 36, height: 36)
                 .background(color, in: Circle())

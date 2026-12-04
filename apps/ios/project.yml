@@ -17,19 +17,12 @@ settings:
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64   # RutaKit ships arm64 simulator only
     DEVELOPMENT_LANGUAGE: es
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-    RUTA_GOOGLE_MAPS_KEY: ""
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 
 configs:
   Debug: debug
   Release: release
-
-packages:
-  # The same basemap engine as Android, so one custom style serves both apps.
-  GoogleMaps:
-    url: https://github.com/googlemaps/ios-maps-sdk
-    exactVersion: 11.4.0
 
 targets:
   RutaCibao:
@@ -41,12 +34,6 @@ targets:
       - path: RutaIcon.icon
         type: file
         buildPhase: resources
-      - Shared
-    dependencies:
-      - target: RutaCibaoWidgets
-        embed: true
-      - package: GoogleMaps
-        product: GoogleMaps
     entitlements:
       path: Sources/App/RutaCibao.entitlements
       properties:
@@ -66,8 +53,6 @@ targets:
         RutaApiOrigin: $(RUTA_API_ORIGIN)
         RutaAppScheme: $(RUTA_APP_SCHEME)
         RutaVariant: $(RUTA_VARIANT)
-        # Never committed: pass RUTA_GOOGLE_MAPS_KEY to xcodebuild or set it in a local xcconfig.
-        RutaGoogleMapsKey: $(RUTA_GOOGLE_MAPS_KEY)
         CFBundleURLTypes:
           - CFBundleURLSchemes: [$(RUTA_APP_SCHEME)]
         # Values are localized from the catalogue by Resources/InfoPlist.xcstrings.
@@ -77,12 +62,8 @@ targets:
         NSContactsUsageDescription: NSContactsUsageDescription
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        # Turn-by-turn on the Lock Screen / Dynamic Island, updated as you move.
-        NSSupportsLiveActivities: true
-        NSSupportsLiveActivitiesFrequentUpdates: true
-        # Navigation keeps following you with the screen locked.
         # `processing` lets the offline outbox send while the app is in the background.
-        UIBackgroundModes: [location, remote-notification, processing]
+        UIBackgroundModes: [remote-notification, processing]
         BGTaskSchedulerPermittedIdentifiers: [do.rutacibao.offline-sync]
     settings:
       base:
@@ -114,28 +95,3 @@ targets:
           if [ "$YES_OVERRIDE_KOTLIN_BUILD" = "1" ]; then exit 0; fi
           cd "$SRCROOT/../../native"
           ./gradlew :kmp:shared:embedAndSignAppleFrameworkForXcode
-
-  RutaCibaoWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - Widgets
-      - Shared
-    info:
-      path: Widgets/Info.plist
-      properties:
-        CFBundleDisplayName: Ruta Cibao
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_NAME: RutaCibaoWidgets
-        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-        CODE_SIGN_STYLE: Automatic
-        TARGETED_DEVICE_FAMILY: "1,2"
-        SKIP_INSTALL: YES
-      configs:
-        Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: do.rutacibao.app.dev.widgets
-        Release:
-          PRODUCT_BUNDLE_IDENTIFIER: do.rutacibao.app.widgets

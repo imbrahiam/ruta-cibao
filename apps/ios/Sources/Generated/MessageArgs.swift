@@ -20,6 +20,8 @@ enum MessageArgs {
         "notifications.openWithCount": ["count"],
         "notifications.placeApproved": ["name"],
         "notifications.placeRejected": ["name"],
+        "notifications.namedReply": ["name"],
+        "notifications.replyHeading": [],
         "notifications.consultationAnswered": ["title"],
         "notifications.consultationStatusChanged": ["title", "status"],
         "notifications.trafficNearby": ["description"],

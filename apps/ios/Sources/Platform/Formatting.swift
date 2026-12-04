@@ -20,8 +20,18 @@ enum CompactTime {
     }
 }
 
-/// The public case page; the web has no `/consultas/` route.
-func shareURL(_ slug: String) -> URL { URL(string: "https://rutacibao.app/s/consultation/\(slug)")! }
+/// Public share pages served by the web app (`/s/<kind>/<slug>`). Never force-unwraps.
+private let fallbackSiteURL = URL(string: "https://rutacibao.app")!
+
+func shareURL(_ slug: String) -> URL {
+    let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+    return URL(string: "https://rutacibao.app/s/consultation/\(encoded)") ?? fallbackSiteURL
+}
+
+func placeShareURL(_ slug: String) -> URL {
+    let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+    return URL(string: "https://rutacibao.app/s/place/\(encoded)") ?? fallbackSiteURL
+}
 
 extension ConsultationsBrowseInput.Status {
     var label: String {

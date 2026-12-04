@@ -326,11 +326,6 @@ private fun BadgeSeal(badge: BadgeProgress, size: Dp = 64.dp) {
     val p = Ink.colors
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().background(if (badge.earned) p.brand else p.paper3, SealShape))
-        if (!badge.earned) {
-            Canvas(Modifier.matchParentSize().padding(size * 0.1f)) {
-                drawArc(p.brand, -90f, 360f * badge.fraction, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-            }
-        }
         Icon(badge.id.icon, null, Modifier.size(size * 0.36f), tint = if (badge.earned) p.onInk else p.ink3)
     }
 }
@@ -348,32 +343,22 @@ fun ProfileHero(
     residencyVerified: Boolean,
     reputation: Reputation?,
     onEditProfile: () -> Unit,
+    image: String? = null,
     onExplainResident: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = Ink.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Metrics.radiusPanel)).background(p.paper2), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(132.dp)) {
-            Box(
-                Modifier.fillMaxWidth().height(84.dp).background(p.brandSoft).drawBehind {
-                    for (index in 0 until 6) {
-                        val y = size.height * (0.15f + index * 0.17f)
-                        val line = Path().apply {
-                            moveTo(-20f, y)
-                            cubicTo(size.width * 0.3f, y - 26.dp.toPx(), size.width * 0.65f, y + 22.dp.toPx(), size.width + 20f, y - 14.dp.toPx())
-                        }
-                        drawPath(line, p.brand.copy(alpha = 0.16f), style = Stroke(1.2.dp.toPx()))
-                    }
-                },
-            )
+            Box(Modifier.fillMaxWidth().height(84.dp).background(p.brand, RoundedCornerShape(Metrics.radiusField)))
             val edit = stringResource(R.string.reputation_edit_profile)
             Box(
-                Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).clip(CircleShape)
+                Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape)
                     .pressable(onClick = onEditProfile).semantics { contentDescription = edit },
                 Alignment.Center,
             ) { Box(Modifier.size(36.dp).background(p.paper, CircleShape), Alignment.Center) { Icon(Icons.Outlined.Edit, null, Modifier.size(17.dp), tint = p.ink) } }
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                Box(Modifier.background(p.paper, CircleShape).padding(4.dp)) { PersonAvatar(name, null, 88.dp) }
+            Box(Modifier.align(Alignment.BottomStart)) {
+                Box(Modifier.background(p.paper, CircleShape).padding(4.dp)) { PersonAvatar(name, image, 88.dp) }
                 reputation?.let { rep ->
                     val rankName = rep.rank.title()
                     Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).semantics { contentDescription = rankName }) {
@@ -382,7 +367,7 @@ fun ProfileHero(
                 }
             }
         }
-        Row(Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name ?: " ", style = Type.title, color = p.ink, textAlign = TextAlign.Center)
             if (residencyVerified) {
                 val label = stringResource(R.string.account_resident_verified)

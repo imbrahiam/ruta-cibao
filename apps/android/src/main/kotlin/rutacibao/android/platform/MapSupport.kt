@@ -2,6 +2,10 @@ package rutacibao.android.platform
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -11,6 +15,7 @@ import com.google.android.gms.maps.model.LatLng
 import kotlin.math.cos
 import kotlin.math.ln
 import rutacibao.android.BuildConfig
+import rutacibao.android.R
 
 /** Province centre (packages/shared geo.ts), used before places arrive. */
 val ProvinceCenter = LatLng(19.369, -71.296)
@@ -37,4 +42,19 @@ fun lastKnownLocation(context: Context): Location? {
     }.getOrNull()
 }
 
-/** "You are here": system-blue dot with a white ring, never the theme accent. */
+/** Let Android resolve the user's preferred map app; devices without one can use the browser. */
+fun Context.openMapDestination(latitude: Double, longitude: Double, name: String) {
+    val point = "$latitude,$longitude"
+    val destination = Uri.parse("geo:$point?q=" + Uri.encode("$point($name)"))
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, destination))
+    } catch (_: ActivityNotFoundException) {
+        val web = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
+            .appendQueryParameter("api", "1").appendQueryParameter("destination", point).build()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, web))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.common_error_title, Toast.LENGTH_SHORT).show()
+        }
+    }
+}

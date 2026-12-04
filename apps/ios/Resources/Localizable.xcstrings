@@ -1219,6 +1219,17 @@
         }
       }
     },
+    "comments.replyContext": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En respuesta a"
+          }
+        }
+      }
+    },
     "comments.replyPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -3963,6 +3974,17 @@
         }
       }
     },
+    "discover.referenceImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen de referencia"
+          }
+        }
+      }
+    },
     "discover.routes": {
       "extractionState": "manual",
       "localizations": {
@@ -6156,6 +6178,17 @@
         }
       }
     },
+    "notifications.namedReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ respondió por el ayuntamiento"
+          }
+        }
+      }
+    },
     "notifications.open": {
       "extractionState": "manual",
       "localizations": {
@@ -6218,6 +6251,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las notificaciones del teléfono no están disponibles en esta instalación. Tus avisos siguen disponibles en Aportes."
+          }
+        }
+      }
+    },
+    "notifications.replyHeading": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El ayuntamiento te respondió"
           }
         }
       }
@@ -6449,6 +6493,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "La versión descargada no coincide con la esperada."
+          }
+        }
+      }
+    },
+    "offline.gateBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruta Cibao necesita conexión para cargar el mapa, los lugares y las consultas de Santiago Rodríguez."
+          }
+        }
+      }
+    },
+    "offline.gateCheckAirplane": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que el modo avión esté desactivado."
+          }
+        }
+      }
+    },
+    "offline.gateCheckAuto": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app abrirá automáticamente cuando regrese la señal."
+          }
+        }
+      }
+    },
+    "offline.gateCheckWifi": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa si tienes Wi-Fi o datos móviles activos."
+          }
+        }
+      }
+    },
+    "offline.gateChecking": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando conexión…"
+          }
+        }
+      }
+    },
+    "offline.gateStillOffline": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no hay señal. Inténtalo en un momento."
+          }
+        }
+      }
+    },
+    "offline.gateTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión a internet"
           }
         }
       }
@@ -7114,6 +7235,39 @@
         }
       }
     },
+    "onboarding.communityBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una consulta, apoya prioridades del barrio y sigue cada respuesta oficial."
+          }
+        }
+      }
+    },
+    "onboarding.communityEyebrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Participación ciudadana"
+          }
+        }
+      }
+    },
+    "onboarding.communityTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu voz llega al ayuntamiento."
+          }
+        }
+      }
+    },
     "onboarding.contributeBody": {
       "extractionState": "manual",
       "localizations": {
@@ -7132,6 +7286,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aporta"
+          }
+        }
+      }
+    },
+    "onboarding.discoverBody": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugares locales, negocios con horario y rutas ecoturísticas listas para caminar."
+          }
+        }
+      }
+    },
+    "onboarding.discoverEyebrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugares y rutas"
+          }
+        }
+      }
+    },
+    "onboarding.discoverTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descubre lo nuestro, a tu ritmo."
           }
         }
       }
@@ -7180,6 +7367,28 @@
         }
       }
     },
+    "onboarding.locationEyebrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca de ti"
+          }
+        }
+      }
+    },
+    "onboarding.locationPrivacy": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano."
+          }
+        }
+      }
+    },
     "onboarding.locationTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -7224,6 +7433,39 @@
         }
       }
     },
+    "onboarding.skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saltar"
+          }
+        }
+      }
+    },
+    "onboarding.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar"
+          }
+        }
+      }
+    },
+    "onboarding.welcomeEyebrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Santiago Rodríguez"
+          }
+        }
+      }
+    },
     "onboarding.welcomeTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -7241,7 +7483,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte, y para mostrarte en ella los lugares que tienes cerca."
+            "value": "Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte."
           }
         }
       }
@@ -10319,7 +10561,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avisa a alguien de tu recorrido, lleva agua y revisa el clima. Las condiciones del camino pueden cambiar con la lluvia."
+            "value": "Dile a alguien qué ruta vas a tomar. Lleva agua y revisa el pronóstico. La lluvia puede cambiar las condiciones del camino."
           }
         }
       }

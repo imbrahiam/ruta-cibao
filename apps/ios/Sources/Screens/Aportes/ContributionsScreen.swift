@@ -31,7 +31,6 @@ enum ContributeAction: String, Identifiable, CaseIterable {
 }
 
 /// What a resident sent and what came back: their contributions and the notices about them.
-/// Adding something new is the header's add button, from anywhere in the app.
 struct ContributionsScreen: View {
     @Environment(DeepLinks.self) private var links
     @Environment(AppChrome.self) private var chrome
@@ -46,10 +45,16 @@ struct ContributionsScreen: View {
             Host(make: { $0.contributions() }, flow: { $0.state }) { mine in
                 Host(make: { $0.inbox() }, flow: { $0.state }) { inbox in
                     page(mine, inbox)
-                        .rootHeader(L10n.Contributions.title) {
+                        .rootHeader(mine.state.signedIn && section == .inbox ? L10n.Notifications.title : L10n.Contributions.title, trailing: {
+                            if mine.state.signedIn {
+                                Button(L10n.Contributions.contribute) { chrome.contributing = true }
+                                    .buttonStyle(.pill(.tonal, compact: true, fill: false))
+                            }
+                        }) {
                             if mine.state.signedIn { sections(inbox) }
                         }
-                        // Something was just sent from the header's add button: show it.
+                        .toolbarVisibility(showsOfflinePage(mine.state, inbox.state) ? .hidden : .automatic, for: .tabBar)
+                        // Refresh the resident's history after the form closes.
                         .onChange(of: chrome.sent) { _, _ in mine.vm.refresh() }
                         .onChange(of: links.requestId, initial: true) { _, _ in
                             guard links.pending == .contributions else { return }
@@ -61,9 +66,17 @@ struct ContributionsScreen: View {
             }
             .navigationTitle(L10n.Contributions.title)
             .paperBackground()
-            .navigationDestination(for: ConsultationRoute.self) { ConsultationDetailScreen(slug: $0.slug) }
+            .navigationDestination(for: ConsultationRoute.self) { ConsultationDetailScreen(slug: $0.slug, showOfficialReplies: $0.showOfficialReplies) }
         }
         .fullScreenCover(isPresented: $signingIn) { SignInScreen() }
+    }
+
+    private func showsOfflinePage(_ mine: ContributionsUiState, _ inbox: InboxUiState) -> Bool {
+        guard mine.signedIn else { return false }
+        switch section {
+        case .mine: return mine.phase == .failed && mine.error == .offline
+        case .inbox: return inbox.phase == .failed && inbox.error == .offline
+        }
     }
 
     private func sections(_ inbox: Screen<InboxViewModel, InboxUiState>) -> some View {
@@ -92,7 +105,7 @@ struct ContributionsScreen: View {
                 if mine.state.signedIn {
                     switch section {
                     case .mine: MineList(model: mine, open: { path.append(ConsultationRoute(slug: $0)) })
-                    case .inbox: InboxList(model: inbox, open: { path.append(ConsultationRoute(slug: $0)) })
+                    case .inbox: InboxList(model: inbox, open: { path.append($0) })
                     }
                 } else {
                     StateView(title: L10n.Contributions.signedOutTitle, message: L10n.Contributions.signedOutBody, actionTitle: L10n.Contributions.signIn, prominent: true) { signingIn = true }
@@ -109,7 +122,6 @@ struct ContributionsScreen: View {
 private struct MineList: View {
     let model: Screen<ContributionsViewModel, ContributionsUiState>
     let open: (String) -> Void
-    @Environment(AppChrome.self) private var chrome: AppChrome?
     @Environment(DeepLinks.self) private var links
 
     var body: some View {
@@ -117,7 +129,7 @@ private struct MineList: View {
         case .loading: ContributionSkeleton(showsStatus: true)
         case .failed: StateView(error: model.state.error ?? .unknown) { model.vm.retry() }.frame(height: 280)
         case .empty:
-            StateView(title: L10n.Contributions.empty, message: L10n.Contributions.emptyBody, actionTitle: L10n.Contributions.contribute) { chrome?.contributing = true }
+            StateView(title: L10n.Contributions.empty, message: L10n.Contributions.emptyBody)
                 .frame(height: 280)
         case .ready:
             ForEach(model.state.items, id: \.id) { item in
@@ -125,7 +137,7 @@ private struct MineList: View {
                     if let slug = model.state.slugFor(item: item) { open(slug) } else if let href = item.href { links.open(href) }
                 } label: {
                     HStack(spacing: 14) {
-                        GlyphDisc(icon: item.categoryIcon, tint: .neutral)
+                        GlyphDisc(symbol: Glyph.symbol(item.categoryIcon), tint: .neutral)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name).type(.bodyStrong).lineLimit(1)
                             Text("\(kind(item)) · \(CompactTime.since(item.createdAt.date))").type(.callout, .ink3)
@@ -202,7 +214,7 @@ private struct MineList: View {
 
 private struct InboxList: View {
     let model: Screen<InboxViewModel, InboxUiState>
-    let open: (String) -> Void
+    let open: (ConsultationRoute) -> Void
     @Environment(DeepLinks.self) private var links
 
     var body: some View {
@@ -214,26 +226,42 @@ private struct InboxList: View {
             ForEach(model.state.items, id: \.id) { notice in
                 Button {
                     model.vm.markRead(id: notice.id)
-                    if let slug = notice.consultationSlug { open(slug) } else if let href = notice.href { links.open(href) }
+                    if let slug = notice.consultationSlug {
+                        open(ConsultationRoute(slug: slug, showOfficialReplies: notice.messageKey == "notifications.consultationAnswered"))
+                    } else if let href = notice.href { links.open(href) }
                 } label: {
                     HStack(alignment: .top, spacing: 14) {
-                        GlyphDisc(icon: notice.categoryIcon ?? "bell", tint: .neutral)
-                            .overlay(alignment: .topTrailing) {
-                                if notice.unread { Circle().fill(Color.action).frame(width: 9, height: 9).overlay(Circle().strokeBorder(Color.paper, lineWidth: 2)) }
-                            }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(L10n.message(key: notice.messageKey, params: notice.params))
-                                .type(notice.unread ? .bodyStrong : .body, notice.unread ? .ink : .ink2)
-                                .multilineTextAlignment(.leading)
-                            Text(CompactTime.since(notice.createdAt.date)).type(.caption, .ink3)
+                        let answered = notice.messageKey == "notifications.consultationAnswered"
+                        if notice.actorImage != nil || notice.actorName != nil {
+                            PersonAvatar(name: notice.actorName, image: notice.actorImage, size: 36)
+                        } else {
+                            Image(systemName: answered ? "building.columns" : "bell")
+                                .font(.title3).foregroundStyle(notice.unread ? Color.brandDeep : Color.ink3)
+                                .frame(width: 36).accessibilityHidden(true)
                         }
+                        VStack(alignment: .leading, spacing: 5) {
+                            if answered, let title = notice.params["title"], !title.isEmpty {
+                                Text(notice.actorName.map { L10n.Notifications.namedReply(name: $0) } ?? L10n.Notifications.replyHeading).type(.bodyStrong)
+                                Text(title).type(.body, .ink2)
+                            } else {
+                                Text(L10n.message(key: notice.messageKey, params: notice.params))
+                                    .type(notice.unread ? .bodyStrong : .body)
+                            }
+                            Text(([CompactTime.since(notice.createdAt.date)] + (notice.unread ? [L10n.Notifications.unread] : [])).joined(separator: " · "))
+                                .type(.caption, .ink3)
+                        }
+                        .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
+                        if let image = notice.previewImage {
+                            RemoteImage(url: image).frame(width: 52, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
                     }
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.vertical, 10)
                 }
                 .buttonStyle(RowPress())
-                .accessibilityValue(notice.unread ? L10n.Notifications.unread : "")
+                Hairline(inset: Metrics.gutter)
             }
         }
     }

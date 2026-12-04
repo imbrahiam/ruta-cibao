@@ -81,6 +81,20 @@ object PushNotifications {
         }
     }
 
+    /**
+     * Immediately stops FCM delivery and clears displayed notices on sign-out, even when offline
+     * on a shared phone. Next sign-in re-enables auto-init and registers a fresh token.
+     */
+    fun clearOnSignOut(context: Context) {
+        runCatching {
+            messaging?.isAutoInitEnabled = false
+            messaging?.deleteToken()
+        }
+        runCatching {
+            NotificationManagerCompat.from(context).cancelAll()
+        }
+    }
+
     fun refreshInbox() { received.update { it + 1 } }
 
     /** Also used by the debug-only synthetic-notification hook; no provider needed. [permissionGranted] guards the post. */
@@ -114,6 +128,9 @@ class RutaMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        val app = application as RutaApplication
+        // Never surface a previous account's notice after an offline sign-out on a shared phone.
+        if (!app.graph.session.isSignedIn.value) return
         val id = message.data["notificationId"] ?: message.messageId ?: return
         PushNotifications.show(this, id, message.data["href"])
     }

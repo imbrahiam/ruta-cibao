@@ -31,6 +31,9 @@ public data class Notice(
     /** The pin of what the notice is about (its category's glyph and colour), when it has one. */
     val categoryIcon: String? = null,
     val categoryColor: String? = null,
+    val actorName: String? = null,
+    val actorImage: String? = null,
+    val previewImage: String? = null,
 ) {
     /** The consultation this notice is about, when its link points at one (canonical or legacy path). */
     val consultationSlug: String?
@@ -87,6 +90,9 @@ public class InboxViewModel(private val api: RutaApi, private val session: Sessi
                         createdAt = n.createdAt,
                         categoryIcon = n.categoryIcon,
                         categoryColor = n.categoryColor,
+                        actorName = n.actorName,
+                        actorImage = n.actorImage,
+                        previewImage = n.previewImage,
                     )
                 }
                 _state.update {

@@ -119,8 +119,11 @@ struct MenuField<Item: Hashable>: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 52)
-            .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous).strokeBorder(Color.danger, lineWidth: problem ? 1.5 : 0) }
+            .background(Color.card, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous)
+                    .strokeBorder(problem ? Color.danger : Color.line, lineWidth: problem ? 1.75 : 1)
+            }
             .contentShape(Rectangle())
         }
         .accessibilityLabel(placeholder)
@@ -237,13 +240,14 @@ private struct PhotoTile: View {
     let title: String
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous)
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .light))
-            Text(title).font(.system(size: 11.5, weight: .medium))
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Color.brandDeep)
+            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.ink2)
         }
-        .foregroundStyle(Color.ink2)
         .frame(width: 84, height: 84)
-        .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+        .background(Color.card, in: shape)
+        .overlay(shape.strokeBorder(Color.line, style: StrokeStyle(lineWidth: 1.25, dash: [5, 4])))
     }
 }
 
@@ -300,17 +304,24 @@ struct LocationField: View {
                             .padding(10)
                     }
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: Glyph.location).font(.system(size: 17, weight: .light))
+                HStack(spacing: 12) {
+                    Image(systemName: Glyph.location)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.brand)
+                        .frame(width: 32, height: 32)
                     Text(title).type(.body)
                     Spacer()
                     if !required { Text(L10n.Common.optional).type(.caption, .ink3) }
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink4)
                 }
                 .foregroundStyle(Color.ink)
-                .padding(.horizontal, 16)
-                .frame(height: 54)
-                .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+                .padding(.horizontal, 14)
+                .frame(height: 56)
+                .background(Color.card, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous)
+                        .strokeBorder(Color.line, lineWidth: 1)
+                )
             }
         }
         .buttonStyle(Pressable(scale: 0.99))
@@ -390,17 +401,18 @@ struct SentView: View {
     var message: String?
     let done: () -> Void
     @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "checkmark")
-                .font(.system(size: 30, weight: .medium))
+                .font(.system(size: 32, weight: .semibold))
                 .foregroundStyle(Color.onInk)
-                .frame(width: 76, height: 76)
+                .frame(width: 78, height: 78)
                 .background(Color.action, in: Circle())
-                .scaleEffect(shown ? 1 : 0.6)
-                .opacity(shown ? 1 : 0)
+                .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+                .opacity(shown || reduceMotion ? 1 : 0)
             VStack(spacing: 8) {
                 Text(title).type(.title).multilineTextAlignment(.center)
                 if let message { Text(message).type(.body, .ink2).multilineTextAlignment(.center) }
@@ -412,7 +424,10 @@ struct SentView: View {
         .padding(Metrics.gutter)
         .readable(480)
         .paperBackground()
-        .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.35)) { shown = true } }
+        .onAppear {
+            if reduceMotion { shown = true }
+            else { withAnimation(.spring(duration: 0.5, bounce: 0.35)) { shown = true } }
+        }
         .sensoryFeedback(.success, trigger: shown)
     }
 }

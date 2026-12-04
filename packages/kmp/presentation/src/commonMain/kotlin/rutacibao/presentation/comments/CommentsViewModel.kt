@@ -153,6 +153,7 @@ public class CommentsViewModel(
     }
 
     public fun reportHandled() { _state.update { it.copy(reported = false) } }
+    public fun actionErrorHandled() { _state.update { it.copy(actionError = null) } }
     public fun signInHandled() { _state.update { it.copy(signInRequested = false) } }
 
     private fun fetch(reset: Boolean) {

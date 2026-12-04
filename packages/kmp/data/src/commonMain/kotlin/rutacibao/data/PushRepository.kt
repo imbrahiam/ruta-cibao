@@ -57,7 +57,12 @@ public class PushRepository(
 
     /** Token callbacks cannot rebind between device removal and clearing the session. */
     internal suspend fun unregisterBeforeSignOut(signOut: suspend () -> Unit) {
-        mutex.withLock { unbind(); signOut() }
+        mutex.withLock {
+            unbind()
+            store.delete(TOKEN)
+            store.delete(BIND_REQUEST)
+            signOut()
+        }
     }
 
     private suspend fun unbind() {

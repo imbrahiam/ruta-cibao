@@ -5,11 +5,12 @@ import SwiftUI
 /// One consultation as a thread: the question, the ayuntamiento's answers, the neighbours' replies.
 struct ConsultationDetailScreen: View {
     let slug: String
+    var showOfficialReplies = false
 
     var body: some View {
         Host(make: { $0.consultationDetail() }, flow: { $0.state }, setup: { $0.load(slug: slug) }) { detail in
             Host(make: { $0.comments() }, flow: { $0.state }, setup: { $0.load(kind: .consultation, ref: slug) }) { comments in
-                Thread(model: detail, comments: comments)
+                Thread(model: detail, comments: comments, showOfficialReplies: showOfficialReplies)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -21,6 +22,8 @@ struct ConsultationDetailScreen: View {
 private struct Thread: View {
     let model: Screen<ConsultationDetailViewModel, ConsultationDetailUiState>
     let comments: Screen<CommentsViewModel, CommentsUiState>
+    let showOfficialReplies: Bool
+    @State private var openedReplies = false
     @Environment(\.dismiss) private var dismiss
     @State private var replying = false
     @State private var menu = false
@@ -37,7 +40,17 @@ private struct Thread: View {
             case .notFound: StateView(symbol: "bubble.left", title: L10n.Consultations.missing)
             case .failed: StateView(error: state.error ?? .unknown) { vm.retry() }
             case .ready:
-                if let detail = state.detail { content(detail) }
+                if let detail = state.detail {
+                    ScrollViewReader { proxy in
+                        content(detail)
+                            .onAppear {
+                                if showOfficialReplies, !openedReplies, !detail.responses.isEmpty {
+                                    proxy.scrollTo("official-replies", anchor: .top)
+                                    openedReplies = true
+                                }
+                            }
+                    }
+                }
             }
         }
         .toolbar {
@@ -57,8 +70,8 @@ private struct Thread: View {
                     .padding(.leading, 20)
                     .padding(.trailing, 8)
                     .frame(height: 52)
-                    // Glass only where something floats over content, like the map's chrome.
-                    .glassEffect(.regular.interactive(), in: Capsule())
+                    // Glass only where something floats over content, with Reduce Transparency fallback.
+                    .glassSurface(in: Capsule())
                 }
                 .buttonStyle(Pressable(scale: 0.98))
                 .padding(.horizontal, 16)
@@ -127,46 +140,19 @@ private struct Thread: View {
         }
     }
 
-    private func category(_ detail: ConsultationDetail) -> some View {
-        HStack(spacing: 6) {
-            CategoryArtwork(icon: detail.categoryIcon, size: 15)
-            Text(detail.categoryName)
-        }
-        .type(.caption, .ink2)
-        .fixedSize()
-        .padding(.horizontal, 10)
-        .frame(minHeight: 28)
-        .background(Color.paper2, in: Capsule())
-    }
-
     private func content(_ detail: ConsultationDetail) -> some View {
         let replies = detail.responses.count + Int(comments.state.total)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Corners, as on the Gestión cards: state top-left, time top-right, so the
-                // title is the first thing read; who and where close the block.
-                HStack(spacing: 8) {
-                    StatusBadge(status: detail.statusValue)
-                    Spacer(minLength: 8)
-                    Text(detail.createdAt.relativeText).type(.caption, .ink3)
-                        .accessibilityValue(detail.createdAt.date.formatted(date: .long, time: .shortened))
+                VStack(alignment: .leading, spacing: 10) {
+                    byline(detail)
+                    Text(detail.title).type(.title)
+                    Text(detail.body).type(.body).lineSpacing(3)
+                    Text([detail.categoryName, detail.statusValue.label, detail.createdAt.relativeText].joined(separator: " · "))
+                        .type(.caption, .ink2)
                 }
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.top, 8)
-                .rise(0)
-
-                Text(detail.title).type(.title).padding(.horizontal, Metrics.gutter).padding(.top, 12).rise(1)
-                Text(detail.body).type(.body).lineSpacing(3).padding(.horizontal, Metrics.gutter).padding(.top, 8).rise(2)
-
-                // Byline left, category right while both fit; the category drops under the
-                // byline for a long town name or large text.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { byline(detail); Spacer(minLength: 8); category(detail) }
-                    VStack(alignment: .leading, spacing: 10) { byline(detail); category(detail) }
-                }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.top, 16)
-                .rise(3)
+                .padding(.vertical, 8)
 
                 if let photos = detail.photos, !photos.isEmpty {
                     PhotoStrip(urls: photos.map(\.url), height: 240).padding(.top, 16).rise(4)
@@ -187,6 +173,7 @@ private struct Thread: View {
                     }
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.top, 18)
+                    .id("official-replies")
                 }
 
                 if pending {
@@ -208,27 +195,32 @@ private struct Thread: View {
     }
 }
 
-/// The ayuntamiento's answer: set apart on its own card, named and marked official.
+/// The ayuntamiento's answer: set apart on an authoritative elevated card with a pine accent.
 private struct OfficialReply: View {
     let author: String
     let text: String
     let date: KotlinInstant
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "building.columns").font(.system(size: 13)).foregroundStyle(Color.onInk)
-                    .frame(width: 28, height: 28).background(Color.action, in: Circle())
-                Text(author).type(.label)
-                Text(L10n.Comments.officialBadge).type(.caption, .success)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "building.columns.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.onInk)
+                    .frame(width: 32, height: 32).background(Color.action, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(author).type(.label)
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 11)).foregroundStyle(Color.success)
+                        Text(L10n.Comments.officialBadge).type(.caption, .success).fontWeight(.semibold)
+                    }
+                }
                 Spacer(minLength: 4)
                 Text(date.relativeText).type(.caption, .ink3)
             }
             Text(text).type(.body).lineSpacing(3)
         }
-        .padding(16)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -314,9 +306,9 @@ struct CommentThread: View {
         .alert(L10n.Comments.reported, isPresented: Binding(get: { state.reported }, set: { if !$0 { comments.vm.reportHandled() } })) {
             Button(L10n.Common.done) {}
         }
-        .alert(L10n.Comments.actionFailed, isPresented: Binding(get: { state.actionError != nil }, set: { _ in })) {
+        .alert(L10n.Comments.actionFailed, isPresented: Binding(get: { state.actionError != nil }, set: { if !$0 { comments.vm.actionErrorHandled() } })) {
             Button(L10n.Common.retry) { comments.vm.retryAction() }
-            Button(L10n.Common.cancel, role: .cancel) {}
+            Button(L10n.Common.cancel, role: .cancel) { comments.vm.actionErrorHandled() }
         }
     }
 }
@@ -376,7 +368,11 @@ private struct ReplyComposer: View {
 
             // What the reply answers, so the sheet never loses its context.
             if let title = model.state.detail?.title {
-                Text(L10n.Comments.replyingTo(name: "«\(title)»")).type(.callout, .ink3).lineLimit(2).padding(.horizontal, 20)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Comments.replyContext).type(.caption, .ink3)
+                    Text(title).type(.bodyStrong).lineLimit(3)
+                }
+                .padding(.horizontal, Metrics.gutter)
             }
 
             TextField("", text: asStaff ? $official : Binding(get: { comments.state.draft }, set: { comments.vm.updateDraft(value: $0) }),

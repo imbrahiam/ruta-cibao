@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -13,6 +14,8 @@ import rutacibao.api.generated.ConsultationsBrowseInput
 import rutacibao.api.generated.ConsultationsBrowseOutput
 import rutacibao.data.ConsultationsRepository
 import rutacibao.data.SafetyRepository
+import rutacibao.api.generated.MeGetOutput
+import rutacibao.data.StaffSource
 import rutacibao.data.Session
 import rutacibao.presentation.UiError
 
@@ -24,6 +27,7 @@ public data class ConsultationsUiState(
     val total: Long = 0,
     /** null = every status. */
     val status: ConsultationStatus? = null,
+    val canFilter: Boolean = false,
     val phase: Phase = Phase.Loading,
     val loadingMore: Boolean = false,
     val refreshing: Boolean = false,
@@ -46,6 +50,7 @@ public class ConsultationsViewModel(
     private val repository: ConsultationsRepository,
     private val safety: SafetyRepository,
     private val session: Session,
+    private val staff: StaffSource,
 ) : ViewModel() {
     /** Cases by authors the person chose to hide: filtered out of every page. */
     private var hidden: Set<String> = emptySet()
@@ -62,6 +67,14 @@ public class ConsultationsViewModel(
     private var job: Job? = null
 
     init {
+        viewModelScope.launch {
+            session.isSignedIn.collectLatest { signedIn ->
+                val role = if (signedIn) runCatching { staff.staffRole() }.getOrNull() else null
+                val allowed = role != null && role != MeGetOutput.StaffRole.None
+                _state.update { it.copy(canFilter = allowed) }
+                if (!allowed && _state.value.status != null) selectStatus(null)
+            }
+        }
         load(reset = true)
     }
 
@@ -73,8 +86,8 @@ public class ConsultationsViewModel(
     public fun retry(): Unit = load(reset = _state.value.items.isEmpty())
 
     public fun selectStatus(status: ConsultationStatus?) {
-        if (status == _state.value.status) return
-        _state.update { ConsultationsUiState(status = status) }
+        if (status == _state.value.status || (status != null && !_state.value.canFilter)) return
+        _state.update { ConsultationsUiState(status = status, canFilter = it.canFilter) }
         load(reset = true)
     }
 

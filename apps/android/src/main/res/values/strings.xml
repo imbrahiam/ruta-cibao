@@ -18,6 +18,8 @@
     <string name="notifications_open_with_count">Ver avisos, %1$s sin leer</string>
     <string name="notifications_place_approved">Aprobaron el lugar que subiste: %1$s</string>
     <string name="notifications_place_rejected">No aprobaron %1$s. Toca para ver por qué.</string>
+    <string name="notifications_named_reply">%1$s respondió por el ayuntamiento</string>
+    <string name="notifications_reply_heading">El ayuntamiento te respondió</string>
     <string name="notifications_consultation_answered">El ayuntamiento respondió tu consulta «%1$s»</string>
     <string name="notifications_consultation_status_changed">Tu consulta «%1$s» pasó a %2$s</string>
     <string name="notifications_traffic_nearby">%1$s</string>
@@ -55,6 +57,7 @@
     <string name="comments_official_reply">Respuesta oficial</string>
     <string name="comments_official_badge">Oficial</string>
     <string name="comments_reply_placeholder">Responder</string>
+    <string name="comments_reply_context">En respuesta a</string>
     <string name="comments_replying_to">Respondiendo a %1$s</string>
     <string name="comments_replies">Respuestas</string>
     <plurals name="comments_characters_left">
@@ -387,6 +390,7 @@
     <string name="directions_location_error_title">Activa tu ubicación</string>
     <string name="directions_location_error_body">La necesitamos como punto de partida.</string>
     <string name="directions_open_settings">Abrir Ajustes</string>
+    <string name="discover_reference_image">Imagen de referencia</string>
     <string name="discover_title">Descubrir</string>
     <string name="discover_all">Todo</string>
     <string name="discover_categories">Explorar por tipo</string>
@@ -676,6 +680,13 @@
     <string name="offline_outbox_errors_invalid_street">No se encontró un tramo de vía válido en ese punto.</string>
     <string name="offline_outbox_errors_unauthenticated">Inicia sesión de nuevo para enviar este aporte.</string>
     <string name="offline_outbox_errors_generic">El servidor rechazó este envío. Revísalo o descártalo.</string>
+    <string name="offline_gate_title">Sin conexión a internet</string>
+    <string name="offline_gate_body">Ruta Cibao necesita conexión para cargar el mapa, los lugares y las consultas de Santiago Rodríguez.</string>
+    <string name="offline_gate_check_wifi">Revisa si tienes Wi-Fi o datos móviles activos.</string>
+    <string name="offline_gate_check_airplane">Comprueba que el modo avión esté desactivado.</string>
+    <string name="offline_gate_check_auto">La app abrirá automáticamente cuando regrese la señal.</string>
+    <string name="offline_gate_checking">Comprobando conexión…</string>
+    <string name="offline_gate_still_offline">Todavía no hay señal. Inténtalo en un momento.</string>
     <string name="onboarding_location_title">Lo que tienes cerca</string>
     <string name="onboarding_location_body">Para mostrarte lo que está cerca y cómo llegar.</string>
     <string name="onboarding_allow_location">Permitir ubicación</string>
@@ -683,7 +694,18 @@
     <string name="onboarding_notifications_body">Cuando el ayuntamiento responda o haya algo en la vía.</string>
     <string name="onboarding_enable_notifications">Activar notificaciones</string>
     <string name="onboarding_not_now">Ahora no</string>
+    <string name="onboarding_skip">Saltar</string>
+    <string name="onboarding_start">Empezar</string>
+    <string name="onboarding_welcome_eyebrow">Santiago Rodríguez</string>
     <string name="onboarding_welcome_title">Tu provincia, en un mapa.</string>
+    <string name="onboarding_discover_eyebrow">Lugares y rutas</string>
+    <string name="onboarding_discover_title">Descubre lo nuestro, a tu ritmo.</string>
+    <string name="onboarding_discover_body">Lugares locales, negocios con horario y rutas ecoturísticas listas para caminar.</string>
+    <string name="onboarding_community_eyebrow">Participación ciudadana</string>
+    <string name="onboarding_community_title">Tu voz llega al ayuntamiento.</string>
+    <string name="onboarding_community_body">Abre una consulta, apoya prioridades del barrio y sigue cada respuesta oficial.</string>
+    <string name="onboarding_location_eyebrow">Cerca de ti</string>
+    <string name="onboarding_location_privacy">Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano.</string>
     <string name="onboarding_explore_title">Explora</string>
     <string name="onboarding_explore_body">Lugares, rutas, avisos de la vía y tus consultas al ayuntamiento.</string>
     <string name="onboarding_ask_title">Consulta</string>
@@ -691,7 +713,7 @@
     <string name="onboarding_contribute_title">Aporta</string>
     <string name="onboarding_contribute_body">Reporta la vía o sugiere un lugar.</string>
     <string name="permissions_location">Ruta Cibao usa tu ubicación para mostrarte lo que tienes cerca y ubicar tus reportes. Puedes elegir el lugar en el mapa sin compartirla.</string>
-    <string name="permissions_camera">Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte, y para mostrarte en ella los lugares que tienes cerca.</string>
+    <string name="permissions_camera">Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte.</string>
     <string name="permissions_photos">Ruta Cibao abre tus fotos solo para que elijas las que quieres añadir.</string>
     <string name="permissions_contacts">Ruta Cibao muestra tus contactos para que elijas a quién invitar. No salen de tu teléfono.</string>
     <string name="picker_title">Ubicación</string>
@@ -976,7 +998,7 @@
     <string name="routes_service_parking">Parqueo</string>
     <string name="routes_service_restrooms">Baños</string>
     <string name="routes_safety_title">Antes de salir</string>
-    <string name="routes_safety_body">Avisa a alguien de tu recorrido, lleva agua y revisa el clima. Las condiciones del camino pueden cambiar con la lluvia.</string>
+    <string name="routes_safety_body">Dile a alguien qué ruta vas a tomar. Lleva agua y revisa el pronóstico. La lluvia puede cambiar las condiciones del camino.</string>
     <string name="routes_to_start">Cómo llegar al inicio</string>
     <string name="routes_stops">Paradas</string>
     <plurals name="routes_stops_count">

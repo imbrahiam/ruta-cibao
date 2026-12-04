@@ -33,8 +33,12 @@ class RutaApplication : Application() {
         OfflineSyncWorker.schedule(this)
         PushNotifications.initialize(this)
         applicationScope.launch {
+            var launching = true
             graph.session.isSignedIn.collect { signedIn ->
+                val changed = !launching
+                launching = false
                 if (signedIn) PushNotifications.sync(this@RutaApplication)
+                else if (changed) PushNotifications.clearOnSignOut(this@RutaApplication)
             }
         }
     }

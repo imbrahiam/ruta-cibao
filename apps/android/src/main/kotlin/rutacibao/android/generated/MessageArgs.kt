@@ -20,6 +20,8 @@ object MessageArgs {
         "notifications.openWithCount" to listOf("count"),
         "notifications.placeApproved" to listOf("name"),
         "notifications.placeRejected" to listOf("name"),
+        "notifications.namedReply" to listOf("name"),
+        "notifications.replyHeading" to listOf(),
         "notifications.consultationAnswered" to listOf("title"),
         "notifications.consultationStatusChanged" to listOf("title", "status"),
         "notifications.trafficNearby" to listOf("description"),

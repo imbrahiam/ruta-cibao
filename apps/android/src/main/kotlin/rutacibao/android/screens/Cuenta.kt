@@ -31,6 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,8 +49,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.DateFormat
 import java.util.Date
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import rutacibao.android.BuildConfig
 import rutacibao.android.R
@@ -89,6 +93,7 @@ fun AccountScreen(onBack: () -> Unit, onOpen: (AccountPage) -> Unit, onOpenGesti
             if (state.signedIn) {
                 ProfileHero(
                     name = state.me?.displayName,
+                    image = state.me?.image,
                     place = state.municipalityName,
                     residencyVerified = state.me?.residencyVerified == true,
                     reputation = state.reputation,
@@ -172,7 +177,29 @@ private fun ProfilePage(state: AccountUiState, vm: AccountViewModel, onBack: () 
     val tooShort = name.trim().length < 2
     val changed = name != state.me?.displayName.orEmpty() || municipality != state.me?.municipalityId
     LaunchedEffect(state.profileSaved) { if (state.profileSaved) { vm.profileSavedHandled(); onBack() } }
-    Page(stringResource(R.string.profile_title), onBack) {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    var photoFailed by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val jpeg = preparePhoto(resolver, uri, 384)
+                    require(jpeg.size <= 192_000)
+                    android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
+                }.getOrNull()
+            }
+            photoFailed = encoded == null
+            if (encoded != null) vm.savePhoto(encoded)
+        }
+    }
+    Page(stringResource(R.string.account_edit_profile), onBack) {
+        Row(Modifier.clickable(enabled = !state.savingPhoto) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PersonAvatar(state.me?.displayName, state.me?.image, 52.dp)
+            Text(stringResource(R.string.profile_change_photo), style = Type.label, color = Ink.colors.brandDeep)
+        }
+        if (photoFailed || state.photoError) Text(stringResource(R.string.profile_photo_failed), style = Type.callout, color = Ink.colors.danger)
         Field(name, { name = it }, stringResource(R.string.profile_name))
         Text(stringResource(if (tooShort && name.isNotEmpty()) R.string.profile_name_error else R.string.profile_name_helper), style = Type.caption, color = if (tooShort && name.isNotEmpty()) Ink.colors.danger else Ink.colors.ink3)
         FormLabel(stringResource(R.string.profile_municipality))

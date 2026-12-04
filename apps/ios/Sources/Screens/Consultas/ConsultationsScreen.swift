@@ -1,11 +1,14 @@
 import RutaKit
 import SwiftUI
 
-struct ConsultationRoute: Hashable { let slug: String }
+struct ConsultationRoute: Hashable {
+    let slug: String
+    var showOfficialReplies = false
+}
 
 /// The public feed of consultations: what neighbours asked and where each one stands.
 struct ConsultationsScreen: View {
-    @Environment(\.graph) private var graph
+    @Environment(AppChrome.self) private var chrome
     @Environment(DeepLinks.self) private var links
     @State private var path: [ConsultationRoute] = {
         #if DEBUG
@@ -13,24 +16,19 @@ struct ConsultationsScreen: View {
         #endif
         return []
     }()
-    @State private var composing = false
-    @State private var signingIn = false
 
     var body: some View {
         NavigationStack(path: $path) {
             Host(make: { $0.consultations() }, flow: { $0.state }) { model in
-                Feed(model: model, open: { path.append(ConsultationRoute(slug: $0)) }, compose: compose)
-                    .sheet(isPresented: $composing) {
-                        NewConsultationScreen { slug in
-                            model.vm.refresh()
-                            path.append(ConsultationRoute(slug: slug))
-                        }
-                    }
+                Feed(model: model, open: { path.append(ConsultationRoute(slug: $0)) }, compose: { chrome.tab = .contributions })
+                    .toolbarVisibility(model.state.phase == .failed && model.state.error == .offline ? .hidden : .automatic, for: .tabBar)
                     .rootHeader(L10n.Consultations.title) {
-                        HeaderFilters {
-                            Chip(title: L10n.Consultations.allTab, selected: model.state.status == nil, onBrand: true) { model.vm.selectStatus(status: nil) }
-                            ForEach(ConsultationsBrowseInput.Status.allCases, id: \.self) { status in
-                                Chip(title: status.label, selected: model.state.status == status, onBrand: true) { model.vm.selectStatus(status: status) }
+                        if model.state.canFilter {
+                            HeaderFilters {
+                                Chip(title: L10n.Consultations.allTab, selected: model.state.status == nil, onBrand: true) { model.vm.selectStatus(status: nil) }
+                                ForEach(ConsultationsBrowseInput.Status.allCases, id: \.self) { status in
+                                    Chip(title: status.label, selected: model.state.status == status, onBrand: true) { model.vm.selectStatus(status: status) }
+                                }
                             }
                         }
                     }
@@ -39,9 +37,6 @@ struct ConsultationsScreen: View {
             .paperBackground()
             .navigationDestination(for: ConsultationRoute.self) { ConsultationDetailScreen(slug: $0.slug) }
         }
-        .fullScreenCover(isPresented: $signingIn, onDismiss: {
-            if graph?.session.isSignedIn.value == true { composing = true }
-        }) { SignInScreen() }
         .onChange(of: links.requestId, initial: true) { _, _ in
             guard case .consultation(let slug) = links.pending else { return }
             links.pending = nil
@@ -49,9 +44,6 @@ struct ConsultationsScreen: View {
         }
     }
 
-    private func compose() {
-        if graph?.session.isSignedIn.value == true { composing = true } else { signingIn = true }
-    }
 }
 
 private struct Feed: View {
@@ -118,7 +110,7 @@ private struct Feed: View {
                 case .failed:
                     StateView(error: state.error ?? .unknown) { model.vm.retry() }.frame(height: 360)
                 case .empty:
-                    StateView(symbol: "bubble.left.and.bubble.right", title: L10n.Consultations.empty, message: L10n.Consultations.emptyBody, actionTitle: L10n.Consultations.new, action: compose)
+                    StateView(symbol: "bubble.left.and.bubble.right", title: L10n.Consultations.empty, message: L10n.Consultations.emptyBody, actionTitle: L10n.Contributions.title, action: compose)
                         .frame(height: 380)
                 case .ready:
                     if !featured.isEmpty {
@@ -129,22 +121,29 @@ private struct Feed: View {
                             }
                             .scrollTargetLayout()
                             .padding(.horizontal, Metrics.gutter)
+                            .padding(.top, 6)
+                            .padding(.bottom, 18)
                         }
                         .scrollIndicators(.hidden)
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                         .scrollTargetBehavior(.viewAligned)
                         .edgeFade()
+                        .padding(.top, -6)
+                        .padding(.bottom, -18)
                     }
                     // Filtered, the chip in the header already names the list.
                     if featured.isEmpty { Color.clear.frame(height: 12) } else { SectionHeader(title: L10n.Consultations.more) }
                     ForEach(Array(listed.enumerated()), id: \.element.id) { index, item in
                         // Filtered by a state, every row has it: saying it again on each is noise.
-                        CompactRow(item: item, showsStatus: state.status == nil, open: { open(item.slug) })
+                        CompactRow(item: item, showsStatus: state.status == nil,
+                                   open: { open(item.slug) }, support: { model.vm.toggleSupport(id: item.id) },
+                                   more: { menuFor = item })
                             .contextMenu {
                                 ShareLink(item: shareURL(item.slug), subject: Text(item.title)) { Label(L10n.Common.share, systemImage: "square.and.arrow.up") }
                                 Button(L10n.Safety.Report.action, systemImage: "flag") { menuFor = item }
                             }
                             .onAppear { if index >= listed.count - 3 { model.vm.loadMore() } }
+                        Hairline(inset: Metrics.gutter)
                     }
                     if state.loadingMore { ConsultationRowSkeleton(count: 1, showsStatus: state.status == nil) }
                 }
@@ -162,40 +161,79 @@ private struct Feed: View {
 
 extension ConsultationsBrowseOutput.Item: @retroactive Identifiable {}
 
-/// A case with a picture, as a large card in the opening carousel.
+/// A case with a picture, as a large editorial card in the opening carousel.
 private struct FeatureCard: View {
-    static let width: CGFloat = 264
-    static let height: CGFloat = 248
+    static let width: CGFloat = 276
+    static let height: CGFloat = 260
     static let radius: CGFloat = 22
 
     let item: Consultation
     let open: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let tone = PinTone.of(hex: item.categoryColor).color
         Button(action: open) {
-            // The picture carries the card; its words sit on a scrim at the foot so they read
-            // over any photo.
-            RemoteImage(url: item.photos?.first?.url ?? "")
-                .frame(width: Self.width, height: Self.height)
-                .overlay {
-                    LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.78), location: 1)], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title).font(.system(size: 19, weight: .semibold)).tracking(-0.3).foregroundStyle(.white).lineLimit(3).multilineTextAlignment(.leading)
-                        Text("\(item.categoryName) · \(item.createdAt.relativeText)").font(.system(size: 13.5)).foregroundStyle(.white.opacity(0.86))
+            // The picture carries the card; a progressive blur + scrim at the foot keeps the title
+            // and civic metadata effortless to read without dulling the upper photo.
+            ZStack(alignment: .bottomLeading) {
+                RemoteImage(url: item.photos?.first?.url ?? "")
+                    .frame(width: Self.width, height: Self.height)
+                MediaCaptionScrim(blurStart: 0.34, scrimStart: 0.22, peakOpacity: 0.88)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title)
+                        .font(.system(size: 18.5, weight: .semibold))
+                        .tracking(-0.3)
+                        .foregroundStyle(.white)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+
+                    HStack(spacing: 5) {
+                        Image(systemName: Glyph.symbol(item.categoryIcon, filled: true))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(tone.mix(with: .white, by: 0.45))
+                        Text("\(item.categoryName) · \(item.municipalityName)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .lineLimit(1)
                     }
-                    .padding(16)
+
+                    HStack(spacing: 10) {
+                        Text(item.createdAt.relativeText)
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer(minLength: 4)
+                        if item.supportCount > 0 {
+                            HStack(spacing: 3) {
+                                Image(systemName: item.supported ? "heart.fill" : "heart")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(item.supported ? Color.heart : .white.opacity(0.8))
+                                Text("\(item.supportCount)").monospacedDigit()
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                        }
+                        if item.responseCount > 0 {
+                            HStack(spacing: 3) {
+                                Image(systemName: "bubble.left.fill")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text("\(item.responseCount)").monospacedDigit()
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(0.76))
                 }
-                .overlay(alignment: .topLeading) { StatusBadge(status: item.statusValue, solid: true).padding(12) }
-                .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+                .padding(16)
+            }
+            .frame(width: Self.width, height: Self.height)
+            .overlay(alignment: .topLeading) { StatusBadge(status: item.statusValue, solid: true).padding(12) }
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .overlay(MediaCardRim(radius: Self.radius))
+            .shadow(color: colorScheme == .light ? Color.black.opacity(0.07) : .clear, radius: 10, y: 4)
         }
         .buttonStyle(Pressable(scale: 0.98))
     }
 }
 
-/// A case in the list: its picture or category beside its title, where and when, and where it
-/// stands. Support is counted on the case itself, not here.
 private struct ConsultationRowSkeleton: View {
     let count: Int
     let showsStatus: Bool
@@ -205,8 +243,7 @@ private struct ConsultationRowSkeleton: View {
             VStack(spacing: 0) {
                 ForEach(0..<count, id: \.self) { _ in
                     HStack(alignment: .top, spacing: 14) {
-                        RoundedRectangle(cornerRadius: CompactRow.imageRadius)
-                            .frame(width: CompactRow.imageSize, height: CompactRow.imageSize)
+                        Circle().frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 4) {
                             SkeletonLine(178)
                             SkeletonLine(148, lineHeight: 18, barHeight: 11, relativeTo: .callout)
@@ -223,39 +260,47 @@ private struct ConsultationRowSkeleton: View {
 }
 
 private struct CompactRow: View {
-    static let imageSize: CGFloat = 76
-    static let imageRadius: CGFloat = 12
     let item: Consultation
-    var showsStatus = true
+    let showsStatus: Bool
     let open: () -> Void
+    let support: () -> Void
+    let more: () -> Void
 
     var body: some View {
-        Button(action: open) {
-            HStack(alignment: .top, spacing: 14) {
-                Group {
-                    if let url = item.photos?.first?.url {
-                        RemoteImage(url: url)
-                    } else {
-                        Color.paper2.overlay {
-                            CategoryArtwork(icon: item.categoryIcon, size: 34).foregroundStyle(Color.ink2)
-                        }
-                    }
-                }
-                .frame(width: Self.imageSize, height: Self.imageSize)
-                .clipShape(RoundedRectangle(cornerRadius: Self.imageRadius, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).type(.bodyStrong).lineLimit(2).multilineTextAlignment(.leading)
-                    // Which ayuntamiento it was raised with matters as much as the topic.
-                    Text("\(item.categoryName) · \(item.municipalityName) · \(item.createdAt.relativeText)").type(.callout, .ink3).lineLimit(2)
-                    if showsStatus { StatusBadge(status: item.statusValue).padding(.top, 2) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .top, spacing: 10) {
+            PublicProfileButton(name: item.openedBy, image: item.openedByImage) {
+                PersonAvatar(name: item.openedBy, image: item.openedByImage, size: 40)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .topLeading)
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 2) {
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.openedBy ?? L10n.Traffic.resident).type(.bodyStrong)
+                        Text([item.municipalityName, item.createdAt.relativeText].joined(separator: " · "))
+                            .type(.caption, .ink3)
+                        Text(item.title).type(.body).padding(.vertical, 2)
+                        Text(([item.categoryName] + (showsStatus ? [item.statusValue.label] : [])).joined(separator: " · "))
+                            .type(.caption, .ink2)
+
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if let photos = item.photos, let photo = photos.first {
+                    RemoteImage(url: photo.url).aspectRatio(1.8, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .opensPhotos(photos.map(\.url))
+                        .padding(.top, 4)
+                }
+                PostActions(supported: item.supported, supportCount: Int(item.supportCount),
+                            replies: Int(item.responseCount), slug: item.slug, title: item.title,
+                            support: support, reply: open, more: more)
+            }
         }
-        .buttonStyle(Pressable(scale: 1))
+        .padding(.horizontal, Metrics.gutter)
+        .padding(.top, 14)
     }
 }
 
@@ -365,7 +410,7 @@ struct PostActions: View {
                 HStack(spacing: 6) {
                     Image(systemName: supported ? "heart.fill" : "heart")
                         .foregroundStyle(supported ? Color.heart : Color.ink3)
-                        .symbolEffect(.bounce, value: supported)
+                        .symbolEffect(.bounce, value: reduceMotion ? false : supported)
                     if supportCount > 0 {
                         Text("\(supportCount)").contentTransition(.numericText(value: Double(supportCount)))
                     }

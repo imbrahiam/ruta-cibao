@@ -196,6 +196,7 @@ fun Chip(
     badge: Int? = null,
     /** Off: still shown, dimmed and not tappable. */
     enabled: Boolean = true,
+    artwork: PlaceArtwork? = null,
 ) {
     val p = Ink.colors
     // On the green header: translucent white idle, solid white picked. On paper: the rest sit on
@@ -224,7 +225,8 @@ fun Chip(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = content)
+        if (artwork != null) artwork.Image(Modifier.size(25.dp))
+        else if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = content)
         Text(text, style = Type.label.copy(fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), color = content, maxLines = 1)
         // Counts are badges, never "(3)".
         if (badge != null && badge > 0) {
@@ -254,7 +256,7 @@ fun Field(
 ) {
     val p = Ink.colors
     var focused by remember { mutableStateOf(false) }
-    val ring by animateColorAsState(if (focused) p.brand else Color.Transparent, label = "ring")
+    val ring by animateColorAsState(if (focused) p.brand else p.line, label = "ring")
     val shape = RoundedCornerShape(Metrics.radiusField)
     var edit by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     val shown = if (edit.text == value) edit else edit.copy(text = value, selection = TextRange(value.length))
@@ -280,8 +282,7 @@ fun Field(
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }, onSearch = { onDone?.invoke() }, onGo = { onDone?.invoke() }),
         decorationBox = { inner ->
             Row(
-                // Resting: the quiet fill. Typing: white with the green outline.
-                Modifier.background(if (focused) p.paper else p.paper2, shape).border(1.5.dp, ring, shape).padding(horizontal = 16.dp, vertical = 15.dp).defaultMinSize(minHeight = 22.dp),
+                Modifier.background(p.card, shape).border(if (focused) 1.75.dp else 1.dp, ring, shape).padding(horizontal = 16.dp, vertical = 14.dp).defaultMinSize(minHeight = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = if (maxLines == 1) Alignment.CenterVertically else Alignment.Top,
             ) {
@@ -318,16 +319,23 @@ fun Avatar(name: String?, size: Dp = 40.dp) {
     }
 }
 
-/** A state: a glyph in the state's colour and its word on a soft wash of it (white over photos). */
+/** A state: a glyph in the state's colour and its word; frosted dark capsule over photos. */
 @Composable
 fun StatusTag(text: String, color: Color = Ink.colors.ink3, icon: ImageVector? = null, solid: Boolean = false) {
+    val bg = if (solid) Color.Black.copy(alpha = 0.56f) else color.copy(alpha = 0.13f)
+    val iconTint = if (solid) androidx.compose.ui.graphics.lerp(color, Color.White, 0.35f) else color
+    val labelTint = if (solid) Color.White else Ink.colors.ink
     Row(
-        Modifier.height(24.dp).background(if (solid) Color.White else color.copy(alpha = 0.12f), CircleShape).padding(horizontal = 9.dp),
+        Modifier.height(26.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .then(if (solid) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape) else Modifier)
+            .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(12.dp), tint = color)
-        Text(text, style = Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = Ink.colors.ink, maxLines = 1)
+        if (icon != null) Icon(icon, null, Modifier.size(12.dp), tint = iconTint)
+        Text(text, style = Type.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = labelTint, maxLines = 1)
     }
 }
 
@@ -401,7 +409,7 @@ fun BoneLine(width: Dp, lineHeight: Dp = 22.dp, barHeight: Dp = 13.dp) {
     Box(Modifier.height(lineHeight), contentAlignment = Alignment.CenterStart) { Bone(Modifier.widthIn(max = width).fillMaxWidth().height(barHeight)) }
 }
 
-/** Empty, offline or failed: one glyph (or the mark), one line, one way forward. */
+/** Empty, offline or failed: a composed medallion, clear hierarchy, and one crisp next step. */
 @Composable
 fun StateView(title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, message: String? = null, action: String? = null, prominent: Boolean = false, onAction: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(32.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -468,14 +476,15 @@ fun Page(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {
     }
 }
 
-/** Rows that belong together, on one card with a hairline ring. */
+/** Rows that belong together, on one crisp elevated card with a subtle hairline border. */
 @Composable
 fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(Metrics.radiusCard)
-    Column(modifier.fillMaxWidth().clip(shape).background(Ink.colors.paper2), content = content)
+    val p = Ink.colors
+    val shape = RoundedCornerShape(20.dp)
+    Column(modifier.fillMaxWidth().clip(shape).background(p.card).border(1.dp, p.line, shape), content = content)
 }
 
-/** One line of a group: a thin glyph, a title, an optional value, and where it leads. */
+/** One line of a group: a tinted circular glyph badge, a title, an optional value, and where it leads. */
 @Composable
 fun RowLabel(
     title: String,
@@ -514,12 +523,15 @@ fun FormLabel(text: String, problem: Boolean = false) {
 /** A quiet in-page notice: one glyph, a line, and its explanation. */
 @Composable
 fun Notice(icon: ImageVector, title: String, message: String? = null) {
-    Row(Modifier.fillMaxWidth().background(Ink.colors.paper2, RoundedCornerShape(Metrics.radiusField)).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, Modifier.size(18.dp), tint = Ink.colors.ink2)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = Type.label, color = Ink.colors.ink)
-            if (message != null) Text(message, style = Type.callout, color = Ink.colors.ink3)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = Ink.colors.brandDeep)
+            Text(title, style = Type.bodyStrong, color = Ink.colors.ink)
         }
+        if (message != null) Text(message, style = Type.callout, color = Ink.colors.ink2)
     }
 }
 

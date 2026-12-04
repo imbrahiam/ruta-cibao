@@ -7,9 +7,12 @@ final class OfflineScheduler {
     static let shared = OfflineScheduler()
     private let identifier = "do.rutacibao.offline-sync"
     private var graph: AppGraph?
+    private var registered = false
 
     func register(graph: AppGraph) {
         self.graph = graph
+        guard !registered else { return }
+        registered = true
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
             Task { @MainActor in self?.run(task) }
         }

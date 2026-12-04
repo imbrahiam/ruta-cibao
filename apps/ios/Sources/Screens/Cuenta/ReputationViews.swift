@@ -181,23 +181,23 @@ enum PersonTone {
 
     var fill: Color {
         switch self {
-        case .clay: Color.solid(0xF7E3D9)
-        case .sea: Color.solid(0xDDE8F4)
+        case .clay: Color.adaptive(light: 0xF7E3D9, dark: 0x3D261D)
+        case .sea: Color.adaptive(light: 0xDDE8F4, dark: 0x1E2F42)
         case .pine: Color.brandSoft
-        case .sun: Color.solid(0xF6ECD2)
-        case .plum: Color.solid(0xECE3F3)
-        case .teal: Color.solid(0xDCEEEC)
+        case .sun: Color.adaptive(light: 0xF6ECD2, dark: 0x3A311A)
+        case .plum: Color.adaptive(light: 0xECE3F3, dark: 0x30243D)
+        case .teal: Color.adaptive(light: 0xDCEEEC, dark: 0x1C3532)
         }
     }
 
     var ink: Color {
         switch self {
-        case .clay: Color.solid(0xA44E2C)
-        case .sea: Color.solid(0x2C5D8F)
+        case .clay: Color.adaptive(light: 0xA44E2C, dark: 0xF2B298)
+        case .sea: Color.adaptive(light: 0x2C5D8F, dark: 0x9BC4EE)
         case .pine: Color.brandDeep
-        case .sun: Color.solid(0x8A6410)
-        case .plum: Color.solid(0x6A4A9E)
-        case .teal: Color.solid(0x2D706A)
+        case .sun: Color.adaptive(light: 0x8A6410, dark: 0xEED28C)
+        case .plum: Color.adaptive(light: 0x6A4A9E, dark: 0xCBB1EE)
+        case .teal: Color.adaptive(light: 0x2D706A, dark: 0x90D5CD)
         }
     }
 }
@@ -302,13 +302,6 @@ struct BadgeSeal: View {
     var body: some View {
         ZStack {
             Seal().fill(badge.earned ? Color.brand : Color.paper3)
-            if !badge.earned {
-                Circle()
-                    .trim(from: 0, to: CGFloat(badge.fraction))
-                    .stroke(Color.brand, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .padding(size * 0.1)
-            }
             Image(systemName: badge.id.symbol)
                 .font(.system(size: size * 0.32, weight: .semibold))
                 .foregroundStyle(badge.earned ? Color.onInk : Color.ink3)
@@ -328,54 +321,17 @@ struct ProfileHero: View {
     let place: String?
     let residencyVerified: Bool
     let reputation: Reputation?
-    var editProfile: (() -> Void)?
-    var changePhoto: (() -> Void)?
-    var savingPhoto = false
     let explainResident: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottomLeading) {
                 band.frame(height: 84)
-                Group {
-                    if let changePhoto {
-                        Button(action: changePhoto) {
-                            avatar.overlay(alignment: .bottomLeading) {
-                                Image(systemName: "camera.fill")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color.ink)
-                                    .frame(width: 26, height: 26)
-                                    .background(Color.paper, in: Circle())
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L10n.Profile.changePhoto)
-                        .disabled(savingPhoto)
-                    } else {
-                        avatar
-                    }
-                }
-                .offset(y: 46)
-            }
-            .overlay(alignment: .topTrailing) {
-                if let editProfile {
-                    Button(action: editProfile) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.ink)
-                            .frame(width: 36, height: 36)
-                            .background(Color.paper, in: Circle())
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(Pressable())
-                    .accessibilityLabel(L10n.Reputation.editProfile)
-                    .padding(8)
-                }
+                avatar.offset(y: 46)
             }
             .zIndex(1)
 
-            VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Text(name ?? " ").type(.title).multilineTextAlignment(.center)
                     if residencyVerified {
@@ -396,31 +352,13 @@ struct ProfileHero: View {
                 }
             }
             .padding(.top, 56)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 12)
         }
-        .background(Color.paper2)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusPanel, style: .continuous))
     }
 
-    /// A sage band with a few pine contour lines: a nod to the map, nothing to read.
     private var band: some View {
-        Color.brandSoft
-            .overlay {
-                Canvas { context, size in
-                    for index in 0..<6 {
-                        let y = size.height * (0.15 + CGFloat(index) * 0.17)
-                        var line = Path()
-                        line.move(to: CGPoint(x: -20, y: y))
-                        line.addCurve(
-                            to: CGPoint(x: size.width + 20, y: y - 14),
-                            control1: CGPoint(x: size.width * 0.3, y: y - 26),
-                            control2: CGPoint(x: size.width * 0.65, y: y + 22)
-                        )
-                        context.stroke(line, with: .color(Color.brand.opacity(0.16)), lineWidth: 1.2)
-                    }
-                }
-            }
+        RoundedRectangle(cornerRadius: Metrics.radiusField).fill(Color.brand)
             .accessibilityHidden(true)
     }
 
@@ -428,9 +366,6 @@ struct ProfileHero: View {
         PersonAvatar(name: name, image: image, size: 92)
             .padding(2)
             .background(Color.paper, in: Circle())
-            .overlay {
-                if savingPhoto { ProgressView().padding(10).background(Color.paper, in: Circle()) }
-            }
             .overlay(alignment: .bottomTrailing) {
                 if let rank = reputation?.rank {
                     RankEmblem(rank: rank, size: 32, ring: true)
@@ -506,7 +441,8 @@ struct RankCard: View {
             .buttonStyle(Pressable())
         }
         .padding(18)
-        .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
         .onAppear { withAnimation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.15).delay(0.15)) { shown = true } }
     }
 
@@ -599,7 +535,8 @@ struct BadgesCard: View {
             }
         }
         .padding(18)
-        .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
     }
 }
 
@@ -774,7 +711,10 @@ struct BadgeSheet: View {
         .presentationDetents([.height(400)])
         .presentationCornerRadius(Metrics.radiusPanel)
         .sensoryFeedback(.success, trigger: settled && badge.earned)
-        .onAppear { withAnimation(.spring(duration: 0.55, bounce: 0.4)) { settled = true } }
+        .onAppear {
+            if reduceMotion { settled = true }
+            else { withAnimation(.spring(duration: 0.55, bounce: 0.4)) { settled = true } }
+        }
     }
 }
 
