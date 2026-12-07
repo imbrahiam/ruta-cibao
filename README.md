@@ -124,11 +124,11 @@ desk use `apps/web/public/brand/mark.svg`.
 | `bun run dev` / `build` | Web server / production build |
 | `bun run worker` | Background jobs |
 | `bun run services:up` / `services:down` | Local Postgres and object storage (Docker) |
-| `bun run check` | Typecheck, lint, docs, quality gates and unit tests in one go |
+| `bun run check` | Typecheck, lint, docs, quality and convention gates and unit tests in one go |
 | `bun run typecheck` / `lint` / `lint:fix` | TypeScript / Biome (`lint:fix` also formats) |
 | `bun run test` | Unit tests |
 | `bun run test:db` | Every suite, against a throwaway `<db>_tests` database and `<bucket>-tests` bucket |
-| `bun run check:docs` / `check:quality` | Docs that name missing things / the quality matrix |
+| `bun run check:docs` / `check:quality` / `check:conventions` | Docs that name missing things / the quality matrix / oRPC pin, no JSX copy, forward-only migrations |
 | `bun run db:generate` / `db:migrate` / `db:studio` | Write / apply / browse migrations and data |
 | `bun run db:seed` / `db:seed:demo` | Base catalogue / demo accounts and content |
 | `bun run db:boundaries` / `db:roads` | Municipal outlines / OSM road network |

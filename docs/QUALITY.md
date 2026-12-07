@@ -181,6 +181,7 @@ bun run lint
 bun run test
 bun run check:docs
 bun run check:quality
+bun run check:conventions
 ```
 
 The integration suites need a disposable local database and object store:

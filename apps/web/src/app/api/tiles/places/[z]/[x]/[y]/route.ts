@@ -4,6 +4,7 @@ import {
   placesTile,
   type TileCoordinates,
 } from "@/lib/tiles";
+import { PLACES_TILES_TAG } from "@/modules/places/map-layer";
 
 /**
  * The citizen map layer, as vector tiles.
@@ -15,8 +16,6 @@ import {
  * `revalidateTag("places-tiles")`, so a newly approved place appears without
  * anyone waiting out a timer, and nothing is recomputed in between.
  */
-export const PLACES_TILES_TAG = "places-tiles";
-
 async function tile(coordinates: TileCoordinates) {
   "use cache";
   cacheTag(PLACES_TILES_TAG);

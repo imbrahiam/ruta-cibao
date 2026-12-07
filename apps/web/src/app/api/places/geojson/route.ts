@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
-import { db } from "@/db";
-import { categories, places } from "@/db/schema";
-import { placeThumbnail, thumbnailSelection } from "@/modules/places/thumbnail";
+import {
+  PLACES_GEOJSON_TAG,
+  publishedPlacesGeoJson,
+} from "@/modules/places/map-layer";
 
 /**
  * Every published place, as GeoJSON.
@@ -13,59 +13,12 @@ import { placeThumbnail, thumbnailSelection } from "@/modules/places/thumbnail";
  * tagged, rather than a pyramid of vector tiles. The tile endpoint still exists
  * and is still the answer if this ever outgrows one payload.
  */
-export const PLACES_GEOJSON_TAG = "places-geojson";
-
 async function collection() {
   "use cache";
   cacheTag(PLACES_GEOJSON_TAG);
   cacheLife("hours");
 
-  const rows = await db
-    .select({
-      id: places.id,
-      slug: places.slug,
-      name: places.name,
-      location: places.location,
-      categoryId: places.categoryId,
-      municipalityId: places.municipalityId,
-      color: categories.color,
-      icon: categories.icon,
-      categoryName: categories.name,
-      ...thumbnailSelection,
-    })
-    .from(places)
-    .innerJoin(categories, eq(categories.id, places.categoryId))
-    .where(eq(places.status, "published"));
-
-  return {
-    type: "FeatureCollection" as const,
-    features: await Promise.all(
-      rows.map(async (row) => {
-        const thumbnail = await placeThumbnail(row);
-        return {
-          type: "Feature" as const,
-          id: row.id,
-          geometry: {
-            type: "Point" as const,
-            coordinates: [row.location.x, row.location.y],
-          },
-          properties: {
-            id: row.id,
-            slug: row.slug,
-            name: row.name,
-            category: row.categoryId,
-            categoryName: row.categoryName,
-            municipality: row.municipalityId,
-            color: row.color,
-            icon: row.icon,
-            thumb: thumbnail.thumbnailUrl,
-            thumbnailUrl: thumbnail.thumbnailUrl,
-            thumbnailSource: thumbnail.thumbnailSource,
-          },
-        };
-      }),
-    ),
-  };
+  return publishedPlacesGeoJson();
 }
 
 export async function GET() {

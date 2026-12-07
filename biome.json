@@ -69,6 +69,74 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "packages/*/src/**",
+        "packages/*/scripts/**",
+        "scripts/**/*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["kebab-case"],
+                "requireAscii": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/app/**",
+        "apps/web/src/components/**",
+        "apps/web/src/hooks/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@/db": "Pages, routes and components do not query the database; put the query in apps/web/src/modules/<context>/ and call that.",
+                  "drizzle-orm": "Pages, routes and components do not query the database; put the query in apps/web/src/modules/<context>/ and call that."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/modules/**", "apps/web/src/db/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@/app/**",
+                      "@/components/**",
+                      "@/hooks/**",
+                      "@/orpc/**"
+                    ],
+                    "message": "Domain modules and the schema sit below the UI and the API; move what they need from there into the module."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

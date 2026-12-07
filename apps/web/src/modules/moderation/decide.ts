@@ -10,8 +10,6 @@ import type {
 import { appTargetHref } from "@ruta/shared/app-target";
 import { and, eq } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
-import { PLACES_GEOJSON_TAG } from "@/app/api/places/geojson/route";
-import { PLACES_TILES_TAG } from "@/app/api/tiles/places/[z]/[x]/[y]/route";
 import {
   businessClaims,
   categories,
@@ -37,6 +35,10 @@ import {
   revokeOfflineSnapshots,
   scheduleOfflineSnapshotRebuild,
 } from "@/modules/offline/snapshot";
+import {
+  PLACES_GEOJSON_TAG,
+  PLACES_TILES_TAG,
+} from "@/modules/places/map-layer";
 import { resolveContentTarget } from "@/modules/safety/targets";
 import { TRAFFIC_CHANNEL } from "@/modules/traffic/report-traffic";
 

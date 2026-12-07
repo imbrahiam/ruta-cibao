@@ -264,6 +264,7 @@ if (tagAt === -1) {
     "bun run build",
     "bun run check:quality",
     "bun run check:docs",
+    "bun run check:conventions",
   ]) {
     if (!beforeTag.includes(gate)) {
       fail("scripts/ops/release.sh", `tags without running \`${gate}\``);

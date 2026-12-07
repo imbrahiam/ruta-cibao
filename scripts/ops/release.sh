@@ -37,6 +37,8 @@ echo "==> documentation"
 bun run check:docs
 echo "==> quality"
 bun run check:quality
+echo "==> conventions"
+bun run check:conventions
 
 echo "==> restore rehearsal"
 infra/backup/restore-rehearsal.sh
