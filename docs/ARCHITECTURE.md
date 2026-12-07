@@ -363,11 +363,10 @@ is a convenience that can be regenerated at any time.
 
 ## The phone map
 
-The public map lives in the native app. It is `react-native-maps`,
-with Google Maps on both platforms by default and Apple Maps as an iOS-only
-alternative (`EXPO_PUBLIC_MAP_PROVIDER=apple`). The app draws places, routes and
-traffic from first-party GeoJSON and vector tiles served by this API, so the
-basemap provider is replaceable without touching the data layer.
+The public map lives in the native apps: MapKit on iOS, Google Maps on Android
+(see [NATIVE.md](NATIVE.md#maps)). The apps draw places, routes and traffic from
+first-party GeoJSON and vector tiles served by this API, so the basemap provider
+is replaceable without touching the data layer.
 
 `/api/tiles/*` renders Mapbox Vector Tiles with `ST_AsMVT` in Postgres. The
 offline snapshot job publishes a versioned artifact the app downloads on

@@ -8,8 +8,8 @@
  * so they can run on every pull request:
  *
  *   - `bun run <name>` must be a root script.
- *   - `NAME_WITH_UNDERSCORES` in backticks must be an env var the code reads,
- *     or one documented in .env.example.
+ *   - `NAME_WITH_UNDERSCORES` (or `NAME=value`) in backticks must be an env
+ *     var the web, native or infra code reads, or one in .env.example.
  *   - a relative Markdown link must resolve.
  *   - a backticked repo path must exist.
  *   - a backticked migration number must have a migration file.
@@ -94,14 +94,27 @@ const infraSource = (
   )
 ).join("\n");
 
-const codeSource = `${appSource}\n${infraSource}`;
+// The native apps read their own build settings and simulator hooks.
+const nativeFiles: string[] = [];
+for (const base of ["apps/ios", "apps/android", "packages/kmp"]) {
+  for await (const file of new Bun.Glob("**/*.{swift,kt,kts,yml,xml}").scan({
+    cwd: path.join(root, base),
+  })) {
+    nativeFiles.push(`${base}/${file}`);
+  }
+}
+const nativeSource = (
+  await Promise.all(nativeFiles.map((file) => read(file).catch(() => "")))
+).join("\n");
+
+const codeSource = `${appSource}\n${infraSource}\n${nativeSource}`;
 
 const docs = [
   "README.md",
   ...(await readdir(path.join(root, "docs"))).map((file) => `docs/${file}`),
 ].filter((file) => file.endsWith(".md"));
 
-const ENV_TOKEN = /`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`/g;
+const ENV_TOKEN = /`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?:=[^`]*)?`/g;
 const SCRIPT_TOKEN = /bun run ([a-zA-Z0-9:_./-]+)/g;
 const LINK_TOKEN = /\[[^\]]*\]\(([^)\s]+)\)/g;
 const PATH_TOKEN = /`((?:apps|packages|scripts|infra|docs|native)\/[^`\s]+)`/g;
@@ -159,7 +172,8 @@ for (const file of docs) {
     for (const match of line.matchAll(ENV_TOKEN)) {
       const name = match[1];
       if (!name || envKeys.has(name)) continue;
-      if (codeSource.includes(name)) continue;
+      // simctl strips this prefix before the app reads the variable.
+      if (codeSource.includes(name.replace(/^SIMCTL_CHILD_/, ""))) continue;
       report(
         file,
         lineNumber,

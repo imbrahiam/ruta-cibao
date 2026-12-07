@@ -170,35 +170,25 @@ Every iOS hook below can also be passed as a launch argument (`-RUTA_DEBUG_TAB a
 drivers that cannot set the environment; `DebugHook.value` reads both and returns nil in Release.
 
 - `SIMCTL_CHILD_RUTA_DEBUG_SESSION="better-auth.session_token=…"` seeds the session.
-- `SIMCTL_CHILD_RUTA_DEBUG_TAB=map|consultations|contributions|account` opens a tab.
-- `SIMCTL_CHILD_RUTA_DEBUG_SLUG=<slug>` opens a consultation; `SIMCTL_CHILD_RUTA_DEBUG_COMPOSE=search` opens map search;
-  `SIMCTL_CHILD_RUTA_DEBUG_SCROLL=bottom` opens scroll views at their end (tab-bar clearance check).
-- `SIMCTL_CHILD_RUTA_DEBUG_COMPOSE=consultation|traffic|place` opens a form; `claim|edit` opens the business form on a place sheet
-  (open the sheet with `xcrun simctl openurl booted rutacibao-dev://s/place/<slug>`).
-- `SIMCTL_CHILD_RUTA_DEBUG_TRAFFIC=select|still` opens the first road report that isn't yours (needs the session hook for `still`),
-  and `still` also answers "Sigue ahí" after 5 s. Android: `adb shell am start ... --es ruta_debug_traffic select|still`.
-
-- `SIMCTL_CHILD_RUTA_DEBUG_TAB=gestion` opens Cuenta with Gestión (staff only) pushed. `SIMCTL_CHILD_RUTA_DEBUG_STEPUP=1` shows the
-  second-factor sheet (the local demo staff skip the step-up on the server). `SIMCTL_CHILD_RUTA_DEBUG_GESTION=approve|reject|remove|respond` with
-  `..._GESTION_KIND=<place|photo|claim|traffic|consultation|contentReport|placeReport>` decides the first card of that kind (a reject
-  also takes `..._GESTION_NOTE=<text>` and `..._GESTION_SEND=1`); `=report` opens the latest weekly PDF.
-  `SIMCTL_CHILD_RUTA_DEBUG_REPLY=<text>` (+ `..._REPLY_SEND=1`) fills and sends the staff reply on an open consultation.
+- `SIMCTL_CHILD_RUTA_DEBUG_TAB=map|consultations|contributions|account|gestion` opens a tab (`gestion` opens Cuenta
+  with Gestión pushed, staff only).
+- `SIMCTL_CHILD_RUTA_DEBUG_SLUG=<slug>` opens a consultation.
+- `SIMCTL_CHILD_RUTA_DEBUG_COMPOSE=consultation|traffic|place` opens a form; `search` opens map search, `inbox` opens
+  Aportes on Avisos, `primer` replays the welcome, and `offline` with `..._TAB=account` opens the offline settings.
+  (Open a place sheet with `xcrun simctl openurl booted rutacibao-dev://s/place/<slug>`.)
+- `SIMCTL_CHILD_RUTA_DEBUG_OFFLINE=1` starts with every API call failing like a dropped connection (iOS has no way to cut the
+  simulator's network). Flip it at runtime with `xcrun simctl openurl booted rutacibao-dev://debug/offline|online`, and use
+  `.../debug/download` (offline bundle) and `.../debug/sync` (flush the outbox). Android uses `adb shell svc wifi|data disable|enable`.
 
   Android: `adb shell am start -n do.rutacibao.app.dev/rutacibao.android.MainActivity --es ruta_debug_tab gestion|contributions|account`
   (`gestion` opens Cuenta with Gestión pushed), `--es ruta_debug_compose inbox` opens Aportes on Avisos, `--es ruta_debug_stepup 1`
-  shows the second-factor sheet on Gestión, `--es ruta_debug_slug <slug>` opens a consultation. The session is seeded from a file instead
+  shows the second-factor sheet on Gestión, `--es ruta_debug_slug <slug>` opens a consultation, and
+  `--es ruta_debug_notification <payload>` shows a synthetic push. The session is seeded from a file instead
   of an extra, because the graph reads it in `Application.onCreate` before any intent exists: write
   `better-auth.session_token=…` to `files/debug-session` with `adb push` to `/data/local/tmp` and `run-as do.rutacibao.app.dev cp`.
 
 Simulator builds sign ad hoc (`CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -`), because the Keychain
 refuses unsigned apps.
-
-- `SIMCTL_CHILD_RUTA_DEBUG_OFFLINE=1` starts with every API call failing like a dropped connection (iOS has no way to cut the
-  simulator's network). Flip it at runtime with `xcrun simctl openurl booted rutacibao-dev://debug/offline|online`, and use
-  `.../debug/download` (offline bundle) and `.../debug/sync` (flush the outbox). Android uses `adb shell svc wifi|data disable|enable`.
-- `SIMCTL_CHILD_RUTA_DEBUG_FORM=send` submits the open form: traffic (first kind, Sabaneta), or the consultation composer, which also
-  takes `SIMCTL_CHILD_RUTA_DEBUG_PHOTOS=/a.jpg,/b.jpg` (the system photo picker can't be driven). `SIMCTL_CHILD_RUTA_DEBUG_PLACE=exists|gone|report`
-  answers or opens the report form on the place sheet, and `..._PLACE_SEND=1` sends the report.
 
 ## Gestión actions
 
