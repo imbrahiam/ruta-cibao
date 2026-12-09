@@ -402,6 +402,17 @@ Both place imports read snapshots committed under `scripts/db/sources/content/`,
 network. They never change a place a resident submitted. Each script's header says how to refresh
 its snapshot from the source.
 
+Routes are published by a person, so their two imports run after section 9.1, with the user id
+the grant command printed for a moderator or administrator:
+
+```bash
+rc run --rm migrate bun run scripts/db/import-osm-route.ts --staff-user-id=REPLACE_ME       # Camino Los Cacaos
+rc run --rm migrate bun run scripts/db/import-landmark-routes.ts --staff-user-id=REPLACE_ME # park to landmark, by road
+```
+
+Both follow OpenStreetMap geometry. Neither certifies a route as safe: time and difficulty are
+estimated from distance alone, and the review note of each route says so.
+
 The road import downloads from Overpass and may be retried after a timeout.
 Boundary import uses the reviewed GeoJSON in the repository. To refresh it
 deliberately from OSM, run `bun run scripts/db/fetch-boundaries.ts`, review the

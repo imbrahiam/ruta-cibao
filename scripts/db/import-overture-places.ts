@@ -47,7 +47,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, pool } from "@/db";
 import { auditEvents, categories, municipalities, places } from "@/db/schema";
-import { haversineMeters, slugify } from "./import-osm-content";
+import { haversineMeters, slugify } from "./place-matching";
 
 const SNAPSHOT = new URL(
   "./sources/content/santiago-rodriguez-overture-places.json",

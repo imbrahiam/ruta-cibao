@@ -47,6 +47,7 @@ import {
   places,
 } from "@/db/schema";
 import { env } from "@/lib/env";
+import { haversineMeters, slugify } from "./place-matching";
 
 const PLACES_SNAPSHOT = new URL(
   "./sources/content/santiago-rodriguez-osm-places.geojson",
@@ -142,25 +143,6 @@ export const SEEDED_PLACES = [
   },
 ] as const;
 
-export function haversineMeters(
-  lon1: number,
-  lat1: number,
-  lon2: number,
-  lat2: number,
-): number {
-  const R = 6371000;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
 export function isDuplicateOfSeeded(
   name: string,
   categoryId: string,
@@ -236,17 +218,6 @@ export function osmUuid(
 
   const hex = hash.toString("hex", 0, 16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
-export function slugify(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
 }
 
 /** Fuel retailers operating in the Dominican Republic. */
