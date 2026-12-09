@@ -138,7 +138,7 @@ private struct ShellContent: View {
         }
         // Native Liquid Glass tab bar: brand green on the active tab, recedes on scroll.
         .tint(.brand)
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizesOnScroll()
         .tabViewStyle(.sidebarAdaptable)
         .sensoryFeedback(.selection, trigger: chrome.tab)
         .environment(chrome)

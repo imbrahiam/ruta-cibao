@@ -203,7 +203,7 @@ private struct OwnProfilePage: View {
             .padding(.vertical, 16)
             .readable()
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)
+        .hardTopScrollEdge()
         .navigationTitle(L10n.Account.profile)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

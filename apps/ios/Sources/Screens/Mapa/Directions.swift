@@ -12,6 +12,15 @@ struct ExternalDirectionsButton: View {
 
     private var destination: String { "\(coordinate.latitude),\(coordinate.longitude)" }
 
+    /// `MKPlacemark` is deprecated from iOS 26, where the location initializer replaces it.
+    private func mapItem() -> MKMapItem {
+        if #available(iOS 26.0, *) {
+            MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+        } else {
+            MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+        }
+    }
+
     var body: some View {
         Button { choosing = true } label: {
             Label(title, systemImage: "arrow.triangle.turn.up.right.diamond")
@@ -23,7 +32,7 @@ struct ExternalDirectionsButton: View {
                     // iOS forwards this scheme to the user's default navigation app where supported.
                     if let url = URL(string: "geo-navigation:///directions?destination=\(destination)"),
                        await UIApplication.shared.open(url) { return }
-                    let item = MKMapItem(location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude), address: nil)
+                    let item = mapItem()
                     item.name = name
                     _ = item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
                 }

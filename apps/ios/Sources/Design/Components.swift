@@ -107,7 +107,8 @@ struct IconButton: View {
     }
 }
 
-/// Interactive Liquid Glass with an opaque fallback when Reduce Transparency is enabled.
+/// Interactive Liquid Glass on iOS 26 and later, a system material with a hairline before it, and
+/// an opaque surface when Reduce Transparency is enabled.
 private struct GlassSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -117,8 +118,12 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
             content
                 .background(Color.card, in: shape)
                 .overlay(shape.strokeBorder(Color.line, lineWidth: 1))
-        } else {
+        } else if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.line.opacity(0.6), lineWidth: 0.5))
         }
     }
 }
@@ -126,6 +131,27 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
 extension View {
     func glassSurface<S: InsettableShape>(in shape: S) -> some View {
         modifier(GlassSurface(shape: shape))
+    }
+
+    /// A solid top edge under the bar buttons, so scrolled text does not show through them. Before
+    /// iOS 26 the navigation bar draws its own background on scroll and needs nothing.
+    @ViewBuilder
+    func hardTopScrollEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+    }
+
+    /// The tab bar recedes on scroll where the system supports it (iOS 26 and later).
+    @ViewBuilder
+    func tabBarMinimizesOnScroll() -> some View {
+        if #available(iOS 26.0, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
     }
 }
 
@@ -813,7 +839,7 @@ struct Page<Content: View, Trailing: View>: View {
                 .padding(.bottom, 28)
                 .readable()
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)
+        .hardTopScrollEdge()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { trailing } }

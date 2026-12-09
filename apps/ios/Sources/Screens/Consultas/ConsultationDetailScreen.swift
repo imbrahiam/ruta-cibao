@@ -190,7 +190,7 @@ private struct Thread: View {
             .readable()
         }
         // Text scrolls under the back and menu buttons: a solid edge keeps it from showing through.
-        .scrollEdgeEffectStyle(.hard, for: .top)
+        .hardTopScrollEdge()
         .refreshable { vm.refresh(); comments.vm.refresh() }
     }
 }

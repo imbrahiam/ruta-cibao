@@ -107,13 +107,19 @@ released API.
 | Swift interop | SKIE 0.10.16 | pinned to a Kotlin version it supports; bump them together |
 | Android UI | Compose BOM 2026.09, Material 3, Navigation 3, Maps Compose 9 | Google Maps keeps the current styled basemap |
 | Android platform | WorkManager (outbox), FCM (push) | background sync and notifications |
-| iOS UI | SwiftUI, Observation, NavigationStack, MapKit for SwiftUI | iOS 26 minimum (Liquid Glass, current MapKit) |
+| iOS UI | SwiftUI, Observation, NavigationStack, MapKit for SwiftUI | iOS 18 minimum; Liquid Glass from iOS 26 |
 | iOS platform | BGTaskScheduler, APNs | background sync and notifications |
 | iOS project | XcodeGen 2.46 | `project.yml` committed, `.xcodeproj` generated |
 | Strings | generator: `es.json` → `strings.xml` + `Localizable.xcstrings` | ICU plurals mapped to native plural rules |
 | Tokens | generator: `packages/shared/src/tokens.ts` → `Tokens.swift` + `Tokens.kt` | themes `suave`, `clasico` |
 
-Minimums: iOS 26 (Apple-silicon simulator only), Android `minSdk 26`, `compileSdk 37` (current AndroidX requires it), `targetSdk 36`.
+Minimums: iOS 18 (Apple-silicon simulator only), Android `minSdk 26`, `compileSdk 37` (current AndroidX requires it), `targetSdk 36`.
+
+iOS 18 is the floor because the tab bar is built with `Tab(value:)` and `.sidebarAdaptable`. The
+iOS 26 APIs sit behind `#available(iOS 26.0, *)`: Liquid Glass surfaces (`glassSurface`, a system
+material before 26), the hard top scroll edge (`hardTopScrollEdge`), the tab bar that recedes on
+scroll (`tabBarMinimizesOnScroll`) and the `MKMapItem` location initializer in `Directions.swift`.
+The compiler refuses an unguarded newer API, so a device build is the check.
 
 ## Maps
 
