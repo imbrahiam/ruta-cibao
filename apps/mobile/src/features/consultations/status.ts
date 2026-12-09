@@ -1,10 +1,10 @@
 import {
   CircleCheck,
-  CircleDot,
   CircleX,
+  Eye,
+  Inbox,
   type LucideIcon,
-  MessageSquareReply,
-  Search,
+  MessageCircle,
 } from "lucide-react-native";
 import type { BadgeTone } from "@/ui/tags";
 
@@ -20,9 +20,9 @@ export const STATUS_STYLE: Record<
   ConsultationStatus,
   { tone: BadgeTone; icon: LucideIcon }
 > = {
-  open: { tone: "neutral", icon: CircleDot },
-  in_review: { tone: "warning", icon: Search },
-  answered: { tone: "accent", icon: MessageSquareReply },
+  open: { tone: "neutral", icon: Inbox },
+  in_review: { tone: "warning", icon: Eye },
+  answered: { tone: "success", icon: MessageCircle },
   resolved: { tone: "success", icon: CircleCheck },
   rejected: { tone: "danger", icon: CircleX },
 };

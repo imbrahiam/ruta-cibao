@@ -49,7 +49,7 @@ export function openTarget(
       route = `/consultation/${target.ref}`;
       break;
     case "contributions":
-      route = "/contributions";
+      route = "/contributions?section=inbox";
       break;
   }
   if (replace) router.replace(route);

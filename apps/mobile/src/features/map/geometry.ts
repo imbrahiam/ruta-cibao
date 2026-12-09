@@ -21,7 +21,7 @@ export function polygonRings(
 }
 
 export function lineCoordinates(
-  path: { lng: number; lat: number }[],
+  path: ReadonlyArray<{ lng: number; lat: number }>,
 ): LatLng[] {
   return path.map((point) => ({ longitude: point.lng, latitude: point.lat }));
 }

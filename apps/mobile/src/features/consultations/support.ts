@@ -1,0 +1,99 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { useTranslations } from "use-intl";
+import { useMemberAction } from "@/features/auth/session";
+import { orpc } from "@/lib/api";
+import { haptic } from "@/ui/pressable";
+import { useToast } from "@/ui/toast";
+
+type Supportable = { id: string; supported: boolean; supportCount: number };
+
+/** Applies a support state to every cached feed page, list and detail. */
+function applySupport(
+  data: unknown,
+  id: string,
+  supported: boolean,
+  delta: number | { count: number },
+): unknown {
+  const next = (row: Supportable) =>
+    typeof delta === "number"
+      ? Math.max(0, row.supportCount + delta)
+      : delta.count;
+  const rows = (items: Supportable[]) =>
+    items.map((row) =>
+      row.id === id ? { ...row, supported, supportCount: next(row) } : row,
+    );
+  const value = data as {
+    pages?: { items: Supportable[] }[];
+    items?: Supportable[];
+  } & Partial<Supportable>;
+  if (!value || typeof value !== "object") return data;
+  if (Array.isArray(value.pages))
+    return {
+      ...value,
+      pages: value.pages.map((page) => ({ ...page, items: rows(page.items) })),
+    };
+  if (Array.isArray(value.items)) return { ...value, items: rows(value.items) };
+  if (value.id === id && typeof value.supportCount === "number") {
+    const row = value as Supportable;
+    return { ...value, supported, supportCount: next(row) };
+  }
+  return data;
+}
+
+/**
+ * Adds or withdraws your voice on a case from anywhere it is shown. The new
+ * state lands at once in the feed and the detail and is put back if the
+ * request fails; the server's count replaces ours when it answers. Signed out,
+ * it asks to sign in first.
+ */
+export function useSupport() {
+  const tc = useTranslations("common");
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const asMember = useMemberAction();
+  const key = orpc.consultations.key();
+
+  const mutation = useMutation(
+    orpc.consultations.support.mutationOptions({
+      onMutate: async ({ consultationId, supported }) => {
+        await queryClient.cancelQueries({ queryKey: key });
+        const previous = queryClient.getQueriesData({ queryKey: key });
+        queryClient.setQueriesData({ queryKey: key }, (data) =>
+          applySupport(data, consultationId, supported, supported ? 1 : -1),
+        );
+        return { previous };
+      },
+      onError: (_error, _input, context) => {
+        for (const [queryKey, data] of context?.previous ?? [])
+          queryClient.setQueryData(queryKey, data);
+        toast.show({
+          title: tc("errorTitle"),
+          body: tc("errorBody"),
+          tone: "error",
+        });
+      },
+      onSuccess: (result, input) => {
+        queryClient.setQueriesData({ queryKey: key }, (data) =>
+          applySupport(data, input.consultationId, result.supported, {
+            count: result.supportCount,
+          }),
+        );
+      },
+    }),
+  );
+
+  const toggle = useCallback(
+    (item: Supportable) =>
+      asMember(() => {
+        void haptic("light");
+        mutation.mutate({
+          consultationId: item.id,
+          supported: !item.supported,
+        });
+      }),
+    [asMember, mutation],
+  );
+
+  return { toggle, pending: mutation.isPending };
+}

@@ -93,11 +93,14 @@ function useContentActions(target: ContentTarget, onHidden?: () => void) {
 export function ContentHeaderMenu({
   target,
   onHidden,
+  onShare,
 }: {
   target: ContentTarget;
   onHidden?: () => void;
+  onShare?: () => void;
 }) {
   const t = useTranslations("safety");
+  const tc = useTranslations("common");
   const tu = useTranslations("safetyUi");
   const { report, confirmBlock } = useContentActions(target, onHidden);
   return (
@@ -107,6 +110,14 @@ export function ContentHeaderMenu({
         accessibilityLabel={tu("menuLabel")}
         title={tu("menuLabel")}
       >
+        {onShare ? (
+          <Stack.Toolbar.MenuAction
+            icon={Platform.OS === "ios" ? "square.and.arrow.up" : undefined}
+            onPress={onShare}
+          >
+            {tc("share")}
+          </Stack.Toolbar.MenuAction>
+        ) : null}
         <Stack.Toolbar.MenuAction
           icon={Platform.OS === "ios" ? "flag" : undefined}
           onPress={report}
@@ -136,16 +147,20 @@ export function ContentHeaderMenu({
 export function ContentMenu({
   target,
   onHidden,
+  onShare,
   variant = "plain",
   size,
 }: {
   target: ContentTarget;
   onHidden?: () => void;
+  /** Adds a Share row first: the post menu of a case. */
+  onShare?: () => void;
   variant?: IconButtonProps["variant"];
   size?: number;
 }) {
   const t = useTranslations("safety");
   const tu = useTranslations("safetyUi");
+  const tc = useTranslations("common");
   const { colors, scheme } = useTheme();
   const { report, confirmBlock, pending } = useContentActions(target, onHidden);
   const controlSize = Math.max(size ?? 44, Platform.OS === "android" ? 48 : 44);
@@ -169,6 +184,13 @@ export function ContentMenu({
             disabled(pending),
           ]}
         >
+          {onShare ? (
+            <NativeButton
+              label={tc("share")}
+              systemImage="square.and.arrow.up"
+              onPress={onShare}
+            />
+          ) : null}
           <NativeButton
             label={t("report.action")}
             systemImage="flag"
@@ -213,6 +235,13 @@ export function ContentMenu({
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
+          {onShare ? (
+            <DropdownMenuItem onClick={onShare}>
+              <DropdownMenuItem.Text>
+                <ComposeText>{tc("share")}</ComposeText>
+              </DropdownMenuItem.Text>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem enabled={!pending} onClick={report}>
             <DropdownMenuItem.Text>
               <ComposeText>{t("report.action")}</ComposeText>

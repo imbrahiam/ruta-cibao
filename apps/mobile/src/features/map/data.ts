@@ -2,69 +2,110 @@ import type { ApiOutputs } from "@ruta/contracts";
 import type { MunicipalBoundaries } from "@ruta/shared/boundaries";
 import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { withOfflineFallback } from "@/features/offline/fallback";
 import {
   offlineBoundaries,
   offlinePlaceCollection,
+  offlineRoutes,
 } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
-import { orpc } from "@/lib/api";
+import { api, orpc } from "@/lib/api";
 import { API_ORIGIN } from "@/lib/config";
 
 export type TrafficReport = ApiOutputs["traffic"]["active"][number];
-export type CommunityFeature = ApiOutputs["routes"]["map"]["features"][number];
+export type EcoRoute = ApiOutputs["routes"]["browse"]["items"][number];
 
 const [WEST, SOUTH, EAST, NORTH] = PROVINCE_BOUNDS;
-/** The province plus a margin, so a report on a border road is not cut off. */
-const AREA = {
+
+/**
+ * The province plus a margin, so a report on a border road is not cut off.
+ * One fixed box for a province of three towns: the payload stays small and
+ * the cache key stays the same, so an optimistic answer can edit it.
+ */
+export const TRAFFIC_INPUT = {
   west: WEST - 0.1,
   south: SOUTH - 0.1,
   east: EAST + 0.1,
   north: NORTH + 0.1,
+  limit: 200,
 };
 
-/** Live traffic reports, refreshed every minute while the map is open. */
+export const trafficQueryKey = () =>
+  orpc.traffic.active.queryKey({ input: TRAFFIC_INPUT });
+
+/**
+ * Live road notices, refreshed every minute while the map is open. Only the
+ * active ones: a road neighbours say is open again leaves the map.
+ */
 export function useTraffic(enabled: boolean) {
   const hidden = useHiddenTargets();
   const select = useCallback(
     (reports: ApiOutputs["traffic"]["active"]) =>
-      hidden.traffic.size === 0
-        ? reports
-        : reports.filter((report) => !hidden.traffic.has(report.id)),
+      reports.filter(
+        (report) => report.state === "active" && !hidden.traffic.has(report.id),
+      ),
     [hidden.traffic],
   );
   return useQuery({
-    ...orpc.traffic.active.queryOptions({ input: { ...AREA, limit: 200 } }),
+    ...orpc.traffic.active.queryOptions({ input: TRAFFIC_INPUT }),
     enabled,
-    refetchInterval: 60_000,
+    refetchInterval: enabled ? 60_000 : false,
     select,
   });
 }
 
-/** Published routes and located consultations, drawn as their own layers. */
-export function useCommunity(enabled: boolean) {
+/**
+ * Published eco routes, as the map's start pins and sheets read them. A
+ * failure leaves the map without routes; it still opens.
+ */
+export function useMapRoutes() {
   const hidden = useHiddenTargets();
   const select = useCallback(
-    (data: ApiOutputs["routes"]["map"]) =>
-      hidden.routes.size === 0 && hidden.consultations.size === 0
-        ? data
-        : {
-            ...data,
-            features: data.features.filter((feature) =>
-              feature.kind === "route"
-                ? !hidden.routes.has(feature.id)
-                : !hidden.consultations.has(feature.id),
-            ),
-          },
-    [hidden.routes, hidden.consultations],
+    (data: { items: EcoRoute[] }) =>
+      data.items.filter(
+        (route) => route.path.length > 1 && !hidden.routes.has(route.id),
+      ),
+    [hidden.routes],
   );
   return useQuery({
-    ...orpc.routes.map.queryOptions({ input: AREA }),
-    enabled,
+    // Spread: the saved copy is the same shape, not the tagged output type.
+    queryKey: [...orpc.routes.browse.queryKey({ input: { limit: 100 } })],
+    queryFn: withOfflineFallback(
+      () => api.routes.browse({ limit: 100 }),
+      async () => {
+        const items = await offlineRoutes();
+        return items.length > 0 ? { items, total: items.length } : null;
+      },
+    ),
     staleTime: 5 * 60_000,
     select,
   });
+}
+
+/** Municipality names by id, for the town fact on rows and sheets. */
+export function useMunicipalityNames(): ReadonlyMap<string, string> {
+  const query = useQuery({
+    queryKey: [...orpc.municipalities.list.queryKey()],
+    queryFn: withOfflineFallback(
+      () => api.municipalities.list(),
+      async () => {
+        const saved = await offlineBoundaries();
+        return saved
+          ? saved.features.map((feature) => ({
+              id: feature.properties.id,
+              name: feature.properties.name,
+              center: null,
+            }))
+          : null;
+      },
+    ),
+    staleTime: 24 * 60 * 60_000,
+  });
+  return useMemo(
+    () => new Map((query.data ?? []).map((item) => [item.id, item.name])),
+    [query.data],
+  );
 }
 
 /** A published place as the map layer receives it. */
@@ -136,7 +177,10 @@ export function usePlaceCollection() {
   });
 }
 
-/** The three municipal polygons plus the province outline and its outside. */
+/**
+ * The three municipal polygons plus the province outline. The map no longer
+ * draws them; the location picker reads them to name the town under its pin.
+ */
 export function useBoundaries() {
   return useQuery({
     queryKey: ["map", "boundaries"],
@@ -176,4 +220,36 @@ export function categoriesOf(
   return [...byId.values()].sort(
     (a, b) => b.count - a.count || a.name.localeCompare(b.name),
   );
+}
+
+/** A place's position as `{ lng, lat }`. */
+export function placePoint(place: PlaceFeature): { lng: number; lat: number } {
+  const [lng = 0, lat = 0] = place.geometry.coordinates;
+  return { lng, lat };
+}
+
+/** A place from its detail, for a link to a place the loaded list lacks. */
+export function placeFeatureFromDetail(
+  detail: ApiOutputs["places"]["detail"],
+): PlaceFeature {
+  return {
+    type: "Feature",
+    id: detail.id,
+    geometry: {
+      type: "Point",
+      coordinates: [detail.location.lng, detail.location.lat],
+    },
+    properties: {
+      id: detail.id,
+      slug: detail.slug,
+      name: detail.name,
+      category: detail.category.id,
+      categoryName: detail.category.name,
+      municipality: detail.municipality.id,
+      color: detail.category.color,
+      icon: detail.category.icon,
+      thumbnailUrl: detail.thumbnailUrl ?? detail.photos[0] ?? detail.imageUrl,
+      thumbnailSource: detail.thumbnailSource ?? null,
+    },
+  };
 }

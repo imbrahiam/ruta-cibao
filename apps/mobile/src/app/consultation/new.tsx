@@ -1,4 +1,5 @@
 import { isDefinedError } from "@orpc/client";
+import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import { MapPin } from "lucide-react-native";
@@ -7,23 +8,28 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { uploadConsultationPhoto } from "@/features/consultations/photos";
 import {
   setPickedLocation,
   usePickedLocation,
 } from "@/features/map/picked-location";
-import { askForPushAfterContribution } from "@/features/notifications/push";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
-import { orpc } from "@/lib/api";
+import { PhotoStrip } from "@/features/places/photo-strip";
+import { type LocalPhoto, pickPhoto } from "@/features/places/photos";
+import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Button } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
+import { StateView } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
+
+const MAX_PHOTOS = 4;
 
 /**
  * Opening a case: what, where (municipality is required, a pin is optional),
@@ -32,6 +38,7 @@ import { useToast } from "@/ui/toast";
 export default function NewConsultationScreen() {
   const t = useTranslations("consultations");
   const tc = useTranslations("common");
+  const tp = useTranslations("contribute");
   const to = useTranslations("offline");
   const { me } = useMe();
   const { colors } = useTheme();
@@ -48,48 +55,94 @@ export default function NewConsultationScreen() {
   const [body, setBody] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<LocalPhoto[]>([]);
+  const [queued, setQueued] = useState(false);
 
   useEffect(() => setPickedLocation(null), []);
+  // The person's own town is the likely address of the case.
+  useEffect(() => {
+    const options = municipalities.data ?? [];
+    setMunicipality((current) => {
+      if (current) return current;
+      if (me?.municipalityId && options.some((o) => o.id === me.municipalityId))
+        return me.municipalityId;
+      return options.length === 1 ? (options[0]?.id ?? null) : null;
+    });
+  }, [municipalities.data, me?.municipalityId]);
   useEffect(() => {
     if (picked?.municipalityId) setMunicipality(picked.municipalityId);
   }, [picked]);
 
-  const open = useMutation(
-    orpc.consultations.open.mutationOptions({
-      onSuccess: (result) => {
-        queryClient.invalidateQueries({
-          queryKey: orpc.consultations.browse.key(),
+  const open = useMutation({
+    mutationFn: async (input: OpenConsultationInput) => {
+      const result = await api.consultations.open(input);
+      // The case exists; a photo that fails must not undo it.
+      let failed = 0;
+      for (const photo of photos) {
+        try {
+          await uploadConsultationPhoto(result.id, photo);
+        } catch {
+          failed += 1;
+        }
+      }
+      return { result, failed };
+    },
+    onSuccess: ({ result, failed }) => {
+      queryClient.invalidateQueries({
+        queryKey: orpc.consultations.browse.key(),
+      });
+      if (failed > 0) {
+        toast.show({
+          title: tp("photos.failed", { count: failed }),
+          tone: "error",
         });
+      } else {
         toast.show({ title: t("opened"), body: t("openedBody") });
-        void askForPushAfterContribution();
-        router.replace(`/consultation/${result.slug}`);
-      },
-      onError: async (error, input) => {
-        if (isNetworkError(error) && me?.kind === "member" && me.userId) {
-          try {
-            await enqueueOutbox({
-              userId: me.userId,
-              procedure: "consultations.open",
-              input,
-            });
-            toast.show({
-              title: to("queuedToast"),
-              body: to("queuedToastBody"),
-            });
-            router.back();
-            return;
-          } catch {
-            // expected: a failed local save keeps the case intact in memory.
-          }
-        }
-        if (isDefinedError(error) && error.code === "MUNICIPALITY_MISMATCH") {
-          setServerError(t("mismatch"));
+      }
+      router.replace(`/consultation/${result.slug}`);
+    },
+    onError: async (error, input) => {
+      if (isNetworkError(error) && me?.kind === "member" && me.userId) {
+        try {
+          await enqueueOutbox({
+            userId: me.userId,
+            procedure: "consultations.open",
+            input,
+            photos: photos.map(({ uri, requestId: photoId }) => ({
+              uri,
+              requestId: photoId,
+            })),
+          });
+          setQueued(true);
           return;
+        } catch {
+          // expected: a failed local save keeps the case intact in memory.
         }
-        setServerError(tc("errorBody"));
-      },
-    }),
-  );
+      }
+      if (isDefinedError(error) && error.code === "MUNICIPALITY_MISMATCH") {
+        setServerError(t("mismatch"));
+        return;
+      }
+      setServerError(isNetworkError(error) ? tc("offline") : tc("errorTitle"));
+    },
+  });
+
+  const addPhoto = async (source: "camera" | "library") => {
+    try {
+      const result = await pickPhoto(source);
+      if (result.status === "denied") {
+        toast.show({
+          title: tp("photos.denied"),
+          body: tp("photos.deniedBody"),
+          tone: "info",
+        });
+      } else if (result.status === "picked") {
+        setPhotos((current) => [...current, result.photo].slice(0, MAX_PHOTOS));
+      }
+    } catch {
+      toast.show({ title: tp("photos.readError"), tone: "error" });
+    }
+  };
 
   const errors = {
     category: submitted && !category ? t("errors.category") : undefined,
@@ -118,6 +171,20 @@ export default function NewConsultationScreen() {
       location: picked ? { lng: picked.lng, lat: picked.lat } : undefined,
     });
   };
+
+  if (queued) {
+    return (
+      <View style={[styles.sent, { backgroundColor: colors.background }]}>
+        <Stack.Screen options={{ title: t("newTitle") }} />
+        <StateView
+          title={to("queuedToast")}
+          body={to("queuedToastBody")}
+          action={{ label: tc("done"), onPress: () => router.back() }}
+          prominent
+        />
+      </View>
+    );
+  }
 
   return (
     <KeyboardAwareScrollView
@@ -186,6 +253,18 @@ export default function NewConsultationScreen() {
         testID="consultation-body"
       />
 
+      <PhotoStrip
+        photos={photos}
+        max={MAX_PHOTOS}
+        onAdd={(source) => void addPhoto(source)}
+        onRemove={(photo) =>
+          setPhotos((current) =>
+            current.filter((item) => item.requestId !== photo.requestId),
+          )
+        }
+        disabled={open.isPending}
+      />
+
       <Card style={styles.location}>
         <Icon
           as={MapPin}
@@ -224,7 +303,7 @@ export default function NewConsultationScreen() {
       ) : null}
 
       <Button
-        label={t("submit")}
+        label={open.isError ? tc("retry") : t("submit")}
         loading={open.isPending}
         onPress={submit}
         block
@@ -240,5 +319,6 @@ export default function NewConsultationScreen() {
 const styles = StyleSheet.create({
   content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
   flex: { flex: 1 },
+  sent: { flex: 1, justifyContent: "center" },
   location: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
 });

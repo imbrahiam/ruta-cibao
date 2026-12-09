@@ -8,6 +8,8 @@ import {
 } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { useMemberAction } from "@/features/auth/session";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
@@ -16,24 +18,47 @@ import { radius, space, useTheme } from "@/ui/theme";
 
 type Option = {
   key: "place" | "traffic" | "consultation";
+  title: "exampleCaseTitle" | "exampleTrafficTitle" | "examplePlaceTitle";
+  body: "exampleCaseBody" | "exampleTrafficBody" | "examplePlaceBody";
   icon: LucideIcon;
+  /** The glyph's colour: brand for a case, warning for the road, sky for a place. */
+  tone: "brand" | "warning" | "locate";
   href: Href;
 };
 
 /** Every way to contribute, in one list: adding a kind means adding a row. */
 const OPTIONS: Option[] = [
-  { key: "traffic", icon: TriangleAlert, href: "/contribute/traffic" },
-  { key: "place", icon: MapPinPlus, href: "/contribute/place" },
   {
     key: "consultation",
+    title: "exampleCaseTitle",
+    body: "exampleCaseBody",
     icon: MessageSquareText,
+    tone: "brand",
     href: "/consultation/new",
+  },
+  {
+    key: "traffic",
+    title: "exampleTrafficTitle",
+    body: "exampleTrafficBody",
+    icon: TriangleAlert,
+    tone: "warning",
+    href: "/contribute/traffic",
+  },
+  {
+    key: "place",
+    title: "examplePlaceTitle",
+    body: "examplePlaceBody",
+    icon: MapPinPlus,
+    tone: "locate",
+    href: "/contribute/place",
   },
 ];
 
 export default function ContributeSheet() {
   const t = useTranslations("contribute");
+  const tc = useTranslations("contributions");
   const { colors } = useTheme();
+  const asMember = useMemberAction();
   return (
     <View style={[styles.sheet, { backgroundColor: colors.background }]}>
       <SheetHeader title={t("title")} lede={t("lede")} />
@@ -42,26 +67,32 @@ export default function ContributeSheet() {
           <PressableScale
             key={option.key}
             testID={`contribute-${option.key}`}
-            onPress={() => {
-              router.back();
-              router.push(option.href);
-            }}
+            onPress={() =>
+              // Signed out, sign-in comes first and the chosen form follows it.
+              asMember(() => {
+                router.back();
+                router.push(option.href);
+              })
+            }
             haptic="light"
             scaleTo={0.98}
             accessibilityRole="button"
-            accessibilityLabel={`${t(`${option.key}.title`)}. ${t(`${option.key}.body`)}`}
+            accessibilityLabel={`${tc(option.title)}. ${tc(option.body)}`}
             style={[
               styles.option,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
             ]}
           >
-            <View style={[styles.icon, { backgroundColor: colors.elevated }]}>
-              <Icon as={option.icon} size={22} color={colors.text} />
-            </View>
+            <GlyphDisc
+              icon={option.icon}
+              size={46}
+              tint={option.tone === "brand" ? "brand" : "neutral"}
+              tone={option.tone === "brand" ? undefined : colors[option.tone]}
+            />
             <View style={styles.text}>
-              <Text variant="headline">{t(`${option.key}.title`)}</Text>
+              <Text variant="headline">{tc(option.title)}</Text>
               <Text variant="subhead" tone="secondary">
-                {t(`${option.key}.body`)}
+                {tc(option.body)}
               </Text>
             </View>
             <Icon as={ChevronRight} size={18} color="textDisabled" />
@@ -87,13 +118,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  icon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
   },
   text: { flex: 1, gap: 2 },
 });

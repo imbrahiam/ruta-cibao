@@ -1,7 +1,6 @@
 import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import {
   forwardRef,
-  type ReactNode,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -10,109 +9,114 @@ import {
   useState,
 } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
-import MapView, { Marker, Polygon, type Region } from "react-native-maps";
-import Supercluster from "supercluster";
-import { mapPalettes, palettes, type Scheme, useThemeId } from "@/ui/theme";
+import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import { useReducedMotion } from "react-native-reanimated";
+import { PIN_TONES, palettes, type Scheme, useThemeId } from "@/ui/theme";
 import { basemapProps, usesGoogleMaps } from "./basemap";
-import type { Boundaries, PlaceCollection, PlaceFeature } from "./data";
+import type { EcoRoute, PlaceFeature, TrafficReport } from "./data";
+import { declutter, spaced } from "./declutter";
+import { lineCoordinates, regionAt, zoomForRegion } from "./geometry";
 import {
-  boundsRegion,
-  polygonRings,
-  regionAt,
-  regionBounds,
-  zoomForRegion,
-} from "./geometry";
-import { AreaLabel, ClusterBubble, PlaceDot } from "./markers";
-import { SelectedPin } from "./selected-pin";
+  PlacePin,
+  pinAnchor,
+  placePinSize,
+  RouteStartPin,
+  StopDisc,
+} from "./markers";
+import { TrafficLayer, trafficMarkerPoints } from "./traffic-layer";
+import type { TrailStop } from "./trail-stops";
 
-export type Padding = {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-};
+export type MapSelection =
+  | { kind: "place"; id: string }
+  | { kind: "route"; id: string }
+  | { kind: "traffic"; id: string };
+
+type Point = { lng: number; lat: number };
 
 export type ProvinceMapHandle = {
-  /**
-   * `animated: false` jumps instead of easing: for focus arriving from another
-   * screen, where a screen transition would cut the ease short. `bottom`
-   * overrides the bottom padding when the sheet is about to open taller.
-   */
-  flyTo: (
-    coordinate: [number, number],
-    zoom?: number,
-    options?: { animated?: boolean; bottom?: number },
+  /** Brings a point to the middle of the uncovered map, at street level. */
+  focus: (
+    point: Point,
+    options?: { bottom?: number; animated?: boolean },
   ) => void;
-  showProvince: () => void;
+  /** Fits points into the uncovered map, with room for pins at the edges. */
+  frame: (points: readonly Point[], options?: { bottom?: number }) => void;
+  /** Glides to where the person is. */
+  locate: (point: Point) => void;
 };
 
 export type ProvinceMapProps = {
   scheme: Scheme;
-  places: PlaceCollection | undefined;
-  boundaries: Boundaries | undefined;
-  selectedId: string | null;
+  /** Tilted, with buildings in relief. */
+  threeD: boolean;
   showUserLocation: boolean;
-  basemap: "standard" | "satellite";
-  padding: Padding;
-  onSelectPlace: (place: PlaceFeature | null) => void;
-  /** Civic overlays (traffic, routes, cases), drawn under the place pins. */
-  children?: ReactNode;
+  /** What covers the map's top (the header) and bottom (tab bar, sheet). */
+  padding: { top: number; bottom: number };
+  places: readonly PlaceFeature[];
+  routes: readonly EcoRoute[];
+  traffic: readonly TrafficReport[];
+  selection: MapSelection | null;
+  /** The selected route's line and stops, which replace every other pin. */
+  route: EcoRoute | null;
+  stops: readonly TrailStop[];
+  onSelect: (selection: MapSelection | null) => void;
+  /** The person moved the map by hand: the camera stops following them. */
+  onPanDrag: () => void;
 };
 
+/** Sabaneta's centre: where the map opens unless it knows where you are. */
+const TOWN = { lng: -71.3414, lat: 19.4772 } as const;
+const TOWN_SPAN = 0.024;
 const [WEST, SOUTH, EAST, NORTH] = PROVINCE_BOUNDS;
-/**
- * Places gather into clusters up to this zoom: a town centre has dozens of
- * places within a few blocks, and every pin at once is noise, not a map.
- */
-const CLUSTER_MAX_ZOOM = 15;
-/** How close choosing a place brings the map: a few blocks around it. */
-const PLACE_ZOOM = 16.5;
-/** Names appear only this close, at street level… */
-const NAME_ZOOM = 16.5;
-/** …and only where they do not collide with another name or disc. */
-const LABEL_WIDTH = 180;
-const LABEL_HEIGHT = 34;
-/** Municipality names only while the whole province is in view. */
-const AREA_LABEL_MAX_ZOOM = 11.5;
-
-type ClusterProps = { cluster: true; cluster_id: number; point_count: number };
+/** Choosing a place comes in to a few blocks around it, never pulling back out. */
+const FOCUS_ZOOM = 16;
+const RELIEF_PITCH = 55;
+/** How long a marker keeps tracking its view after its look changes. */
+const SETTLE_MS = 800;
 
 /**
- * The province on Google Maps, styled monochrome: Google's own points of
- * interest and transit hidden (the places here are the curated ones), the
- * province outlined and the country around it dimmed. Places cluster at
- * province scale with supercluster, recomputed only when the camera settles.
+ * The province on one map: places, eco routes and what is happening on the
+ * road. Muted basemap with no points of interest; the places are the ones the
+ * province curates. Overlapping pins give way until the zoom separates them
+ * (no clusters), and a selection dims everything else to 0.45.
  */
 export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
   function ProvinceMap(
     {
       scheme,
-      places,
-      boundaries,
-      selectedId,
+      threeD,
       showUserLocation,
-      basemap,
       padding,
-      onSelectPlace,
-      children,
+      places,
+      routes,
+      traffic,
+      selection,
+      route,
+      stops,
+      onSelect,
+      onPanDrag,
     },
     ref,
   ) {
     const map = useRef<MapView>(null);
+    const reduced = useReducedMotion();
     const { width, height } = useWindowDimensions();
     const colors = palettes[scheme];
-    // Marker bodies are snapshotted once; the key renews them on a theme or
-    // scheme switch.
     const look = `${scheme}-${useThemeId()}`;
-    const [region, setRegion] = useState<Region>(() =>
-      boundsRegion(PROVINCE_BOUNDS),
-    );
+    const [region, setRegion] = useState<Region>(() => ({
+      longitude: TOWN.lng,
+      latitude: TOWN.lat,
+      longitudeDelta: TOWN_SPAN,
+      latitudeDelta: TOWN_SPAN,
+    }));
+    const zoomRef = useRef(15);
+    zoomRef.current = zoomForRegion(region, width);
     const [bottomOverride, setBottomOverride] = useState<number | null>(null);
+    const bottom = bottomOverride ?? padding.bottom;
 
     /**
      * A camera move asked for before the map is ready (a share link opening
-     * the app cold, a report focused from another tab) would be lost to the
-     * initial framing. Hold the latest one and play it once ready.
+     * the app cold) would be lost to the initial framing: hold the latest.
      */
     const ready = useRef(false);
     const pending = useRef<(() => void) | null>(null);
@@ -121,191 +125,181 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       else pending.current = move;
     }, []);
 
-    // A region, not fitToCoordinates: both basemaps already fit a region
-    // inside the map padding, where MapKit adds the edge padding on top of it
-    // and leaves the province small in the middle.
-    const showProvince = useCallback(
-      (animated = true) =>
-        map.current?.animateToRegion(
-          {
-            ...boundsRegion(PROVINCE_BOUNDS),
-            latitudeDelta: (NORTH - SOUTH) * 1.3,
-            longitudeDelta: (EAST - WEST) * 1.3,
-          },
-          animated ? 500 : 0,
-        ),
-      [],
-    );
-
-    // The latest zoom, read by camera moves that must never zoom out.
-    const zoomRef = useRef(0);
-
     /**
-     * One camera move for both basemaps. Google animates a camera (centre and
-     * zoom, inside the map padding) with its own eased flight; MapKit takes a
-     * region sized for the uncovered part of the screen.
+     * One camera move for both basemaps. Google animates a camera (centre,
+     * zoom, pitch) inside the map padding; MapKit takes a region sized for
+     * the uncovered part of the screen, then tilts.
      */
     const moveCamera = useCallback(
-      (
-        [longitude, latitude]: readonly [number, number],
-        targetZoom: number,
-        duration: number,
-        bottom?: number,
-      ) => {
+      (center: Point, zoom: number, duration: number, cover?: number) => {
+        const pitch = threeD ? RELIEF_PITCH : 0;
         if (usesGoogleMaps()) {
           map.current?.animateCamera(
-            { center: { latitude, longitude }, zoom: targetZoom },
+            {
+              center: { latitude: center.lat, longitude: center.lng },
+              zoom,
+              pitch,
+            },
             { duration },
           );
           return;
         }
-        const inner = height - padding.top - (bottom ?? padding.bottom);
+        const inner = height - padding.top - (cover ?? bottom);
         map.current?.animateToRegion(
-          regionAt([longitude, latitude], targetZoom, width, inner),
+          regionAt([center.lng, center.lat], zoom, width, inner),
           duration,
         );
+        if (threeD) {
+          setTimeout(
+            () => map.current?.animateCamera({ pitch }, { duration: 300 }),
+            duration,
+          );
+        }
       },
-      [width, height, padding],
+      [threeD, width, height, padding.top, bottom],
     );
+
+    const duration = (animated: boolean) => (animated && !reduced ? 600 : 0);
 
     useImperativeHandle(
       ref,
       () => ({
-        flyTo: (coordinate, zoom, { animated = true, bottom } = {}) =>
+        focus: (point, { bottom: cover, animated = true } = {}) =>
           whenReady(() => {
-            // The padding moves first so the centre lands above the sheet
+            // The padding moves first, so the point lands above the sheet
             // height it is about to have, not the one it has now.
-            setBottomOverride(bottom ?? null);
-            // Without an explicit zoom (choosing a place), come in to street
-            // level but never pull back out of a closer view.
-            const target = zoom ?? Math.max(zoomRef.current, PLACE_ZOOM);
+            setBottomOverride(cover ?? null);
+            const zoom = Math.max(zoomRef.current, FOCUS_ZOOM);
             requestAnimationFrame(() =>
-              moveCamera(coordinate, target, animated ? 650 : 0, bottom),
+              moveCamera(point, zoom, duration(animated), cover),
             );
           }),
-        showProvince: () => whenReady(() => showProvince()),
+        frame: (points, { bottom: cover } = {}) =>
+          whenReady(() => {
+            if (points.length === 0) return;
+            setBottomOverride(cover ?? null);
+            let west = Infinity;
+            let east = -Infinity;
+            let south = Infinity;
+            let north = -Infinity;
+            for (const point of points) {
+              west = Math.min(west, point.lng);
+              east = Math.max(east, point.lng);
+              south = Math.min(south, point.lat);
+              north = Math.max(north, point.lat);
+            }
+            // Room at the edges for a pin standing on its point, never closer
+            // than about a town block.
+            const open = height - padding.top - (cover ?? padding.bottom);
+            const usableHeight = Math.max(open - 2 * 56, 80);
+            const usableWidth = Math.max(width - 2 * 72, 80);
+            const middle = (south + north) / 2;
+            const cos = Math.cos((middle * Math.PI) / 180);
+            const lngSpan = Math.max(east - west, 0.004);
+            const latSpan = Math.max(north - south, 0.004);
+            const zoom = Math.min(
+              Math.log2((360 * usableWidth) / (256 * lngSpan)),
+              Math.log2((360 * usableHeight * cos) / (256 * latSpan)),
+              17,
+            );
+            requestAnimationFrame(() =>
+              moveCamera(
+                { lng: (west + east) / 2, lat: middle },
+                zoom,
+                duration(true),
+                cover,
+              ),
+            );
+          }),
+        locate: (point) =>
+          whenReady(() =>
+            moveCamera(point, Math.max(zoomRef.current, 15), duration(true)),
+          ),
       }),
-      [whenReady, showProvince, moveCamera],
+      [whenReady, moveCamera, height, width, padding, reduced],
     );
 
-    const index = useMemo(() => {
-      const cluster = new Supercluster<PlaceFeature["properties"]>({
-        radius: 48,
-        maxZoom: CLUSTER_MAX_ZOOM,
-      });
-      cluster.load((places?.features ?? []) as never);
-      return cluster;
-    }, [places]);
-
-    const zoom = zoomForRegion(region, width);
-    zoomRef.current = zoom;
-    const visible = useMemo(
-      () => index.getClusters(regionBounds(region), Math.floor(zoom)),
-      [index, region, zoom],
-    );
-
-    const selected = useMemo(
-      () =>
-        places?.features.find(
-          (feature) => feature.properties.id === selectedId,
-        ) ?? null,
-      [places, selectedId],
-    );
-
-    const outside = useMemo(
-      () => (boundaries?.outside ? polygonRings(boundaries.outside) : []),
-      [boundaries],
-    );
-    const province = useMemo(
-      () => (boundaries?.province ? polygonRings(boundaries.province) : []),
-      [boundaries],
-    );
-    const municipalities = useMemo(
-      () =>
-        (boundaries?.features ?? []).flatMap((feature) =>
-          polygonRings(feature.geometry).map((rings, part) => ({
-            key: `${feature.properties.id}-${part}`,
-            rings,
-          })),
-        ),
-      [boundaries],
-    );
-
-    // Which places get their name beside the disc: from street level only,
-    // and only where the label box (disc + text, in screen points) does not
-    // overlap one already placed. Greedy in a stable order so labels do not
-    // jump between renders; the rest stay plain discs until zoomed closer.
-    const named = useMemo(() => {
-      const result = new Set<string>();
-      if (zoom < NAME_ZOOM) return result;
-      const scale = 256 * 2 ** zoom;
-      const boxes: Array<[number, number, number, number]> = [];
-      const singles = visible
-        .filter((feature) => !("cluster" in feature.properties))
-        .map((feature) => {
-          const [lng, lat] = feature.geometry.coordinates as [number, number];
-          const sin = Math.sin((lat * Math.PI) / 180);
-          return {
-            id: (feature.properties as PlaceFeature["properties"]).id,
-            x: ((lng + 180) / 360) * scale,
-            y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
-          };
-        })
-        .sort((a, b) => a.id.localeCompare(b.id));
-      for (const place of singles) {
-        const box: [number, number, number, number] = [
-          place.x - 13,
-          place.y - LABEL_HEIGHT / 2,
-          place.x - 13 + LABEL_WIDTH,
-          place.y + LABEL_HEIGHT / 2,
-        ];
-        const clashes = boxes.some(
-          ([x1, y1, x2, y2]) =>
-            box[0] < x2 && box[2] > x1 && box[1] < y2 && box[3] > y1,
-        );
-        if (!clashes) {
-          boxes.push(box);
-          result.add(place.id);
-        }
+    // Flat or in relief: the camera tilts in place.
+    const firstPitch = useRef(true);
+    useEffect(() => {
+      if (firstPitch.current) {
+        firstPitch.current = false;
+        return;
       }
-      return result;
-    }, [visible, zoom]);
-    const namesKey = [...named].join(",");
+      map.current?.animateCamera(
+        { pitch: threeD ? RELIEF_PITCH : 0 },
+        { duration: reduced ? 0 : 500 },
+      );
+    }, [threeD, reduced]);
 
-    // A marker is snapshotted once it stops tracking changes; if that happens
-    // before its name has laid out, the label is lost. Track for a moment
-    // after names change or the selection changes, then freeze again.
+    // Leaving the selection hands the padding back to the screen.
+    useEffect(() => {
+      if (!selection) setBottomOverride(null);
+    }, [selection]);
+
+    const selectedPlace = selection?.kind === "place" ? selection.id : null;
+    const dimmed = selection !== null;
+
+    const markerPoints = useMemo(
+      () => traffic.flatMap(trafficMarkerPoints),
+      [traffic],
+    );
+
+    // At most one place per cell of about 46 points, then a pin's footprint
+    // kept clear around each pin and around the road notices.
+    const thinned = useMemo(() => {
+      const perPoint = region.latitudeDelta / Math.max(height, 1);
+      const cell = perPoint * 46;
+      const candidates = places.map((feature) => {
+        const [lng = 0, lat = 0] = feature.geometry.coordinates;
+        return {
+          id: feature.properties.id,
+          lng,
+          lat,
+          hasPicture: Boolean(
+            feature.properties.thumbnailUrl ?? feature.properties.thumb,
+          ),
+          feature,
+        };
+      });
+      const gridded = declutter(candidates, cell, cell, selectedPlace);
+      return spaced(gridded, markerPoints, perPoint, selectedPlace);
+    }, [places, region.latitudeDelta, height, selectedPlace, markerPoints]);
+
+    // A snapshot taken before an SVG glyph has drawn loses it: markers track
+    // their views for a moment after the set or the look changes.
+    const shownKey = thinned.map((place) => place.id).join(",");
     const [settling, setSettling] = useState(true);
     // biome-ignore lint/correctness/useExhaustiveDependencies: these are the triggers, not values read inside.
     useEffect(() => {
       setSettling(true);
-      const timer = setTimeout(() => setSettling(false), 800);
+      const timer = setTimeout(() => setSettling(false), SETTLE_MS);
       return () => clearTimeout(timer);
-    }, [namesKey, selectedId, look]);
+    }, [shownKey, selection, look, route?.id]);
+
+    const stripeMetres = Math.max(
+      ((region.latitudeDelta * 111_000) / Math.max(height, 1)) * 10,
+      3,
+    );
 
     return (
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
-        {...basemapProps(scheme, basemap)}
-        initialRegion={boundsRegion(PROVINCE_BOUNDS)}
-        mapPadding={{
-          top: padding.top,
-          bottom: bottomOverride ?? padding.bottom,
-          left: 0,
-          right: 0,
-        }}
+        {...basemapProps(scheme)}
+        initialRegion={region}
+        mapPadding={{ top: padding.top, bottom, left: 0, right: 0 }}
         minZoomLevel={7}
         maxZoomLevel={19}
         showsUserLocation={showUserLocation}
         showsMyLocationButton={false}
-        showsCompass={false}
-        showsBuildings={false}
+        showsCompass
+        showsBuildings={threeD}
         showsIndoors={false}
         showsTraffic={false}
         toolbarEnabled={false}
-        pitchEnabled={false}
-        rotateEnabled={false}
+        pitchEnabled={threeD}
+        rotateEnabled
         moveOnMarkerPress={false}
         loadingEnabled
         loadingBackgroundColor={colors.background}
@@ -316,190 +310,106 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             { latitude: NORTH + 0.5, longitude: EAST + 0.6 },
             { latitude: SOUTH - 0.5, longitude: WEST - 0.6 },
           );
-          if (pending.current) {
-            pending.current();
-            pending.current = null;
-          } else {
-            showProvince(false);
-          }
-        }}
-        onRegionChangeComplete={setRegion}
-        onPress={(event) => {
-          if (event.nativeEvent.action === "marker-press") return;
-          onSelectPlace(null);
-        }}
-      >
-        {outside.map((rings, part) => (
-          <Polygon
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed geometry
-            key={`outside-${part}`}
-            coordinates={rings.coordinates}
-            holes={rings.holes}
-            fillColor={mapPalettes[scheme].veil}
-            // MapKit ignores a zero width and strokes in black by default.
-            strokeColor="transparent"
-            strokeWidth={0}
-            tappable={false}
-          />
-        ))}
-
-        {municipalities.map(({ key, rings }) => (
-          <Polygon
-            key={key}
-            coordinates={rings.coordinates}
-            holes={rings.holes}
-            fillColor="transparent"
-            strokeColor={colors.textTertiary}
-            strokeWidth={1}
-            lineDashPattern={[4, 4]}
-            tappable={false}
-          />
-        ))}
-
-        {province.map((rings, part) => (
-          <Polygon
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed geometry
-            key={`province-${part}`}
-            coordinates={rings.coordinates}
-            fillColor="transparent"
-            strokeColor={colors.text}
-            strokeWidth={2}
-            tappable={false}
-          />
-        ))}
-
-        {zoom < AREA_LABEL_MAX_ZOOM
-          ? (boundaries?.features ?? []).map((feature) =>
-              feature.properties.label ? (
-                <Marker
-                  key={`area-${feature.properties.id}-${look}`}
-                  coordinate={{
-                    longitude: feature.properties.label[0],
-                    latitude: feature.properties.label[1],
-                  }}
-                  tracksViewChanges={false}
-                  tappable={false}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  zIndex={1}
-                >
-                  <AreaLabel name={feature.properties.name} scheme={scheme} />
-                </Marker>
-              ) : null,
-            )
-          : null}
-
-        {children}
-
-        {visible.map((feature) => {
-          const [longitude, latitude] = feature.geometry.coordinates as [
-            number,
-            number,
-          ];
-          const properties = feature.properties as
-            | PlaceFeature["properties"]
-            | ClusterProps;
-          if ("cluster" in properties && properties.cluster) {
-            return (
-              <Marker
-                key={`cluster-${properties.cluster_id}-${look}`}
-                coordinate={{ latitude, longitude }}
-                tracksViewChanges={false}
-                anchor={{ x: 0.5, y: 0.5 }}
-                // Above report dots (7): a town's cluster and a report in the
-                // same town share a spot at province scale, and a count hidden
-                // under a dot reads as a broken map. Zooming in parts them.
-                zIndex={8}
-                accessibilityLabel={String(properties.point_count)}
-                onPress={() => {
-                  // Like Apple Maps: frame the places the cluster stands for,
-                  // so they open up across the screen instead of one zoom
-                  // step at a time.
-                  const leaves = index.getLeaves(
-                    properties.cluster_id,
-                    Number.POSITIVE_INFINITY,
-                  );
-                  let west = longitude;
-                  let east = longitude;
-                  let south = latitude;
-                  let north = latitude;
-                  for (const leaf of leaves) {
-                    const [lng, lat] = leaf.geometry.coordinates as [
-                      number,
-                      number,
-                    ];
-                    west = Math.min(west, lng);
-                    east = Math.max(east, lng);
-                    south = Math.min(south, lat);
-                    north = Math.max(north, lat);
-                  }
-                  // Frame them on the uncovered part of the screen, a little
-                  // looser than tight, never closer than street level and
-                  // always at least one step in from here.
-                  const inner =
-                    height - padding.top - (bottomOverride ?? padding.bottom);
-                  const centreLat = (south + north) / 2;
-                  const lonSpan = Math.max((east - west) * 1.4, 1e-6);
-                  const latSpan = Math.max((north - south) * 1.4, 1e-6);
-                  const fit = Math.min(
-                    Math.log2((360 * width) / (256 * lonSpan)),
-                    Math.log2(
-                      (360 * inner * Math.cos((centreLat * Math.PI) / 180)) /
-                        (256 * latSpan),
-                    ),
-                  );
-                  const target = Math.min(
-                    Math.max(fit, zoom + 1),
-                    CLUSTER_MAX_ZOOM + 2,
-                  );
-                  moveCamera([(west + east) / 2, centreLat], target, 800);
-                }}
-              >
-                <ClusterBubble count={properties.point_count} scheme={scheme} />
-              </Marker>
+          if (threeD) {
+            map.current?.animateCamera(
+              { pitch: RELIEF_PITCH },
+              { duration: 0 },
             );
           }
-          const place = properties as PlaceFeature["properties"];
-          if (place.id === selectedId) return null;
-          const showName = named.has(place.id);
-          return (
-            <Marker
-              key={`place-${place.id}-${showName ? "n" : "d"}-${look}`}
-              coordinate={{ latitude, longitude }}
-              tracksViewChanges={settling}
-              // The disc's centre sits on the spot even when a name hangs right.
-              anchor={showName ? { x: 13 / 180, y: 0.5 } : { x: 0.5, y: 0.5 }}
-              zIndex={6}
-              accessibilityLabel={place.name}
-              onPress={() => onSelectPlace(feature as unknown as PlaceFeature)}
-            >
-              <PlaceDot
-                icon={place.icon}
-                color={place.color}
-                name={showName ? place.name : undefined}
-                scheme={scheme}
-              />
-            </Marker>
-          );
-        })}
+          pending.current?.();
+          pending.current = null;
+        }}
+        onRegionChangeComplete={setRegion}
+        onPanDrag={onPanDrag}
+        onPress={(event) => {
+          if (event.nativeEvent.action === "marker-press") return;
+          // A road notice stays open until dismissed or replaced; a tap on
+          // the empty map lets go of a place or a route.
+          if (selection?.kind !== "traffic") onSelect(null);
+        }}
+      >
+        <TrafficLayer
+          reports={traffic}
+          selectedId={selection?.kind === "traffic" ? selection.id : null}
+          dimmed={dimmed}
+          showMarkers={!route}
+          stripeMetres={stripeMetres}
+          settling={settling}
+          onSelect={(id) => onSelect({ kind: "traffic", id })}
+        />
 
-        {selected ? (
-          <Marker
-            key={`selected-${selected.properties.id}-${look}`}
-            coordinate={{
-              longitude: selected.geometry.coordinates[0] ?? 0,
-              latitude: selected.geometry.coordinates[1] ?? 0,
-            }}
-            anchor={{ x: 0.5, y: 1 }}
-            zIndex={10}
-            accessibilityLabel={selected.properties.name}
-          >
-            <SelectedPin
-              icon={selected.properties.icon}
-              color={selected.properties.color}
-              label={selected.properties.name}
+        {route ? (
+          <>
+            <Polyline
+              coordinates={lineCoordinates(route.path)}
+              strokeColor={PIN_TONES.trail}
+              strokeWidth={6}
+              lineCap="round"
+              lineJoin="round"
+              zIndex={6}
             />
-          </Marker>
-        ) : null}
+            {stops.map((stop, index) => (
+              <Marker
+                key={`${stop.id}-${look}`}
+                coordinate={{ latitude: stop.lat, longitude: stop.lng }}
+                anchor={{ x: 0.5, y: 0.5 }}
+                tracksViewChanges={settling}
+                zIndex={14}
+                accessibilityLabel={stop.name ?? undefined}
+                tappable={Boolean(stop.placeId && stop.kind === "place")}
+                onPress={() => {
+                  if (stop.placeId && stop.kind === "place") {
+                    onSelect({ kind: "place", id: stop.placeId });
+                  }
+                }}
+              >
+                <StopDisc index={index} stop={stop} />
+              </Marker>
+            ))}
+          </>
+        ) : (
+          <>
+            {routes.map((item) => {
+              const start = item.path[0];
+              if (!start) return null;
+              return (
+                <Marker
+                  key={`route-${item.id}-${look}`}
+                  coordinate={{ latitude: start.lat, longitude: start.lng }}
+                  anchor={pinAnchor(placePinSize(false))}
+                  tracksViewChanges={settling}
+                  opacity={dimmed ? 0.45 : 1}
+                  zIndex={7}
+                  accessibilityLabel={item.name}
+                  onPress={() => onSelect({ kind: "route", id: item.id })}
+                >
+                  <RouteStartPin />
+                </Marker>
+              );
+            })}
+            {thinned.map(({ feature, lng, lat, id }) => {
+              const selected = id === selectedPlace;
+              return (
+                <Marker
+                  key={`place-${id}-${selected ? "s" : "n"}-${look}`}
+                  coordinate={{ latitude: lat, longitude: lng }}
+                  anchor={pinAnchor(placePinSize(selected))}
+                  tracksViewChanges={settling}
+                  opacity={dimmed && !selected ? 0.45 : 1}
+                  zIndex={selected ? 15 : 8}
+                  accessibilityLabel={feature.properties.name}
+                  onPress={() => onSelect({ kind: "place", id })}
+                >
+                  <PlacePin
+                    icon={feature.properties.icon}
+                    color={feature.properties.color}
+                    selected={selected}
+                  />
+                </Marker>
+              );
+            })}
+          </>
+        )}
       </MapView>
     );
   },

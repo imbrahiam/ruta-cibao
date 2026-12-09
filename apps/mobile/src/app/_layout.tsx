@@ -17,6 +17,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { loadAppearance } from "@/features/appearance/theme-store";
 import { AppListeners } from "@/features/auth/app-listeners";
+import { WelcomeGate } from "@/features/onboarding/welcome-gate";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
@@ -153,6 +154,16 @@ function RootStack() {
         options={{ headerTransparent: true }}
       />
       <Stack.Screen
+        name="consultation/reply"
+        options={{
+          presentation: "formSheet",
+          headerShown: false,
+          sheetAllowedDetents: [0.6, 1],
+          sheetGrabberVisible: true,
+          sheetCornerRadius: 24,
+        }}
+      />
+      <Stack.Screen
         name="consultation/new"
         options={{ presentation: "modal" }}
       />
@@ -168,7 +179,7 @@ function RootStack() {
       />
       <Stack.Screen
         name="contribute/place"
-        options={{ presentation: "modal" }}
+        options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen
         name="contribute/traffic"
@@ -182,6 +193,15 @@ function RootStack() {
       <Stack.Screen
         name="pick-location"
         options={{ presentation: "fullScreenModal", headerShown: false }}
+      />
+      <Stack.Screen
+        name="welcome"
+        options={{
+          presentation: "fullScreenModal",
+          headerShown: false,
+          gestureEnabled: false,
+          animation: "fade",
+        }}
       />
       <Stack.Screen
         name="sign-in"
@@ -221,6 +241,7 @@ export default function RootLayout() {
                   <StatusBar style="auto" />
                   <RootStack />
                   <AppListeners />
+                  <WelcomeGate />
                   <LaunchVeil />
                 </ToastProvider>
               </BottomSheetModalProvider>

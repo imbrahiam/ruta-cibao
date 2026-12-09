@@ -1,197 +1,182 @@
+import { Flag, Footprints, Goal } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Svg, { Polygon } from "react-native-svg";
 import { categoryIcon, Icon } from "@/ui/icon";
-import { palettes, type Scheme } from "@/ui/theme";
+import { PIN_TONES, pinTone } from "@/ui/theme";
+import type { TrailStop } from "./trail-stops";
 
 /**
- * Marker bodies for the map. A place disc wears its category colour (data
- * from the taxonomy, editable by admins) with a white glyph, so a category
- * reads by colour, shape and the name beside it. They are plain views,
- * snapshotted by the native map once (`tracksViewChanges={false}` at the call
- * site), so keep them static.
+ * Marker bodies for the map. Plain views the native map snapshots
+ * (`tracksViewChanges` only while their look changes), so keep them static.
+ * White is fixed in both schemes: on a dark map a dark rim loses the pin.
  */
+const WHITE = "#FFFFFF";
+const TIP = { width: 8, height: 6 } as const;
+/** Room around the disc for its shadow, which a snapshot would clip. */
+const PAD = 3;
 
-/** A single place: a small category-coloured disc with its glyph. */
-export function PlaceDot({
-  icon,
-  color,
-  name,
-  scheme,
+/** A pin's view height, for anchoring its point on the spot. */
+export function pinHeight(diameter: number): number {
+  return diameter + TIP.height - 1 + PAD * 2;
+}
+
+/** Where a pin of this size touches the ground, as a `Marker` anchor. */
+export function pinAnchor(diameter: number) {
+  const height = pinHeight(diameter);
+  return { x: 0.5, y: (height - PAD) / height } as const;
+}
+
+/** A place pin's diameter: larger while it is the one in hand. */
+export function placePinSize(selected: boolean): number {
+  return selected ? 48 : 34;
+}
+
+/** A disc in a tone with a white ring and a short white point. */
+function Pin({
+  tone,
+  diameter,
+  children,
 }: {
-  icon: string;
-  color: string;
-  name?: string;
-  scheme: Scheme;
+  tone: string;
+  diameter: number;
+  children: ReactNode;
 }) {
-  const colors = palettes[scheme];
   return (
-    // A fixed width with the disc at the left edge, so the map can anchor the
-    // disc's centre (13 / 180) on the spot whatever the name's length.
-    <View
-      style={[styles.dotRow, name ? styles.dotRowNamed : null]}
-      pointerEvents="none"
-    >
+    <View pointerEvents="none" style={styles.pin} collapsable={false}>
       <View
         style={[
-          styles.dot,
-          // White in both schemes: on a dark map a dark rim loses the pin.
-          { backgroundColor: color, borderColor: colors.onStatus },
+          styles.disc,
+          {
+            width: diameter,
+            height: diameter,
+            borderRadius: diameter / 2,
+            backgroundColor: tone,
+          },
         ]}
       >
-        <Icon
-          as={categoryIcon(icon)}
-          size={13}
-          color={colors.onStatus}
-          strokeWidth={2.4}
-        />
+        {children}
       </View>
-      {name ? (
-        <Text
-          numberOfLines={2}
-          style={[
-            styles.label,
-            { color: colors.text, textShadowColor: colors.background },
-          ]}
-        >
-          {name}
-        </Text>
-      ) : null}
+      <Svg width={TIP.width} height={TIP.height} style={styles.tip}>
+        <Polygon
+          points={`0,0 ${TIP.width},0 ${TIP.width / 2},${TIP.height}`}
+          fill={WHITE}
+        />
+      </Svg>
     </View>
   );
 }
 
-/** A group of places at province scale; its size grows with the count. */
-export function ClusterBubble({
-  count,
-  scheme,
-}: {
-  count: number;
-  scheme: Scheme;
-}) {
-  const colors = palettes[scheme];
-  const size = count >= 50 ? 44 : count >= 10 ? 38 : 32;
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.cluster,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: colors.pin,
-          borderColor: colors.background,
-        },
-      ]}
-    >
-      <Text style={[styles.count, { color: colors.onPin }]}>{count}</Text>
-    </View>
-  );
-}
-
-/** A municipality name, drawn over its territory at province scale. */
-export function AreaLabel({ name, scheme }: { name: string; scheme: Scheme }) {
-  const colors = palettes[scheme];
-  return (
-    <Text
-      pointerEvents="none"
-      style={[
-        styles.area,
-        { color: colors.textSecondary, textShadowColor: colors.background },
-      ]}
-    >
-      {name.toUpperCase()}
-    </Text>
-  );
-}
-
-/** A road report: severity colour plus its category glyph (never colour alone). */
-export function ReportDot({
+/** A place: its category glyph, white, on a disc in the category's folded tone. */
+export function PlacePin({
   icon,
   color,
-  selected,
-  scheme,
+  selected = false,
 }: {
   icon: string;
   color: string;
-  selected: boolean;
-  scheme: Scheme;
+  selected?: boolean;
 }) {
-  const colors = palettes[scheme];
-  const size = selected ? 34 : 28;
+  const diameter = placePinSize(selected);
+  return (
+    <Pin tone={pinTone(color)} diameter={diameter}>
+      <Icon
+        as={categoryIcon(icon)}
+        size={Math.round(diameter * 0.5)}
+        color={WHITE}
+        strokeWidth={2.3}
+      />
+    </Pin>
+  );
+}
+
+/** Where an eco route starts: a walker on the trail's green. */
+export function RouteStartPin() {
+  const diameter = placePinSize(false);
+  return (
+    <Pin tone={PIN_TONES.trail} diameter={diameter}>
+      <Icon as={Footprints} size={17} color={WHITE} strokeWidth={2.3} />
+    </Pin>
+  );
+}
+
+export const STOP_DISC = 26;
+
+/**
+ * A stop on a route: a white disc ringed in the trail's green with its
+ * number, or a green disc with a flag at either end.
+ */
+export function StopDisc({
+  index,
+  stop,
+  size = STOP_DISC,
+}: {
+  index: number;
+  stop: TrailStop;
+  size?: number;
+}) {
+  const place = stop.kind === "place";
   return (
     <View
       pointerEvents="none"
       style={[
-        styles.report,
+        styles.stop,
         {
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: color,
-          borderColor: colors.onStatus,
+          backgroundColor: place ? WHITE : PIN_TONES.trail,
+          borderColor: place ? PIN_TONES.trail : WHITE,
         },
       ]}
     >
-      <Icon
-        as={categoryIcon(icon)}
-        size={selected ? 17 : 14}
-        color={colors.onStatus}
-        strokeWidth={2.4}
-      />
+      {place ? (
+        <Text
+          allowFontScaling={false}
+          style={[styles.number, { fontSize: size * 0.46 }]}
+        >
+          {index}
+        </Text>
+      ) : (
+        <Icon
+          as={stop.kind === "start" ? Flag : Goal}
+          size={Math.round(size * 0.5)}
+          color={WHITE}
+          strokeWidth={2.4}
+        />
+      )}
     </View>
-  );
-}
-
-/** A citizen case with a location: a small hollow ring, quieter than places. */
-export function CaseDot({ scheme }: { scheme: Scheme }) {
-  const colors = palettes[scheme];
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.case,
-        { borderColor: colors.pin, backgroundColor: colors.background },
-      ]}
-    />
   );
 }
 
 const styles = StyleSheet.create({
-  dotRow: { flexDirection: "row", alignItems: "center" },
-  dotRowNamed: { width: 180 },
-  dot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+  pin: { padding: PAD, alignItems: "center" },
+  disc: {
     borderWidth: 2,
+    borderColor: WHITE,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOpacity: 0.24,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  label: {
-    marginLeft: 4,
-    fontSize: 12,
-    fontWeight: "600",
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 0 },
-    flexShrink: 1,
-  },
-  cluster: {
+  tip: { marginTop: -1 },
+  stop: {
+    alignItems: "center",
+    justifyContent: "center",
     borderWidth: 2.5,
-    alignItems: "center",
-    justifyContent: "center",
+    margin: PAD,
+    shadowColor: "#000000",
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
-  count: { fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  area: {
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 1.3,
-    textShadowRadius: 3,
-    textShadowOffset: { width: 0, height: 0 },
+  number: {
+    color: PIN_TONES.trail,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
-  report: {
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  case: { width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
 });

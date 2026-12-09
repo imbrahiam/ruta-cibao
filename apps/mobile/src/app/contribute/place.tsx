@@ -2,17 +2,18 @@ import { submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { MapPin } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { CircleAlert, Clock } from "lucide-react-native";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { errorReason } from "@/features/contributions/error-reason";
+import { FormScreen, SentView } from "@/features/contributions/form-screen";
 import {
-  setPickedLocation,
-  usePickedLocation,
-} from "@/features/map/picked-location";
-import { askForPushAfterContribution } from "@/features/notifications/push";
+  LocationField,
+  useFormLocation,
+} from "@/features/contributions/location-field";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
 import { PhotoStrip } from "@/features/places/photo-strip";
@@ -23,16 +24,19 @@ import {
 } from "@/features/places/photos";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
+import { PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
+import { SheetBar } from "@/ui/sheet-header";
+import { StateView } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-const MAX_PHOTOS = 4;
+/** The server keeps at most three photos in review per person and place. */
+const MAX_PHOTOS = 3;
 
 /** Suggest a place or a business. It is published after municipal review. */
 export default function SubmitPlaceScreen() {
@@ -41,11 +45,13 @@ export default function SubmitPlaceScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const id = useMemo(() => requestId(), []);
+  const [id] = useState(requestId);
   const categories = useQuery(orpc.places.categories.queryOptions());
-  const picked = usePickedLocation();
+  const mine = useQuery(orpc.places.contributions.queryOptions());
+  const picked = useFormLocation();
 
   const [category, setCategory] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -55,7 +61,9 @@ export default function SubmitPlaceScreen() {
   const [whatsapp, setWhatsapp] = useState("");
   const [hours, setHours] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"offline" | "error" | null>(null);
+  const [limited, setLimited] = useState(false);
+  const [sent, setSent] = useState<"sent" | "queued" | null>(null);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [failed, setFailed] = useState<{
@@ -63,16 +71,16 @@ export default function SubmitPlaceScreen() {
     photos: LocalPhoto[];
   }>();
 
-  useEffect(() => setPickedLocation(null), []);
-
   const kind = categories.data?.find((item) => item.id === category)?.kind;
+  const hasPending = (mine.data ?? []).some(
+    (item) => item.kind === "place" && item.status === "pending",
+  );
 
   const finish = () => {
     queryClient.invalidateQueries({
       queryKey: orpc.places.contributions.key(),
     });
-    toast.show({ title: t("place.sent"), body: t("place.sentBody") });
-    router.back();
+    setSent("sent");
   };
 
   /**
@@ -99,34 +107,32 @@ export default function SubmitPlaceScreen() {
   const submit = useMutation(
     orpc.places.submit.mutationOptions({
       onSuccess: (result) => {
-        void askForPushAfterContribution();
         if (photos.length === 0) finish();
         else void uploadPhotos(result.id, photos);
       },
       onError: async (error, input) => {
-        if (
-          photos.length === 0 &&
-          isNetworkError(error) &&
-          me?.kind === "member" &&
-          me.userId
-        ) {
+        if (isNetworkError(error) && me?.kind === "member" && me.userId) {
           try {
             await enqueueOutbox({
               userId: me.userId,
               procedure: "places.submit",
               input: submitPlaceInput.parse(input),
+              photos: photos.map(({ uri, requestId: photoId }) => ({
+                uri,
+                requestId: photoId,
+              })),
             });
-            toast.show({
-              title: to("queuedToast"),
-              body: to("queuedToastBody"),
-            });
-            router.back();
+            setSent("queued");
             return;
           } catch {
             // expected: a failed local save keeps the form intact.
           }
         }
-        setServerError(tc("errorBody"));
+        if (errorReason(error) === "pending_limit") {
+          setLimited(true);
+          return;
+        }
+        setProblem(isNetworkError(error) ? "offline" : "error");
       },
     }),
   );
@@ -145,6 +151,36 @@ export default function SubmitPlaceScreen() {
   };
   const busy = submit.isPending || progress !== undefined;
 
+  if (sent) {
+    return (
+      <SentView
+        title={sent === "queued" ? to("queuedToast") : t("place.sent")}
+        message={
+          sent === "queued" ? to("queuedToastBody") : t("place.sentBody")
+        }
+      />
+    );
+  }
+
+  if (hasPending || limited) {
+    return (
+      <View
+        style={[
+          styles.screen,
+          { backgroundColor: colors.background, paddingTop: insets.top },
+        ]}
+      >
+        <Stack.Screen options={{ headerShown: false }} />
+        <SheetBar title={t("place.title")} onClose={() => router.back()} />
+        <StateView
+          icon={Clock}
+          title={t("place.pendingTitle")}
+          body={t("place.pendingBody")}
+        />
+      </View>
+    );
+  }
+
   const errors = {
     category: submitted && !category ? t("place.errors.category") : undefined,
     name:
@@ -158,7 +194,7 @@ export default function SubmitPlaceScreen() {
 
   const send = () => {
     setSubmitted(true);
-    setServerError(null);
+    setProblem(null);
     if (
       !category ||
       name.trim().length < 3 ||
@@ -182,40 +218,27 @@ export default function SubmitPlaceScreen() {
   };
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <FormScreen
+      title={t("place.title")}
+      submit={
+        progress
+          ? t("photos.uploading", {
+              done: progress.done + 1,
+              total: progress.total,
+            })
+          : failed
+            ? t("photos.retry")
+            : t("place.submit")
+      }
+      sending={busy}
+      enabled={
+        failed !== undefined ||
+        (name.trim().length > 0 && category !== null && picked !== null)
+      }
+      onSend={
+        failed ? () => void uploadPhotos(failed.placeId, failed.photos) : send
+      }
     >
-      <Stack.Screen
-        options={{
-          title: t("place.title"),
-        }}
-      />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel={tc("cancel")}
-          onPress={() => router.back()}
-        >
-          {tc("cancel")}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Text tone="secondary">{t("place.lede")}</Text>
-
-      <NativePicker
-        label={t("place.category")}
-        placeholder={tc("choose")}
-        value={category}
-        options={(categories.data ?? []).map((item) => ({
-          value: item.id,
-          label: `${t(`place.${item.kind}Categories`)} · ${item.name}`,
-        }))}
-        onChange={setCategory}
-        error={errors.category}
-        testID="place-category"
-      />
-
       <Field
         testID="place-name"
         label={t("place.name")}
@@ -223,6 +246,7 @@ export default function SubmitPlaceScreen() {
         value={name}
         onChangeText={setName}
         maxLength={100}
+        editable={failed === undefined}
       />
       <Field
         testID="place-description"
@@ -233,49 +257,33 @@ export default function SubmitPlaceScreen() {
         onChangeText={setDescription}
         multiline
         maxLength={600}
+        editable={failed === undefined}
       />
-
-      <Card style={styles.location}>
-        <Icon
-          as={MapPin}
-          size={20}
-          color={
-            picked ? "accent" : errors.location ? "dangerInk" : "textTertiary"
-          }
-        />
-        <View style={styles.flex}>
-          <Text variant="headline">{t("place.location")}</Text>
-          <Text
-            variant="footnote"
-            tone={errors.location ? "danger" : "tertiary"}
-          >
-            {picked
-              ? t("place.locationSet", { place: picked.municipalityName ?? "" })
-              : (errors.location ?? t("place.locationRequired"))}
-          </Text>
-        </View>
-        <Button
-          testID="place-location"
-          label={picked ? t("change") : t("mark")}
-          variant="secondary"
-          size="sm"
-          onPress={() =>
-            router.push({
-              pathname: "/pick-location",
-              params: picked
-                ? { lng: String(picked.lng), lat: String(picked.lat) }
-                : {},
-            })
-          }
-        />
-      </Card>
-
+      <NativePicker
+        label={t("place.category")}
+        placeholder={tc("choose")}
+        value={category}
+        options={(categories.data ?? []).map((item) => ({
+          value: item.id,
+          label: item.name,
+        }))}
+        onChange={setCategory}
+        error={errors.category}
+        testID="place-category"
+      />
+      <LocationField
+        point={picked}
+        title={t("place.location")}
+        required
+        error={errors.location}
+      />
       <Field
         label={t("place.address")}
         helper={tc("optional")}
         value={address}
         onChangeText={setAddress}
         maxLength={240}
+        editable={failed === undefined}
       />
 
       {kind === "business" ? (
@@ -319,7 +327,14 @@ export default function SubmitPlaceScreen() {
         disabled={busy || failed !== undefined}
       />
 
-      {serverError ? <Text tone="danger">{serverError}</Text> : null}
+      {problem ? (
+        <View style={styles.line} accessibilityLiveRegion="polite">
+          <Icon as={CircleAlert} size={18} color="dangerInk" />
+          <Text variant="callout" tone="danger" style={styles.flex}>
+            {problem === "offline" ? tc("offline") : tc("errorTitle")}
+          </Text>
+        </View>
+      ) : null}
       {failed ? (
         <Card style={styles.failed}>
           <Text variant="headline">
@@ -328,51 +343,28 @@ export default function SubmitPlaceScreen() {
           <Text variant="subhead" tone="secondary">
             {t("photos.failedBody")}
           </Text>
-          <View style={styles.actions}>
-            <View style={styles.flex}>
-              <Button
-                label={t("photos.finish")}
-                variant="secondary"
-                block
-                onPress={finish}
-              />
-            </View>
-            <View style={styles.flex}>
-              <Button
-                label={t("photos.retry")}
-                block
-                onPress={() => uploadPhotos(failed.placeId, failed.photos)}
-              />
-            </View>
-          </View>
+          <PillButton
+            label={t("photos.finish")}
+            kind="quiet"
+            compact
+            onPress={finish}
+          />
         </Card>
-      ) : (
-        <Button
-          label={
-            progress
-              ? t("photos.uploading", {
-                  done: progress.done + 1,
-                  total: progress.total,
-                })
-              : t("place.submit")
-          }
-          loading={busy}
-          onPress={send}
-          block
-        />
-      )}
-      <Text variant="footnote" tone="tertiary" align="center">
-        {t("reviewNote")}
-      </Text>
-    </KeyboardAwareScrollView>
+      ) : null}
+      <View style={styles.line}>
+        <Icon as={Clock} size={16} color="textTertiary" />
+        <Text variant="callout" tone="tertiary" style={styles.flex}>
+          {t("reviewNote")}
+        </Text>
+      </View>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
+  screen: { flex: 1 },
   flex: { flex: 1 },
   group: { gap: space.sm },
-  location: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
+  line: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failed: { gap: space.sm },
-  actions: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
 });
