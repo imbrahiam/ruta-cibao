@@ -98,8 +98,8 @@ const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
  * the interface shows it somewhere; it never changes what anyone may do.
  * `staff` gives the moderation desk and the weekly report somebody to belong
  * to: moderators are confined to their `municipality`, the admin has the
- * province. Names are invented; none of them is a real person, and none has a
- * photo (the app draws initials).
+ * province. Names are invented; none of them is a real person. Each has a
+ * placeholder portrait from `public/demo/people`, published for mockups.
  *
  * Each one has a fictional 809-555-01xx number so the demo can be signed into
  * as any of them: list the numbers in `LOCAL_DEMO_PHONES` and the code is
@@ -112,6 +112,16 @@ type Person = {
   staff: "admin" | "moderator" | "none";
   phone: string;
 };
+
+/** A readable file name for a person's portrait under `public/demo/people`. */
+function portraitFile(name: string): string {
+  return `${name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}.jpg`;
+}
 
 type MunicipalityId = "sabaneta" | "moncion" | "villa-los-almacigos";
 
@@ -624,30 +634,32 @@ const CASES: readonly DemoCase[] = [
     hoursAgo: 26,
   },
   {
-    title: "Hoyos en el camino a la presa",
+    title: "Hace falta el puente de La Ceiba",
     category: "vias",
     municipality: "villa-los-almacigos",
-    body: "El tramo de tierra que sube a la presa está muy malo después de las lluvias. Los carros pequeños no pasan y las guaguas están dando la vuelta larga.",
+    body: "Cuando el río crece, La Ceiba y las comunidades de al lado quedan sin paso hacia Villa Los Almácigos. Los estudiantes llegan tarde o no llegan. Pedimos al ayuntamiento que gestione el puente con Obras Públicas.",
     votes: 8,
-    comments: ["Ayer un motor se cayó en el más grande, cerca de la curva."],
+    comments: [
+      "El transporte de los estudiantes está suspendido por ese paso.",
+      "Ya marchamos por esto. Que nos digan en qué está.",
+    ],
     replies: [],
-    photos: [{ file: "vias-1.jpg", alt: "Hoyo con agua en la calle" }],
     hoursAgo: 10,
   },
   {
-    title: "Alcantarilla tapada en la calle Mella",
+    title: "Tubería rota en la calle Alfredo Frómeta",
     category: "agua",
     municipality: "sabaneta",
-    body: "Cada vez que llueve el agua sube hasta las casas porque la alcantarilla de la esquina está tapada con basura y lodo. Ya van tres veces este mes.",
+    body: "Las aguas residuales corren por la calle desde hace días. Hay niños jugando al lado y un colmado en la esquina.",
     votes: 9,
     comments: [
-      "Se mete el agua a mi sala. Hay que limpiarla antes de la temporada de lluvias.",
-      "El lodo lleva ahí desde el huracán del año pasado.",
+      "El olor llega hasta la otra cuadra.",
+      "Ya quedó arreglado. Gracias por avisar por aquí.",
     ],
     replies: [
       {
-        body: "Recibimos el caso. La cuadrilla de limpieza pasa por la calle Mella esta semana.",
-        status: "in_review",
+        body: "INAPA sustituyó el tramo de tubería sanitaria de la calle Alfredo Frómeta. Si vuelve a botar agua, avísenos por aquí.",
+        status: "resolved",
         hoursAgo: 120,
       },
     ],
@@ -775,14 +787,14 @@ const CASES: readonly DemoCase[] = [
     hoursAgo: 120,
   },
   {
-    title: "Hoyos en la calle principal de Monción",
+    title: "Carretera de Loma del Tanque a Monción, llena de hoyos",
     category: "vias",
     municipality: "moncion",
-    body: "La calle que va al hospital tiene hoyos casi cada diez metros. Las ambulancias tienen que ir despacio y los carros se dañan.",
+    body: "El viaje a Monción que se hacía en quince minutos ahora toma cerca de cuarenta. Los motores se caen en los hoyos y los carros públicos ya no quieren subir.",
     votes: 13,
     comments: [
-      "Esa calle es la más usada del pueblo.",
-      "El año pasado la arreglaron y duró dos meses.",
+      "Es el único camino que tenemos para bajar al pueblo.",
+      "La última vez que la arreglaron duró dos meses.",
     ],
     replies: [],
     photos: [{ file: "vias-2.jpg", alt: "Hoyo en un camino" }],
@@ -811,24 +823,24 @@ const CASES: readonly DemoCase[] = [
     hoursAgo: 800,
   },
   {
-    title: "Sin agua en el sector El Mamey",
+    title: "¿Cuándo llega el agua del acueducto nuevo a El Mamey?",
     category: "agua",
     municipality: "moncion",
-    body: "Hace diez días no sube agua al sector El Mamey. Los que tienen tanque ya lo vaciaron y los demás cargan agua desde el río.",
+    body: "Inauguraron el acueducto de Monción y en El Mamey el agua sigue llegando dos veces por semana. Queremos saber cuándo conectan nuestra línea.",
     votes: 16,
     comments: [
       "Nosotros compramos agua cada dos días.",
-      "Esperamos respuesta del acueducto.",
+      "En el sector de arriba ya les llega todos los días.",
     ],
     replies: [
       {
-        body: "Pasamos el caso al acueducto. Hay una avería en la línea de conducción.",
+        body: "Pasamos la pregunta a INAPA, que opera el acueducto.",
         status: "in_review",
         hoursAgo: 580,
       },
       {
-        body: "La avería se arregló y el sector El Mamey ya recibe agua. Revisen sus llaves y avísenos si falla otra vez.",
-        status: "resolved",
+        body: "INAPA informa que los sectores se conectan por etapas. Publicaremos aquí la fecha de El Mamey cuando la confirmen.",
+        status: "answered",
         hoursAgo: 520,
       },
     ],
@@ -878,15 +890,15 @@ const CASES: readonly DemoCase[] = [
     hoursAgo: 12,
   },
   {
-    title: "Camino de la escuela lleno de lodo",
+    title: "La carretera de El Caimital Abajo sigue sin asfalto",
     category: "vias",
     municipality: "villa-los-almacigos",
-    body: "El camino que usan los niños para ir a la escuela se pone intransitable con la lluvia. Llegan embarrados o no van.",
+    body: "Son unos dos kilómetros y medio de tierra. Con lluvia es lodo y sin lluvia es polvo. Llevamos más de cuarenta años esperando el asfaltado.",
     votes: 9,
-    comments: ["Esos niños caminan casi dos kilómetros por ahí."],
+    comments: ["Los niños llegan embarrados a la escuela o no van."],
     replies: [
       {
-        body: "Programamos pasar la motoniveladora y echar material en el tramo más dañado. Les confirmamos la fecha por aquí.",
+        body: "Recibido. El tramo corresponde a Obras Públicas. El ayuntamiento remitió la solicitud y dará seguimiento por aquí.",
         status: "in_review",
         hoursAgo: 150,
       },
@@ -977,6 +989,14 @@ const CASES: readonly DemoCase[] = [
     ],
     hoursAgo: 260,
   },
+];
+
+const RETIRED_CASES = [
+  "Hoyos en el camino a la presa",
+  "Camino de la escuela lleno de lodo",
+  "Hoyos en la calle principal de Monción",
+  "Alcantarilla tapada en la calle Mella",
+  "Sin agua en el sector El Mamey",
 ];
 
 /** Businesses claimed, one state each, spread over the last weeks. */
@@ -1150,6 +1170,12 @@ async function main() {
       emailVerified: false,
       phoneNumber: person.phone,
       phoneNumberVerified: true,
+      // A placeholder portrait served from `public/` (credits beside the files), so lists and
+      // threads show faces rather than thirty sets of initials.
+      image: new URL(
+        `/demo/people/${portraitFile(person.name)}`,
+        env.APP_URL,
+      ).toString(),
       role,
     };
 
@@ -1301,6 +1327,15 @@ async function main() {
   console.log(`traffic: ${trafficCount} reports`);
 
   // ── Consultations ──────────────────────────────────────────────────────
+  // Cases an earlier version of this seed wrote under another title: a renamed case gets a new
+  // id, so its first copy would otherwise stay in the feed beside the new one.
+  await db.delete(consultations).where(
+    inArray(
+      consultations.id,
+      RETIRED_CASES.map((title) => uuidFor("case", title)),
+    ),
+  );
+
   let caseCount = 0;
   let commentCount = 0;
   const caseAuthors = new Map<string, string>();
