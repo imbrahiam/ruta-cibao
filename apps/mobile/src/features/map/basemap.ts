@@ -22,15 +22,11 @@ export function usesGoogleMaps(): boolean {
   return !(MAP_PROVIDER === "apple" && Platform.OS === "ios");
 }
 
-export function basemapProps(
-  scheme: Scheme,
-  basemap: "standard" | "satellite" = "standard",
-): Partial<MapViewProps> {
-  const satellite = basemap === "satellite";
+export function basemapProps(scheme: Scheme): Partial<MapViewProps> {
   if (!usesGoogleMaps()) {
     return {
       provider: PROVIDER_DEFAULT,
-      mapType: satellite ? "hybrid" : "mutedStandard",
+      mapType: "mutedStandard",
       showsPointsOfInterests: false,
       userInterfaceStyle: scheme,
     };
@@ -38,8 +34,8 @@ export function basemapProps(
   return {
     provider: PROVIDER_GOOGLE,
     // Built per call from the live `mapPalettes`, so a theme switch restyles it.
-    customMapStyle: satellite ? undefined : cachedStyle(scheme),
-    mapType: satellite ? "hybrid" : "standard",
+    customMapStyle: cachedStyle(scheme),
+    mapType: "standard",
   };
 }
 

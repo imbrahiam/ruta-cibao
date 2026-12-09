@@ -19,7 +19,7 @@
     "services:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
     "services:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
     "check": "bun run typecheck && bun run lint && bun run check:docs && bun run check:quality && bun run test",
-    "typecheck": "tsc --noEmit -p tsconfig.json && cd apps/web && bun run typecheck",
+    "typecheck": "tsc --noEmit -p tsconfig.json && bun run --filter @ruta/web typecheck && bun run --filter @ruta/mobile typecheck",
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "test": "bun test apps/web/tests",

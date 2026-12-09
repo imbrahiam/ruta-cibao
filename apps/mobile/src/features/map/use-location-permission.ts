@@ -9,9 +9,15 @@ export function useLocationPermission() {
   const [granted, setGranted] = useState(false);
 
   useEffect(() => {
-    Location.getForegroundPermissionsAsync().then((status) =>
-      setGranted(status.granted),
-    );
+    let active = true;
+    void Location.getForegroundPermissionsAsync()
+      .then((status) => {
+        if (active) setGranted(status.granted);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const request = useCallback(async () => {

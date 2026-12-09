@@ -3,7 +3,7 @@
  * The web keeps its own hand-tuned icons in `apps/web/src/app`.
  * Run: bun run apps/mobile/scripts/generate-brand-assets.ts
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { BRAND_COLORS, MARK } from "@ruta/shared/brand";
 import sharp from "sharp";

@@ -31,6 +31,10 @@ export function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
+export async function checkContactsAccess(): Promise<ContactsAccess> {
+  return (await Contacts.getPermissionsAsync()).granted ? "granted" : "denied";
+}
+
 export async function askForContacts(): Promise<ContactsAccess> {
   const current = await Contacts.getPermissionsAsync();
   if (current.granted) return "granted";
@@ -56,10 +60,14 @@ export async function readInviteContacts(): Promise<InviteContact[]> {
   });
   const people: InviteContact[] = [];
   for (const contact of data) {
-    const numbers = (contact.phoneNumbers ?? []).flatMap((entry) =>
-      entry.number ? [{ label: entry.label ?? null, value: entry.number }] : [],
-    );
-    if (numbers.length === 0) continue;
+    const numbers = new Map<string, InviteContact["numbers"][number]>();
+    for (const entry of contact.phoneNumbers ?? []) {
+      const value = entry.number?.trim();
+      if (value && !numbers.has(value)) {
+        numbers.set(value, { label: entry.label ?? null, value });
+      }
+    }
+    if (numbers.size === 0) continue;
     const person = [contact.firstName, contact.lastName]
       .filter(Boolean)
       .join(" ");
@@ -68,7 +76,7 @@ export async function readInviteContacts(): Promise<InviteContact[]> {
     people.push({
       id: contact.id,
       name,
-      numbers,
+      numbers: [...numbers.values()],
       photo: contact.image?.uri ?? null,
     });
   }

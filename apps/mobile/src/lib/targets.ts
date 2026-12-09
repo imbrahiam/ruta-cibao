@@ -11,8 +11,8 @@ export function canOpenTarget(href: string | null | undefined): boolean {
 
 /**
  * Opens a canonical link (`/s/place/presa-de-moncion`) where it lives in the
- * app. A traffic report has no screen of its own: it is a stretch on the map,
- * so the map tab is brought forward with the report selected. Returns false
+ * app. Places, trails and traffic reports open as sheets on the map, so the
+ * map tab is brought forward with the thing selected. Returns false
  * when the app has nowhere to show it.
  */
 export function openTarget(
@@ -25,8 +25,10 @@ export function openTarget(
 
   let route: Href;
   switch (target.kind) {
+    case "place":
+    case "route":
     case "traffic":
-      focusOnMap("traffic", target.ref);
+      focusOnMap(target.kind, target.ref);
       // From a link screen on the root stack: drop it and reveal the tabs
       // underneath (or the tabs alone, if the link opened the app cold and
       // nothing is beneath). From inside the tabs: switch to the map tab.
@@ -35,15 +37,7 @@ export function openTarget(
       else router.replace("/");
       return true;
     case "report":
-      // A weekly report lives in the staff desk under Account. The desk has
-      // no route of its own yet, so the account tab is the nearest screen.
-      route = "/account";
-      break;
-    case "place":
-      route = `/place/${target.ref}`;
-      break;
-    case "route":
-      route = `/route/${target.ref}`;
+      route = { pathname: "/staff/report/[id]", params: { id: target.ref } };
       break;
     case "consultation":
       route = `/consultation/${target.ref}`;

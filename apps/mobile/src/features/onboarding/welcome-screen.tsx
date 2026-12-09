@@ -5,6 +5,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -79,7 +80,7 @@ export function WelcomeScreen() {
     Math.max(Number.parseInt(params.step ?? "0", 10) || 0, 0),
     STEPS - 1,
   );
-  const pager = useRef<ScrollView>(null);
+  const pager = useRef<ScrollViewInstance>(null);
   const [step, setStep] = useState(first);
   const [working, setWorking] = useState(false);
   const shown = useRef(first);

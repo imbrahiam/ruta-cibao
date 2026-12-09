@@ -26,8 +26,9 @@ import {
   useReputation,
   useReputationLabels,
 } from "@/features/reputation/use-reputation";
+import { useStaffPending } from "@/features/staff/gestion-data";
 import { useStaffRole } from "@/features/staff/step-up";
-import { api, orpc } from "@/lib/api";
+import { orpc } from "@/lib/api";
 import { BrandMark } from "@/ui/brand";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -39,19 +40,6 @@ import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
-
-/** Everything waiting for a staff decision; a refused call (step-up) just shows no number. */
-function useStaffPending(enabled: boolean) {
-  return useQuery({
-    queryKey: ["staff", "pending-total"],
-    queryFn: async () => {
-      const counts = await api.moderation.counts();
-      return Object.values(counts).reduce((sum, count) => sum + count, 0);
-    },
-    enabled,
-    retry: false,
-  });
-}
 
 export default function AccountScreen() {
   const t = useTranslations("account");
@@ -80,7 +68,7 @@ export default function AccountScreen() {
     ...orpc.passport.list.queryOptions({ input: { limit: 1 } }),
     enabled: signedIn,
   });
-  const pending = useStaffPending(staffRole !== null);
+  const pending = useStaffPending(staffRole ? (me?.userId ?? null) : null);
   const [refreshing, setRefreshing] = useState(false);
 
   const signOut = async () => {
@@ -97,7 +85,7 @@ export default function AccountScreen() {
       }),
       saved.refetch(),
       passport.refetch(),
-      pending.refetch(),
+      ...(staffRole ? [pending.refetch()] : []),
     ]);
     setRefreshing(false);
   };

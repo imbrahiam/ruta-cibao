@@ -2,25 +2,22 @@ import { ORPCError } from "@orpc/client";
 import { router } from "expo-router";
 import { useSyncExternalStore } from "react";
 
-/** What the server says in `data.reason` when a staff call needs the second factor. */
-const STEP_UP_REQUIRED = "staff_step_up_required";
-const ENROLLMENT_REQUIRED = "totp_enrollment_required";
+type StepUpMode = "ask" | "enroll";
+type StepUpReason = "stepUp" | "enroll" | null;
+type Prompt = {
+  mode: StepUpMode;
+  session: string;
+  waiters: Array<(passed: boolean) => void>;
+};
 
-export type StepUpMode = "ask" | "enroll";
-
-export type StepUpReason = "stepUp" | "enroll" | null;
-
-/** The reason the server refused a staff call, when it is one of the two step-up refusals. */
 export function stepUpReason(error: unknown): StepUpReason {
-  if (!(error instanceof ORPCError)) return null;
-  if (error.code !== "FORBIDDEN" && error.status !== 403) return null;
+  if (!(error instanceof ORPCError) || error.code !== "FORBIDDEN") return null;
   const data = error.data as { reason?: unknown } | undefined;
-  if (data?.reason === STEP_UP_REQUIRED) return "stepUp";
-  if (data?.reason === ENROLLMENT_REQUIRED) return "enroll";
+  if (data?.reason === "staff_step_up_required") return "stepUp";
+  if (data?.reason === "totp_enrollment_required") return "enroll";
   return null;
 }
 
-/** A staff action held back by the second factor that was then dismissed. */
 export class StepUpDismissed extends Error {
   constructor() {
     super("staff step-up dismissed");
@@ -28,55 +25,52 @@ export class StepUpDismissed extends Error {
   }
 }
 
-let freshUntil = 0;
-let mode: StepUpMode | null = null;
-let waiters: Array<(passed: boolean) => void> = [];
+let grant: { session: string; until: number; verifiedAt: number } | undefined;
+let prompt: Prompt | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
-/** Whether this session passed the second factor recently enough to skip a probe. */
-export function stepUpIsFresh(): boolean {
-  return Date.now() < freshUntil;
+export function stepUpIsFresh(session: string, since = 0): boolean {
+  if (grant && (grant.session !== session || Date.now() >= grant.until))
+    grant = undefined;
+  return !!grant && grant.verifiedAt >= since;
 }
 
-export function markStepUpFresh(until?: string) {
-  const grant = until ? Date.parse(until) : Number.NaN;
-  // Leave a margin, so a grant about to lapse is not trusted.
-  freshUntil = Number.isFinite(grant)
-    ? grant - 15_000
-    : Date.now() + 2 * 60_000;
+export function markStepUpFresh(session: string, until: string) {
+  const expiresAt = Date.parse(until);
+  if (Number.isFinite(expiresAt))
+    grant = { session, until: expiresAt - 15_000, verifiedAt: Date.now() };
 }
 
-export function forgetStepUp() {
-  freshUntil = 0;
+export function forgetStepUp(session: string) {
+  if (grant?.session === session) grant = undefined;
 }
 
-/**
- * Opens the verification sheet and resolves when it ends: true once the code
- * was accepted, false when it was dismissed (or there is nothing to verify
- * with on the phone). Callers asking while it is already up share the answer.
- */
-export function openStepUp(next: StepUpMode): Promise<boolean> {
+/** Concurrent refusals from a single session share one prompt. */
+export function openStepUp(
+  mode: StepUpMode,
+  session: string,
+): Promise<boolean> {
   return new Promise((resolve) => {
-    waiters.push(resolve);
-    if (mode) return;
-    mode = next;
+    if (prompt) {
+      if (prompt.session === session) prompt.waiters.push(resolve);
+      else resolve(false);
+      return;
+    }
+    prompt = { mode, session, waiters: [resolve] };
     emit();
     router.push("/staff/step-up");
   });
 }
 
-/** The sheet is done: every waiting action gets the answer, once. */
-export function settleStepUp(passed: boolean) {
-  if (!mode && waiters.length === 0) return;
-  const pending = waiters;
-  waiters = [];
-  mode = null;
+export function settleStepUp(shown: Prompt, passed: boolean) {
+  if (prompt !== shown) return;
+  prompt = null;
   emit();
-  for (const resolve of pending) resolve(passed);
+  for (const resolve of shown.waiters) resolve(passed);
 }
 
 function subscribe(listener: () => void) {
@@ -86,11 +80,10 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Which prompt the sheet shows; null while nothing is being asked. */
-export function useStepUpMode(): StepUpMode | null {
+export function useStepUpPrompt(): Prompt | null {
   return useSyncExternalStore(
     subscribe,
-    () => mode,
+    () => prompt,
     () => null,
   );
 }

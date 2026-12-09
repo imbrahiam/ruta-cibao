@@ -1,211 +1,302 @@
-import { trafficColor } from "@ruta/shared/traffic";
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Clock, Ruler, X } from "lucide-react-native";
-import { StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import {
+  CircleCheck,
+  Clock,
+  Ruler,
+  Share2,
+  ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
+  UserRound,
+} from "lucide-react-native";
+import { useRef } from "react";
+import { Share, StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
+import { shareUrl } from "@/lib/share";
 import { Button } from "@/ui/button";
-import { categoryIcon, Icon } from "@/ui/icon";
-import { IconButton } from "@/ui/surfaces";
+import { Facts, timeFact, townFact } from "@/ui/facts";
+import { haptic } from "@/ui/pressable";
+import { SheetHeader } from "@/ui/sheet-header";
+import { Card, IconButton } from "@/ui/surfaces";
 import { Badge } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { TrafficReport } from "./data";
+import { TrafficBadge, trafficSignKind } from "./traffic-signs";
 
-/** One road report in the map sheet: what, where, how fresh, and is it still there. */
+type Verdict = NonNullable<TrafficReport["myVerdict"]>;
+
+function vote(report: TrafficReport, verdict: Verdict): TrafficReport {
+  if (report.myVerdict === verdict) return report;
+  return {
+    ...report,
+    myVerdict: verdict,
+    stillCount: Math.max(
+      0,
+      report.stillCount +
+        Number(verdict === "still") -
+        Number(report.myVerdict === "still"),
+    ),
+    clearedCount: Math.max(
+      0,
+      report.clearedCount +
+        Number(verdict === "cleared") -
+        Number(report.myVerdict === "cleared"),
+    ),
+  };
+}
+
 export function TrafficSummary({
   report,
   onClose,
+  onConfirmed,
 }: {
   report: TrafficReport;
   onClose: () => void;
+  onConfirmed: (report: TrafficReport) => void;
 }) {
-  const t = useTranslations("traffic");
-  const tc = useTranslations("common");
-  const ts = useTranslations("safety");
+  const t = useTranslations();
   const format = useFormatter();
   const ago = useAgo();
   const toast = useToast();
-  const queryClient = useQueryClient();
+  const client = useQueryClient();
   const asMember = useMemberAction();
-  const { colors } = useTheme();
-  const color = trafficColor(report.state, report.severity);
-  const cleared = report.state === "cleared";
-
+  const submitting = useRef(false);
   const confirm = useMutation(
     orpc.traffic.confirm.mutationOptions({
-      onSuccess: (result) => {
-        queryClient.invalidateQueries({ queryKey: orpc.traffic.active.key() });
+      onSuccess: (result, { verdict }) => {
+        const patch = {
+          state: result.status,
+          myVerdict: verdict,
+          stillCount: result.stillCount,
+          clearedCount: result.clearedCount,
+          expiresAt: result.expiresAt,
+        };
+        client.setQueriesData<TrafficReport[]>(
+          { queryKey: orpc.traffic.active.key() },
+          (items) =>
+            items?.map((item) =>
+              item.id === report.id ? { ...item, ...patch } : item,
+            ),
+        );
+        client.setQueryData<TrafficReport>(
+          orpc.traffic.detail.queryKey({ input: { id: report.id } }),
+          (item) => (item ? { ...item, ...patch } : item),
+        );
+        onConfirmed({ ...report, ...patch });
+        void haptic("success");
+        if (result.status === "cleared")
+          toast.show({ title: t("traffic.thanksCleared") });
+      },
+      onError: (error) => {
+        if (error instanceof ORPCError && error.code === "UNAUTHORIZED") {
+          router.push("/sign-in");
+          return;
+        }
         toast.show({
-          title:
-            result.status === "cleared" ? t("thanksCleared") : t("thanksStill"),
+          title: t("common.errorTitle"),
+          body: t("common.errorBody"),
+          tone: "error",
         });
       },
-      onError: () =>
-        toast.show({
-          title: tc("errorTitle"),
-          body: tc("errorBody"),
-          tone: "error",
-        }),
+      onSettled: () => {
+        submitting.current = false;
+        void client.invalidateQueries({ queryKey: orpc.traffic.active.key() });
+      },
     }),
   );
+  const shown =
+    confirm.isPending && confirm.variables?.verdict
+      ? vote(report, confirm.variables.verdict)
+      : report;
+  const blocking = report.severity === "blocking";
+  const answers = [
+    {
+      verdict: "still",
+      label: t(blocking ? "traffic.stillBlocked" : "traffic.still"),
+      count: shown.stillCount,
+      icon: ThumbsUp,
+    },
+    {
+      verdict: "cleared",
+      label: t(blocking ? "traffic.goneBlocked" : "traffic.gone"),
+      count: shown.clearedCount,
+      icon: ThumbsDown,
+    },
+  ] as const;
+  const description = report.description?.trim();
 
   return (
     <View style={styles.wrap} testID="traffic-summary">
-      <View style={styles.header}>
-        <View style={[styles.icon, { backgroundColor: color }]}>
-          <Icon
-            as={categoryIcon(report.categoryIcon)}
-            size={22}
-            color={colors.onStatus}
+      <SheetHeader
+        title={report.categoryName}
+        onClose={onClose}
+        leading={
+          <TrafficBadge
+            kind={trafficSignKind(report.categoryName, report.categoryIcon)}
+            size={44}
           />
+        }
+      />
+      <Facts
+        facts={[
+          townFact(report.municipalityName),
+          timeFact(ago(report.createdAt)),
+        ]}
+      />
+      {description &&
+      (report.isMine || report.descriptionModerationStatus === "published") ? (
+        <Text>{description}</Text>
+      ) : null}
+      {report.isMine &&
+      description &&
+      report.descriptionModerationStatus !== "published" ? (
+        <Text variant="callout" tone="secondary">
+          {t(`safety.publication.${report.descriptionModerationStatus}Text`)}
+        </Text>
+      ) : null}
+      {!report.isMine ? (
+        <View style={styles.actions}>
+          {answers.map(({ verdict, label, count, icon }) => {
+            const chosen = shown.myVerdict === verdict;
+            return (
+              <View style={styles.answer} key={verdict}>
+                <Button
+                  label={
+                    count > 0 ? `${label}  ${format.number(count)}` : label
+                  }
+                  icon={chosen ? CircleCheck : icon}
+                  variant={chosen ? "tertiary" : "secondary"}
+                  block
+                  disabled={confirm.isPending || chosen}
+                  haptic="none"
+                  onPress={() =>
+                    asMember(() => {
+                      if (
+                        submitting.current ||
+                        report.myVerdict === verdict ||
+                        report.isMine
+                      )
+                        return;
+                      submitting.current = true;
+                      confirm.mutate({ reportId: report.id, verdict });
+                    })
+                  }
+                />
+              </View>
+            );
+          })}
         </View>
-        <View style={styles.flex}>
-          <Text variant="title3" accessibilityRole="header">
-            {report.categoryName}
-          </Text>
-          <Text variant="subhead" tone="tertiary">
-            {report.municipalityName} · {ago(report.createdAt)}
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          {report.isMine ? null : (
-            <ContentMenu
-              target={{ kind: "traffic", ref: report.id }}
-              size={32}
-              onHidden={onClose}
-            />
-          )}
-          <IconButton
-            icon={X}
-            label={tc("close")}
-            onPress={onClose}
-            size={32}
-            haptic="none"
+      ) : (
+        <Facts
+          facts={[
+            shown.stillCount > 0 && {
+              icon: ThumbsUp,
+              text: t(
+                blocking ? "traffic.stillBlockedVoices" : "traffic.stillVoices",
+                { count: shown.stillCount },
+              ),
+            },
+            shown.clearedCount > 0 && {
+              icon: ThumbsDown,
+              text: t(
+                blocking
+                  ? "traffic.goneBlockedVoices"
+                  : "traffic.clearedVoices",
+                { count: shown.clearedCount },
+              ),
+            },
+          ]}
+        />
+      )}
+      {!confirm.isPending && report.myVerdict ? (
+        <Card>
+          <Facts
+            tone="accent"
+            facts={[
+              {
+                icon: CircleCheck,
+                text: t(
+                  report.myVerdict === "still"
+                    ? "traffic.thanksStill"
+                    : "traffic.thanksCleared",
+                ),
+              },
+            ]}
           />
-        </View>
-      </View>
-
-      <View style={styles.badges}>
+        </Card>
+      ) : null}
+      <View style={styles.actions}>
         <Badge
-          label={
-            cleared ? t("cleared") : t(`severity.${report.severity ?? "minor"}`)
-          }
-          tone={
-            cleared
-              ? "success"
-              : report.severity === "blocking"
-                ? "danger"
-                : "warning"
-          }
-          icon={cleared ? CircleCheck : undefined}
+          label={t(`traffic.severity.${report.severity ?? "minor"}`)}
+          tone={blocking ? "danger" : "warning"}
         />
         {report.lengthMeters ? (
           <Badge
-            label={t("length", { meters: report.lengthMeters })}
+            label={t("traffic.length", { meters: report.lengthMeters })}
             icon={Ruler}
           />
         ) : null}
         <Badge
-          label={t("expires", {
+          icon={Clock}
+          label={t("traffic.expires", {
             time: format.dateTime(new Date(report.expiresAt), "time"),
           })}
-          icon={Clock}
         />
       </View>
-
-      {report.description ? <Text>{report.description}</Text> : null}
-      {report.isMine &&
-      report.description &&
-      report.descriptionModerationStatus !== "published" ? (
-        <Text variant="footnote" tone="tertiary">
-          {ts(`publication.${report.descriptionModerationStatus}Text`)}
-        </Text>
-      ) : null}
-
-      {report.isMine || cleared ? null : (
-        <View style={styles.ask}>
-          <Text variant="headline">{t("ask")}</Text>
-          <View style={styles.actions}>
-            <View style={styles.flex}>
-              <Button
-                label={t("still")}
-                variant={report.myVerdict === "still" ? "primary" : "secondary"}
-                size="md"
-                block
-                loading={
-                  confirm.isPending && confirm.variables?.verdict === "still"
-                }
-                onPress={() =>
-                  asMember(() =>
-                    confirm.mutate({ reportId: report.id, verdict: "still" }),
-                  )
-                }
-              />
-            </View>
-            <View style={styles.flex}>
-              <Button
-                label={t("gone")}
-                variant={
-                  report.myVerdict === "cleared" ? "primary" : "secondary"
-                }
-                size="md"
-                block
-                loading={
-                  confirm.isPending && confirm.variables?.verdict === "cleared"
-                }
-                onPress={() =>
-                  asMember(() =>
-                    confirm.mutate({ reportId: report.id, verdict: "cleared" }),
-                  )
-                }
-              />
-            </View>
-          </View>
-        </View>
-      )}
-
-      <Text variant="footnote" tone="tertiary">
-        {[
-          report.reportedBy
-            ? t("reportedBy", { name: report.reportedBy })
-            : t("reportedAnon"),
-          report.reporterResidentVerified ? t("resident") : null,
-          report.stillCount > 0
-            ? t("stillVoices", { count: report.stillCount })
-            : null,
-          report.clearedCount > 0
-            ? t("clearedVoices", { count: report.clearedCount })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </Text>
+      <Facts
+        facts={[
+          {
+            icon: UserRound,
+            text: report.reportedBy
+              ? t("traffic.reportedBy", { name: report.reportedBy })
+              : t("traffic.reportedAnon"),
+          },
+          report.reporterResidentVerified && {
+            icon: ShieldCheck,
+            text: t("traffic.resident"),
+          },
+        ]}
+      />
+      <View style={styles.tools}>
+        <IconButton
+          icon={Share2}
+          label={t("common.share")}
+          onPress={() => {
+            void Share.share({
+              title: report.categoryName,
+              message: `${report.categoryName}\n${shareUrl({ kind: "traffic", ref: report.id })}`,
+            }).catch(() =>
+              toast.show({ title: t("common.errorTitle"), tone: "error" }),
+            );
+          }}
+        />
+        {report.isMine ? null : (
+          <ContentMenu
+            target={{ kind: "traffic", ref: report.id }}
+            onHidden={onClose}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    paddingHorizontal: space.md,
-    gap: space.md - 2,
-    paddingTop: space.xs,
-  },
-  header: { flexDirection: "row", alignItems: "flex-start", gap: space.md - 4 },
-  icon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  wrap: { gap: space.md },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "center",
+    gap: space.sm,
   },
-  flex: { flex: 1 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  ask: { gap: space.sm },
-  actions: { flexDirection: "row", gap: space.sm },
+  answer: { flexGrow: 1, flexBasis: 140 },
+  tools: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },
 });

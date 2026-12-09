@@ -1,24 +1,4 @@
-import type { MunicipalFeature } from "@ruta/shared/boundaries";
 import type { LatLng, Region } from "react-native-maps";
-
-export type PolygonRings = { coordinates: LatLng[]; holes: LatLng[][] };
-
-const toLatLng = (position: number[]): LatLng => ({
-  longitude: position[0] ?? 0,
-  latitude: position[1] ?? 0,
-});
-
-/** GeoJSON Polygon/MultiPolygon to the outer ring + holes the native map wants. */
-export function polygonRings(
-  geometry: MunicipalFeature["geometry"],
-): PolygonRings[] {
-  const polygons =
-    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-  return polygons.map(([outer = [], ...holes]) => ({
-    coordinates: outer.map(toLatLng),
-    holes: holes.map((ring) => ring.map(toLatLng)),
-  }));
-}
 
 export function lineCoordinates(
   path: ReadonlyArray<{ lng: number; lat: number }>,
@@ -56,7 +36,7 @@ export function regionAt(
   };
 }
 
-/** `[west, south, east, north]` of a region, for clustering what is on screen. */
+/** `[west, south, east, north]` of a region, for fetching nearby road notices. */
 export function regionBounds(region: Region): [number, number, number, number] {
   return [
     region.longitude - region.longitudeDelta / 2,
@@ -64,18 +44,4 @@ export function regionBounds(region: Region): [number, number, number, number] {
     region.longitude + region.longitudeDelta / 2,
     region.latitude + region.latitudeDelta / 2,
   ];
-}
-
-export function boundsRegion([west, south, east, north]: readonly [
-  number,
-  number,
-  number,
-  number,
-]): Region {
-  return {
-    longitude: (west + east) / 2,
-    latitude: (south + north) / 2,
-    longitudeDelta: east - west,
-    latitudeDelta: north - south,
-  };
 }

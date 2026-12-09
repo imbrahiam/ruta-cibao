@@ -1,0 +1,151 @@
+import type { ReportPlaceInput } from "@ruta/contracts";
+import { useMutation } from "@tanstack/react-query";
+import { Send, X } from "lucide-react-native";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useTranslations } from "use-intl";
+import { useMe, useMemberAction } from "@/features/auth/session";
+import { isNetworkError } from "@/features/offline/fallback";
+import { enqueueOutbox } from "@/features/offline/outbox";
+import { api, orpc } from "@/lib/api";
+import { requestId } from "@/lib/ids";
+import { queryClient } from "@/lib/query";
+import { Button } from "@/ui/button";
+import { Field } from "@/ui/field";
+import { IconButton } from "@/ui/surfaces";
+import { Chip } from "@/ui/tags";
+import { Text } from "@/ui/text";
+import { space } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
+
+const REASONS = [
+  "incorrect_information",
+  "closed",
+  "duplicate",
+  "wrong_location",
+  "other",
+] as const;
+type Reason = (typeof REASONS)[number];
+
+export function PlaceReportForm({
+  placeId,
+  onSent,
+  onClose,
+}: {
+  placeId: string;
+  onSent: () => void;
+  onClose?: () => void;
+}) {
+  const t = useTranslations();
+  const toast = useToast();
+  const asMember = useMemberAction();
+  const { signedIn } = useMe();
+  const [reason, setReason] = useState<Reason | null>(null);
+  const [details, setDetails] = useState("");
+  const [id] = useState(requestId);
+  const [attempted, setAttempted] = useState(false);
+  const invalid = reason === "other" && details.trim().length < 10;
+  const report = useMutation({
+    networkMode: "always",
+    mutationFn: async (input: ReportPlaceInput) => {
+      const viewer = queryClient.getQueryData(orpc.me.get.queryKey());
+      try {
+        await api.places.report(input);
+        return "sent";
+      } catch (error) {
+        if (
+          !isNetworkError(error) ||
+          viewer?.kind !== "member" ||
+          !viewer.userId
+        )
+          throw error;
+        await enqueueOutbox({
+          userId: viewer.userId,
+          procedure: "places.report",
+          input,
+        });
+        return "queued";
+      }
+    },
+    onSuccess: (result) => {
+      toast.show(
+        result === "queued"
+          ? {
+              title: t("offline.queuedToast"),
+              body: t("offline.queuedToastBody"),
+            }
+          : { title: t("place.reportSent"), body: t("place.reportSentBody") },
+      );
+      void queryClient.invalidateQueries({
+        queryKey: orpc.places.contributions.key(),
+      });
+      onSent();
+    },
+    onError: () =>
+      toast.show({
+        title: t("common.errorTitle"),
+        body: t("common.errorBody"),
+        tone: "error",
+      }),
+  });
+
+  return (
+    <View style={styles.content}>
+      {onClose ? (
+        <View style={styles.row}>
+          <Text variant="headline" style={styles.title}>
+            {t("place.reportTitle")}
+          </Text>
+          <IconButton icon={X} label={t("common.close")} onPress={onClose} />
+        </View>
+      ) : null}
+      <View style={styles.reasons}>
+        {REASONS.map((item) => (
+          <Chip
+            key={item}
+            label={t(`place.reasons.${item}`)}
+            selected={reason === item}
+            onPress={() => setReason(item)}
+          />
+        ))}
+      </View>
+      <Field
+        label={t("place.reportDetails")}
+        helper={reason === "other" ? undefined : t("common.optional")}
+        value={details}
+        onChangeText={setDetails}
+        multiline
+        maxLength={500}
+        error={
+          attempted && invalid ? t("place.reportDetailsRequired") : undefined
+        }
+      />
+      <Button
+        label={t("common.send")}
+        icon={Send}
+        disabled={!reason}
+        loading={report.isPending}
+        onPress={() => {
+          setAttempted(true);
+          if (!reason || invalid) return;
+          const send = () =>
+            report.mutate({
+              requestId: id,
+              placeId,
+              reason,
+              details: details.trim() || undefined,
+            });
+          if (signedIn) send();
+          else asMember(send);
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: space.md },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  title: { flex: 1 },
+  reasons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+});

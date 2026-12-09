@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useRef, useState } from "react";
 import { useMe } from "@/features/auth/session";
-import { api, orpc } from "@/lib/api";
+import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 
 /** Longest edge of a profile photo; it is only ever shown small. */
@@ -74,6 +74,7 @@ export function useProfilePhoto() {
   const { me } = useMe();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
   const owner = useRef<string | null>(null);
   owner.current = me?.kind === "member" ? me.userId : null;
 
@@ -81,23 +82,29 @@ export function useProfilePhoto() {
     async (source: PhotoSource): Promise<ProfilePhotoResult> => {
       const startedAs = owner.current;
       if (!startedAs) return "signedOut";
+      if (inFlight.current) return "cancelled";
+      inFlight.current = true;
       setSaving(true);
       try {
         const prepared = await preparePhoto(source);
         if (typeof prepared === "string") return prepared;
-        await api.me.updatePhoto({
+        if (owner.current !== startedAs) return "signedOut";
+        const client = createSessionApiClient(() => ({
+          "x-expected-user-id": startedAs,
+        }));
+        await client.me.updatePhoto({
           requestId: requestId(),
           jpeg: prepared.jpeg,
         });
-        if (owner.current === startedAs) {
-          await queryClient.invalidateQueries({
-            queryKey: orpc.me.get.queryKey(),
-          });
-        }
+        if (owner.current !== startedAs) return "signedOut";
+        await queryClient.invalidateQueries({
+          queryKey: orpc.me.get.queryKey(),
+        });
         return "saved";
       } catch {
         return "failed";
       } finally {
+        inFlight.current = false;
         setSaving(false);
       }
     },

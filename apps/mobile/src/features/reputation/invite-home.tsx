@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { Check, Copy, Share2, UserRoundPlus, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Share, StyleSheet, View } from "react-native";
+import { Share, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -95,7 +95,13 @@ export function InviteHome() {
               <Text variant="callout" tone="tertiary">
                 {t("codeLabel")}
               </Text>
-              <Text style={styles.codeValue} weight="600" tone="accent">
+              <Text
+                variant="title"
+                weight="600"
+                tone="accent"
+                tabular
+                numberOfLines={1}
+              >
                 {reputation.invite.code}
               </Text>
             </View>
@@ -155,12 +161,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   codeText: { flex: 1, paddingVertical: 8, gap: 2 },
-  codeValue: {
-    fontSize: 20,
-    lineHeight: 26,
-    letterSpacing: 2,
-    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
-  },
   rule: { width: StyleSheet.hairlineWidth * 2, height: 34 },
   copyButton: {
     flexDirection: "row",

@@ -1,5 +1,6 @@
 import type { ApiOutputs } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Application from "expo-application";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
 import {
@@ -13,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -25,6 +27,7 @@ import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Button } from "@/ui/button";
 import { ListRow, type ListRowProps, ListSection } from "@/ui/list";
+import { haptic } from "@/ui/pressable";
 import { EmptyState, Skeleton } from "@/ui/states";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
@@ -88,6 +91,31 @@ export default function NotificationSettingsScreen() {
   const [permission, setPermission] = useState<Permission>("unknown");
   const changing = useRef(false);
 
+  const openSystemSettings = async () => {
+    try {
+      if (Platform.OS === "ios") {
+        await Linking.openURL("app-settings:notifications");
+        return;
+      }
+      if (Platform.OS === "android" && Application.applicationId) {
+        await Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
+          {
+            key: "android.provider.extra.APP_PACKAGE",
+            value: Application.applicationId,
+          },
+        ]);
+        return;
+      }
+    } catch {
+      // Older OS versions can still open the app settings page.
+    }
+    try {
+      await Linking.openSettings();
+    } catch {
+      toast.show({ title: t("settingsFailed"), tone: "error" });
+    }
+  };
+
   const refreshPermission = useCallback(async () => {
     try {
       const result = await Notifications.getPermissionsAsync();
@@ -142,6 +170,7 @@ export default function NotificationSettingsScreen() {
   const save = (next: Preferences, askPermission = false) => {
     if (changing.current) return;
     changing.current = true;
+    haptic("selection");
     mutation.mutate(
       { ...next, requestId: requestId() },
       {
@@ -332,17 +361,12 @@ export default function NotificationSettingsScreen() {
               icon={Settings}
               testID="notifications-permission"
             />
-            {permission === "denied" ? (
-              <ListRow
-                title={t("openSettings")}
-                onPress={() => {
-                  void Linking.openSettings().catch(() => {
-                    toast.show({ title: t("settingsFailed"), tone: "error" });
-                  });
-                }}
-                testID="notifications-open-settings"
-              />
-            ) : null}
+            <ListRow
+              title={t("openSettings")}
+              icon={Settings}
+              onPress={() => void openSystemSettings()}
+              testID="notifications-open-settings"
+            />
           </ListSection>
         </>
       )}

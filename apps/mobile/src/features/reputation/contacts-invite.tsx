@@ -1,7 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import * as SMS from "expo-sms";
 import {
   Check,
   ChevronLeft,
@@ -12,12 +11,14 @@ import {
   UserRound,
   X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionSheetIOS,
-  Alert,
+  AppState,
   Linking,
+  Modal,
   Platform,
+  ScrollView,
   Share,
   StyleSheet,
   View,
@@ -27,15 +28,19 @@ import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
+import { Row, RowGroup } from "@/ui/list";
 import { initialsOf } from "@/ui/people";
 import { PressableScale } from "@/ui/pressable";
-import { Skeleton, StateView } from "@/ui/states";
+import { SheetHeader } from "@/ui/sheet-header";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { personTone, radius, space, useTheme } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 import {
   askForContacts,
   type ContactsAccess,
+  checkContactsAccess,
   displayPhone,
   fold,
   type InviteContact,
@@ -79,29 +84,55 @@ export function ContactsInvite() {
   const tc = useTranslations("common");
   const insets = useSafeAreaInsets();
   const message = useInviteMessage();
+  const toast = useToast();
   const [access, setAccess] = useState<ContactsAccess | null>(null);
   const [contacts, setContacts] = useState<InviteContact[] | null>(null);
   const [query, setQuery] = useState("");
   const [invited, setInvited] = useState<ReadonlySet<string>>(new Set());
-  const [canText, setCanText] = useState(false);
+  const [canText, setCanText] = useState(Platform.OS === "android");
+  const [numberPicker, setNumberPicker] = useState<InviteContact | null>(null);
+  const [failed, setFailed] = useState(false);
+  const retryContacts = useRef<() => void>(() => {});
 
   useEffect(() => {
     let live = true;
-    void (async () => {
-      const result = await askForContacts().catch(() => "denied" as const);
-      if (!live) return;
-      setAccess(result);
-      if (result !== "granted") return;
-      const [people, text] = await Promise.all([
-        readInviteContacts().catch(() => []),
-        SMS.isAvailableAsync().catch(() => false),
-      ]);
-      if (!live) return;
-      setCanText(text);
-      setContacts(people);
-    })();
+    let revision = 0;
+    const load = async (ask: boolean) => {
+      const current = ++revision;
+      const isCurrent = () => live && current === revision;
+      try {
+        const permission = ask
+          ? await askForContacts()
+          : await checkContactsAccess();
+        if (!isCurrent()) return;
+        setAccess(permission);
+        setFailed(false);
+        if (permission !== "granted") {
+          setContacts(null);
+          return;
+        }
+        const people = await readInviteContacts();
+        if (isCurrent()) setContacts(people);
+      } catch {
+        if (isCurrent()) setFailed(true);
+      }
+    };
+    retryContacts.current = () => void load(true);
+    retryContacts.current();
+    if (Platform.OS === "ios") {
+      void Linking.canOpenURL("sms:").then(
+        (available) => {
+          if (live) setCanText(available);
+        },
+        () => undefined,
+      );
+    }
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void load(false);
+    });
     return () => {
       live = false;
+      appState.remove();
     };
   }, []);
 
@@ -115,33 +146,43 @@ export function ContactsInvite() {
     setInvited((current) => new Set(current).add(id));
   }, []);
 
-  const shareInstead = useCallback(
-    async (contact: InviteContact) => {
+  const shareInvitation = useCallback(
+    async (contact?: InviteContact) => {
       if (!message) return;
-      const result = await Share.share({ message });
-      if (result.action === Share.sharedAction) markInvited(contact.id);
+      try {
+        const result = await Share.share({ message });
+        if (contact && result.action === Share.sharedAction)
+          markInvited(contact.id);
+      } catch {
+        toast.show({ title: tc("errorTitle"), tone: "error" });
+      }
     },
-    [markInvited, message],
+    [markInvited, message, tc, toast],
   );
 
   const composeText = useCallback(
     async (contact: InviteContact, number: string) => {
       if (!message) return;
+      const recipient = number.trim().replace(/[^+0-9]/g, "");
       try {
-        const { result } = await SMS.sendSMSAsync([number], message);
-        // Android gives no verdict once Messages opens; a cancel is the only "no".
-        if (result !== "cancelled") markInvited(contact.id);
+        if (!recipient) throw new Error("Missing SMS recipient");
+        const separator = Platform.OS === "ios" ? "&" : "?";
+        await Linking.openURL(
+          `sms:${recipient}${separator}body=${encodeURIComponent(message)}`,
+        );
+        // Android's native composer also treats handoff as the only available result.
+        if (Platform.OS === "android") markInvited(contact.id);
       } catch {
-        await shareInstead(contact);
+        await shareInvitation(contact);
       }
     },
-    [markInvited, message, shareInstead],
+    [markInvited, message, shareInvitation],
   );
 
   const invite = useCallback(
     (contact: InviteContact) => {
       if (!canText) {
-        void shareInstead(contact);
+        void shareInvitation(contact);
         return;
       }
       const [only] = contact.numbers;
@@ -149,10 +190,10 @@ export function ContactsInvite() {
         void composeText(contact, only.value);
         return;
       }
-      const options = contact.numbers.map((entry) =>
-        [entry.label, displayPhone(entry.value)].filter(Boolean).join(": "),
-      );
       if (Platform.OS === "ios") {
+        const options = contact.numbers.map((entry) =>
+          [entry.label, displayPhone(entry.value)].filter(Boolean).join(", "),
+        );
         ActionSheetIOS.showActionSheetWithOptions(
           {
             title: t("chooseNumber"),
@@ -164,17 +205,11 @@ export function ContactsInvite() {
             if (picked) void composeText(contact, picked.value);
           },
         );
-        return;
+      } else {
+        setNumberPicker(contact);
       }
-      Alert.alert(t("chooseNumber"), undefined, [
-        ...contact.numbers.slice(0, 3).map((entry, index) => ({
-          text: options[index] ?? entry.value,
-          onPress: () => void composeText(contact, entry.value),
-        })),
-        { text: tc("cancel"), style: "cancel" as const },
-      ]);
     },
-    [canText, composeText, shareInstead, t, tc],
+    [canText, composeText, shareInvitation, t, tc],
   );
 
   const shareLink = message ? (
@@ -184,7 +219,7 @@ export function ContactsInvite() {
       kind="outline"
       compact
       fill={false}
-      onPress={() => void Share.share({ message })}
+      onPress={() => void shareInvitation()}
     />
   ) : null;
 
@@ -220,7 +255,14 @@ export function ContactsInvite() {
         />
       </View>
 
-      {access === null || (access === "granted" && contacts === null) ? (
+      {failed ? (
+        <ErrorStateView
+          onRetry={() => {
+            setFailed(false);
+            retryContacts.current();
+          }}
+        />
+      ) : access === null || (access === "granted" && contacts === null) ? (
         <View style={styles.padded}>
           <Skeleton height={52} rounded={radius.input} />
           {Array.from({ length: 6 }, (_, index) => `row-${index}`).map(
@@ -249,7 +291,7 @@ export function ContactsInvite() {
               label={t("shareLink")}
               icon={Share2}
               kind="outline"
-              onPress={() => void Share.share({ message })}
+              onPress={() => void shareInvitation()}
             />
           ) : null}
         </View>
@@ -326,6 +368,7 @@ export function ContactsInvite() {
                   </View>
                   <PressableScale
                     onPress={() => invite(item)}
+                    disabled={!message}
                     haptic="light"
                     accessibilityRole="button"
                     accessibilityLabel={`${label}, ${item.name}`}
@@ -359,12 +402,56 @@ export function ContactsInvite() {
           />
         </>
       )}
+      {numberPicker ? (
+        <Modal transparent onRequestClose={() => setNumberPicker(null)}>
+          <View
+            style={[styles.pickerOverlay, { backgroundColor: colors.scrim }]}
+          >
+            <View
+              accessibilityViewIsModal
+              style={[styles.picker, { backgroundColor: colors.grouped }]}
+            >
+              <ScrollView
+                contentContainerStyle={[
+                  styles.padded,
+                  { paddingBottom: Math.max(insets.bottom, space.gutter) },
+                ]}
+              >
+                <SheetHeader
+                  title={t("chooseNumber")}
+                  onClose={() => setNumberPicker(null)}
+                />
+                <RowGroup>
+                  {numberPicker.numbers.map((entry) => (
+                    <Row
+                      key={entry.value}
+                      title={displayPhone(entry.value)}
+                      subtitle={entry.label ?? undefined}
+                      icon={MessageSquare}
+                      onPress={() => {
+                        setNumberPicker(null);
+                        void composeText(numberPicker, entry.value);
+                      }}
+                    />
+                  ))}
+                </RowGroup>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  pickerOverlay: { flex: 1, justifyContent: "flex-end" },
+  picker: {
+    maxHeight: "72%",
+    borderTopLeftRadius: radius.panel,
+    borderTopRightRadius: radius.panel,
+  },
   bar: {
     flexDirection: "row",
     alignItems: "center",

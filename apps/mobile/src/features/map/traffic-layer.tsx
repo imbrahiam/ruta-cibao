@@ -1,5 +1,6 @@
 import { Fragment } from "react";
-import { type LatLng, Marker, Polyline } from "react-native-maps";
+import { Platform } from "react-native";
+import { type LatLng, Polyline } from "react-native-maps";
 import type { TrafficReport } from "./data";
 import { lineCoordinates } from "./geometry";
 import {
@@ -10,9 +11,11 @@ import {
   trafficSignKind,
 } from "./traffic-signs";
 import { TrailPath } from "./trail-path";
+import { ViewMarker } from "./view-marker";
 
 /** The stretch's line width in points; casings and bands grow from it. */
 const WIDTH = 7;
+const ANDROID_BARRIER_DASH = [10, 10];
 const EDGE = "rgba(43, 43, 46, 0.7)";
 const WHITE = "#FFFFFF";
 
@@ -25,7 +28,9 @@ export function trafficMarkerPoints(
   const last = path?.[path.length - 1];
   const kind = trafficSignKind(report.categoryName, report.categoryIcon);
   if (path && path.length > 1 && first && last && signStriped(kind)) {
-    return [first, last];
+    return first.lat === last.lat && first.lng === last.lng
+      ? [first]
+      : [first, last];
   }
   return [{ lng: report.lng, lat: report.lat }];
 }
@@ -51,7 +56,6 @@ export function TrafficLayer({
   dimmed,
   showMarkers,
   stripeMetres,
-  settling,
   onSelect,
 }: {
   reports: readonly TrafficReport[];
@@ -61,7 +65,6 @@ export function TrafficLayer({
   /** Off while a route's stops take over the markers; the lines stay. */
   showMarkers: boolean;
   stripeMetres: number;
-  settling: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -89,19 +92,19 @@ export function TrafficLayer({
               />
             ) : null}
             {showMarkers
-              ? trafficMarkerPoints(report).map((point, index) => (
-                  <Marker
-                    key={`${report.id}-${index}-${selected ? "s" : "n"}`}
+              ? trafficMarkerPoints(report).map((point) => (
+                  <ViewMarker
+                    key={`${report.id}-${point.lng},${point.lat}-${kind}-${selected ? "s" : "n"}`}
                     coordinate={{ latitude: point.lat, longitude: point.lng }}
                     anchor={TRAFFIC_MARKER_ANCHOR}
-                    tracksViewChanges={settling}
                     opacity={aside ? 0.45 : 1}
                     zIndex={selected ? 12 : 9}
                     accessibilityLabel={report.categoryName}
+                    stopPropagation
                     onPress={select}
                   >
                     <TrafficMarker kind={kind} selected={selected} />
-                  </Marker>
+                  </ViewMarker>
                 ))
               : null}
           </Fragment>
@@ -138,7 +141,10 @@ function StretchLines({
   };
   if (striped) {
     const width = WIDTH + 3;
-    const bars = new TrailPath(path).alternate(stripeMetres);
+    const bars =
+      Platform.OS === "android"
+        ? null
+        : new TrailPath(path).alternate(stripeMetres);
     return (
       <>
         <Polyline
@@ -155,20 +161,31 @@ function StretchLines({
           lineCap="butt"
           zIndex={4}
         />
-        {bars.map((bar, index) => (
+        {bars ? (
+          bars.map((bar, index) => (
+            <Polyline
+              // biome-ignore lint/suspicious/noArrayIndexKey: bars of one stretch, rebuilt together
+              key={`${id}-bar-${index}`}
+              coordinates={lineCoordinates(bar)}
+              strokeColor={color}
+              strokeWidth={width}
+              lineCap="butt"
+              lineJoin="round"
+              tappable
+              onPress={onPress}
+              zIndex={5}
+            />
+          ))
+        ) : (
           <Polyline
-            // biome-ignore lint/suspicious/noArrayIndexKey: bars of one stretch, rebuilt together
-            key={`${id}-bar-${index}`}
-            coordinates={lineCoordinates(bar)}
+            {...common}
             strokeColor={color}
             strokeWidth={width}
             lineCap="butt"
-            lineJoin="round"
-            tappable
-            onPress={onPress}
+            lineDashPattern={ANDROID_BARRIER_DASH}
             zIndex={5}
           />
-        ))}
+        )}
       </>
     );
   }

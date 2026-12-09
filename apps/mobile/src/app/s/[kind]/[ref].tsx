@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import { View } from "react-native";
+import { acceptLink } from "@/lib/deep-links";
 import { openTarget } from "@/lib/targets";
 import { useTheme } from "@/ui/theme";
 
@@ -10,8 +11,16 @@ export default function SharedTarget() {
   const { colors } = useTheme();
 
   useEffect(() => {
-    if (!openTarget(`/s/${kind}/${ref}`, { replace: true }))
+    const href = `/s/${kind}/${encodeURIComponent(ref)}`;
+    if (
+      (kind === "place" || kind === "route" || kind === "traffic") &&
+      acceptLink(href)
+    ) {
+      if (router.canDismiss()) router.dismissTo("/");
+      else router.replace("/");
+    } else if (!openTarget(href, { replace: true })) {
       router.replace("/");
+    }
   }, [kind, ref]);
 
   return <View style={{ flex: 1, backgroundColor: colors.background }} />;

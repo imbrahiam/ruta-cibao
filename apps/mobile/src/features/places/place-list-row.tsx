@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { Facts, townFact } from "@/ui/facts";
 import { PlaceThumb } from "@/ui/place-thumb";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
@@ -37,9 +38,9 @@ export function PlaceListRow({ item }: { item: PlaceRowItem }) {
         <Text variant="body" weight="600" numberOfLines={1}>
           {item.name}
         </Text>
-        <Text variant="footnote" tone="tertiary" numberOfLines={1}>
-          {item.categoryName} · {item.municipalityName}
-        </Text>
+        <Facts
+          facts={[{ text: item.categoryName }, townFact(item.municipalityName)]}
+        />
       </View>
     </PressableScale>
   );

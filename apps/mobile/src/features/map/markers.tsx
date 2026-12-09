@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Polygon } from "react-native-svg";
 import { categoryIcon, Icon } from "@/ui/icon";
-import { PIN_TONES, pinTone } from "@/ui/theme";
+import { PIN_TONES, pinTone, TOUCH } from "@/ui/theme";
 import type { TrailStop } from "./trail-stops";
 
 /**
@@ -13,8 +13,8 @@ import type { TrailStop } from "./trail-stops";
  */
 const WHITE = "#FFFFFF";
 const TIP = { width: 8, height: 6 } as const;
-/** Room around the disc for its shadow, which a snapshot would clip. */
-const PAD = 3;
+/** Room for the shadow and the marker’s touch target. */
+const PAD = 5;
 
 /** A pin's view height, for anchoring its point on the spot. */
 export function pinHeight(diameter: number): number {
@@ -149,6 +149,20 @@ export function StopDisc({
   );
 }
 
+export function StopMapPin({
+  index,
+  stop,
+}: {
+  index: number;
+  stop: TrailStop;
+}) {
+  return (
+    <View collapsable={false} pointerEvents="none" style={styles.stopTarget}>
+      <StopDisc index={index} stop={stop} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   pin: { padding: PAD, alignItems: "center" },
   disc: {
@@ -163,11 +177,17 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   tip: { marginTop: -1 },
+  stopTarget: {
+    width: TOUCH,
+    height: TOUCH,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   stop: {
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2.5,
-    margin: PAD,
+    margin: 3,
     shadowColor: "#000000",
     shadowOpacity: 0.2,
     shadowRadius: 2,

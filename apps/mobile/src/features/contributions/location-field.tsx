@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   pinSlot: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     paddingBottom: 42,

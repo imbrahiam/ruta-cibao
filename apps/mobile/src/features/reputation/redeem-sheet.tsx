@@ -3,11 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { BadgeCheck, CircleAlert } from "lucide-react-native";
 import { useRef, useState } from "react";
-import { Platform, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
+import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
-import { api, orpc } from "@/lib/api";
+import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -16,6 +17,7 @@ import { haptic } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { radius, space, type, useTheme } from "@/ui/theme";
+import { useReputation } from "./use-reputation";
 
 const CODE = /^[0-9A-F]{8}$/;
 
@@ -25,18 +27,19 @@ type Failure =
   | "errorOwnCode"
   | "errorAlreadyRedeemed"
   | "rateLimited"
+  | "offline"
   | "failed";
 
 function failureOf(error: unknown): Failure {
   if (error instanceof ORPCError) {
     const reason = (error.data as { reason?: string } | undefined)?.reason;
     if (reason === "own_code") return "errorOwnCode";
-    if (reason === "unknown_code" || error.status === 404)
+    if (reason === "unknown_code" || error.code === "NOT_FOUND")
       return "errorUnknownCode";
-    if (reason === "already_redeemed" || error.status === 409)
+    if (reason === "already_redeemed" || error.code === "CONFLICT")
       return "errorAlreadyRedeemed";
-    if (error.status === 429) return "rateLimited";
-    if (error.status === 400) return "errorInvalidCode";
+    if (error.code === "TOO_MANY_REQUESTS") return "rateLimited";
+    if (error.code === "BAD_REQUEST") return "errorInvalidCode";
   }
   return "failed";
 }
@@ -51,25 +54,36 @@ export function RedeemSheet() {
   const tc = useTranslations("common");
   const ts = useTranslations("signIn");
   const queryClient = useQueryClient();
+  const { me } = useMe();
+  const { data: reputation } = useReputation();
   const [code, setCode] = useState("");
   const [focused, setFocused] = useState(false);
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
-  const attempt = useRef(requestId());
+  const inFlight = useRef(false);
+  const attempt = useRef<{ code: string; id: string } | null>(null);
 
   const submit = async () => {
-    if (working) return;
+    const userId = me?.kind === "member" ? me.userId : null;
+    if (!userId || inFlight.current) return;
     const clean = code.trim().toUpperCase();
     if (!CODE.test(clean)) {
       setFailure("errorInvalidCode");
       return;
     }
+    inFlight.current = true;
+    const id =
+      attempt.current?.code === clean ? attempt.current.id : requestId();
+    attempt.current = { code: clean, id };
     setWorking(true);
     setFailure(null);
     try {
-      const result = await api.reputation.redeemInvite({
-        requestId: attempt.current,
+      const client = createSessionApiClient(() => ({
+        "x-expected-user-id": userId,
+      }));
+      const result = await client.reputation.redeemInvite({
+        requestId: id,
         code: clean,
       });
       haptic("success");
@@ -79,8 +93,9 @@ export function RedeemSheet() {
       });
     } catch (error) {
       haptic("error");
-      setFailure(isNetworkError(error) ? "failed" : failureOf(error));
+      setFailure(isNetworkError(error) ? "offline" : failureOf(error));
     } finally {
+      inFlight.current = false;
       setWorking(false);
     }
   };
@@ -90,7 +105,9 @@ export function RedeemSheet() {
       ? ts("rateLimited")
       : failure === "failed"
         ? tc("errorTitle")
-        : t(failure)
+        : failure === "offline"
+          ? tc("offlineBody")
+          : t(failure)
     : null;
 
   return (
@@ -104,7 +121,11 @@ export function RedeemSheet() {
       {inviter ? (
         <View style={styles.done}>
           <View>
-            <PersonAvatar name={inviter} size={76} />
+            <PersonAvatar
+              name={inviter}
+              image={reputation?.invite.invitedBy?.image}
+              size={76}
+            />
             <View style={[styles.seal, { backgroundColor: colors.accent }]}>
               <Icon as={BadgeCheck} size={20} color="onAccent" />
             </View>
@@ -142,6 +163,7 @@ export function RedeemSheet() {
             autoCapitalize="characters"
             autoCorrect={false}
             autoFocus
+            editable={!working}
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
             onFocus={() => setFocused(true)}
@@ -191,13 +213,13 @@ const styles = StyleSheet.create({
   form: { gap: space.md - 2 },
   input: {
     ...type.title,
-    height: 56,
+    minHeight: 56,
     paddingHorizontal: 16,
     borderRadius: radius.input,
     borderCurve: "continuous",
     borderWidth: 1.5,
     letterSpacing: 3,
-    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
+    fontVariant: ["tabular-nums"],
   },
   failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failureText: { flexShrink: 1 },

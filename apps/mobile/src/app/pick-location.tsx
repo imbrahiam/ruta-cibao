@@ -3,19 +3,20 @@ import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { LocateFixed, X } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
 import Animated, {
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
-import { basemapProps } from "@/features/map/basemap";
-import { useBoundaries } from "@/features/map/data";
+import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
+import { SABANETA, useBoundaries } from "@/features/map/data";
 import { regionAt } from "@/features/map/geometry";
 import { setPickedLocation } from "@/features/map/picked-location";
 import { useLocationPermission } from "@/features/map/use-location-permission";
@@ -43,11 +44,16 @@ export default function PickLocationScreen() {
   const map = useRef<MapView>(null);
   const { width, height } = useWindowDimensions();
   const boundaries = useBoundaries();
-  const initial: [number, number] | null =
-    params.lng && params.lat ? [Number(params.lng), Number(params.lat)] : null;
+  const lng = params.lng ? Number(params.lng) : NaN;
+  const lat = params.lat ? Number(params.lat) : NaN;
+  const hasInitial = Number.isFinite(lng) && Number.isFinite(lat);
   const [center, setCenter] = useState<[number, number]>(
-    initial ?? [(WEST + EAST) / 2, (SOUTH + NORTH) / 2],
+    hasInitial ? [lng, lat] : [SABANETA.lng, SABANETA.lat],
   );
+  const moved = useRef(false);
+  const [ready, setReady] = useState(false);
+  const dragging = useRef(false);
+  const reduced = useReducedMotion();
   const lift = useSharedValue(0);
   const [cardHeight, setCardHeight] = useState(220);
 
@@ -67,23 +73,63 @@ export default function PickLocationScreen() {
   }));
 
   const location = useLocationPermission();
+  useEffect(() => {
+    if (!ready || !location.granted || hasInitial || moved.current) return;
+    let active = true;
+    void Location.getLastKnownPositionAsync()
+      .then((position) => {
+        if (!active || moved.current || !position) return;
+        const { latitude, longitude } = position.coords;
+        if (
+          longitude < WEST ||
+          longitude > EAST ||
+          latitude < SOUTH ||
+          latitude > NORTH
+        )
+          return;
+        map.current?.animateToRegion(
+          regionAt([longitude, latitude], 15, width, height),
+          0,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [ready, location.granted, hasInitial, width, height]);
+  const pan = () => {
+    moved.current = true;
+    if (dragging.current) return;
+    dragging.current = true;
+    if (!reduced) lift.set(withSpring(1, { duration: 200, dampingRatio: 1 }));
+  };
+
   const locate = async () => {
-    if (!(await location.request())) {
-      toast.show({ title: t("locationDenied"), tone: "info" });
-      return;
+    moved.current = true;
+    try {
+      if (!(await location.request())) {
+        toast.show({ title: t("locationDenied"), tone: "info" });
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      map.current?.animateToRegion(
+        regionAt(
+          [position.coords.longitude, position.coords.latitude],
+          16.5,
+          width,
+          height,
+        ),
+        reduced ? 0 : 600,
+      );
+    } catch {
+      toast.show({
+        title: tc("errorTitle"),
+        body: tc("errorBody"),
+        tone: "error",
+      });
     }
-    const position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
-    map.current?.animateToRegion(
-      regionAt(
-        [position.coords.longitude, position.coords.latitude],
-        16.5,
-        width,
-        height,
-      ),
-      600,
-    );
   };
 
   return (
@@ -92,7 +138,7 @@ export default function PickLocationScreen() {
         ref={map}
         style={StyleSheet.absoluteFill}
         {...basemapProps(scheme)}
-        initialRegion={regionAt(center, initial ? 16.5 : 10, width, height)}
+        initialRegion={regionAt(center, hasInitial ? 16.5 : 14, width, height)}
         mapPadding={{ top: 0, bottom: cardHeight, left: 0, right: 0 }}
         showsUserLocation={location.granted}
         showsMyLocationButton={false}
@@ -103,12 +149,18 @@ export default function PickLocationScreen() {
         pitchEnabled={false}
         rotateEnabled={false}
         loadingEnabled
+        onMapReady={() => setReady(true)}
         loadingBackgroundColor={colors.background}
-        onPanDrag={() =>
-          lift.set(withSpring(1, { duration: 200, dampingRatio: 1 }))
-        }
+        onPanDrag={pan}
+        onTouchMove={usesGoogleMaps() ? undefined : pan}
+        onRegionChangeStart={(_region, details) => {
+          if (details?.isGesture) pan();
+        }}
         onRegionChangeComplete={async () => {
-          lift.set(withSpring(0, { duration: 350, dampingRatio: 0.6 }));
+          if (dragging.current) void haptic("light");
+          dragging.current = false;
+          if (!reduced)
+            lift.set(withSpring(0, { duration: 350, dampingRatio: 0.6 }));
           // The camera target is the centre of the padded area, which is
           // where the crosshair sits; the region's centre is the whole view's.
           const camera = await map.current?.getCamera();

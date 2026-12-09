@@ -7,6 +7,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -70,7 +71,7 @@ export default function ConsultationScreen() {
   const data = detail.data;
 
   // Opened from a reply notice: land on the official replies.
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const [repliesAt, setRepliesAt] = useState<number | null>(null);
   const scrolled = useRef(false);
   useEffect(() => {

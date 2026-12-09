@@ -1,16 +1,15 @@
-# Suggest a place with a photo from the library, as a signed-in member.
-# The simulator library must hold at least one photo (`xcrun simctl addmedia`).
+# Start with a signed-in Expo development build and no pending place suggestion.
+# Seed the iOS simulator photo library with a fixture before running.
 # maestro test -e NAME="Mirador de prueba" apps/mobile/e2e/flows/submit-place-photo.yaml
 appId: do.rutacibao.app.dev
 ---
+- launchApp
 - tapOn: "Aportes"
-- tapOn: "Aportar"
+- tapOn:
+    id: "contribute-open"
 - tapOn:
     id: "contribute-place"
 - waitForAnimationToEnd
-- tapOn:
-    id: "place-category"
-- tapOn: ".*Parque o plaza.*"
 - tapOn:
     id: "place-name"
 - inputText: ${NAME}
@@ -20,10 +19,17 @@ appId: do.rutacibao.app.dev
 - hideKeyboard
 - scrollUntilVisible:
     element:
-      id: "place-location"
+      id: "place-category"
     direction: DOWN
 - tapOn:
-    id: "place-location"
+    id: "place-category"
+- tapOn: "Parque o plaza"
+- scrollUntilVisible:
+    element:
+      id: "location-field"
+    direction: DOWN
+- tapOn:
+    id: "location-field"
 - waitForAnimationToEnd
 - tapOn:
     id: "pick-confirm"
@@ -34,14 +40,20 @@ appId: do.rutacibao.app.dev
 - tapOn: "Añadir una foto"
 - tapOn: "Elegir de la galería"
 - waitForAnimationToEnd
-# The system picker: newest photo first.
+# TODO: Inspect the system photo picker on-device and replace this iOS
+# coordinate with a selector for the seeded photo on each supported platform.
 - tapOn:
     point: "17%,22%"
-- waitForAnimationToEnd
-- scrollUntilVisible:
-    element: "Enviar para revisión"
-    direction: DOWN
-- tapOn: "Enviar para revisión"
+- extendedWaitUntil:
+    visible: "Quitar la foto 1"
+    timeout: 10000
+- tapOn:
+    id: "form-submit"
+- extendedWaitUntil:
+    visible: "Lugar enviado"
+    timeout: 30000
+- tapOn:
+    id: "sent-done"
 - extendedWaitUntil:
     visible: "Aportes"
-    timeout: 30000
+    timeout: 10000

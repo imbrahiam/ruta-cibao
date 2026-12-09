@@ -1,4 +1,4 @@
-import { isDefinedError } from "@orpc/client";
+import { ORPCError } from "@orpc/client";
 import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
@@ -119,7 +119,10 @@ export default function NewConsultationScreen() {
           // expected: a failed local save keeps the case intact in memory.
         }
       }
-      if (isDefinedError(error) && error.code === "MUNICIPALITY_MISMATCH") {
+      if (
+        error instanceof ORPCError &&
+        error.code === "MUNICIPALITY_MISMATCH"
+      ) {
         setServerError(t("mismatch"));
         return;
       }

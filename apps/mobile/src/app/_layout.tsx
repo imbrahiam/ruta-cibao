@@ -115,15 +115,31 @@ function RootStack() {
         name="account"
         options={{ presentation: "modal", headerShown: false }}
       />
-      <Stack.Screen name="search" />
       <Stack.Screen
-        name="map-layers"
+        name="staff/step-up"
         options={{
           presentation: "formSheet",
           headerShown: false,
-          sheetAllowedDetents: [0.6, 0.9],
           sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
+          sheetAllowedDetents: [0.6, 1],
+        }}
+      />
+      <Stack.Screen
+        name="person/[id]"
+        options={{
+          presentation: "formSheet",
+          headerShown: false,
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: "fitToContents",
+        }}
+      />
+      <Stack.Screen
+        name="search"
+        options={{
+          presentation: "formSheet",
+          headerShown: false,
+          sheetAllowedDetents: [0.9, 1],
+          sheetGrabberVisible: true,
         }}
       />
       <Stack.Screen name="place/[slug]" options={{ headerShown: false }} />
@@ -186,10 +202,6 @@ function RootStack() {
         options={{ presentation: "fullScreenModal", headerShown: false }}
       />
       <Stack.Screen name="s/[kind]/[ref]" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="directions"
-        options={{ presentation: "fullScreenModal", headerShown: false }}
-      />
       <Stack.Screen
         name="pick-location"
         options={{ presentation: "fullScreenModal", headerShown: false }}

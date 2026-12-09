@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import {
@@ -21,7 +21,6 @@ import { useState } from "react";
 import {
   FlatList,
   Linking,
-  ScrollView,
   Share,
   StyleSheet,
   useWindowDimensions,
@@ -36,16 +35,20 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
+import { useExternalDirections } from "@/features/map/external-directions";
 import { focusOnMap } from "@/features/map/focus";
-import { withOfflineFallback } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
-import { offlinePlaceBySlug } from "@/features/offline/store";
+import { NearbyPlaces } from "@/features/places/nearby-places";
+import { usePlaceDetail, usePlaceSave } from "@/features/places/place-data";
+import { PlaceVerification } from "@/features/places/place-verification";
 import { ContentHeaderMenu } from "@/features/safety/content-menu";
-import { api, orpc } from "@/lib/api";
+import { orpc } from "@/lib/api";
 import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
+import { shareUrl } from "@/lib/share";
 import { Button } from "@/ui/button";
 import { CategoryBadge } from "@/ui/category-badge";
+import { Facts, townFact } from "@/ui/facts";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { haptic, PressableScale } from "@/ui/pressable";
 import { EmptyState, Skeleton } from "@/ui/states";
@@ -83,72 +86,17 @@ export default function PlaceScreen() {
     ),
   }));
   const toast = useToast();
-  const queryClient = useQueryClient();
   const asMember = useMemberAction();
-
-  const detail = useQuery({
-    queryKey: [
-      ...orpc.places.detail.queryOptions({ input: { slug } }).queryKey,
-    ],
-    queryFn: withOfflineFallback(
-      async () => ({
-        ...(await api.places.detail({ slug })),
-        offlineBusiness: null,
-      }),
-      async () => {
-        const saved = await offlinePlaceBySlug(slug);
-        return saved
-          ? {
-              ...saved,
-              photos: [],
-              trust: null,
-              myVerdict: null,
-              isMine: null,
-              offlineBusiness: saved.business,
-            }
-          : null;
-      },
-    ),
-  });
+  const openDirections = useExternalDirections();
+  const detail = usePlaceDetail(slug);
   const place = detail.data;
-  const saved = useQuery({ ...orpc.places.saved.queryOptions(), retry: false });
-  const isSaved = saved.data?.some((item) => item.slug === slug) ?? false;
+  const saved = usePlaceSave({ id: place?.id ?? "", slug });
   const business = useQuery({
     ...orpc.businesses.claimState.queryOptions({
       input: { placeId: place?.id ?? "" },
     }),
     enabled: Boolean(place) && !detail.data?.savedCopyAt,
   });
-  const nearby = useQuery({
-    ...orpc.places.nearby.queryOptions({
-      input: {
-        lng: place?.location.lng ?? 0,
-        lat: place?.location.lat ?? 0,
-        limit: 8,
-      },
-    }),
-    enabled: Boolean(place) && !detail.data?.savedCopyAt,
-  });
-
-  const toggleSaved = useMutation(
-    orpc.places.toggleSaved.mutationOptions({
-      onSuccess: (result) => {
-        queryClient.invalidateQueries({ queryKey: orpc.places.saved.key() });
-        toast.show({ title: result.saved ? t("saved") : t("unsaved") });
-      },
-      onError: () => toast.show({ title: tc("errorTitle"), tone: "error" }),
-    }),
-  );
-  const confirm = useMutation(
-    orpc.places.confirm.mutationOptions({
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: orpc.places.detail.key() });
-        toast.show({ title: t("thanks") });
-      },
-      onError: () => toast.show({ title: tc("errorTitle"), tone: "error" }),
-    }),
-  );
-
   if (detail.isPending) return <PlaceSkeleton />;
   if (!place) {
     return (
@@ -170,17 +118,6 @@ export default function PlaceScreen() {
     .filter((url, index, all) => all.indexOf(url) === index)
     .map((url) => mediaUrl(url, API_ORIGIN));
   const trust = place.trust ? TRUST[place.trust.state] : undefined;
-  const directions = () => {
-    router.push({
-      pathname: "/directions",
-      params: {
-        lat: String(place.location.lat),
-        lng: String(place.location.lng),
-        name: place.name,
-      },
-    });
-  };
-  const mapsLink = `https://www.google.com/maps/search/?api=1&query=${place.location.lat},${place.location.lng}`;
   const owner =
     business.data ??
     (place.offlineBusiness
@@ -245,9 +182,12 @@ export default function PlaceScreen() {
                 color={place.category.color}
                 size={22}
               />
-              <Text variant="subhead" tone="secondary">
-                {place.category.name} · {place.municipality.name}
-              </Text>
+              <Facts
+                facts={[
+                  { text: place.category.name },
+                  townFact(place.municipality.name),
+                ]}
+              />
             </View>
             {place.trust && trust ? (
               <Badge
@@ -262,34 +202,35 @@ export default function PlaceScreen() {
             <Action
               icon={Navigation}
               label={t("directions")}
-              onPress={directions}
+              onPress={() =>
+                openDirections(place.location, place.name, t("directions"))
+              }
               primary
             />
             <Action
-              icon={isSaved ? BookmarkCheck : Bookmark}
-              label={isSaved ? t("savedLabel") : t("save")}
-              selected={isSaved}
+              icon={saved.selected ? BookmarkCheck : Bookmark}
+              label={saved.selected ? t("savedLabel") : t("save")}
+              selected={saved.selected}
               testID="place-save"
-              onPress={() =>
-                asMember(() =>
-                  toggleSaved.mutate({ placeId: place.id, saved: !isSaved }),
-                )
-              }
+              onPress={saved.toggle}
             />
             <Action
               icon={Share2}
               label={tc("share")}
               onPress={() =>
-                Share.share({
-                  message: `${place.name} — ${place.municipality.name}\n${mapsLink}`,
-                })
+                void Share.share({
+                  title: place.name,
+                  message: `${place.name}\n${shareUrl({ kind: "place", ref: place.slug })}`,
+                }).catch(() =>
+                  toast.show({ title: tc("errorTitle"), tone: "error" }),
+                )
               }
             />
             <Action
               icon={MapIcon}
               label={t("onMap")}
               onPress={() => {
-                focusOnMap("place", place.id);
+                focusOnMap("place", place.slug);
                 router.dismissTo("/");
               }}
             />
@@ -331,7 +272,7 @@ export default function PlaceScreen() {
               {owner?.whatsapp ? (
                 <InfoRow
                   icon={MessageCircle}
-                  label="WhatsApp"
+                  label={t("whatsapp")}
                   value={owner.whatsapp}
                   onPress={() =>
                     Linking.openURL(
@@ -343,55 +284,8 @@ export default function PlaceScreen() {
             </Card>
           ) : null}
 
-          {!detail.data?.savedCopyAt && !place.isMine ? (
-            <Card style={styles.block}>
-              <Text variant="headline">{t("stillThere")}</Text>
-              <Text variant="subhead" tone="secondary">
-                {place.myVerdict ? t("answered") : t("stillThereBody")}
-              </Text>
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  <Button
-                    label={t("exists")}
-                    variant={
-                      place.myVerdict === "exists" ? "primary" : "secondary"
-                    }
-                    size="md"
-                    block
-                    loading={
-                      confirm.isPending &&
-                      confirm.variables?.verdict === "exists"
-                    }
-                    onPress={() =>
-                      asMember(() =>
-                        confirm.mutate({
-                          placeId: place.id,
-                          verdict: "exists",
-                        }),
-                      )
-                    }
-                  />
-                </View>
-                <View style={styles.flex}>
-                  <Button
-                    label={t("gone")}
-                    variant={
-                      place.myVerdict === "gone" ? "destructive" : "secondary"
-                    }
-                    size="md"
-                    block
-                    loading={
-                      confirm.isPending && confirm.variables?.verdict === "gone"
-                    }
-                    onPress={() =>
-                      asMember(() =>
-                        confirm.mutate({ placeId: place.id, verdict: "gone" }),
-                      )
-                    }
-                  />
-                </View>
-              </View>
-            </Card>
+          {!place.savedCopyAt && !place.isMine && place.trust ? (
+            <PlaceVerification place={{ ...place, trust: place.trust }} />
           ) : null}
 
           {owner?.claimable && !owner.claimed ? (
@@ -421,63 +315,28 @@ export default function PlaceScreen() {
             </Card>
           ) : null}
 
-          {(nearby.data ?? []).filter((item) => item.slug !== place.slug)
-            .length > 0 ? (
-            <View style={styles.block}>
-              <Text variant="title3" accessibilityRole="header">
-                {t("nearby")}
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.nearby}
-              >
-                {(nearby.data ?? [])
-                  .filter((item) => item.slug !== place.slug)
-                  .map((item) => (
-                    <Card
-                      key={item.slug}
-                      style={styles.nearbyCard}
-                      onPress={() => router.push(`/place/${item.slug}`)}
-                      accessibilityLabel={item.name}
-                    >
-                      <CategoryBadge
-                        icon={item.category.icon}
-                        color={item.category.color}
-                        size={36}
-                      />
-                      <Text variant="subhead" weight="600" numberOfLines={2}>
-                        {item.name}
-                      </Text>
-                      <Text variant="footnote" tone="tertiary">
-                        {item.distanceMeters < 1000
-                          ? t("meters", {
-                              value: Math.round(item.distanceMeters),
-                            })
-                          : t("kilometers", {
-                              value: (item.distanceMeters / 1000).toFixed(1),
-                            })}
-                      </Text>
-                    </Card>
-                  ))}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          <Button
-            label={t("report")}
-            icon={Flag}
-            variant="tertiary"
-            size="md"
-            onPress={() =>
-              asMember(() =>
-                router.push({
-                  pathname: "/place/report",
-                  params: { placeId: place.id },
-                }),
-              )
-            }
+          <NearbyPlaces
+            slug={place.slug}
+            point={place.location}
+            enabled={!place.savedCopyAt}
           />
+
+          {!place.isMine ? (
+            <Button
+              label={t("report")}
+              icon={Flag}
+              variant="tertiary"
+              size="md"
+              onPress={() =>
+                asMember(() =>
+                  router.push({
+                    pathname: "/place/report",
+                    params: { placeId: place.id },
+                  }),
+                )
+              }
+            />
+          ) : null}
         </View>
       </Animated.ScrollView>
 
@@ -555,7 +414,7 @@ function Hero({
               }}
             >
               {thumbnailAttribution
-                ? t("googlePhotoAttribution", { author: thumbnailAttribution })
+                ? `${t("googlePhoto")}, ${thumbnailAttribution}`
                 : t("googlePhoto")}
             </Text>
           </View>
@@ -793,8 +652,6 @@ const styles = StyleSheet.create({
   },
   block: { gap: space.sm + 2 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  nearby: { gap: space.sm, paddingRight: space.md },
-  nearbyCard: { width: 156, gap: space.sm },
   floating: { position: "absolute", left: space.md },
   topBar: {
     position: "absolute",

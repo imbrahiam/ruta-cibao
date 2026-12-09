@@ -1,44 +1,61 @@
-import type { ApiOutputs } from "@ruta/contracts";
+import type { ActiveTrafficInput, ApiOutputs } from "@ruta/contracts";
 import type { MunicipalBoundaries } from "@ruta/shared/boundaries";
-import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { withOfflineFallback } from "@/features/offline/fallback";
 import {
   offlineBoundaries,
   offlinePlaceCollection,
+  offlineRouteById,
   offlineRoutes,
 } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { api, orpc } from "@/lib/api";
 import { API_ORIGIN } from "@/lib/config";
 
+export const SABANETA = { lng: -71.3414, lat: 19.4772 } as const;
+
 export type TrafficReport = ApiOutputs["traffic"]["active"][number];
 export type EcoRoute = ApiOutputs["routes"]["browse"]["items"][number];
 
-const [WEST, SOUTH, EAST, NORTH] = PROVINCE_BOUNDS;
-
-/**
- * The province plus a margin, so a report on a border road is not cut off.
- * One fixed box for a province of three towns: the payload stays small and
- * the cache key stays the same, so an optimistic answer can edit it.
- */
-export const TRAFFIC_INPUT = {
-  west: WEST - 0.1,
-  south: SOUTH - 0.1,
-  east: EAST + 0.1,
-  north: NORTH + 0.1,
-  limit: 200,
+export type Viewport = Omit<ActiveTrafficInput, "limit">;
+const EMPTY_VIEW: ActiveTrafficInput = {
+  west: 0,
+  south: 0,
+  east: 0,
+  north: 0,
+  limit: 100,
 };
 
-export const trafficQueryKey = () =>
-  orpc.traffic.active.queryKey({ input: TRAFFIC_INPUT });
-
-/**
- * Live road notices, refreshed every minute while the map is open. Only the
- * active ones: a road neighbours say is open again leaves the map.
- */
-export function useTraffic(enabled: boolean) {
+export function useTraffic(viewport: Viewport | null, enabled: boolean) {
+  const [input, setInput] = useState<ActiveTrafficInput | null>(null);
+  const [lastGood, setLastGood] = useState<ActiveTrafficInput | null>(null);
+  useEffect(() => {
+    if (!viewport || !enabled) return;
+    const { west, south, east, north } = viewport;
+    if (
+      input &&
+      west >= input.west &&
+      south >= input.south &&
+      east <= input.east &&
+      north <= input.north
+    )
+      return;
+    const x = (east - west) * 0.25;
+    const y = (north - south) * 0.25;
+    const timer = setTimeout(
+      () =>
+        setInput({
+          west: Math.max(-180, west - x),
+          south: Math.max(-90, south - y),
+          east: Math.min(180, east + x),
+          north: Math.min(90, north + y),
+          limit: 100,
+        }),
+      input ? 400 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [enabled, input, viewport]);
   const hidden = useHiddenTargets();
   const select = useCallback(
     (reports: ApiOutputs["traffic"]["active"]) =>
@@ -47,12 +64,23 @@ export function useTraffic(enabled: boolean) {
       ),
     [hidden.traffic],
   );
-  return useQuery({
-    ...orpc.traffic.active.queryOptions({ input: TRAFFIC_INPUT }),
-    enabled,
+  const reports = useQuery({
+    ...orpc.traffic.active.queryOptions({ input: input ?? EMPTY_VIEW }),
+    enabled: enabled && input !== null,
+    placeholderData: keepPreviousData,
     refetchInterval: enabled ? 60_000 : false,
     select,
   });
+  const previous = useQuery({
+    ...orpc.traffic.active.queryOptions({ input: lastGood ?? EMPTY_VIEW }),
+    enabled: false,
+    select,
+  });
+  useEffect(() => {
+    if (input && reports.isSuccess && !reports.isPlaceholderData)
+      setLastGood(input);
+  }, [input, reports.isSuccess, reports.isPlaceholderData]);
+  return reports.data ?? previous.data;
 }
 
 /**
@@ -64,13 +92,17 @@ export function useMapRoutes() {
   const select = useCallback(
     (data: { items: EcoRoute[] }) =>
       data.items.filter(
-        (route) => route.path.length > 1 && !hidden.routes.has(route.id),
+        (route) =>
+          route.status === "published" &&
+          route.path.length > 1 &&
+          !hidden.routes.has(route.id),
       ),
     [hidden.routes],
   );
   return useQuery({
     // Spread: the saved copy is the same shape, not the tagged output type.
     queryKey: [...orpc.routes.browse.queryKey({ input: { limit: 100 } })],
+    networkMode: "always",
     queryFn: withOfflineFallback(
       () => api.routes.browse({ limit: 100 }),
       async () => {
@@ -83,10 +115,22 @@ export function useMapRoutes() {
   });
 }
 
+export function routeDetailOptions(id: string) {
+  return {
+    queryKey: [...orpc.routes.detail.queryKey({ input: { id } })],
+    networkMode: "always" as const,
+    queryFn: withOfflineFallback(
+      () => api.routes.detail({ id }),
+      () => offlineRouteById(id),
+    ),
+  };
+}
+
 /** Municipality names by id, for the town fact on rows and sheets. */
 export function useMunicipalityNames(): ReadonlyMap<string, string> {
   const query = useQuery({
     queryKey: [...orpc.municipalities.list.queryKey()],
+    networkMode: "always",
     queryFn: withOfflineFallback(
       () => api.municipalities.list(),
       async () => {
@@ -168,6 +212,7 @@ export function usePlaceCollection() {
   );
   return useQuery({
     queryKey: ["map", "places"],
+    networkMode: "always",
     queryFn: withOfflineFallback(
       () => getJson<PlaceCollection>("/api/places/geojson"),
       offlinePlaceCollection,
@@ -184,6 +229,7 @@ export function usePlaceCollection() {
 export function useBoundaries() {
   return useQuery({
     queryKey: ["map", "boundaries"],
+    networkMode: "always",
     queryFn: withOfflineFallback(
       () => getJson<Boundaries>("/api/municipalities/boundaries"),
       async () => (await offlineBoundaries()) as Boundaries | null,
@@ -230,7 +276,19 @@ export function placePoint(place: PlaceFeature): { lng: number; lat: number } {
 
 /** A place from its detail, for a link to a place the loaded list lacks. */
 export function placeFeatureFromDetail(
-  detail: ApiOutputs["places"]["detail"],
+  detail: Pick<
+    ApiOutputs["places"]["detail"],
+    | "id"
+    | "slug"
+    | "name"
+    | "location"
+    | "category"
+    | "municipality"
+    | "thumbnailUrl"
+    | "thumbnailSource"
+    | "photos"
+    | "imageUrl"
+  >,
 ): PlaceFeature {
   return {
     type: "Feature",

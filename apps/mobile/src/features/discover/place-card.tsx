@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 5 },
   town: { opacity: 0.8 },
   rim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: PLACE_CARD.radius,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,

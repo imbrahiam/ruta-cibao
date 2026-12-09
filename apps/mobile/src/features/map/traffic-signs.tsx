@@ -375,7 +375,7 @@ export function TrafficBadge({
 }
 
 /** The marker's disc and its point, in points. */
-export const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 3 } as const;
+export const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
 /** The marker view's whole height, shadow room included. */
 export const TRAFFIC_MARKER_HEIGHT =
   TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.tip - 1 + TRAFFIC_MARKER.pad * 2;

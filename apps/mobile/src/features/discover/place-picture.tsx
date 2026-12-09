@@ -87,7 +87,7 @@ export function PlacePicture({
 }
 
 const styles = StyleSheet.create({
-  fill: { ...StyleSheet.absoluteFillObject },
+  fill: StyleSheet.absoluteFill,
   center: { alignItems: "center", justifyContent: "center" },
   glyph: { transform: [{ translateY: -26 }] },
 });

@@ -9,22 +9,35 @@ import {
   useState,
 } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
+import MapView, { Polyline, type Region } from "react-native-maps";
 import { useReducedMotion } from "react-native-reanimated";
+import { useTranslations } from "use-intl";
 import { PIN_TONES, palettes, type Scheme, useThemeId } from "@/ui/theme";
 import { basemapProps, usesGoogleMaps } from "./basemap";
-import type { EcoRoute, PlaceFeature, TrafficReport } from "./data";
+import {
+  type EcoRoute,
+  type PlaceFeature,
+  SABANETA,
+  type TrafficReport,
+  type Viewport,
+} from "./data";
 import { declutter, spaced } from "./declutter";
-import { lineCoordinates, regionAt, zoomForRegion } from "./geometry";
+import {
+  lineCoordinates,
+  regionAt,
+  regionBounds,
+  zoomForRegion,
+} from "./geometry";
 import {
   PlacePin,
   pinAnchor,
   placePinSize,
   RouteStartPin,
-  StopDisc,
+  StopMapPin,
 } from "./markers";
 import { TrafficLayer, trafficMarkerPoints } from "./traffic-layer";
 import type { TrailStop } from "./trail-stops";
+import { ViewMarker } from "./view-marker";
 
 export type MapSelection =
   | { kind: "place"; id: string }
@@ -37,7 +50,7 @@ export type ProvinceMapHandle = {
   /** Brings a point to the middle of the uncovered map, at street level. */
   focus: (
     point: Point,
-    options?: { bottom?: number; animated?: boolean },
+    options?: { bottom?: number; animated?: boolean; zoom?: number },
   ) => void;
   /** Fits points into the uncovered map, with room for pins at the edges. */
   frame: (points: readonly Point[], options?: { bottom?: number }) => void;
@@ -62,17 +75,14 @@ export type ProvinceMapProps = {
   onSelect: (selection: MapSelection | null) => void;
   /** The person moved the map by hand: the camera stops following them. */
   onPanDrag: () => void;
+  onViewport: (bounds: Viewport) => void;
 };
 
-/** Sabaneta's centre: where the map opens unless it knows where you are. */
-const TOWN = { lng: -71.3414, lat: 19.4772 } as const;
 const TOWN_SPAN = 0.024;
 const [WEST, SOUTH, EAST, NORTH] = PROVINCE_BOUNDS;
 /** Choosing a place comes in to a few blocks around it, never pulling back out. */
 const FOCUS_ZOOM = 16;
 const RELIEF_PITCH = 55;
-/** How long a marker keeps tracking its view after its look changes. */
-const SETTLE_MS = 800;
 
 /**
  * The province on one map: places, eco routes and what is happening on the
@@ -95,6 +105,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       stops,
       onSelect,
       onPanDrag,
+      onViewport,
     },
     ref,
   ) {
@@ -102,10 +113,11 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const reduced = useReducedMotion();
     const { width, height } = useWindowDimensions();
     const colors = palettes[scheme];
+    const t = useTranslations("routes");
     const look = `${scheme}-${useThemeId()}`;
     const [region, setRegion] = useState<Region>(() => ({
-      longitude: TOWN.lng,
-      latitude: TOWN.lat,
+      longitude: SABANETA.lng,
+      latitude: SABANETA.lat,
       longitudeDelta: TOWN_SPAN,
       latitudeDelta: TOWN_SPAN,
     }));
@@ -127,51 +139,61 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
 
     /**
      * One camera move for both basemaps. Google animates a camera (centre,
-     * zoom, pitch) inside the map padding; MapKit takes a region sized for
-     * the uncovered part of the screen, then tilts.
+     * zoom, pitch) inside the map padding; MapKit uses altitude and a lifted centre.
      */
     const moveCamera = useCallback(
       (center: Point, zoom: number, duration: number, cover?: number) => {
         const pitch = threeD ? RELIEF_PITCH : 0;
         if (usesGoogleMaps()) {
-          map.current?.animateCamera(
-            {
-              center: { latitude: center.lat, longitude: center.lng },
-              zoom,
-              pitch,
-            },
-            { duration },
-          );
+          const camera = {
+            center: { latitude: center.lat, longitude: center.lng },
+            zoom,
+            pitch,
+          };
+          if (duration) map.current?.animateCamera(camera, { duration });
+          else map.current?.setCamera(camera);
           return;
         }
-        const inner = height - padding.top - (cover ?? bottom);
-        map.current?.animateToRegion(
-          regionAt([center.lng, center.lat], zoom, width, inner),
-          duration,
+        const { latitudeDelta, longitudeDelta } = regionAt(
+          [center.lng, center.lat],
+          zoom,
+          width,
+          height,
         );
-        if (threeD) {
-          setTimeout(
-            () => map.current?.animateCamera({ pitch }, { duration: 300 }),
-            duration,
-          );
-        }
+        const lift = ((cover ?? bottom) - padding.top) / 2;
+        const camera = {
+          center: {
+            latitude: center.lat - (lift * latitudeDelta) / height,
+            longitude: center.lng,
+          },
+          altitude: longitudeDelta * 111_000 * (threeD ? 1.9 : 1),
+          pitch,
+        };
+        if (duration) map.current?.animateCamera(camera, { duration });
+        else map.current?.setCamera(camera);
       },
       [threeD, width, height, padding.top, bottom],
     );
 
-    const duration = (animated: boolean) => (animated && !reduced ? 600 : 0);
+    const duration = reduced ? 0 : 600;
 
     useImperativeHandle(
       ref,
       () => ({
-        focus: (point, { bottom: cover, animated = true } = {}) =>
+        focus: (
+          point,
+          {
+            bottom: cover,
+            animated = true,
+            zoom = Math.max(zoomRef.current, FOCUS_ZOOM),
+          } = {},
+        ) =>
           whenReady(() => {
             // The padding moves first, so the point lands above the sheet
             // height it is about to have, not the one it has now.
             setBottomOverride(cover ?? null);
-            const zoom = Math.max(zoomRef.current, FOCUS_ZOOM);
             requestAnimationFrame(() =>
-              moveCamera(point, zoom, duration(animated), cover),
+              moveCamera(point, zoom, animated ? duration : 0, cover),
             );
           }),
         frame: (points, { bottom: cover } = {}) =>
@@ -206,17 +228,17 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               moveCamera(
                 { lng: (west + east) / 2, lat: middle },
                 zoom,
-                duration(true),
+                duration,
                 cover,
               ),
             );
           }),
         locate: (point) =>
           whenReady(() =>
-            moveCamera(point, Math.max(zoomRef.current, 15), duration(true)),
+            moveCamera(point, Math.max(zoomRef.current, 15), duration),
           ),
       }),
-      [whenReady, moveCamera, height, width, padding, reduced],
+      [whenReady, moveCamera, height, width, padding, duration],
     );
 
     // Flat or in relief: the camera tilts in place.
@@ -226,10 +248,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         firstPitch.current = false;
         return;
       }
-      map.current?.animateCamera(
-        { pitch: threeD ? RELIEF_PITCH : 0 },
-        { duration: reduced ? 0 : 500 },
-      );
+      const camera = { pitch: threeD ? RELIEF_PITCH : 0 };
+      if (reduced) map.current?.setCamera(camera);
+      else map.current?.animateCamera(camera, { duration: 500 });
     }, [threeD, reduced]);
 
     // Leaving the selection hands the padding back to the screen.
@@ -266,16 +287,10 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       return spaced(gridded, markerPoints, perPoint, selectedPlace);
     }, [places, region.latitudeDelta, height, selectedPlace, markerPoints]);
 
-    // A snapshot taken before an SVG glyph has drawn loses it: markers track
-    // their views for a moment after the set or the look changes.
-    const shownKey = thinned.map((place) => place.id).join(",");
-    const [settling, setSettling] = useState(true);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: these are the triggers, not values read inside.
-    useEffect(() => {
-      setSettling(true);
-      const timer = setTimeout(() => setSettling(false), SETTLE_MS);
-      return () => clearTimeout(timer);
-    }, [shownKey, selection, look, route?.id]);
+    const reportViewport = (current: Region) => {
+      const [west, south, east, north] = regionBounds(current);
+      onViewport({ west, south, east, north });
+    };
 
     const stripeMetres = Math.max(
       ((region.latitudeDelta * 111_000) / Math.max(height, 1)) * 10,
@@ -290,10 +305,11 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         initialRegion={region}
         mapPadding={{ top: padding.top, bottom, left: 0, right: 0 }}
         minZoomLevel={7}
+        zoomControlEnabled={false}
         maxZoomLevel={19}
         showsUserLocation={showUserLocation}
         showsMyLocationButton={false}
-        showsCompass
+        showsCompass={!usesGoogleMaps()}
         showsBuildings={threeD}
         showsIndoors={false}
         showsTraffic={false}
@@ -306,21 +322,25 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         loadingIndicatorColor={colors.textTertiary}
         onMapReady={() => {
           ready.current = true;
-          map.current?.setMapBoundaries(
-            { latitude: NORTH + 0.5, longitude: EAST + 0.6 },
-            { latitude: SOUTH - 0.5, longitude: WEST - 0.6 },
-          );
-          if (threeD) {
-            map.current?.animateCamera(
-              { pitch: RELIEF_PITCH },
-              { duration: 0 },
+          reportViewport(region);
+          if (usesGoogleMaps())
+            map.current?.setMapBoundaries(
+              { latitude: NORTH + 0.5, longitude: EAST + 0.6 },
+              { latitude: SOUTH - 0.5, longitude: WEST - 0.6 },
             );
-          }
+          if (threeD) map.current?.setCamera({ pitch: RELIEF_PITCH });
           pending.current?.();
           pending.current = null;
         }}
-        onRegionChangeComplete={setRegion}
+        onRegionChangeComplete={(current) => {
+          setRegion(current);
+          reportViewport(current);
+        }}
+        onRegionChangeStart={(_current, details) => {
+          if (details?.isGesture) onPanDrag();
+        }}
         onPanDrag={onPanDrag}
+        onTouchMove={usesGoogleMaps() ? undefined : onPanDrag}
         onPress={(event) => {
           if (event.nativeEvent.action === "marker-press") return;
           // A road notice stays open until dismissed or replaced; a tap on
@@ -334,7 +354,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           dimmed={dimmed}
           showMarkers={!route}
           stripeMetres={stripeMetres}
-          settling={settling}
           onSelect={(id) => onSelect({ kind: "traffic", id })}
         />
 
@@ -349,22 +368,24 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               zIndex={6}
             />
             {stops.map((stop, index) => (
-              <Marker
+              <ViewMarker
                 key={`${stop.id}-${look}`}
                 coordinate={{ latitude: stop.lat, longitude: stop.lng }}
                 anchor={{ x: 0.5, y: 0.5 }}
-                tracksViewChanges={settling}
                 zIndex={14}
-                accessibilityLabel={stop.name ?? undefined}
+                accessibilityLabel={
+                  stop.name ?? (stop.kind === "start" ? t("start") : t("end"))
+                }
                 tappable={Boolean(stop.placeId && stop.kind === "place")}
+                stopPropagation
                 onPress={() => {
                   if (stop.placeId && stop.kind === "place") {
                     onSelect({ kind: "place", id: stop.placeId });
                   }
                 }}
               >
-                <StopDisc index={index} stop={stop} />
-              </Marker>
+                <StopMapPin index={index} stop={stop} />
+              </ViewMarker>
             ))}
           </>
         ) : (
@@ -373,31 +394,31 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               const start = item.path[0];
               if (!start) return null;
               return (
-                <Marker
+                <ViewMarker
                   key={`route-${item.id}-${look}`}
                   coordinate={{ latitude: start.lat, longitude: start.lng }}
                   anchor={pinAnchor(placePinSize(false))}
-                  tracksViewChanges={settling}
                   opacity={dimmed ? 0.45 : 1}
                   zIndex={7}
                   accessibilityLabel={item.name}
+                  stopPropagation
                   onPress={() => onSelect({ kind: "route", id: item.id })}
                 >
                   <RouteStartPin />
-                </Marker>
+                </ViewMarker>
               );
             })}
             {thinned.map(({ feature, lng, lat, id }) => {
               const selected = id === selectedPlace;
               return (
-                <Marker
-                  key={`place-${id}-${selected ? "s" : "n"}-${look}`}
+                <ViewMarker
+                  key={`place-${id}-${selected ? "s" : "n"}-${look}-${feature.properties.icon}-${feature.properties.color}`}
                   coordinate={{ latitude: lat, longitude: lng }}
                   anchor={pinAnchor(placePinSize(selected))}
-                  tracksViewChanges={settling}
                   opacity={dimmed && !selected ? 0.45 : 1}
                   zIndex={selected ? 15 : 8}
                   accessibilityLabel={feature.properties.name}
+                  stopPropagation
                   onPress={() => onSelect({ kind: "place", id })}
                 >
                   <PlacePin
@@ -405,7 +426,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     color={feature.properties.color}
                     selected={selected}
                   />
-                </Marker>
+                </ViewMarker>
               );
             })}
           </>

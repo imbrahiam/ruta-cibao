@@ -1,11 +1,13 @@
 import { ORPCError } from "@orpc/client";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { CircleAlert, KeyRound, ShieldCheck } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
 import { PillButton } from "@/ui/button";
 import { Field, OtpInput } from "@/ui/field";
 import { Icon } from "@/ui/icon";
@@ -13,7 +15,11 @@ import { haptic } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
-import { markStepUpFresh, settleStepUp, useStepUpMode } from "./step-up-store";
+import {
+  markStepUpFresh,
+  settleStepUp,
+  useStepUpPrompt,
+} from "./step-up-store";
 
 type Failure = "invalid" | "offline" | "rateLimited";
 
@@ -29,13 +35,14 @@ export function StepUpSheet() {
   const tc = useTranslations("common");
   const ts = useTranslations("signIn");
   const { colors } = useTheme();
-  const mode = useStepUpMode();
+  const prompt = useStepUpPrompt();
+  const navigation = useNavigation();
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const passed = useRef(false);
+  const inFlight = useRef(false);
   const mounted = useRef(false);
 
   // Leaving the sheet any other way (swipe, close) drops what was waiting. The
@@ -45,12 +52,13 @@ export function StepUpSheet() {
     return () => {
       mounted.current = false;
       setTimeout(() => {
-        if (!mounted.current && !passed.current) settleStepUp(false);
+        if (!mounted.current && prompt) settleStepUp(prompt, false);
       }, 0);
     };
-  }, []);
+  }, [prompt]);
 
   const verify = async (value: string, asRecovery: boolean) => {
+    if (!prompt || inFlight.current) return;
     const clean = value.trim();
     const valid = asRecovery
       ? clean.length >= RECOVERY_MIN && clean.length <= 32
@@ -59,29 +67,41 @@ export function StepUpSheet() {
       setFailure("invalid");
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     setFailure(null);
     try {
+      if (prompt.session !== (await authClient.getCookie())) {
+        router.back();
+        settleStepUp(prompt, false);
+        return;
+      }
       const grant = asRecovery
         ? await api.staff.verifyRecoveryCode({ code: clean })
         : await api.staff.verifyTotp({ code: clean });
-      markStepUpFresh(grant.verifiedUntil);
-      passed.current = true;
-      haptic("success");
-      settleStepUp(true);
+      if (!mounted.current || !navigation.isFocused()) return;
+      const sameSession = prompt.session === (await authClient.getCookie());
+      if (!mounted.current || !navigation.isFocused()) return;
+      if (sameSession) {
+        markStepUpFresh(prompt.session, grant.verifiedUntil);
+        haptic("success");
+      }
       router.back();
+      settleStepUp(prompt, sameSession);
     } catch (error) {
+      if (!mounted.current) return;
       haptic("error");
       setFailure(
         isNetworkError(error)
           ? "offline"
-          : error instanceof ORPCError &&
-              (error.status === 429 || error.code === "TOO_MANY_REQUESTS")
+          : error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS"
             ? "rateLimited"
             : "invalid",
       );
       setCode("");
-      setBusy(false);
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -94,10 +114,16 @@ export function StepUpSheet() {
           ? t("stepUpInvalid")
           : null;
 
+  if (!prompt) return null;
+
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.grouped }]}>
+    <KeyboardAwareScrollView
+      style={{ backgroundColor: colors.grouped }}
+      contentContainerStyle={styles.sheet}
+      keyboardShouldPersistTaps="handled"
+    >
       <SheetHeader title={t("stepUpTitle")} />
-      {mode === "enroll" ? (
+      {prompt.mode === "enroll" ? (
         <View style={styles.enroll}>
           <Icon as={ShieldCheck} size={32} strokeWidth={1.5} color="accent" />
           <Text tone="secondary">{t("enrollOnWeb")}</Text>
@@ -122,6 +148,7 @@ export function StepUpSheet() {
                   }}
                   autoCapitalize="none"
                   autoCorrect={false}
+                  maxLength={32}
                   editable={!busy}
                   returnKeyType="done"
                   onSubmitEditing={() => void verify(recoveryCode, true)}
@@ -142,6 +169,7 @@ export function StepUpSheet() {
                 error={failure !== null}
                 autoFocus
                 onChange={(value) => {
+                  if (inFlight.current) return;
                   setCode(value);
                   setFailure(null);
                   if (value.length === 6) void verify(value, false);
@@ -173,15 +201,15 @@ export function StepUpSheet() {
           />
         </View>
       )}
-    </View>
+    </KeyboardAwareScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   sheet: {
-    flex: 1,
     padding: space.gutter,
     paddingTop: space.lg,
+    paddingBottom: space.xl,
     gap: space.md,
   },
   body: { gap: space.md, alignItems: "flex-start" },
