@@ -107,7 +107,7 @@ export function Icon({
   size = 20,
   color = "text",
   strokeWidth = 2,
-  fill,
+  fill = "none",
 }: IconProps) {
   const { colors } = useTheme();
   // A glyph in "accent" is pine on a surface, so it takes the ink that stays

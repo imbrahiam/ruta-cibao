@@ -21,7 +21,8 @@ import {
   Spacer,
 } from "@expo/ui/swift-ui";
 import {
-  accessibilityLabel,
+  accessibilityHidden,
+  accessibilityValue,
   foregroundStyle,
   frame,
   labelsHidden,
@@ -68,7 +69,9 @@ export function NativePicker({
           style={[styles.row, { backgroundColor: colors.groupedRow }]}
         >
           <HStack spacing={space.sm} modifiers={[frame({ minHeight: 58 })]}>
-            <NativeText modifiers={[foregroundStyle(colors.text)]}>
+            <NativeText
+              modifiers={[foregroundStyle(colors.text), accessibilityHidden()]}
+            >
               {label}
             </NativeText>
             <Spacer />
@@ -82,7 +85,7 @@ export function NativePicker({
               modifiers={[
                 pickerStyle("menu"),
                 labelsHidden(),
-                accessibilityLabel(label),
+                accessibilityValue(current ?? placeholder),
               ]}
             >
               <NativeText modifiers={[tag("")]}>{placeholder}</NativeText>

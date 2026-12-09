@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { MessageSquareText } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import {
@@ -34,6 +35,7 @@ export default function ConsultationsScreen() {
   const t = useTranslations("consultations");
   const te = useTranslations("explore");
   const { colors } = useTheme();
+  const { left, right } = useSafeAreaInsets();
   const { me } = useMe();
   const canFilter = !!me && me.staffRole !== "none";
   const [status, setStatus] = useState<ConsultationStatus | null>(null);
@@ -121,6 +123,7 @@ export default function ConsultationsScreen() {
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <BrandHeader title={t("title")} accessory={filters} />
       <FlashList<FeedItem>
+        style={{ marginLeft: left, marginRight: right }}
         data={listed}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}

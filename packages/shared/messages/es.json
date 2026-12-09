@@ -1084,7 +1084,7 @@
       "rejected": "No procede"
     },
     "supports": "{count, plural, =0 {Sin apoyos} one {# apoyo} other {# apoyos}}",
-    "responses": "{count, plural, =0 {Sin respuestas} one {# respuesta} other {# respuestas}}",
+    "responses": "{count, plural, =0 {Sin respuestas oficiales} one {# respuesta oficial} other {# respuestas oficiales}}",
     "empty": "No hay consultas con estos filtros",
     "emptyBody": "¿Hay algo que el ayuntamiento debería atender? Abre una consulta.",
     "missing": "No encontramos esta consulta",

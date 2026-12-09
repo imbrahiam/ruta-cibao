@@ -23,6 +23,7 @@ export type RowProps = {
   /** A trailing control (switch) instead of the chevron. */
   accessory?: ReactNode;
   accessibilityHint?: string;
+  selected?: boolean;
   testID?: string;
 };
 
@@ -42,6 +43,7 @@ export function Row({
   chevron,
   accessory,
   accessibilityHint,
+  selected,
   testID,
 }: RowProps) {
   const { colors } = useTheme();
@@ -114,6 +116,7 @@ export function Row({
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityState={{ selected }}
       accessibilityLabel={[title, chip?.label ?? value]
         .filter(Boolean)
         .join(", ")}

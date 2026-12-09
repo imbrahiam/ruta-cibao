@@ -47,6 +47,7 @@ export default function AppearanceScreen() {
             icon={icon}
             title={t(id)}
             subtitle={t(`${id}Body`)}
+            selected={selected === id}
             onPress={() => {
               setAppearance(id);
               void haptic("selection");

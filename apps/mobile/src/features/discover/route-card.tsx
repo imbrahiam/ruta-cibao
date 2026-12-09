@@ -1,7 +1,7 @@
 import { ChartNoAxesColumn, Clock, MapPin, Ruler } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
@@ -71,9 +71,13 @@ export function RouteCard({
   onPress: () => void;
 }) {
   const t = useTranslations("discover");
+  const format = useFormatter();
   const { colors, scheme } = useTheme();
   const trail = badgeColors(PIN_TONES.trail, scheme);
-  const km = (route.distanceMeters / 1000).toFixed(1);
+  const km = format.number(route.distanceMeters / 1000, {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  });
   const minutes = String(Math.round(route.durationMinutes));
   const level = t(`difficulty.${route.difficulty}`);
   const tint = difficultyInk(route.difficulty, scheme, colors.successInk);

@@ -87,7 +87,12 @@ export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
     <View
       style={[
         styles.slab,
-        { paddingTop: insets.top + 4, backgroundColor: palettes.light.brand },
+        {
+          paddingTop: insets.top + 4,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          backgroundColor: palettes.light.brand,
+        },
       ]}
     >
       {focused ? <StatusBar style="light" /> : null}

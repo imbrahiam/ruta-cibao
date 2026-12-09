@@ -31,7 +31,7 @@ import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import { ErrorStateView, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, radius, space, useTheme } from "@/ui/theme";
+import { PIN_TONES, radius, space, TOUCH, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import {
   categoriesOf,
@@ -64,7 +64,7 @@ const EMPTY = [] as const;
 export function MapScreen() {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const focused = useIsFocused();
   const toast = useToast();
@@ -164,6 +164,8 @@ export function MapScreen() {
         : trafficHeight,
     height * 0.6,
   );
+  const controlsBottom = bottomInset + restingHeight + space.sm;
+  const controlsFit = header + 2 * TOUCH + space.sm <= height - controlsBottom;
   const snapPoints = useMemo(
     () => [Math.max(restingHeight, 160), "90%"],
     [restingHeight],
@@ -519,7 +521,11 @@ export function MapScreen() {
       <View
         style={[
           styles.controls,
-          { bottom: bottomInset + restingHeight + space.sm },
+          {
+            bottom: controlsBottom,
+            right: right + space.md,
+            display: controlsFit ? "flex" : "none",
+          },
         ]}
       >
         <IconButton
@@ -544,6 +550,7 @@ export function MapScreen() {
           snapPoints={snapPoints}
           topInset={header}
           bottomInset={bottomInset}
+          accessible={false}
           enableDynamicSizing={false}
           enablePanDownToClose
           onClose={() => select(null)}
@@ -554,7 +561,10 @@ export function MapScreen() {
           handleIndicatorStyle={{ backgroundColor: colors.textTertiary }}
         >
           <BottomSheetScrollView
-            contentContainerStyle={styles.panel}
+            contentContainerStyle={[
+              styles.panel,
+              { paddingLeft: left + space.md, paddingRight: right + space.md },
+            ]}
             keyboardShouldPersistTaps="handled"
           >
             {place ? (
@@ -598,10 +608,9 @@ export function MapScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   savedCopy: { paddingHorizontal: space.md, paddingVertical: space.xs },
-  controls: { position: "absolute", end: space.md, gap: space.sm },
+  controls: { position: "absolute", gap: space.sm },
   failure: { position: "absolute", start: 0, end: 0, justifyContent: "center" },
   panel: {
-    paddingHorizontal: space.md,
     paddingBottom: space.xl,
     paddingTop: space.xs,
   },

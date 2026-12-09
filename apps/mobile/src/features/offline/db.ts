@@ -1,3 +1,4 @@
+import { getRandomBytesAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { reportError } from "@/lib/report-error";
@@ -10,20 +11,6 @@ const HEX_KEY_PATTERN = /^[0-9a-f]{64}$/;
 let dbPromise: Promise<SQLite.SQLiteDatabase> | undefined;
 let writeChain: Promise<unknown> = Promise.resolve();
 
-function generateHexKey(): string {
-  const bytes = new Uint8Array(32);
-  const cryptoApi = globalThis.crypto as Crypto | undefined;
-  if (!cryptoApi?.getRandomValues) {
-    // A key from Math.random is not a key. Refuse to create an encrypted store
-    // that only looks encrypted; every runtime we ship provides Web Crypto.
-    throw new Error(
-      "No secure random source available for the offline database",
-    );
-  }
-  cryptoApi.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 async function resolveDatabaseHexKey(): Promise<string> {
   const options: SecureStore.SecureStoreOptions = {
     keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
@@ -35,7 +22,10 @@ async function resolveDatabaseHexKey(): Promise<string> {
   if (existing && HEX_KEY_PATTERN.test(existing)) {
     return existing;
   }
-  const fresh = generateHexKey();
+  const bytes = await getRandomBytesAsync(32);
+  const fresh = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
   await SecureStore.setItemAsync(OFFLINE_DB_KEY_STORAGE, fresh, options);
   return fresh;
 }

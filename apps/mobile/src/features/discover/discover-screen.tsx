@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
@@ -171,7 +172,9 @@ export function DiscoverScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       {header}
-      {body}
+      <SafeAreaView edges={["left", "right"]} style={styles.screen}>
+        {body}
+      </SafeAreaView>
     </View>
   );
 }

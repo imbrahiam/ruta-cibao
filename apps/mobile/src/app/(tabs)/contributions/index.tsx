@@ -7,8 +7,9 @@ import {
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { useMe } from "@/features/auth/session";
+import { useMe, useMemberAction } from "@/features/auth/session";
 import { InboxList } from "@/features/contributions/inbox-list";
 import { MineList } from "@/features/contributions/mine-list";
 import { useMarkRead, useNotices } from "@/features/contributions/notices";
@@ -27,7 +28,10 @@ export default function ContributionsScreen() {
   const t = useTranslations("contributions");
   const tn = useTranslations("notifications");
   const { colors } = useTheme();
+  const { left, right } = useSafeAreaInsets();
+  const contentMargins = { marginLeft: left, marginRight: right };
   const { signedIn, isPending } = useMe();
+  const asMember = useMemberAction();
   const { section: requested } = useLocalSearchParams<{ section?: string }>();
   const [section, setSection] = useState<Section>("mine");
   const notices = useNotices();
@@ -51,6 +55,7 @@ export default function ContributionsScreen() {
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <BrandHeader title={t("title")} />
         <ScrollView
+          style={contentMargins}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.signedOut}
         >
@@ -60,19 +65,19 @@ export default function ContributionsScreen() {
               icon={TriangleAlert}
               title={t("exampleTrafficTitle")}
               subtitle={t("exampleTrafficBody")}
-              onPress={() => router.push("/sign-in")}
+              onPress={() => asMember(() => router.push("/contribute/traffic"))}
             />
             <ListRow
               icon={MapPinPlus}
               title={t("examplePlaceTitle")}
               subtitle={t("examplePlaceBody")}
-              onPress={() => router.push("/sign-in")}
+              onPress={() => asMember(() => router.push("/contribute/place"))}
             />
             <ListRow
               icon={MessageSquareText}
               title={t("exampleCaseTitle")}
               subtitle={t("exampleCaseBody")}
-              onPress={() => router.push("/sign-in")}
+              onPress={() => asMember(() => router.push("/consultation/new"))}
             />
           </ListSection>
           <Button
@@ -135,7 +140,7 @@ export default function ContributionsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       {header}
-      <View style={styles.flex}>
+      <View style={[styles.flex, contentMargins]}>
         {section === "mine" ? (
           <MineList header={<View style={styles.top} />} />
         ) : (

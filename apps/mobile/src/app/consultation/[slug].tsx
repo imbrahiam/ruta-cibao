@@ -15,7 +15,7 @@ import {
 import MapView, { Marker } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { useMe } from "@/features/auth/session";
+import { useMemberAction } from "@/features/auth/session";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { ConsultationPhotos } from "@/features/consultations/consultation-photos";
 import { OfficialReplies } from "@/features/consultations/official-replies";
@@ -60,7 +60,7 @@ export default function ConsultationScreen() {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { signedIn } = useMe();
+  const asMember = useMemberAction();
   const staffRole = useStaffRole();
   const isStaff = staffRole !== null;
   const { toggle } = useSupport();
@@ -143,13 +143,7 @@ export default function ConsultationScreen() {
         ...(asOfficial ? { official: "1" } : {}),
       },
     });
-  const reply = () => {
-    if (!signedIn) {
-      router.push("/sign-in");
-      return;
-    }
-    openReply(isStaff);
-  };
+  const reply = () => asMember(() => openReply(isStaff));
 
   const share = () => void shareConsultation(data.slug);
 
