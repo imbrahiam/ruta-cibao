@@ -165,7 +165,7 @@ const serverSchema = z
       .default("0")
       .transform((value) => value === "1"),
 
-    // A hosted demonstration (e.g. demo.rutacibao.com), not the real service:
+    // A hosted demonstration (e.g. demo.rutacibao.app), not the real service:
     // the fictional LOCAL_DEMO_PHONES sign in with LOCAL_DEMO_OTP and seeded
     // demo staff skip TOTP, exactly as on a laptop. Real numbers and emails
     // still go through Twilio Verify and Resend. Only accepted on a `demo.`
