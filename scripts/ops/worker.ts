@@ -23,7 +23,7 @@ import { db } from "@/db";
 import { workerHeartbeats } from "@/db/schema";
 import { serverEnv } from "@/lib/env";
 import { getBoss } from "@/lib/jobs/boss";
-import { handlers } from "@/lib/jobs/handlers";
+import { runJob } from "@/lib/jobs/handlers";
 import { drainOutbox } from "@/lib/jobs/outbox";
 import {
   type JobPayloads,
@@ -71,7 +71,7 @@ async function main() {
       // pg-boss v12 hands the handler a batch even when the batch is one.
       for (const job of jobs) {
         const started = Date.now();
-        const result = await handlers[queue](job.data as JobPayloads[never]);
+        const result = await runJob(queue, job.data as JobPayloads[QueueName]);
 
         logInfo("worker.job_finished", {
           queue,
@@ -84,13 +84,18 @@ async function main() {
   }
 
   for (const schedule of SCHEDULES) {
-    await boss.schedule(schedule.queue, schedule.cron, undefined, {
-      tz: SCHEDULE_TIMEZONE,
-      // Collapses a backlog: a worker that was down for six hours should run
-      // the expiry sweep once on the way back up, not thirty-six times.
-      singletonKey: schedule.queue,
-      singletonSeconds: 60,
-    });
+    await boss.schedule(
+      schedule.queue,
+      schedule.cron,
+      {},
+      {
+        tz: SCHEDULE_TIMEZONE,
+        // Collapses a backlog: a worker that was down for six hours should run
+        // the expiry sweep once on the way back up, not thirty-six times.
+        singletonKey: schedule.queue,
+        singletonSeconds: 60,
+      },
+    );
   }
 
   // Declared, not configured: a schedule removed from the code (such as the

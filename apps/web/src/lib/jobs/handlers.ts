@@ -28,7 +28,7 @@ import { renderWeeklyReportPdf } from "@/modules/reports/render-pdf";
 import { buildWeeklyReports } from "@/modules/reports/weekly";
 import { expireTrafficReports } from "@/modules/traffic/expire";
 import { notifyNearbyOfTraffic } from "@/modules/traffic/notify-nearby";
-import { type JobPayloads, QUEUES, type QueueName } from "./queues";
+import { type JobPayloads, jobPayload, QUEUES, type QueueName } from "./queues";
 
 type Handlers = {
   [Q in QueueName]: (data: JobPayloads[Q]) => Promise<unknown>;
@@ -88,9 +88,7 @@ const handlers: Handlers = {
 
 export function runJob<Q extends QueueName>(
   queue: Q,
-  data: JobPayloads[Q],
+  data: JobPayloads[Q] | null | undefined,
 ): Promise<unknown> {
-  return handlers[queue](data);
+  return handlers[queue](jobPayload<Q>(data));
 }
-
-export { handlers };

@@ -28,7 +28,21 @@ private struct SignInFlow: View {
     private var state: SignInUiState { model.state }
     private var vm: SignInViewModel { model.vm }
 
+    /// The last line of a step, below its button: what must stay in sight above the keyboard.
+    private static let stepEnd = "step-end"
+
     var body: some View {
+        ScrollViewReader { page in
+            form
+                // The keyboard would cover the step's button, and a number pad has no return key
+                // to send with: once it is up, the page scrolls until the button shows above it.
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    withAnimation(reduceMotion ? nil : Motion.settle) { page.scrollTo(Self.stepEnd, anchor: .bottom) }
+                }
+        }
+    }
+
+    private var form: some View {
         // With the keyboard up the page scrolls rather than squeezing its copy.
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -161,6 +175,7 @@ private struct SignInFlow: View {
 
             // Copy never truncates to make room for the keyboard; the page scrolls instead.
             Text(L10n.SignIn.terms).type(.caption, .ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 14).rise(6)
+                .id(Self.stepEnd)
         }
     }
 
@@ -194,6 +209,7 @@ private struct SignInFlow: View {
                 }
             }
             .padding(.top, 14)
+            .id(Self.stepEnd)
         }
     }
 
@@ -224,6 +240,7 @@ private struct SignInFlow: View {
             Button { vm.saveName() } label: { busyLabel(L10n.Common.save) }
                 .buttonStyle(.ink)
                 .disabled(state.name.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 || state.busy)
+                .id(Self.stepEnd)
         }
         .padding(.top, 22)
     }
