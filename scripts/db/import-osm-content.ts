@@ -47,6 +47,7 @@ import {
   places,
 } from "@/db/schema";
 import { env } from "@/lib/env";
+import { announcePlaceImport } from "./place-import-published";
 import { haversineMeters, slugify } from "./place-matching";
 
 const PLACES_SNAPSHOT = new URL(
@@ -888,6 +889,7 @@ async function main() {
 
   console.log("Starting deterministic import into database...");
   const result = await importOsmContent();
+  await announcePlaceImport();
 
   console.log("\n========================================================");
   console.log("Ruta Cibao — Territorial Content Import Complete");

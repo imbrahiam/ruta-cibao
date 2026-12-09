@@ -90,6 +90,8 @@ async function Invite({ params }: { params: Params }) {
               android: landing("android"),
               iosSoon: landing("iosSoon"),
               androidSoon: landing("androidSoon"),
+              androidDirect: landing("androidDirect"),
+              androidDirectNote: landing("androidDirectNote"),
             }}
           />
         </div>

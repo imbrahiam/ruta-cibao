@@ -68,16 +68,21 @@ RUN ln -s /app/apps/web/node_modules /app/scripts/node_modules \
       --outfile=/runtime/apps/web/src/db/migrate.ts --external=pg-native \
     && bun build scripts/db/seed.ts scripts/db/import-boundaries.ts scripts/db/import-roads.ts \
       scripts/db/import-osm-content.ts scripts/db/import-overture-places.ts \
-      scripts/db/import-osm-route.ts scripts/db/import-landmark-routes.ts \
-      scripts/ops/grant-staff.ts scripts/ops/apply-deletion-ledger.ts \
+      scripts/ops/grant-staff.ts \
       --target=bun --minify --root=scripts --outdir=/runtime/scripts --external=pg-native \
+    && bun build scripts/db/import-osm-route.ts scripts/db/import-landmark-routes.ts \
+      scripts/ops/apply-deletion-ledger.ts \
+      --target=bun --minify --root=scripts --outdir=/runtime/worker-scripts \
+      --external=sharp --external=pg-native \
     && bun run scripts/ops/runtime-notices.ts /runtime/THIRD-PARTY-NOTICES.txt \
     && bun run scripts/ops/prepare-runtime.ts /worker-dependencies sharp \
     && find /migrations/meta -type f ! -name _journal.json -delete \
     && for script in db/seed db/import-boundaries db/import-roads db/import-osm-content \
-         db/import-overture-places db/import-osm-route db/import-landmark-routes \
-         ops/grant-staff ops/apply-deletion-ledger; do \
+         db/import-overture-places ops/grant-staff; do \
          mv "/runtime/scripts/$script.js" "/runtime/scripts/$script.ts"; \
+       done \
+    && for script in db/import-osm-route db/import-landmark-routes ops/apply-deletion-ledger; do \
+         mv "/runtime/worker-scripts/$script.js" "/runtime/worker-scripts/$script.ts"; \
        done
 
 # Migration and institutional maintenance scripts contain no native packages.
@@ -106,6 +111,11 @@ COPY --from=runtime-build /runtime/THIRD-PARTY-NOTICES.txt ./
 COPY --from=runtime-build /runtime/src/modules/jobs/worker.js ./src/modules/jobs/worker.js
 COPY --from=runtime-build /worker-dependencies ./node_modules
 COPY packages/shared/messages ./packages/shared/messages
+# The route imports publish through the same services a member's route does, and the deletion
+# ledger deletes through the account service; both reach the image library. Only this image
+# carries it, so these scripts live here and not with the migrator, where they could not start.
+COPY --from=runtime-build /runtime/worker-scripts ./scripts
+COPY --from=runtime-build /app/scripts/db/sources/content ./scripts/db/sources/content
 USER bun
 CMD ["bun", "run", "src/modules/jobs/worker.js"]
 

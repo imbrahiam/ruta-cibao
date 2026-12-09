@@ -1,5 +1,6 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { buttonStyles } from "@/components/site/button";
 import { cx } from "@/lib/web/cx";
@@ -26,60 +27,66 @@ export function StoreButtons({
     android: string;
     iosSoon: string;
     androidSoon: string;
+    androidDirect: string;
+    androidDirectNote: string;
   };
 }) {
   const [platform, setPlatform] = useState<Platform>("other");
-  const [unavailable, setUnavailable] = useState<"ios" | "android" | null>(
-    null,
-  );
   useEffect(() => setPlatform(detect()), []);
 
+  // An installer served from our own release page is not a store listing, and must not look
+  // like one.
+  const direct = Boolean(androidUrl && /\.apk(\?|$)/i.test(androidUrl));
   const items = [
-    { key: "ios", url: iosUrl, label: labels.ios },
+    { key: "ios", url: iosUrl, label: labels.ios, soon: labels.iosSoon },
     {
       key: "android",
       url: androidUrl,
-      label: labels.android,
+      label: direct ? labels.androidDirect : labels.android,
+      soon: labels.androidSoon,
     },
   ] as const;
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        {items.map(({ key, url, label }) => {
-          const className = cx(
-            buttonStyles({ variant: "accent", size: "lg" }),
-            platform === key && "order-first",
-          );
-          const content = (
-            <>
-              <StoreLogo platform={key} />
+        {items.map(({ key, url, label, soon }) =>
+          url ? (
+            <a
+              key={key}
+              href={url}
+              rel="noopener"
+              className={cx(
+                buttonStyles({ variant: "accent", size: "lg" }),
+                platform === key && "order-first",
+              )}
+            >
+              {key === "android" && direct ? (
+                <Download aria-hidden="true" />
+              ) : (
+                <StoreLogo platform={key} />
+              )}
               {label}
-            </>
-          );
-          return url ? (
-            <a key={key} href={url} rel="noopener" className={className}>
-              {content}
             </a>
           ) : (
-            <button
+            // Not out yet: said at a glance, and not a control that leads nowhere.
+            <span
               key={key}
-              type="button"
-              className={className}
-              onClick={() => setUnavailable(key)}
+              className={cx(
+                buttonStyles({ variant: "secondary", size: "lg" }),
+                "cursor-default",
+                platform === key && "order-first",
+              )}
             >
-              {content}
-            </button>
-          );
-        })}
+              <StoreLogo platform={key} />
+              {soon}
+            </span>
+          ),
+        )}
       </div>
-      <p role="status" className="t-small min-h-5 text-ink-2">
-        {unavailable === "ios"
-          ? labels.iosSoon
-          : unavailable === "android"
-            ? labels.androidSoon
-            : null}
-      </p>
+      {direct ? (
+        <p className="t-small text-ink-2">{labels.androidDirectNote}</p>
+      ) : null}
     </div>
   );
 }

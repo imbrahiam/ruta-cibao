@@ -406,9 +406,12 @@ Routes are published by a person, so their two imports run after section 9.1, wi
 the grant command printed for a moderator or administrator:
 
 ```bash
-rc run --rm migrate bun run scripts/db/import-osm-route.ts --staff-user-id=REPLACE_ME       # Camino Los Cacaos
-rc run --rm migrate bun run scripts/db/import-landmark-routes.ts --staff-user-id=REPLACE_ME # park to landmark, by road
+rc run --rm worker bun run scripts/db/import-osm-route.ts --staff-user-id=REPLACE_ME       # Camino Los Cacaos
+rc run --rm worker bun run scripts/db/import-landmark-routes.ts --staff-user-id=REPLACE_ME # park to landmark, by road
 ```
+
+These two run in the `worker` image, not `migrate`: publishing a route goes through the same
+services a member's route does, and those need the image library only the worker image carries.
 
 Both follow OpenStreetMap geometry. Neither certifies a route as safe: time and difficulty are
 estimated from distance alone, and the review note of each route says so.
