@@ -133,7 +133,7 @@ private struct Thread: View {
         PublicProfileButton(name: detail.openedBy, image: detail.openedByImage) {
             HStack(spacing: 10) {
                 PersonAvatar(name: detail.openedBy, image: detail.openedByImage, size: 28)
-                Text([detail.isMine ? L10n.Consultations.you : (detail.openedBy ?? L10n.Traffic.resident), detail.municipalityName].joined(separator: " · "))
+                Facts([Fact(detail.isMine ? L10n.Consultations.you : (detail.openedBy ?? L10n.Traffic.resident)), .town(detail.municipalityName)])
                     .type(.callout, .ink2)
             }
             .accessibilityElement(children: .combine)
@@ -148,8 +148,12 @@ private struct Thread: View {
                     byline(detail)
                     Text(detail.title).type(.title)
                     Text(detail.body).type(.body).lineSpacing(3)
-                    Text([detail.categoryName, detail.statusValue.label, detail.createdAt.relativeText].joined(separator: " · "))
-                        .type(.caption, .ink2)
+                    Facts([
+                        Fact(detail.categoryName, symbol: Glyph.symbol(detail.categoryIcon, filled: true)),
+                        Fact(detail.statusValue.label, symbol: StatusBadge.symbol(detail.statusValue)),
+                        .time(detail.createdAt.relativeText),
+                    ])
+                    .type(.caption, .ink2)
                 }
                 .padding(.horizontal, Metrics.gutter)
                 .padding(.vertical, 8)

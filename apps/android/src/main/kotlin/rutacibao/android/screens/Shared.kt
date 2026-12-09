@@ -152,6 +152,15 @@ fun statusLabel(status: ConsultationStatus): String = stringResource(
     },
 )
 
+/** The glyph of the step a case is at. */
+fun statusIcon(status: ConsultationStatus): ImageVector = when (status) {
+    ConsultationStatus.Open -> Icons.Filled.MoveToInbox
+    ConsultationStatus.InReview -> Icons.Filled.Visibility
+    ConsultationStatus.Answered -> Icons.Filled.ChatBubble
+    ConsultationStatus.Resolved -> Icons.Filled.CheckCircle
+    ConsultationStatus.Rejected -> Icons.Filled.Cancel
+}
+
 /** A case's standing: a glyph for the step it is at, in that step's colour, beside its word. */
 @Composable
 fun StatusBadge(status: ConsultationStatus, solid: Boolean = false) {
@@ -162,14 +171,7 @@ fun StatusBadge(status: ConsultationStatus, solid: Boolean = false) {
         ConsultationStatus.Answered, ConsultationStatus.Resolved -> p.success
         ConsultationStatus.Rejected -> p.danger
     }
-    val glyph = when (status) {
-        ConsultationStatus.Open -> Icons.Filled.MoveToInbox
-        ConsultationStatus.InReview -> Icons.Filled.Visibility
-        ConsultationStatus.Answered -> Icons.Filled.ChatBubble
-        ConsultationStatus.Resolved -> Icons.Filled.CheckCircle
-        ConsultationStatus.Rejected -> Icons.Filled.Cancel
-    }
-    StatusTag(statusLabel(status), color, glyph, solid)
+    StatusTag(statusLabel(status), color, statusIcon(status), solid)
 }
 
 fun shareConsultation(context: Context, title: String, slug: String, label: String) {

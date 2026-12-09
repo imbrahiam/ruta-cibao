@@ -192,7 +192,7 @@ private struct FeatureCard: View {
                         Image(systemName: Glyph.symbol(item.categoryIcon, filled: true))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tone.mix(with: .white, by: 0.45))
-                        Text("\(item.categoryName) · \(item.municipalityName)")
+                        Facts([Fact(item.categoryName), .town(item.municipalityName)])
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.white.opacity(0.9))
                             .lineLimit(1)
@@ -276,11 +276,14 @@ private struct CompactRow: View {
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(item.openedBy ?? L10n.Traffic.resident).type(.bodyStrong)
-                        Text([item.municipalityName, item.createdAt.relativeText].joined(separator: " · "))
+                        Facts([.town(item.municipalityName), .time(item.createdAt.relativeText)])
                             .type(.caption, .ink3)
                         Text(item.title).type(.body).padding(.vertical, 2)
-                        Text(([item.categoryName] + (showsStatus ? [item.statusValue.label] : [])).joined(separator: " · "))
-                            .type(.caption, .ink2)
+                        Facts([
+                            Fact(item.categoryName, symbol: Glyph.symbol(item.categoryIcon, filled: true)),
+                            showsStatus ? Fact(item.statusValue.label, symbol: StatusBadge.symbol(item.statusValue)) : nil,
+                        ])
+                        .type(.caption, .ink2)
 
                     }
                     .multilineTextAlignment(.leading)

@@ -64,12 +64,13 @@ struct ChoiceFlow<Item: Hashable>: View {
     let title: (Item) -> String
     var symbol: (Item) -> String? = { _ in nil }
     var model: (Item) -> PlaceModel? = { _ in nil }
+    var tone: (Item) -> Color? = { _ in nil }
     let pick: (Item) -> Void
 
     var body: some View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
-                Chip(title: title(item), symbol: symbol(item), model: model(item), selected: item == selected) { pick(item) }
+                Chip(title: title(item), symbol: symbol(item), model: model(item), tone: tone(item), selected: item == selected) { pick(item) }
             }
         }
     }
@@ -91,12 +92,8 @@ struct MenuField<Item: Hashable>: View {
             Picker(placeholder, selection: Binding(get: { selected }, set: { if let value = $0 { pick(value) } })) {
                 ForEach(items, id: \.self) { item in
                     if let model = model(item) {
-                        Label {
-                            Text(title(item))
-                        } icon: {
-                            CategoryArtwork(model: model, symbol: "", size: 17)
-                        }
-                        .tag(Optional(item))
+                        // A system menu draws symbols only, not views.
+                        Label(title(item), systemImage: model.symbol).tag(Optional(item))
                     } else if let symbol = symbol(item) {
                         Label(title(item), systemImage: symbol).tag(Optional(item))
                     } else {
@@ -108,7 +105,7 @@ struct MenuField<Item: Hashable>: View {
             HStack(spacing: 10) {
                 if let selected {
                     if let model = model(selected) {
-                        CategoryArtwork(model: model, symbol: "", size: 19)
+                        CategoryArtwork(model: model, symbol: "", size: 26)
                     } else if let symbol = symbol(selected) {
                         Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(Color.ink)
                     }

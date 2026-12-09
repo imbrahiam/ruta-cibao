@@ -222,7 +222,7 @@ private fun SavedPage(state: AccountUiState, onBack: () -> Unit, onOpenPlace: (S
                     GlyphDisc(categoryIcon(place.icon), tint = Tint.of(place.color))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(place.name, style = Type.bodyStrong, color = p.ink)
-                        Text("${place.categoryName} · ${place.municipalityName}", style = Type.callout, color = p.ink3)
+                        Facts(listOf(Fact(place.categoryName), Fact.town(place.municipalityName)), Type.callout, p.ink3)
                     }
                     Icon(Icons.Outlined.ArrowOutward, null, Modifier.size(16.dp), tint = p.ink3)
                 }
@@ -248,7 +248,7 @@ private fun PassportPage(state: AccountUiState, onBack: () -> Unit) {
                             Text(stamp.place?.name ?: stringResource(R.string.account_passport_removed), style = Type.bodyStrong, color = p.ink)
                             // Dominican order ("14 oct 2026"), with the town the stamp is from.
                             val date = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.forLanguageTag("es-DO")).format(Date(stamp.stampedAt.toEpochMilliseconds())).replace(".", "")
-                            Text(listOfNotNull(stamp.place?.municipalityName, date).joinToString(" · "), style = Type.callout, color = p.ink3)
+                            Facts(listOf(stamp.place?.municipalityName?.let(Fact::town), Fact.date(date)), Type.callout, p.ink3)
                         }
                         Icon(Icons.Outlined.Verified, null, Modifier.size(20.dp), tint = p.brand)
                     }
@@ -474,15 +474,15 @@ fun GestionScreen(onBack: () -> Unit, onOpenConsultation: (String) -> Unit) {
                 Box(Modifier.size(44.dp).background(p.action, CircleShape), Alignment.Center) { Icon(Icons.Outlined.Description, null, Modifier.size(20.dp), tint = p.onInk) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.gestion_weekly), style = Type.bodyStrong, color = p.ink)
-                    Text("${report.municipalityName} · ${DateUtils.formatDateRange(context, report.periodStart.toEpochMilliseconds(), report.periodEnd.toEpochMilliseconds(), DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR)}", style = Type.callout, color = p.ink3)
+                    Facts(listOf(Fact.town(report.municipalityName), Fact.date(DateUtils.formatDateRange(context, report.periodStart.toEpochMilliseconds(), report.periodEnd.toEpochMilliseconds(), DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR))), Type.callout, p.ink3)
                     if (state.pdf == rutacibao.presentation.gestion.PdfState.Unavailable || downloadFailed) Text(stringResource(R.string.gestion_weekly_unavailable), style = Type.caption, color = p.danger)
                 }
                 if (state.pdf == rutacibao.presentation.gestion.PdfState.Loading) LoadingDots(Modifier.width(40.dp)) else Icon(Icons.Outlined.ArrowOutward, null, Modifier.size(16.dp), tint = p.ink3)
             }
         }
         LazyRow(Modifier.layoutBleed(), contentPadding = PaddingValues(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Chip("${stringResource(R.string.gestion_all)} · ${state.total}", state.filter == null, { vm.select(null) }) }
-            items(state.filters) { entry -> Chip("${stringResource(entry.kind.title)} · ${entry.count}", state.filter == entry.kind, { vm.select(entry.kind) }) }
+            item { Chip(stringResource(R.string.gestion_all), state.filter == null, { vm.select(null) }, badge = state.total) }
+            items(state.filters) { entry -> Chip(stringResource(entry.kind.title), state.filter == entry.kind, { vm.select(entry.kind) }, badge = entry.count) }
         }
         when (state.phase) {
             GestionUiState.Phase.Loading -> GestionSkeleton()
@@ -533,8 +533,7 @@ private fun ReviewCard(item: ReviewItem, busy: Boolean, act: (ReviewAction) -> U
     val shape = RoundedCornerShape(Metrics.radiusCard)
     Column(Modifier.fillMaxWidth().clip(shape).background(p.card).border(1.dp, p.line, shape).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(item.kind.glyph, null, Modifier.size(14.dp), tint = p.ink3)
-            Text("${stringResource(item.kind.title)} · ${item.municipality} · ${relativeTimeText(item.createdAt)}", style = Type.caption, color = p.ink3, modifier = Modifier.weight(1f))
+            Facts(listOf(Fact(stringResource(item.kind.title), item.kind.glyph), Fact.town(item.municipality), Fact.time(relativeTimeText(item.createdAt))), Type.caption, p.ink3, Modifier.weight(1f))
             item.stateKey?.let { StatusTag(stringResource(stateLabel(it)), p.warning) }
         }
         Text(item.title, style = Type.heading, color = p.ink, modifier = Modifier.padding(horizontal = 16.dp))
