@@ -15,13 +15,14 @@ import { palettes, useScheme } from "@/ui/theme";
 export default function TabsLayout() {
   const t = useTranslations("tabs");
   const scheme = useScheme();
+  const colors = palettes[scheme];
   const tint =
     Platform.OS === "ios"
       ? DynamicColorIOS({
           light: palettes.light.accentInk,
           dark: palettes.dark.accentInk,
         })
-      : palettes[scheme].accentInk;
+      : colors.accentInk;
 
   // The system bar has no selection haptic of its own: tick when the tab
   // segment changes, not on first mount.
@@ -33,7 +34,15 @@ export default function TabsLayout() {
   }, [tab]);
 
   return (
-    <NativeTabs tintColor={tint} minimizeBehavior="onScrollDown">
+    <NativeTabs
+      tintColor={tint}
+      minimizeBehavior="onScrollDown"
+      {...(Platform.OS === "android" && {
+        backgroundColor: colors.background,
+        indicatorColor: colors.accentSoft,
+        labelVisibilityMode: "labeled",
+      })}
+    >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t("map")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

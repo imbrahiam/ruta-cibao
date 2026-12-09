@@ -12,7 +12,7 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { loadAppearance } from "@/features/appearance/theme-store";
@@ -140,6 +140,7 @@ function RootStack() {
           headerShown: false,
           sheetAllowedDetents: [0.9, 1],
           sheetGrabberVisible: true,
+          statusBarStyle: Platform.OS === "android" ? "light" : undefined,
         }}
       />
       <Stack.Screen name="place/[slug]" options={{ headerShown: false }} />
@@ -167,7 +168,7 @@ function RootStack() {
       <Stack.Screen name="route/[id]" options={{ headerShown: false }} />
       <Stack.Screen
         name="consultation/[slug]"
-        options={{ headerTransparent: true }}
+        options={{ headerTransparent: Platform.OS === "ios" }}
       />
       <Stack.Screen
         name="consultation/reply"

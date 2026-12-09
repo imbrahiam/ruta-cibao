@@ -24,6 +24,7 @@ export function useDefaultToCurrentLocation(current: PickedLocation | null) {
         const position = await Promise.race([
           Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Balanced,
+            mayShowUserSettingsDialog: false,
           }),
           new Promise<null>((resolve) => setTimeout(resolve, TIMEOUT_MS, null)),
         ]);

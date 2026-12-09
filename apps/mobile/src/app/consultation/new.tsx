@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import { MapPin } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -201,14 +201,16 @@ export default function NewConsultationScreen() {
           title: t("newTitle"),
         }}
       />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel={tc("cancel")}
-          onPress={() => router.back()}
-        >
-          {tc("cancel")}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      {Platform.OS === "ios" ? (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button
+            accessibilityLabel={tc("cancel")}
+            onPress={() => router.back()}
+          >
+            {tc("cancel")}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
       <Text tone="secondary">{t("newLede")}</Text>
 
       <NativePicker

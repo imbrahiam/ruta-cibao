@@ -3,7 +3,7 @@ import { router, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -14,7 +14,7 @@ import { PersonAvatar } from "./people";
 import { PressableScale } from "./pressable";
 import { RankEmblem } from "./reputation";
 import { Text } from "./text";
-import { metrics, palettes, space } from "./theme";
+import { metrics, palettes, space, TOUCH } from "./theme";
 
 /** The account button's size, and the row it sits in. */
 const ACCOUNT_SIZE = 48;
@@ -77,25 +77,29 @@ export type BrandHeaderProps = {
  * A tab's own header in place of the system bar: a flat pine slab from the
  * top of the screen with rounded bottom corners, the title in white (one
  * line, it shrinks before it wraps), what you can do here and your account on
- * one row, and the tab's filters below. The status bar is light while it is
- * on screen. Pushed pages keep the system bar and its back swipe.
+ * one row, and the tab's filters below. A side status bar sits outside the
+ * slab. Pushed pages keep the system bar and its back swipe.
  */
 export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const sideStatusBar =
+    Platform.OS === "ios" && Math.max(insets.left, insets.right) > TOUCH;
   return (
     <View
       style={[
         styles.slab,
         {
           paddingTop: insets.top + 4,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
+          marginLeft: sideStatusBar ? insets.left : 0,
+          marginRight: sideStatusBar ? insets.right : 0,
+          paddingLeft: sideStatusBar ? 0 : insets.left,
+          paddingRight: sideStatusBar ? 0 : insets.right,
           backgroundColor: palettes.light.brand,
         },
       ]}
     >
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <StatusBar style={sideStatusBar ? "auto" : "light"} /> : null}
       <View style={styles.row}>
         <Text
           variant="header"

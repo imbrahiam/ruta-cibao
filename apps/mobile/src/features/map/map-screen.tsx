@@ -12,13 +12,7 @@ import {
   X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  BackHandler,
-  Platform,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -58,14 +52,12 @@ import {
 import { RoutePanel, useTrailStops } from "./route-panel";
 import { TrafficSummary } from "./traffic-summary";
 
-const TAB_BAR = Platform.OS === "ios" ? 56 : 80;
 const EMPTY = [] as const;
 
 export function MapScreen() {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
   const { bottom, left, right } = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const focused = useIsFocused();
   const toast = useToast();
   const client = useQueryClient();
@@ -76,6 +68,7 @@ export function MapScreen() {
   const handledRequest = useRef<typeof request>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [header, setHeader] = useState(0);
+  const [height, setHeight] = useState(0);
   const [selection, setSelection] = useState<MapSelection | null>(null);
   const [linkedPlace, setLinkedPlace] = useState<PlaceFeature | null>(null);
   const [linkedRoute, setLinkedRoute] = useState<EcoRoute | null>(null);
@@ -150,26 +143,29 @@ export function MapScreen() {
   );
   const visibleRoutes = !categoryIds.length || routesOnly ? allRoutes : EMPTY;
 
-  const bottomInset = bottom + TAB_BAR;
+  // Native tabs already inset the Android screen and expose the iOS bar
+  // through the safe area, including when the bar is on the side.
+  const bottomInset = Platform.OS === "ios" ? bottom : 0;
   const trafficHeight = report
     ? 180 + Math.min(4, Math.ceil((report.description?.length ?? 0) / 40)) * 22
     : 0;
-  const restingHeight = Math.min(
-    place
-      ? place.properties.name.length > 20
-        ? 424
-        : 392
-      : route
-        ? 360
-        : trafficHeight,
-    height * 0.6,
+  const restingHeight = Math.max(
+    0,
+    Math.min(
+      place
+        ? place.properties.name.length > 20
+          ? 424
+          : 392
+        : route
+          ? 360
+          : trafficHeight,
+      (height - header - bottomInset) * 0.75,
+    ),
   );
-  const controlsBottom = bottomInset + restingHeight + space.sm;
+  const sheetHeight = restingHeight + bottomInset;
+  const controlsBottom = sheetHeight + space.sm;
   const controlsFit = header + 2 * TOUCH + space.sm <= height - controlsBottom;
-  const snapPoints = useMemo(
-    () => [Math.max(restingHeight, 160), "90%"],
-    [restingHeight],
-  );
+  const snapPoints = useMemo(() => [sheetHeight, "100%"], [sheetHeight]);
   const clearSelection = useCallback(() => {
     requestVersion.current += 1;
     setSelection(null);
@@ -206,11 +202,10 @@ export function MapScreen() {
   useEffect(() => {
     if (!focused || lastCameraSelection.current === selection) return;
     lastCameraSelection.current = selection;
-    const cover = bottomInset + restingHeight;
-    if (place) map.current?.focus(placePoint(place), { bottom: cover });
-    if (route) map.current?.frame(route.path, { bottom: cover });
-    if (report) map.current?.focus(report, { bottom: cover });
-  }, [focused, selection, place, route, report, bottomInset, restingHeight]);
+    if (place) map.current?.focus(placePoint(place), { bottom: sheetHeight });
+    if (route) map.current?.frame(route.path, { bottom: sheetHeight });
+    if (report) map.current?.focus(report, { bottom: sheetHeight });
+  }, [focused, selection, place, route, report, sheetHeight]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -410,7 +405,10 @@ export function MapScreen() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+    >
       <ProvinceMap
         ref={map}
         scheme={scheme}
@@ -543,13 +541,12 @@ export function MapScreen() {
           variant="glass"
         />
       </View>
-      {selection && (place || route || report) ? (
+      {selection && restingHeight > 0 && (place || route || report) ? (
         <BottomSheet
           key={selection.kind + selection.id}
           index={0}
           snapPoints={snapPoints}
           topInset={header}
-          bottomInset={bottomInset}
           accessible={false}
           enableDynamicSizing={false}
           enablePanDownToClose
@@ -563,7 +560,11 @@ export function MapScreen() {
           <BottomSheetScrollView
             contentContainerStyle={[
               styles.panel,
-              { paddingLeft: left + space.md, paddingRight: right + space.md },
+              {
+                paddingLeft: left + space.md,
+                paddingRight: right + space.md,
+                paddingBottom: bottomInset + space.xl,
+              },
             ]}
             keyboardShouldPersistTaps="handled"
           >
@@ -611,7 +612,6 @@ const styles = StyleSheet.create({
   controls: { position: "absolute", gap: space.sm },
   failure: { position: "absolute", start: 0, end: 0, justifyContent: "center" },
   panel: {
-    paddingBottom: space.xl,
     paddingTop: space.xs,
   },
 });

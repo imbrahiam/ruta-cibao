@@ -36,6 +36,11 @@ export default function ConsultationsScreen() {
   const te = useTranslations("explore");
   const { colors } = useTheme();
   const { left, right } = useSafeAreaInsets();
+  const sideInsets = { marginLeft: left, marginRight: right };
+  const carouselInsets = {
+    paddingLeft: left + space.gutter,
+    paddingRight: right + space.gutter,
+  };
   const { me } = useMe();
   const canFilter = !!me && me.staffRole !== "none";
   const [status, setStatus] = useState<ConsultationStatus | null>(null);
@@ -77,11 +82,13 @@ export default function ConsultationsScreen() {
     <>
       {featured.length > 0 ? (
         <View>
-          <SectionHeader title={te("highlights")} />
+          <View style={sideInsets}>
+            <SectionHeader title={te("highlights")} />
+          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.featured}
+            contentContainerStyle={[styles.featured, carouselInsets]}
             decelerationRate="fast"
             snapToInterval={FEATURE_WIDTH + 14}
           >
@@ -89,7 +96,9 @@ export default function ConsultationsScreen() {
               <FeatureCard key={item.id} item={item} />
             ))}
           </ScrollView>
-          <SectionHeader title={t("more")} />
+          <View style={sideInsets}>
+            <SectionHeader title={t("more")} />
+          </View>
         </View>
       ) : null}
     </>
@@ -123,14 +132,17 @@ export default function ConsultationsScreen() {
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <BrandHeader title={t("title")} accessory={filters} />
       <FlashList<FeedItem>
-        style={{ marginLeft: left, marginRight: right }}
         data={listed}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
-        ListEmptyComponent={featured.length > 0 ? null : empty}
+        ListEmptyComponent={
+          featured.length > 0 ? null : <View style={sideInsets}>{empty}</View>
+        }
         ListFooterComponent={
           feed.isFetchingNextPage ? (
-            <RowSkeleton count={1} showsStatus={status === null} />
+            <View style={sideInsets}>
+              <RowSkeleton count={1} showsStatus={status === null} />
+            </View>
           ) : null
         }
         contentContainerStyle={{ paddingBottom: space.xl }}
@@ -142,12 +154,14 @@ export default function ConsultationsScreen() {
             void feed.fetchNextPage();
         }}
         renderItem={({ item }) => (
-          <FeedRow
-            item={item}
-            showsStatus={status === null}
-            onSupport={() => toggle(item)}
-            onOpenPhotos={photos.open}
-          />
+          <View style={sideInsets}>
+            <FeedRow
+              item={item}
+              showsStatus={status === null}
+              onSupport={() => toggle(item)}
+              onOpenPhotos={photos.open}
+            />
+          </View>
         )}
       />
       {photos.viewer}
@@ -187,7 +201,7 @@ function FeedSkeleton({ withFeatured }: { withFeatured: boolean }) {
       {withFeatured ? (
         <>
           <SectionHeaderPlaceholder />
-          <View style={styles.featured}>
+          <View style={[styles.featured, styles.skeletonCarousel]}>
             {[0, 1].map((key) => (
               <Skeleton
                 key={key}
@@ -214,7 +228,8 @@ function SectionHeaderPlaceholder() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  featured: { gap: 14, paddingHorizontal: space.gutter, paddingBottom: 6 },
+  featured: { gap: 14, paddingBottom: 6 },
+  skeletonCarousel: { flexDirection: "row", paddingHorizontal: space.gutter },
   skeletonRows: { gap: 18, paddingTop: 14 },
   skeletonRow: {
     flexDirection: "row",

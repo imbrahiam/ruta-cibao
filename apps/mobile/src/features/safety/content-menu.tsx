@@ -90,15 +90,23 @@ function useContentActions(target: ContentTarget, onHidden?: () => void) {
  * The same actions as a system bar menu, for screens with a native header:
  * on iOS 26 it is a Liquid Glass bar button like the system back button.
  */
-export function ContentHeaderMenu({
-  target,
-  onHidden,
-  onShare,
-}: {
+export function ContentHeaderMenu(props: {
   target: ContentTarget;
   onHidden?: () => void;
   onShare?: () => void;
 }) {
+  return Platform.OS === "android" ? (
+    <Stack.Screen options={{ headerRight: () => <ContentMenu {...props} /> }} />
+  ) : (
+    <NativeContentHeaderMenu {...props} />
+  );
+}
+
+function NativeContentHeaderMenu({
+  target,
+  onHidden,
+  onShare,
+}: Parameters<typeof ContentHeaderMenu>[0]) {
   const t = useTranslations("safety");
   const tc = useTranslations("common");
   const tu = useTranslations("safetyUi");
@@ -106,28 +114,23 @@ export function ContentHeaderMenu({
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Menu
-        icon={Platform.OS === "ios" ? "ellipsis" : undefined}
+        icon="ellipsis"
         accessibilityLabel={tu("menuLabel")}
         title={tu("menuLabel")}
       >
         {onShare ? (
           <Stack.Toolbar.MenuAction
-            icon={Platform.OS === "ios" ? "square.and.arrow.up" : undefined}
+            icon="square.and.arrow.up"
             onPress={onShare}
           >
             {tc("share")}
           </Stack.Toolbar.MenuAction>
         ) : null}
-        <Stack.Toolbar.MenuAction
-          icon={Platform.OS === "ios" ? "flag" : undefined}
-          onPress={report}
-        >
+        <Stack.Toolbar.MenuAction icon="flag" onPress={report}>
           {t("report.action")}
         </Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction
-          icon={
-            Platform.OS === "ios" ? "person.crop.circle.badge.minus" : undefined
-          }
+          icon="person.crop.circle.badge.minus"
           destructive
           onPress={confirmBlock}
         >

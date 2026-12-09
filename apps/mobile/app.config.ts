@@ -1,7 +1,13 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { BRAND_COLORS } from "@ruta/shared/brand";
 import es from "@ruta/shared/messages/es.json" with { type: "json" };
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { type ConfigPlugin, withEntitlementsPlist } from "expo/config-plugins";
+import {
+  AndroidConfig,
+  type ConfigPlugin,
+  withEntitlementsPlist,
+  withFinalizedMod,
+} from "expo/config-plugins";
 
 /**
  * One codebase, three installable variants that can live side by side on a
@@ -58,6 +64,46 @@ const withoutPersonalTeamEntitlements: ConfigPlugin = (config) =>
     delete mod.modResults["com.apple.developer.associated-domains"];
     return mod;
   });
+
+// Expo uses android.package for both values. "do" is a Java keyword, so use
+// the original native namespace while keeping the installed application ID.
+const withAndroidNamespace: ConfigPlugin = (config) =>
+  withFinalizedMod(config, [
+    "android",
+    async (mod) => {
+      const { projectRoot } = mod.modRequest;
+      const namespace = "rutacibao.android";
+      const gradle = AndroidConfig.Paths.getAppBuildGradleFilePath(projectRoot);
+      const manifestPath =
+        await AndroidConfig.Paths.getAndroidManifestAsync(projectRoot);
+      const manifest =
+        await AndroidConfig.Manifest.readAndroidManifestAsync(manifestPath);
+      const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+      const activity =
+        AndroidConfig.Manifest.getRunnableActivity(manifest) ??
+        AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
+      app.$["android:name"] = `${namespace}.MainApplication`;
+      activity.$["android:name"] = `${namespace}.MainActivity`;
+      await Promise.all([
+        AndroidConfig.Package.renamePackageOnDisk(
+          { android: { package: namespace } },
+          projectRoot,
+        ),
+        writeFile(
+          gradle,
+          (await readFile(gradle, "utf8"))
+            .replace(/^(\s*namespace\s+).+$/m, `$1'${namespace}'`)
+            // Keep AGP's local debug keystore so native dev installs can upgrade.
+            .replace(/^[ \t]*storeFile file\('debug\.keystore'\)\r?\n/m, ""),
+        ),
+        AndroidConfig.Manifest.writeAndroidManifestAsync(
+          manifestPath,
+          manifest,
+        ),
+      ]);
+      return mod;
+    },
+  ]);
 
 /**
  * The host whose `/s/...` and `/contributions` links open the app: the build's
@@ -273,7 +319,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // A free (personal) Apple team cannot sign the Push Notifications or
   // Associated Domains capabilities, so a local device build on one drops
   // them; push and universal links stay unavailable on that build.
+  const nativeConfig = withAndroidNamespace(expo);
   return process.env.APPLE_PERSONAL_TEAM === "1"
-    ? withoutPersonalTeamEntitlements(expo)
-    : expo;
+    ? withoutPersonalTeamEntitlements(nativeConfig)
+    : nativeConfig;
 };
