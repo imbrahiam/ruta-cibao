@@ -71,12 +71,16 @@ export async function respondToConsultation(
       const closing =
         input.statusAfter === "resolved" || input.statusAfter === "rejected";
 
-      await tx.insert(consultationResponses).values({
-        consultationId: consultation.id,
-        body: input.body,
-        authorUserId: viewer.userId,
-        statusAfter: input.statusAfter,
-      });
+      const [reply] = await tx
+        .insert(consultationResponses)
+        .values({
+          consultationId: consultation.id,
+          body: input.body,
+          authorUserId: viewer.userId,
+          statusAfter: input.statusAfter,
+        })
+        .returning({ id: consultationResponses.id });
+      if (!reply) throw new Error("Missing consultation response");
 
       await tx
         .update(consultations)
@@ -126,6 +130,7 @@ export async function respondToConsultation(
               : "notifications.consultationStatusChanged",
             params: {
               title: consultation.title,
+              responseId: reply.id,
               // The state's name is vocabulary, not data, so the row stores the key
               // for it rather than the Spanish word — see `keyParam`.
               status: keyParam(`consultations.status.${input.statusAfter}`),

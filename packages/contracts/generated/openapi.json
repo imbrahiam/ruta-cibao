@@ -1822,6 +1822,15 @@
                           "categoryColor": {
                             "type": ["string", "null"]
                           },
+                          "actorName": {
+                            "type": ["string", "null"]
+                          },
+                          "actorImage": {
+                            "type": ["string", "null"]
+                          },
+                          "previewImage": {
+                            "type": ["string", "null"]
+                          },
                           "readAt": {
                             "anyOf": [
                               {

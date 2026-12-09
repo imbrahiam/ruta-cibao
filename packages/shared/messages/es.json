@@ -950,6 +950,8 @@
     "openWithCount": "Ver avisos, {count} sin leer",
     "placeApproved": "Aprobaron el lugar que subiste: {name}",
     "placeRejected": "No aprobaron {name}. Toca para ver por qué.",
+    "namedReply": "{name} respondió por el ayuntamiento",
+    "replyHeading": "El ayuntamiento te respondió",
     "consultationAnswered": "El ayuntamiento respondió tu consulta «{title}»",
     "consultationStatusChanged": "Tu consulta «{title}» pasó a {status}",
     "trafficNearby": "{description}",
@@ -1050,6 +1052,7 @@
     "officialReply": "Respuesta oficial",
     "officialBadge": "Oficial",
     "replyPlaceholder": "Responder",
+    "replyContext": "En respuesta a",
     "replyingTo": "Respondiendo a {name}",
     "replies": "Respuestas",
     "charactersLeft": "{count, plural, one {Queda # carácter} other {Quedan # caracteres}}",
@@ -1464,7 +1467,7 @@
   },
   "permissions": {
     "location": "Ruta Cibao usa tu ubicación para mostrarte lo que tienes cerca y ubicar tus reportes. Puedes elegir el lugar en el mapa sin compartirla.",
-    "camera": "Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte, y para mostrarte en ella los lugares que tienes cerca.",
+    "camera": "Ruta Cibao usa la cámara para que puedas añadir fotos a un lugar o a un reporte.",
     "photos": "Ruta Cibao abre tus fotos solo para que elijas las que quieres añadir.",
     "contacts": "Ruta Cibao muestra tus contactos para que elijas a quién invitar. No salen de tu teléfono."
   },
@@ -1552,7 +1555,7 @@
       "restrooms": "Baños"
     },
     "safetyTitle": "Antes de salir",
-    "safetyBody": "Avisa a alguien de tu recorrido, lleva agua y revisa el clima. Las condiciones del camino pueden cambiar con la lluvia.",
+    "safetyBody": "Dile a alguien qué ruta vas a tomar. Lleva agua y revisa el pronóstico. La lluvia puede cambiar las condiciones del camino.",
     "toStart": "Cómo llegar al inicio",
     "stops": "Paradas",
     "stopsCount": "{count, plural, one {# parada} other {# paradas}}",
@@ -1953,7 +1956,14 @@
       "invalid_street": "No se encontró un tramo de vía válido en ese punto.",
       "unauthenticated": "Inicia sesión de nuevo para enviar este aporte.",
       "generic": "El servidor rechazó este envío. Revísalo o descártalo."
-    }
+    },
+    "gateTitle": "Sin conexión a internet",
+    "gateBody": "Ruta Cibao necesita conexión para cargar el mapa, los lugares y las consultas de Santiago Rodríguez.",
+    "gateCheckWifi": "Revisa si tienes Wi-Fi o datos móviles activos.",
+    "gateCheckAirplane": "Comprueba que el modo avión esté desactivado.",
+    "gateCheckAuto": "La app abrirá automáticamente cuando regrese la señal.",
+    "gateChecking": "Comprobando conexión…",
+    "gateStillOffline": "Todavía no hay señal. Inténtalo en un momento."
   },
   "onboarding": {
     "locationTitle": "Lo que tienes cerca",
@@ -1963,7 +1973,18 @@
     "notificationsBody": "Cuando el ayuntamiento responda o haya algo en la vía.",
     "enableNotifications": "Activar notificaciones",
     "notNow": "Ahora no",
+    "skip": "Saltar",
+    "start": "Empezar",
+    "welcomeEyebrow": "Santiago Rodríguez",
     "welcomeTitle": "Tu provincia, en un mapa.",
+    "discoverEyebrow": "Lugares y rutas",
+    "discoverTitle": "Descubre lo nuestro, a tu ritmo.",
+    "discoverBody": "Lugares locales, negocios con horario y rutas ecoturísticas listas para caminar.",
+    "communityEyebrow": "Participación ciudadana",
+    "communityTitle": "Tu voz llega al ayuntamiento.",
+    "communityBody": "Abre una consulta, apoya prioridades del barrio y sigue cada respuesta oficial.",
+    "locationEyebrow": "Cerca de ti",
+    "locationPrivacy": "Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano.",
     "exploreTitle": "Explora",
     "exploreBody": "Lugares, rutas, avisos de la vía y tus consultas al ayuntamiento.",
     "askTitle": "Consulta",
@@ -2147,6 +2168,7 @@
     "copy": "Copiar"
   },
   "discover": {
+    "referenceImage": "Imagen de referencia",
     "title": "Descubrir",
     "all": "Todo",
     "categories": "Explorar por tipo",

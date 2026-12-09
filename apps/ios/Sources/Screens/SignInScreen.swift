@@ -62,7 +62,7 @@ private struct SignInFlow: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .readable(480)
-        .animation(Motion.settle, value: state.step)
+        .animation(reduceMotion ? nil : Motion.settle, value: state.step)
         .onChange(of: state.step, initial: true) { _, step in
             switch step {
             case .enter: focus = .contact
@@ -96,8 +96,9 @@ private struct SignInFlow: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if selected {
-                                Capsule().fill(Color.paper)
-                                    .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
+                                Capsule().fill(Color.card)
+                                    .overlay(Capsule().strokeBorder(Color.line, lineWidth: 0.75))
+                                    .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
                             }
                         }
                         .contentShape(Capsule())
@@ -109,10 +110,17 @@ private struct SignInFlow: View {
             }
             .padding(4)
             .background(Color.paper2, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.line, lineWidth: 0.75))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.SignIn.methodLabel)
-            .padding(.top, 28)
+            .padding(.top, 26)
             .rise(3)
+
+            // Visible label above the field (never relying on placeholder alone).
+            Text(state.method == .phone ? L10n.SignIn.phoneLabel : L10n.SignIn.emailLabel)
+                .type(.label, .ink2)
+                .padding(.top, 18)
+                .rise(4)
 
             Group {
                 if state.method == .phone {
@@ -127,7 +135,7 @@ private struct SignInFlow: View {
             }
             .focused($focus, equals: .contact)
             .onSubmit { vm.submit() }
-            .padding(.top, 12)
+            .padding(.top, 6)
             .rise(4)
 
             // A wait is about the button, not the address: it shows beside the button, which
@@ -275,18 +283,18 @@ struct CodeBoxes: View {
             HStack(spacing: 8) {
                 ForEach(0..<6, id: \.self) { index in
                     let digit = index < code.count ? String(Array(code)[index]) : ""
+                    let active = focused && index == min(code.count, 5)
                     Text(digit)
-                        .font(.system(size: 26, weight: .regular).monospacedDigit())
+                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Color.ink)
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        // The box you are typing into is white with the green outline; the rest rest on the quiet fill.
-                        .background(focused && index == min(code.count, 5) ? Color.paper : Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 62)
+                        .background(Color.card, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous)
-                                .strokeBorder(failed ? Color.danger : Color.brand, lineWidth: focused && index == min(code.count, 5) ? 1.5 : 0)
+                                .strokeBorder(failed ? Color.danger : (active ? Color.brand : Color.line), lineWidth: active || failed ? 1.75 : 1)
                         }
                         .contentTransition(.numericText())
-                        .animation(Motion.quick, value: digit)
+                        .animation(reduceMotion ? nil : Motion.quick, value: digit)
                 }
             }
             .allowsHitTesting(false)

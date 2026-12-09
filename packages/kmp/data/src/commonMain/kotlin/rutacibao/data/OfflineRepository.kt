@@ -162,53 +162,58 @@ public class OfflineRepository(
     public suspend fun openConsultation(input: ConsultationsOpenInput, photos: List<DraftPhoto>): MutationDelivery = enqueue(input.requestId) { owner -> OutboxEntry(input.requestId, owner, "consultations_open", consultation = input, photos = photos) }
     public suspend fun reportPlace(input: PlacesReportInput): MutationDelivery = enqueue(input.requestId) { owner -> OutboxEntry(input.requestId, owner, "places_report", report = input) }
 
-    private suspend fun enqueue(id: String, create: (String) -> OutboxEntry): MutationDelivery = mutex.withLock {
-        check(loadError != "storage") { "Offline queue unavailable" }
-        val owner = ensureOwner() ?: throw ApiError(401, "UNAUTHORIZED", "session")
-        var entry = entries.firstOrNull { it.id == id && it.owner == owner }
-        if (entry == null) {
-            entry = create(owner)
-            entries = entries + entry
-        }
-        persist() // No request is made before the durable commit, including the photo bytes.
-        try {
-            val delivered = deliver(entry)
-            entries = entries.filterNot { it.id == id && it.owner == owner }
-            persist()
-            MutationDelivery(false, delivered.slug)
-        } catch (cancelled: CancellationException) { throw cancelled
-        } catch (error: Exception) {
-            if (isTransient(error) || isSignedOut(error)) {
-                failed(entry.id, owner, error)
-                if (!isTransient(error)) throw error
-                MutationDelivery(true)
-            } else {
-                // Refused outright while the person is still in the form: they see the
-                // error and may correct it. Keeping the entry would resend this payload,
-                // not the corrected one, under the same request id.
-                entries = entries.filterNot { it.id == id && it.owner == owner }
-                persist()
-                throw error
+    private suspend fun enqueue(id: String, create: (String) -> OutboxEntry): MutationDelivery =
+        kotlinx.coroutines.withContext(Dispatchers.Default) {
+            mutex.withLock {
+                check(loadError != "storage") { "Offline queue unavailable" }
+                val owner = ensureOwner() ?: throw ApiError(401, "UNAUTHORIZED", "session")
+                var entry = entries.firstOrNull { it.id == id && it.owner == owner }
+                if (entry == null) {
+                    entry = create(owner)
+                    entries = entries + entry
+                }
+                persist() // No request is made before the durable commit, including the photo bytes.
+                try {
+                    val delivered = deliver(entry)
+                    entries = entries.filterNot { it.id == id && it.owner == owner }
+                    persist()
+                    MutationDelivery(false, delivered.slug)
+                } catch (cancelled: CancellationException) { throw cancelled
+                } catch (error: Exception) {
+                    if (isTransient(error) || isSignedOut(error)) {
+                        failed(entry.id, owner, error)
+                        if (!isTransient(error)) throw error
+                        MutationDelivery(true)
+                    } else {
+                        // Refused outright while the person is still in the form: they see the
+                        // error and may correct it. Keeping the entry would resend this payload,
+                        // not the corrected one, under the same request id.
+                        entries = entries.filterNot { it.id == id && it.owner == owner }
+                        persist()
+                        throw error
+                    }
+                }
             }
         }
-    }
 
     public suspend fun sync() {
-        mutex.withLock {
-            if (loadError == "storage" || !session.isSignedIn.value) { publish(); return@withLock }
-            val owner = try { ensureOwner() } catch (_: Exception) { return@withLock } ?: return@withLock
-            mutable.update { it.copy(syncing = true) }
-            try {
-                for (entry in entries.filter { it.owner == owner && !it.blocked && it.nextAttempt <= Clock.System.now().toEpochMilliseconds() }) {
-                    if (session.accountId.value != owner) break
-                    try {
-                        deliver(entry)
-                        entries = entries.filterNot { it.id == entry.id && it.owner == owner }
-                        persist()
-                    } catch (cancelled: CancellationException) { throw cancelled
-                    } catch (error: Exception) { failed(entry.id, owner, error); if (isTransient(error) || (error as? ApiError)?.status == 401) break }
-                }
-            } finally { mutable.update { it.copy(syncing = false) } }
+        kotlinx.coroutines.withContext(Dispatchers.Default) {
+            mutex.withLock {
+                if (loadError == "storage" || !session.isSignedIn.value) { publish(); return@withLock }
+                val owner = try { ensureOwner() } catch (_: Exception) { return@withLock } ?: return@withLock
+                mutable.update { it.copy(syncing = true) }
+                try {
+                    for (entry in entries.filter { it.owner == owner && !it.blocked && it.nextAttempt <= Clock.System.now().toEpochMilliseconds() }) {
+                        if (session.accountId.value != owner) break
+                        try {
+                            deliver(entry)
+                            entries = entries.filterNot { it.id == entry.id && it.owner == owner }
+                            persist()
+                        } catch (cancelled: CancellationException) { throw cancelled
+                        } catch (error: Exception) { failed(entry.id, owner, error); if (isTransient(error) || (error as? ApiError)?.status == 401) break }
+                    }
+                } finally { mutable.update { it.copy(syncing = false) } }
+            }
         }
     }
 

@@ -30,6 +30,12 @@ enum L10n {
                 NSLocalizedString("notifications.placeRejected", comment: ""), name
             )
         }
+        static func namedReply(name: String) -> String {
+            String.localizedStringWithFormat(
+                NSLocalizedString("notifications.namedReply", comment: ""), name
+            )
+        }
+        static var replyHeading: String { String(localized: LocalizedStringResource("notifications.replyHeading")) }
         static func consultationAnswered(title: String) -> String {
             String.localizedStringWithFormat(
                 NSLocalizedString("notifications.consultationAnswered", comment: ""), title
@@ -120,6 +126,7 @@ enum L10n {
         static var officialReply: String { String(localized: LocalizedStringResource("comments.officialReply")) }
         static var officialBadge: String { String(localized: LocalizedStringResource("comments.officialBadge")) }
         static var replyPlaceholder: String { String(localized: LocalizedStringResource("comments.replyPlaceholder")) }
+        static var replyContext: String { String(localized: LocalizedStringResource("comments.replyContext")) }
         static func replyingTo(name: String) -> String {
             String.localizedStringWithFormat(
                 NSLocalizedString("comments.replyingTo", comment: ""), name
@@ -632,6 +639,7 @@ enum L10n {
     }
 
     enum Discover {
+        static var referenceImage: String { String(localized: LocalizedStringResource("discover.referenceImage")) }
         static var title: String { String(localized: LocalizedStringResource("discover.title")) }
         static var all: String { String(localized: LocalizedStringResource("discover.all")) }
         static var categories: String { String(localized: LocalizedStringResource("discover.categories")) }
@@ -967,6 +975,13 @@ enum L10n {
         static var outboxRetryAction: String { String(localized: LocalizedStringResource("offline.outboxRetryAction")) }
         static var outboxRemoveAction: String { String(localized: LocalizedStringResource("offline.outboxRemoveAction")) }
         static var outboxRemovedToast: String { String(localized: LocalizedStringResource("offline.outboxRemovedToast")) }
+        static var gateTitle: String { String(localized: LocalizedStringResource("offline.gateTitle")) }
+        static var gateBody: String { String(localized: LocalizedStringResource("offline.gateBody")) }
+        static var gateCheckWifi: String { String(localized: LocalizedStringResource("offline.gateCheckWifi")) }
+        static var gateCheckAirplane: String { String(localized: LocalizedStringResource("offline.gateCheckAirplane")) }
+        static var gateCheckAuto: String { String(localized: LocalizedStringResource("offline.gateCheckAuto")) }
+        static var gateChecking: String { String(localized: LocalizedStringResource("offline.gateChecking")) }
+        static var gateStillOffline: String { String(localized: LocalizedStringResource("offline.gateStillOffline")) }
 
         enum ProgressStage {
             static var fetching_manifest: String { String(localized: LocalizedStringResource("offline.progressStage.fetching_manifest")) }
@@ -1019,7 +1034,18 @@ enum L10n {
         static var notificationsBody: String { String(localized: LocalizedStringResource("onboarding.notificationsBody")) }
         static var enableNotifications: String { String(localized: LocalizedStringResource("onboarding.enableNotifications")) }
         static var notNow: String { String(localized: LocalizedStringResource("onboarding.notNow")) }
+        static var skip: String { String(localized: LocalizedStringResource("onboarding.skip")) }
+        static var start: String { String(localized: LocalizedStringResource("onboarding.start")) }
+        static var welcomeEyebrow: String { String(localized: LocalizedStringResource("onboarding.welcomeEyebrow")) }
         static var welcomeTitle: String { String(localized: LocalizedStringResource("onboarding.welcomeTitle")) }
+        static var discoverEyebrow: String { String(localized: LocalizedStringResource("onboarding.discoverEyebrow")) }
+        static var discoverTitle: String { String(localized: LocalizedStringResource("onboarding.discoverTitle")) }
+        static var discoverBody: String { String(localized: LocalizedStringResource("onboarding.discoverBody")) }
+        static var communityEyebrow: String { String(localized: LocalizedStringResource("onboarding.communityEyebrow")) }
+        static var communityTitle: String { String(localized: LocalizedStringResource("onboarding.communityTitle")) }
+        static var communityBody: String { String(localized: LocalizedStringResource("onboarding.communityBody")) }
+        static var locationEyebrow: String { String(localized: LocalizedStringResource("onboarding.locationEyebrow")) }
+        static var locationPrivacy: String { String(localized: LocalizedStringResource("onboarding.locationPrivacy")) }
         static var exploreTitle: String { String(localized: LocalizedStringResource("onboarding.exploreTitle")) }
         static var exploreBody: String { String(localized: LocalizedStringResource("onboarding.exploreBody")) }
         static var askTitle: String { String(localized: LocalizedStringResource("onboarding.askTitle")) }

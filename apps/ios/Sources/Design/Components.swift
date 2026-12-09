@@ -12,22 +12,25 @@ struct PillStyle: ButtonStyle {
     /// The main action in the colour of the thing it acts on (a place's kind), not the brand's.
     var tint: Color?
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A disabled main action rests as a quiet slab instead of a faded black one.
     private var off: Bool { kind == .ink && !enabled }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .type(compact ? .label : .bodyStrong, off ? .ink3 : foreground)
+            .fontWeight(kind == .ink ? .semibold : .medium)
             .lineLimit(1)
             .padding(.horizontal, compact ? 16 : 22)
             .frame(maxWidth: fill ? .infinity : nil, minHeight: compact ? 40 : 52)
+            // One flat fill per kind: no gradient, no rim, no glow under it.
             .background(off ? Color.paper3 : background, in: Capsule())
             .overlay { if kind == .outline { Capsule().strokeBorder(Color.ink4, lineWidth: 1) } }
             .contentShape(Capsule())
-            .opacity(enabled || off ? 1 : 0.4)
-            // Pressed is felt at the finger: the pill gives a little.
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(Motion.quick, value: configuration.isPressed)
+            .opacity(enabled || off ? (configuration.isPressed && reduceMotion ? 0.78 : 1) : 0.4)
+            // Pressed is felt at the finger: the pill gives a little unless Reduce Motion is on.
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : Motion.quick, value: configuration.isPressed)
     }
 
     private var foreground: Color {
@@ -94,7 +97,7 @@ struct IconButton: View {
             if onBrand {
                 content
             } else if glass {
-                content.glassEffect(.regular.interactive(), in: Circle())
+                content.glassSurface(in: Circle())
             } else if floating {
                 content.floating(in: Circle())
             } else {
@@ -104,14 +107,63 @@ struct IconButton: View {
     }
 }
 
+/// Interactive Liquid Glass on iOS 26 and later, a system material with a hairline before it, and
+/// an opaque surface when Reduce Transparency is enabled.
+private struct GlassSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Color.card, in: shape)
+                .overlay(shape.strokeBorder(Color.line, lineWidth: 1))
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.line.opacity(0.6), lineWidth: 0.5))
+        }
+    }
+}
+
+extension View {
+    func glassSurface<S: InsettableShape>(in shape: S) -> some View {
+        modifier(GlassSurface(shape: shape))
+    }
+
+    /// A solid top edge under the bar buttons, so scrolled text does not show through them. Before
+    /// iOS 26 the navigation bar draws its own background on scroll and needs nothing.
+    @ViewBuilder
+    func hardTopScrollEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+    }
+
+    /// The tab bar recedes on scroll where the system supports it (iOS 26 and later).
+    @ViewBuilder
+    func tabBarMinimizesOnScroll() -> some View {
+        if #available(iOS 26.0, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+    }
+}
+
 /// Any custom tappable: an immediate pressed state, nothing else.
 struct Pressable: ButtonStyle {
     var scale: CGFloat = 0.96
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.72 : 1)
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(Motion.quick, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .animation(reduceMotion ? nil : Motion.quick, value: configuration.isPressed)
     }
 }
 
@@ -155,7 +207,7 @@ struct Chip: View {
                 if let badge, badge > 0 {
                     Text("\(badge)")
                         .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                        .foregroundStyle(onBrand && !selected ? Color.brandDeep : Color.onInk)
+                        .foregroundStyle(onBrand && !selected ? Color.brand : Color.onInk)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 20)
                         .background(onBrand && !selected ? Color.onInk : Color.brand, in: Capsule())
@@ -178,7 +230,7 @@ struct Chip: View {
 
     private var foreground: Color {
         if !enabled { return .ink3 }
-        if onBrand { return selected ? .brandDeep : .onInk }
+        if onBrand { return selected ? .brand : .onInk }
         if selected { return floating ? .onInk : .brandDeep }
         return .ink
     }
@@ -193,26 +245,31 @@ private struct ChipSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         if onBrand {
-            content.background(selected ? Color.onInk : Color.onInk.opacity(0.14), in: Capsule())
+            content
+                .background(selected ? Color.onInk : Color.onInk.opacity(0.14), in: Capsule())
+                .overlay {
+                    if !selected { Capsule().strokeBorder(Color.onInk.opacity(0.18), lineWidth: 0.75) }
+                }
         } else if floating, selected {
-            content.background(Color.brand, in: Capsule()).shadow(color: Color.ink.opacity(0.10), radius: 10, y: 3)
+            content.background(Color.brand, in: Capsule()).shadow(color: Color.ink.opacity(0.12), radius: 10, y: 3)
         } else if floating {
             content.floating(in: Capsule())
         } else {
             // One treatment per state: the pick is a sage fill with dark green ink; the rest sit on
-            // the page with a hairline and dark ink, so they still read as available. A green
-            // outline is kept for focus (fields), never for selection.
+            // an elevated surface with a hairline and dark ink, so they still read as tappable.
             content
-                .background(selected ? Color.brandSoft : Color.paper, in: Capsule())
-                .overlay { if !selected { Capsule().strokeBorder(Color.line, lineWidth: 1) } }
+                .background(selected ? Color.brandSoft : Color.card, in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(selected ? Color.brand.opacity(0.24) : Color.line, lineWidth: 1)
+                }
         }
     }
 }
 
 // MARK: - Fields
 
-/// A text field: a quiet fill that turns white with a green outline while you type in it; the
-/// placeholder is the label.
+/// A text field: elevated card surface with a soft hairline at rest that sharpens into a pine
+/// focus ring while typing, plus an inline clear button on single-line inputs.
 struct Field: View {
     let placeholder: String
     @Binding var text: String
@@ -220,22 +277,41 @@ struct Field: View {
     var symbol: String?
     @FocusState private var focused: Bool
 
+    private var singleLine: Bool { lines.upperBound == 1 }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Color.ink3) }
+        HStack(alignment: singleLine ? .center : .top, spacing: 10) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(focused ? Color.brandDeep : Color.ink3)
+                    .padding(.top, singleLine ? 0 : 2)
+            }
             TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.ink3), axis: lines.upperBound > 1 ? .vertical : .horizontal)
                 .lineLimit(lines)
                 .type(.body)
                 .focused($focused)
+            if singleLine && !text.isEmpty && focused {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Color.ink4)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Common.close)
+            }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 15)
-        .frame(minHeight: 52, alignment: .top)
-        // Resting: the quiet fill. Typing: white with the green outline, so the outline only
-        // ever means "you are typing here".
-        .background(focused ? Color.paper : Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+        .padding(.vertical, 14)
+        .frame(minHeight: 52, alignment: singleLine ? .center : .top)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
         .overlay {
-            if focused { RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous).strokeBorder(Color.action, lineWidth: 1.5) }
+            RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous)
+                .strokeBorder(focused ? Color.action : Color.line, lineWidth: focused ? 1.75 : 1)
         }
         .animation(Motion.quick, value: focused)
         .contentShape(Rectangle())
@@ -248,8 +324,9 @@ struct Field: View {
 
 struct Hairline: View {
     var inset: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
-        Rectangle().fill(Color.line).frame(height: 1 / UIScreen.main.scale * 2).padding(.leading, inset)
+        Rectangle().fill(Color.line).frame(height: 1 / max(displayScale, 1) * 2).padding(.leading, inset)
     }
 }
 
@@ -324,23 +401,116 @@ struct Avatar: View {
 
 /// Where something stands: its word on a soft wash of the state's colour, with the state's glyph
 /// when it has one, so the state is read from the word and never from colour alone.
-/// Over a photo the tag is solid white.
+/// Over a photo (`solid: true`), it uses a dark frosted capsule so it harmonizes with photography
+/// in both Light and Dark Mode while keeping >7:1 legibility.
 struct StatusTag: View {
     let text: String
     var color: Color = .ink3
     /// A glyph for the state, when it has one; otherwise the wash and the word say it.
     var symbol: String?
     var solid = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(color) }
-            Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.ink)
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(solid ? photoGlyphColor : color)
+            }
+            Text(text)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(solid ? Color.white : Color.ink)
         }
-        .padding(.horizontal, 9)
-        .frame(height: 24)
-        .background(solid ? AnyShapeStyle(Color.paper) : AnyShapeStyle(color.opacity(0.12)), in: Capsule())
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background {
+            if solid {
+                ZStack {
+                    if !reduceTransparency {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .environment(\.colorScheme, .dark)
+                    }
+                    Capsule().fill(Color.black.opacity(reduceTransparency ? 0.78 : 0.42))
+                }
+            } else {
+                Capsule().fill(color.opacity(0.13))
+            }
+        }
+        .overlay {
+            if solid {
+                Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+            }
+        }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Brightens muted status tints slightly on dark frosted photo badges so the glyph stays crisp.
+    private var photoGlyphColor: Color {
+        color.mix(with: .white, by: 0.32)
+    }
+}
+
+/// Progressive bottom blur + smooth multi-stop dark scrim for editorial media cards.
+/// Keeps the upper photograph sharp and vivid while guaranteeing effortless legibility for
+/// white typography at the foot of the card. Honours Reduce Transparency automatically.
+struct MediaCaptionScrim: View {
+    var blurStart: Double = 0.36
+    var scrimStart: Double = 0.24
+    var peakOpacity: Double = 0.86
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            if !reduceTransparency {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .mask {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: blurStart),
+                                .init(color: .black.opacity(0.65), location: blurStart + (1 - blurStart) * 0.45),
+                                .init(color: .black, location: 0.86),
+                                .init(color: .black, location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+            }
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: scrimStart),
+                    .init(color: .black.opacity(reduceTransparency ? 0.45 : 0.28), location: 0.56),
+                    .init(color: .black.opacity(reduceTransparency ? 0.82 : 0.64), location: 0.82),
+                    .init(color: .black.opacity(reduceTransparency ? 0.94 : peakOpacity), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Subtle 1px top-lit inner highlight rim for media cards, giving crisp separation against both
+/// light and dark page backgrounds.
+struct MediaCardRim: View {
+    var radius: CGFloat = 22
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.28), Color.white.opacity(0.08)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
     }
 }
 
@@ -429,7 +599,7 @@ struct SkeletonLine: View {
     }
 }
 
-/// Empty, offline or failed: one symbol, one line, one way forward.
+/// Empty, offline or failed: one thin glyph, a title, a line of why, and one next step.
 struct StateView: View {
     var symbol: String?
     var model: PlaceModel?
@@ -442,18 +612,23 @@ struct StateView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if let model {
-                CategoryArtwork(model: model, symbol: symbol ?? "", size: 38)
-            } else if let symbol {
-                Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(Color.ink3)
-            } else {
-                Mark(size: 44)
+            Group {
+                if let model {
+                    CategoryArtwork(model: model, symbol: symbol ?? "", size: 38)
+                } else if let symbol {
+                    Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(Color.ink3)
+                } else {
+                    Mark(size: 44)
+                }
             }
+            .accessibilityHidden(true)
+
             VStack(spacing: 6) {
                 Text(title).type(.title)
                 if let message { Text(message).type(.body, .ink3) }
             }
             .multilineTextAlignment(.center)
+
             if let actionTitle, let action {
                 // A real button, so an empty or failed state reads as a next step.
                 if prominent {
@@ -484,27 +659,6 @@ extension StateView {
 
 // MARK: - Screen furniture
 
-/// Adding to the map, from any tab's header: the one solid white button on the green, like
-/// the search's green one on white.
-/// Adding to the map, from every header: present but quiet, a translucent disc on the green so
-/// it never outshines the screen's own content.
-struct ContributeButton: View {
-    @Environment(AppChrome.self) private var chrome: AppChrome?
-
-    var body: some View {
-        Button { chrome?.contributing = true } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Color.brandDeep)
-                .frame(width: HeaderActions.size, height: HeaderActions.size)
-                .background(Color.paper, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(Pressable())
-        .accessibilityLabel(L10n.Contributions.contribute)
-    }
-}
-
 /// Your account, from every header: your face on a white ring once signed in, a person outline
 /// before that.
 struct AccountButton: View {
@@ -512,27 +666,26 @@ struct AccountButton: View {
     @Environment(\.account) private var account
 
     var body: some View {
-        Button { chrome?.accountPath = [.settings] } label: {
-            // A white disc the same size as the add button and the search field; the face sits
-            // inside it, and the rank's emblem on its edge.
+        Button { chrome?.openAccount() } label: {
+            // The avatar matches the search field height, with the rank on its edge.
             Group {
                 if let state = account?.state, state.signedIn {
                     PersonAvatar(name: state.me?.displayName, image: state.me?.image, size: HeaderActions.size - 16)
                         .padding(2)
-                        .background(Color.paper, in: Circle())
+                        .background(Color.white, in: Circle())
                 } else {
                     Image(systemName: "person.fill")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Color.brandDeep)
+                        .foregroundStyle(Color.brand)
                 }
             }
             .frame(width: HeaderActions.size, height: HeaderActions.size)
-            .background(Color.brandSoft, in: Circle())
+            .background(Color.white, in: Circle())
             .overlay(alignment: .bottomTrailing) {
                 if let state = account?.state, state.signedIn, let rank = state.reputation?.rank {
                     RankEmblem(rank: rank, size: 17, ring: false)
                         .padding(3)
-                        .background(Color.paper, in: Circle())
+                        .background(Color.white, in: Circle())
                         .offset(x: 3, y: 3)
                 }
             }
@@ -543,17 +696,11 @@ struct AccountButton: View {
     }
 }
 
-/// The header's trailing pair: adding to the map, then your account.
+/// The account action at the trailing edge of each tab's header.
 struct HeaderActions: View {
-    /// Both buttons match the search field's height.
     static let size: CGFloat = 48
 
-    var body: some View {
-        HStack(spacing: 8) {
-            ContributeButton()
-            AccountButton()
-        }
-    }
+    var body: some View { AccountButton() }
 }
 
 extension View {
@@ -570,7 +717,7 @@ extension View {
     }
 
     /// A tab's own header in place of the system navigation bar: the title, what you can do
-    /// here and adding to the map on one row, and the tab's filters under it, all on the brand green.
+    /// here and your account on one row, with the tab's filters below.
     /// The page scrolls under it. Pushed pages keep the system bar and its back swipe.
     func rootHeader<Trailing: View, Accessory: View>(_ title: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder accessory: () -> Accessory) -> some View {
         toolbarVisibility(.hidden, for: .navigationBar)
@@ -596,7 +743,7 @@ extension View {
     }
 
     /// The header's slab: the brand green from the top of the screen, rounded where it meets
-    /// the page.
+    /// the page. Flat: no gradient, no texture.
     func brandHeader() -> some View {
         background {
             UnevenRoundedRectangle(bottomLeadingRadius: Metrics.radiusPanel, bottomTrailingRadius: Metrics.radiusPanel, style: .continuous)
@@ -657,9 +804,15 @@ struct Rise: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(shown ? 1 : 0)
+            .opacity(shown || reduceMotion ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 10)
-            .onAppear { withAnimation(Motion.rise.delay(Double(order) * 0.05)) { shown = true } }
+            .onAppear {
+                if reduceMotion {
+                    shown = true
+                } else {
+                    withAnimation(Motion.rise.delay(Double(order) * 0.05)) { shown = true }
+                }
+            }
     }
 }
 
@@ -686,7 +839,7 @@ struct Page<Content: View, Trailing: View>: View {
                 .padding(.bottom, 28)
                 .readable()
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)
+        .hardTopScrollEdge()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { trailing } }
@@ -728,9 +881,10 @@ struct RowGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous)
         VStack(spacing: 0) { content }
-            .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
+            .background(Color.paper2, in: shape)
+            .clipShape(shape)
     }
 }
 
@@ -753,15 +907,15 @@ struct RowLabel: View {
                 Text(title).type(.body, danger ? .danger : .ink)
                 Spacer(minLength: 8)
                 if let badge, badge > 0 {
-                    Text("\(badge)").font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(Color.onInk)
+                    Text("\(badge)").font(.system(size: 12, weight: .semibold).monospacedDigit()).foregroundStyle(Color.onInk)
                         .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(Color.action, in: Capsule())
                 }
-                if let value { Text(value).type(.callout, .ink3) }
-                if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink4) }
+                if let value { Text(value).type(.callout, .ink3).lineLimit(1) }
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink4) }
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 54)
-            if divider { Hairline(inset: symbol == nil ? 16 : 54) }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 56)
+            if divider { Hairline(inset: symbol == nil ? 14 : 52) }
         }
         .contentShape(Rectangle())
     }

@@ -13,7 +13,10 @@ ARG POSTGIS_IMAGE=imresamu/postgis:18-3.6-bookworm@sha256:b69c48439e08c05127d47a
 FROM ${POSTGIS_IMAGE}
 
 ARG PG_MAJOR=18
-ARG PGVECTOR_VERSION=0.8.6-1.pgdg12+2
+# The 0.8 line, whichever patch build the PostgreSQL apt repository carries today. It keeps only
+# the newest few builds, so an exact build pinned here stops installing within weeks and the image
+# can no longer be built on a fresh server.
+ARG PGVECTOR_VERSION=0.8.*
 RUN apt-get update \
     && apt-get install -y --no-install-recommends "postgresql-${PG_MAJOR}-pgvector=${PGVECTOR_VERSION}" \
     && rm -rf /var/lib/apt/lists/*

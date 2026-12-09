@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -25,6 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,32 +67,29 @@ import rutacibao.presentation.safety.SafetyViewModel
 /** The public feed of consultations: what neighbours asked and where each one stands. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConsultationsScreen(onOpen: (String) -> Unit, onCompose: () -> Unit) {
+fun ConsultationsScreen(onOpen: (String) -> Unit, onOpenContributions: () -> Unit) {
     val graph = LocalAppGraph.current
     val vm: ConsultationsViewModel = viewModel { graph.viewModels.consultations() }
     val state by vm.state.collectAsStateWithLifecycle()
-    val signedIn by graph.session.isSignedIn.collectAsStateWithLifecycle()
-    var composeAfterSignIn by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Consultation?>(null) }
-    val compose = { if (signedIn) onCompose() else composeAfterSignIn = true }
     val list = rememberLazyListState()
     val nearEnd by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 3 } }
     LaunchedEffect(nearEnd, state.items.size) { if (nearEnd && state.phase == ConsultationsUiState.Phase.Ready) vm.loadMore() }
 
     // The newest cases with a picture lead the page, only on the unfiltered feed; the list skips them.
-    val featured = if (state.status == null) state.items.filter { !it.photos.isNullOrEmpty() }.take(6) else emptyList()
+    val featured = if (state.canFilter && state.status == null) state.items.filter { !it.photos.isNullOrEmpty() }.take(6) else emptyList()
     val listed = state.items.filter { item -> featured.none { it.id == item.id } }
 
     Column(Modifier.fillMaxSize().background(Ink.colors.paper)) {
-        RootHeader(stringResource(R.string.consultations_title)) {
+        RootHeader(stringResource(R.string.consultations_title), filters = if (!state.canFilter) null else ({
             Chip(stringResource(R.string.consultations_all_tab), state.status == null, { vm.selectStatus(null) }, onBrand = true)
             ConsultationStatus.entries.forEach { status -> Chip(statusLabel(status), state.status == status, { vm.selectStatus(status) }, onBrand = true) }
-        }
+        }))
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBarClearance.current + 24.dp)) {
                 when (state.phase) {
                     ConsultationsUiState.Phase.Loading -> {
-                        if (state.status == null) {
+                        if (state.canFilter && state.status == null) {
                             item { SectionTitle(stringResource(R.string.explore_highlights)) }
                             item { FeaturedSkeleton() }
                             item { SectionTitle(stringResource(R.string.consultations_more)) }
@@ -96,7 +98,7 @@ fun ConsultationsScreen(onOpen: (String) -> Unit, onCompose: () -> Unit) {
                     }
                     ConsultationsUiState.Phase.Failed -> item { ErrorView(state.error ?: UiError.Unknown, Modifier.height(360.dp), vm::retry) }
                     ConsultationsUiState.Phase.Empty -> item {
-                        StateView(stringResource(R.string.consultations_empty), Modifier.height(360.dp), icon = Icons.Outlined.ChatBubbleOutline, message = stringResource(R.string.consultations_empty_body), action = stringResource(R.string.consultations_new), onAction = compose)
+                        StateView(stringResource(R.string.consultations_empty), Modifier.height(360.dp), icon = Icons.Outlined.ChatBubbleOutline, message = stringResource(R.string.consultations_empty_body), action = stringResource(R.string.tabs_contributions), onAction = onOpenContributions)
                     }
                     ConsultationsUiState.Phase.Ready -> {
                         if (featured.isNotEmpty()) {
@@ -111,7 +113,11 @@ fun ConsultationsScreen(onOpen: (String) -> Unit, onCompose: () -> Unit) {
                             item(key = "top") { Spacer(Modifier.height(12.dp)) }
                         }
                         // Filtered by a state, every row has it: saying it again on each is noise.
-                        items(listed, key = { it.id }) { item -> CompactRow(item, showsStatus = state.status == null) { onOpen(item.slug) } }
+                        items(listed, key = { it.id }) { item ->
+                            CompactRow(item, showsStatus = state.status == null, onOpen = { onOpen(item.slug) },
+                                onSupport = { vm.toggleSupport(item.id) }, onMore = { menuFor = item })
+                            Hairline(inset = Metrics.gutter)
+                        }
                         if (state.loadingMore) item { RowSkeleton(1, showsStatus = state.status == null) }
                     }
                 }
@@ -120,10 +126,6 @@ fun ConsultationsScreen(onOpen: (String) -> Unit, onCompose: () -> Unit) {
     }
     menuFor?.let { item -> PostMenu(item.id, item.slug, item.title, onHidden = { vm.hiddenChanged(item.id) }, onDismiss = { menuFor = null }) }
     if (state.signInRequested) SignInDialog(onDismiss = vm::signInHandled)
-    if (composeAfterSignIn) SignInDialog(
-        onDismiss = { composeAfterSignIn = false },
-        onComplete = { composeAfterSignIn = false; onCompose() },
-    )
 }
 
 @Composable
@@ -131,35 +133,97 @@ private fun SectionTitle(text: String) {
     Text(text, style = Type.title, color = Ink.colors.ink, modifier = Modifier.padding(start = Metrics.gutter, end = Metrics.gutter, top = 26.dp, bottom = 12.dp).semantics { heading() })
 }
 
-/** A case with a picture, as a large card in the opening carousel: words on a scrim at its foot. */
+/** A case with a picture, as a large editorial card in the opening carousel. */
 @Composable
 private fun FeatureCard(item: Consultation, onOpen: () -> Unit) {
-    Box(Modifier.width(264.dp).height(248.dp).clip(RoundedCornerShape(22.dp)).pressable(scale = 0.98f, onClick = onOpen)) {
+    val tone = parseCategoryColor(item.categoryColor, Ink.colors.brand)
+    val shape = RoundedCornerShape(22.dp)
+    Box(Modifier.width(276.dp).height(260.dp).clip(shape).pressable(scale = 0.98f, onClick = onOpen)) {
         RemoteImage(item.photos?.firstOrNull()?.url, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0.22f to Color.Transparent,
+                    0.54f to Color.Black.copy(alpha = 0.34f),
+                    0.82f to Color.Black.copy(alpha = 0.72f),
+                    1.0f to Color.Black.copy(alpha = 0.90f),
+                ),
+            ),
+        )
         Box(Modifier.align(Alignment.TopStart).padding(12.dp)) { StatusBadge(item.statusValue, solid = true) }
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(item.title, style = Type.heading.copy(fontSize = 19.sp), color = Color.White, maxLines = 3)
-            Text("${item.categoryName} · ${relativeTimeText(item.createdAt)}", style = Type.callout, color = Color.White.copy(alpha = 0.86f))
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.title, style = Type.heading.copy(fontSize = 18.5.sp), color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(categoryIcon(item.categoryIcon), null, Modifier.size(12.dp), tint = lerp(tone, Color.White, 0.45f))
+                Text("${item.categoryName} · ${item.municipalityName}", style = Type.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.90f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(relativeTimeText(item.createdAt), style = Type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.76f))
+                Spacer(Modifier.weight(1f))
+                if (item.supportCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(if (item.supported) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, Modifier.size(12.dp), tint = if (item.supported) Ink.colors.heart else Color.White.copy(alpha = 0.80f))
+                        Text("${item.supportCount}", style = Type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.80f))
+                    }
+                }
+                if (item.responseCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Filled.ChatBubble, null, Modifier.size(11.dp), tint = Color.White.copy(alpha = 0.80f))
+                        Text("${item.responseCount}", style = Type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.80f))
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
+                shape,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun CompactRow(item: Consultation, showsStatus: Boolean, onOpen: () -> Unit, onSupport: () -> Unit, onMore: () -> Unit) {
+    val p = Ink.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = Metrics.gutter).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ProfileAvatarButton(item.openedBy, item.openedByImage)
+        Column(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.openedBy ?: stringResource(R.string.traffic_resident), style = Type.bodyStrong, color = p.ink)
+                Text("${item.municipalityName} · ${relativeTimeText(item.createdAt)}", style = Type.caption, color = p.ink3)
+                Text(item.title, style = Type.body, color = p.ink)
+                Text(listOfNotNull(item.categoryName, if (showsStatus) statusLabel(item.statusValue) else null).joinToString(" · "), style = Type.caption, color = p.ink2)
+                item.photos?.takeIf { it.isNotEmpty() }?.let { photos ->
+                    var viewing by rememberSaveable(item.id) { mutableStateOf(false) }
+                    RemoteImage(photos.first().url, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(12.dp)).clickable { viewing = true },
+                        description = stringResource(R.string.place_photo_open))
+                    if (viewing) PhotoViewer(photos.map { it.url }, 0) { viewing = false }
+                }
+            }
+            PostActions(item.supported, item.supportCount.toInt(), item.responseCount.toInt(), item.slug, item.title, onSupport, onOpen, onMore = onMore)
         }
     }
 }
 
-/** A case in the list: its picture or category beside its title, where and when, and where it stands. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactRow(item: Consultation, showsStatus: Boolean, onOpen: () -> Unit) {
-    val p = Ink.colors
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Metrics.gutter, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val photo = item.photos?.firstOrNull()?.url
-        Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(p.paper2), Alignment.Center) {
-            if (photo != null) RemoteImage(photo, Modifier.fillMaxSize())
-            else Icon(categoryIcon(item.categoryIcon), null, Modifier.size(26.dp), tint = p.ink2)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(item.title, style = Type.bodyStrong, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // Which ayuntamiento it was raised with matters as much as the topic.
-            Text("${item.categoryName} · ${item.municipalityName} · ${relativeTimeText(item.createdAt)}", style = Type.callout, color = p.ink3, maxLines = 2)
-            if (showsStatus) Box(Modifier.padding(top = 2.dp)) { StatusBadge(item.statusValue) }
+private fun ProfileAvatarButton(name: String?, image: String?) {
+    var showing by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.account_profile)
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !name.isNullOrBlank()) { showing = true }
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        PersonAvatar(name, image, 40.dp)
+    }
+    if (showing) ModalBottomSheet(onDismissRequest = { showing = false }, containerColor = Ink.colors.paper) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Metrics.gutter).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(label, style = Type.label, color = Ink.colors.ink2, modifier = Modifier.semantics { heading() })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PersonAvatar(name, image, 58.dp)
+                Text(name.orEmpty(), style = Type.title, color = Ink.colors.ink)
+            }
         }
     }
 }
@@ -169,7 +233,7 @@ private fun CompactRow(item: Consultation, showsStatus: Boolean, onOpen: () -> U
 /** One consultation as a thread: the question, the ayuntamiento's answers, the neighbours' replies. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConsultationDetailScreen(slug: String, onBack: () -> Unit) {
+fun ConsultationDetailScreen(slug: String, showOfficialReplies: Boolean = false, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val vm: ConsultationDetailViewModel = viewModel(key = "detail:$slug") { graph.viewModels.consultationDetail().also { it.load(slug) } }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -191,7 +255,8 @@ fun ConsultationDetailScreen(slug: String, onBack: () -> Unit) {
                 ConsultationDetailUiState.Phase.Failed -> ErrorView(state.error ?: UiError.Unknown, Modifier.fillMaxSize(), vm::retry)
                 ConsultationDetailUiState.Phase.Ready -> if (detail != null) {
                     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(); commentsVm.refresh() }) {
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        val list = rememberLazyListState(initialFirstVisibleItemIndex = if (showOfficialReplies && detail.responses.isNotEmpty()) 1 else 0)
+                        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                             item(key = "post") { Original(detail, detail.responses.size + comments.total, vm::toggleSupport) { if (canReply) startReply() } }
                             items(detail.responses, key = { "official:${it.id}" }) { OfficialReply(it.author ?: stringResource(R.string.comments_official_badge), it.body, relativeTimeText(it.createdAt)) }
                             if (pending) {
@@ -228,26 +293,16 @@ fun ConsultationDetailScreen(slug: String, onBack: () -> Unit) {
 private fun Original(detail: ConsultationDetail, replies: Int, onSupport: () -> Unit, onReply: () -> Unit) {
     val p = Ink.colors
     Column {
-        // Corners, as on iOS: state top-left, time top-right, so the title is the first thing read;
-        // who and where close the block.
-        Row(Modifier.padding(horizontal = Metrics.gutter).padding(top = 4.dp).rise(0), verticalAlignment = Alignment.CenterVertically) {
-            StatusBadge(detail.statusValue)
-            Spacer(Modifier.weight(1f))
-            Text(relativeTimeText(detail.createdAt), style = Type.caption, color = p.ink3)
-        }
-        Text(detail.title, style = Type.title, color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 12.dp).rise(1))
-        Text(detail.body, style = Type.body.copy(lineHeight = Type.body.lineHeight * 1.08f), color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 8.dp).rise(2))
-        Row(Modifier.padding(horizontal = Metrics.gutter).padding(top = 16.dp).rise(3), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Avatar(detail.openedBy, 28.dp)
-            Text(
-                listOf(if (detail.isMine) stringResource(R.string.consultations_you) else detail.openedBy ?: stringResource(R.string.traffic_resident), detail.municipalityName).joinToString(" · "),
-                style = Type.callout, color = p.ink2, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Row(Modifier.height(28.dp).background(p.paper2, CircleShape).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(categoryIcon(detail.categoryIcon), null, Modifier.size(13.dp), tint = p.ink2)
-                Text(detail.categoryName, style = Type.caption, color = p.ink2, maxLines = 1)
+        Row(Modifier.padding(horizontal = Metrics.gutter, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ProfileAvatarButton(detail.openedBy, detail.openedByImage)
+            Column(Modifier.weight(1f)) {
+                Text(if (detail.isMine) stringResource(R.string.consultations_you) else detail.openedBy ?: stringResource(R.string.traffic_resident), style = Type.bodyStrong, color = p.ink)
+                Text("${detail.municipalityName} · ${relativeTimeText(detail.createdAt)}", style = Type.caption, color = p.ink3)
             }
         }
+        Text(detail.title, style = Type.title, color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter))
+        Text(detail.body, style = Type.body, color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 8.dp))
+        Text("${detail.categoryName} · ${statusLabel(detail.statusValue)}", style = Type.caption, color = p.ink2, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 12.dp))
         val photos = detail.photos.orEmpty()
         if (photos.isNotEmpty()) PhotoStrip(photos.map { it.url }, Modifier.padding(top = 16.dp).rise(4), height = 240.dp)
         PostActions(detail.supported, detail.supportCount.toInt(), replies, detail.slug, detail.title, onSupport, onReply, Modifier.padding(horizontal = Metrics.gutter - 8.dp).padding(top = 2.dp))
@@ -259,7 +314,7 @@ private fun Original(detail: ConsultationDetail, replies: Int, onSupport: () -> 
 @Composable
 private fun OfficialReply(author: String, body: String, age: String) {
     val p = Ink.colors
-    Column(Modifier.padding(horizontal = Metrics.gutter, vertical = 5.dp).fillMaxWidth().background(p.paper2, RoundedCornerShape(Metrics.radiusCard)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Metrics.gutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(28.dp).background(p.action, CircleShape), Alignment.Center) { Icon(Icons.Outlined.AccountBalance, null, Modifier.size(15.dp), tint = p.onInk) }
             Text(author, style = Type.label, color = p.ink)
@@ -475,12 +530,13 @@ private fun FeaturedSkeleton() {
     Skeleton {
         Row(Modifier.padding(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(2) {
-                Box(Modifier.size(264.dp, 248.dp)) {
+                Box(Modifier.size(276.dp, 260.dp)) {
                     Bone(Modifier.matchParentSize(), RoundedCornerShape(22.dp))
-                    Box(Modifier.padding(12.dp).size(78.dp, 23.dp).background(Ink.colors.paper2, CircleShape))
-                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(150.dp, 15.dp).background(Ink.colors.paper2, CircleShape))
-                        Box(Modifier.padding(top = 6.dp).size(96.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
+                    Box(Modifier.padding(12.dp).size(78.dp, 24.dp).background(Ink.colors.paper2, CircleShape))
+                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(164.dp, 15.dp).background(Ink.colors.paper2, CircleShape))
+                        Box(Modifier.padding(top = 4.dp).size(124.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
+                        Box(Modifier.size(72.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
                     }
                 }
             }
@@ -488,18 +544,18 @@ private fun FeaturedSkeleton() {
     }
 }
 
-/** Rows shaped like [CompactRow]: the square, two lines and, unfiltered, the state. */
+/** Rows shaped like [CompactRow]: framed cards with media, title, location and status. */
 @Composable
 private fun RowSkeleton(count: Int, showsStatus: Boolean) {
     Skeleton {
         Column {
             repeat(count) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = Metrics.gutter, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Bone(Modifier.size(76.dp), RoundedCornerShape(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        BoneLine(178.dp)
-                        BoneLine(148.dp, lineHeight = 18.dp, barHeight = 11.dp)
-                        if (showsStatus) Bone(Modifier.padding(top = 2.dp).size(72.dp, 20.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = Metrics.gutter, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Bone(Modifier.size(40.dp), CircleShape)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BoneLine(184.dp)
+                        BoneLine(138.dp, lineHeight = 16.dp, barHeight = 10.dp)
+                        if (showsStatus) Bone(Modifier.padding(top = 2.dp).size(78.dp, 22.dp))
                     }
                 }
             }

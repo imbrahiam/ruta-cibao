@@ -3,7 +3,7 @@ name: RutaCibao
 options:
   bundleIdPrefix: do.rutacibao
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "18.0"
   createIntermediateGroups: true
   developmentLanguage: es
 
@@ -34,10 +34,6 @@ targets:
       - path: RutaIcon.icon
         type: file
         buildPhase: resources
-      - Shared
-    dependencies:
-      - target: RutaCibaoWidgets
-        embed: true
     info:
       path: Sources/App/Info.plist
       properties:
@@ -62,11 +58,7 @@ targets:
         NSContactsUsageDescription: NSContactsUsageDescription
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        # Turn-by-turn on the Lock Screen / Dynamic Island, updated as you move.
-        NSSupportsLiveActivities: true
-        NSSupportsLiveActivitiesFrequentUpdates: true
-        # Navigation keeps following you with the screen locked.
-        UIBackgroundModes: [location, remote-notification]
+        UIBackgroundModes: [remote-notification]
     settings:
       base:
         PRODUCT_NAME: RutaCibao
@@ -97,28 +89,3 @@ targets:
           if [ "$YES_OVERRIDE_KOTLIN_BUILD" = "1" ]; then exit 0; fi
           cd "$SRCROOT/../../native"
           ./gradlew :kmp:shared:embedAndSignAppleFrameworkForXcode
-
-  RutaCibaoWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - Widgets
-      - Shared
-    info:
-      path: Widgets/Info.plist
-      properties:
-        CFBundleDisplayName: Ruta Cibao
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_NAME: RutaCibaoWidgets
-        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-        CODE_SIGN_STYLE: Automatic
-        TARGETED_DEVICE_FAMILY: "1,2"
-        SKIP_INSTALL: YES
-      configs:
-        Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: do.rutacibao.app.dev.widgets
-        Release:
-          PRODUCT_BUNDLE_IDENTIFIER: do.rutacibao.app.widgets

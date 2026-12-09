@@ -27,14 +27,6 @@ extension TrafficNotice {
     var tint: Color { tone.color }
 }
 
-private extension MKPolyline {
-    var path: [GeoPoint] {
-        var points = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: pointCount)
-        getCoordinates(&points, range: NSRange(location: 0, length: pointCount))
-        return points.map(GeoPoint.init)
-    }
-}
-
 /// The province on one map: places, eco routes and what is happening on the road.
 struct MapScreen: View {
     var body: some View {
@@ -62,28 +54,20 @@ private struct MapBody: View {
     @State private var mapTop: CGFloat = 0
     private var headerHeight: CGFloat { max(headerBottom - mapTop, 0) }
     @State private var following = false
+    /// True only while the Map tab is actually visible, preventing modal sheet presentation
+    /// races while TabView is still switching from another tab (e.g. Discover).
+    @State private var mapVisible = false
     /// The pin in hand, keyed like `selectionKey`.
     @State private var picked: String?
     @State private var searching = DebugHook.value("RUTA_DEBUG_COMPOSE") == "search"
     @State private var afterSearch: (() -> Void)?
-    @State private var navigator = RouteNavigator()
-    /// Walking an eco route stop by stop.
-    @State private var trail = TrailGuide()
     @State private var framed = false
-    /// The trip card's room at the map's bottom while previewing a route, so MapKit keeps its
-    /// logo and legal link in view above the card.
-    private var cardInset: CGFloat { routing && !guiding ? CGFloat(Self.previewCover) : 0 }
-    /// Where the map stood before a route took it over, so ending the route gives it back.
-    @State private var beforeRoute: Viewport?
-    /// The pin a route leads to: while routing it is the only pin on the map, so the way reads clearly.
-    @State private var routeTarget: String?
     @State private var location = CLLocationManager()
     /// The map in relief, remembered between launches.
     @AppStorage("map.threeD") private var threeD = false
 
     private var state: MapUiState { model.state }
     private var vm: MapViewModel { model.vm }
-    private var routing: Bool { navigator.phase != .idle || trail.active }
 
     /// The header's categories, the most colourful models first; ties keep the server's order.
     private func vividFirst(_ categories: [MapCategory]) -> [MapCategory] {
@@ -94,7 +78,6 @@ private struct MapBody: View {
             }
             .map(\.element)
     }
-    private var guiding: Bool { navigator.phase == .navigating || navigator.phase == .arrived }
 
     /// Pins that would sit on top of each other give way until the zoom separates them.
     private var places: [MapPlace] {
@@ -131,28 +114,19 @@ private struct MapBody: View {
     }
 
     var body: some View {
-        map
-            .overlay(alignment: .top) { if !routing { topBar.transition(.move(edge: .top).combined(with: .opacity)) } }
-            .overlay(alignment: .bottomTrailing) { if !routing { controls.transition(.opacity) } }
-            .overlay(alignment: .bottom) {
-                if navigator.phase != .idle, !guiding { RoutePreview(navigator: navigator, closures: closures).hidesTabBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+        Group {
+            if state.phase == .failed {
+                StateView(error: state.error ?? .unknown) { vm.retry() }
+                    .paperBackground()
+                    .toolbarVisibility(state.error == .offline ? .hidden : .automatic, for: .tabBar)
+            } else {
+                map
+                    .overlay(alignment: .top) { topBar }
+                    .overlay(alignment: .bottomTrailing) { controls }
             }
-            .overlay { if guiding { Guidance(navigator: navigator).hidesTabBar().transition(.opacity) } }
-            .overlay { if trail.active { TrailGuidance(guide: trail, directions: {
-                guard let start = trail.stops.first, let name = trail.route?.name else { return }
-                trail.stop()
-                navigate(Destination(name: name, coordinate: start.coordinate))
-            }).hidesTabBar().transition(.opacity) } }
-            .overlay {
-                if state.phase == .failed {
-                    StateView(error: state.error ?? .unknown) { vm.retry() }
-                        .frame(maxWidth: 320, maxHeight: 280)
-                        .floating(in: RoundedRectangle(cornerRadius: Metrics.radiusPanel, style: .continuous))
-                }
-            }
-            .animation(reduceMotion ? nil : Motion.settle, value: navigator.phase)
-            .sheet(isPresented: Binding(get: { selected && !routing && !searching }, set: { if !$0 { dismissSelection() } })) {
-                SelectionSheet(model: model, close: dismissSelection, directions: navigate, startTrail: walk)
+        }
+            .sheet(isPresented: Binding(get: { mapVisible && selected && !searching }, set: { if !$0 { dismissSelection() } })) {
+                SelectionSheet(model: model, close: dismissSelection)
                     .fullScreenCover(isPresented: signIn, onDismiss: { vm.finishPlaceSignIn() }) { SignInScreen() }
             }
             // A result opens once search has fully left: presenting the next sheet while this
@@ -163,10 +137,17 @@ private struct MapBody: View {
                           pickPlace: { place in afterSearch = { vm.select(placeId: place.id) }; searching = false },
                           pickRoute: { route in afterSearch = { vm.selectRoute(id: route.id) }; searching = false },
                           pickRoutes: { afterSearch = { vm.clearFilters(); vm.toggleRoutes() }; searching = false },
-                          suggest: { afterSearch = { chrome?.requested = .place }; searching = false })
+                          suggest: { afterSearch = { chrome?.tab = .contributions }; searching = false })
             }
-            .onAppear { vm.setMapVisible(visible: true) }
-            .onDisappear { vm.setMapVisible(visible: false) }
+            .onAppear {
+                mapVisible = true
+                vm.setMapVisible(visible: true)
+                openMapLink()
+            }
+            .onDisappear {
+                mapVisible = false
+                vm.setMapVisible(visible: false)
+            }
             .task {
                 // Open where the person is when the phone already knows; otherwise on the town centre.
                 guard !framed, state.sheet == nil, let here = await CurrentLocation.once(timeout: .seconds(2)) else { return }
@@ -191,19 +172,6 @@ private struct MapBody: View {
             }
             .onChange(of: links.requestId, initial: true) { _, _ in openMapLink() }
             .onChange(of: chrome?.tab) { _, _ in openMapLink() }
-            .onChange(of: navigator.route) { _, route in
-                guard let route, navigator.phase != .navigating else { return }
-                // The whole way, above the trip card (the header is away while routing).
-                frame(route.polyline.path.map(\.coordinate), cover: Self.previewCover)
-            }
-            // Ending a route (or turn-by-turn) puts the map back where it was, with its pins,
-            // instead of leaving it on a street-level close-up.
-            .onChange(of: navigator.phase) { old, phase in
-                guard phase == .idle, old != .idle, let before = beforeRoute else { return }
-                beforeRoute = nil
-                look(.region(center: GeoPoint(CLLocationCoordinate2D(latitude: (before.north + before.south) / 2, longitude: (before.east + before.west) / 2)),
-                             latitudeSpan: before.latitudeSpan, longitudeSpan: before.east - before.west))
-            }
             // Showing only the routes brings them into view: they run outside the towns, so
             // the filter would otherwise leave an empty map.
             .onChange(of: state.routesSelected) { _, on in
@@ -212,54 +180,28 @@ private struct MapBody: View {
             }
             // Closing a route's sheet under the Rutas filter frames every route again.
             .onChange(of: selected) { _, now in
-                guard !now, !routing, beforeRoute == nil, state.routesSelected else { return }
+                guard !now, state.routesSelected else { return }
                 frame(state.routes.compactMap(\.start))
-            }
-            // On the trail the map follows you, close in, as you walk.
-            .onChange(of: trail.location) { _, here in
-                guard trail.active, let here else { return }
-                // Still on the way to the trail and far from it: you and its start, both in view.
-                if !trail.started, trail.toStart > 300, let route = trail.route {
-                    frame(route.coordinates + [here.coordinate], cover: 150)
-                    return
-                }
-                look(.follow(center: GeoPoint(here.coordinate), distance: 360, heading: trail.course), animated: true)
-            }
-            .onChange(of: trail.active) { was, now in
-                guard was, !now, let before = beforeRoute else { return }
-                beforeRoute = nil
-                look(.region(center: GeoPoint(CLLocationCoordinate2D(latitude: (before.north + before.south) / 2, longitude: (before.east + before.west) / 2)),
-                             latitudeSpan: before.latitudeSpan, longitudeSpan: before.east - before.west))
-            }
-            .onChange(of: navigator.location) { _, here in
-                guard navigator.phase == .navigating, let here else { return }
-                look(.follow(center: GeoPoint(here.coordinate), distance: navigator.mode.onRoads ? 700 : 320, heading: navigator.course), animated: true)
             }
     }
 
     // MARK: Map
 
     private var map: some View {
-        AppleMap(
-            pins: pins, lines: lines, selected: picked, camera: camera,
-            topInset: routing ? statusInset : headerHeight, bottomInset: cardInset,
-            threeD: threeD, traveller: guiding ? navigator.mode : (trail.active ? .walk : nil),
-            onPick: { picked = $0 },
-            onMove: { box in
-                viewport = box
-                vm.onViewportChanged(west: box.west, south: box.south, east: box.east, north: box.north)
-            },
-            onFollowing: { following = $0 }
-        )
+        AppleMap(pins: pins, lines: lines, selected: picked, camera: camera, topInset: headerHeight,
+                 threeD: threeD, onPick: { picked = $0 }, onMove: updateViewport, onFollowing: { following = $0 })
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapHeight = $0.height; mapWidth = $0.width; mapTop = $0.minY }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { mapBottomInset = $0 }
         .ignoresSafeArea(edges: .top)
         .accessibilityLabel(L10n.Tabs.map)
     }
 
+    private func updateViewport(_ box: Viewport) {
+        viewport = box
+        vm.onViewportChanged(west: box.west, south: box.south, east: box.east, north: box.north)
+    }
+
     private var pins: [MapPin] {
-        if trail.active { return stopPins(trail.stops) }
-        guard !routing else { return allPins.filter { $0.key == routeTarget } }
         if case .route(let route) = onEnum(of: state.selection) {
             return stopPins(TrailStops.of(route.route, places: state.all))
         }
@@ -273,11 +215,6 @@ private struct MapBody: View {
             return MapPin(key: stop.placeId.map { "p" + $0 } ?? "s" + stop.id, latitude: stop.coordinate.latitude, longitude: stop.coordinate.longitude,
                           title: stop.name, symbol: symbol, tone: .trail, prominent: true)
         }
-    }
-
-    /// The status bar's height: with the header away while routing, the map keeps clear of it.
-    private var statusInset: CGFloat {
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets.top ?? 59
     }
 
     private var allPins: [MapPin] {
@@ -302,24 +239,16 @@ private struct MapBody: View {
         return max(viewport.latitudeSpan * 111_000 / Double(max(mapHeight, 1)) * 10, 3)
     }
 
-    /// Closed roads as their stretches, for a route to be checked against.
-    private var closures: [[CLLocationCoordinate2D]] {
-        state.traffic.filter { TrafficSignKind.of(category: $0.categoryName, icon: $0.icon) == .closed && $0.path.count > 1 }
-            .map { $0.path.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) } }
-    }
-
     private var lines: [MapLine] {
-        (trail.route.map { [MapLine(id: "trail", path: $0.coordinates.map(GeoPoint.init), color: PinTone.trail.css, width: 7)] } ?? [])
         // The affected stretch drawn on the road itself: in the hazard's colour on a white edge,
         // or as a red and white barrier when the road is closed.
-        + state.traffic.filter { $0.path.count > 1 }.map { notice in
+        state.traffic.filter { $0.path.count > 1 }.map { notice in
             let sign = TrafficSignKind.of(category: notice.categoryName, icon: notice.icon)
             return MapLine(id: "t" + notice.id, path: notice.path.map { GeoPoint(CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)) },
                            color: sign.lineCSS, width: 7, casing: true, stripeMetres: sign.striped ? stripeMetres : nil,
                            waveMetres: sign == .flood ? stripeMetres * 2.4 : nil)
         }
             + (state.route.map { [MapLine(id: "r" + $0.id, path: $0.coordinates.map(GeoPoint.init), color: PinTone.trail.css, width: 6)] } ?? [])
-            + (navigator.route.map { [MapLine(id: "way", path: $0.polyline.path, color: PinTone.pine.css, width: 7)] } ?? [])
     }
 
     private func look(_ move: CameraRequest.Move, animated: Bool = true) {
@@ -356,7 +285,7 @@ private struct MapBody: View {
             if !selected { HeaderFilters {
                 if state.filtering {
                     Button { withAnimation(Motion.quick) { vm.clearFilters() } } label: {
-                        Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.brandDeep)
+                        Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.brand)
                             .frame(width: 34, height: 34).background(Color.onInk, in: Circle()).frame(minHeight: 44)
                     }
                     .buttonStyle(Pressable())
@@ -429,7 +358,7 @@ private struct MapBody: View {
     }
 
     private func openMapLink() {
-        guard chrome?.tab == .map else { return }
+        guard mapVisible, chrome?.tab == .map else { return }
         let open: () -> Void
         switch links.pending {
         case .place(let slug): open = { vm.openPlace(slug: slug) }
@@ -438,8 +367,6 @@ private struct MapBody: View {
         default: return
         }
         links.pending = nil
-        if navigator.phase != .idle { navigator.stop() }
-        if trail.active { trail.stop() }
         if searching {
             afterSearch = open
             searching = false
@@ -472,14 +399,12 @@ private struct MapBody: View {
 
     /// How much of the map's bottom the resting sheet covers, in points.
     private static let sheetCover: Double = 420
-    /// How much the route preview's trip card covers.
-    private static let previewCover: Double = 250
 
     /// Points between the middle of the region MapKit centres (inside its safe area) and the
     /// middle of the map left uncovered by the header and, when `covered`, the sheet.
     private func lift(covered: Bool) -> Double { lift(cover: covered ? Self.sheetCover : 0) }
 
-    private func lift(cover: Double) -> Double { (cover - Double(mapBottomInset + cardInset)) / 2 }
+    private func lift(cover: Double) -> Double { (cover - Double(mapBottomInset)) / 2 }
 
     /// Glide so the point sits midway between the header and the resting sheet's top edge.
     private func focus(_ point: CLLocationCoordinate2D) {
@@ -501,9 +426,9 @@ private struct MapBody: View {
     private func frame(_ points: [CLLocationCoordinate2D], cover: Double?) {
         let lats = points.map(\.latitude), lngs = points.map(\.longitude)
         guard let minLat = lats.min(), let maxLat = lats.max(), let minLng = lngs.min(), let maxLng = lngs.max() else { return }
-        let header = Double(routing ? statusInset : headerHeight)
+        let header = Double(headerHeight)
         let scale = cos((minLat + maxLat) / 2 * .pi / 180)
-        let safeHeight = max(Double(mapHeight) - header - Double(mapBottomInset + cardInset), 1), width = Double(max(mapWidth, 1))
+        let safeHeight = max(Double(mapHeight) - header - Double(mapBottomInset), 1), width = Double(max(mapWidth, 1))
         let open = Double(mapHeight) - header - (cover ?? Double(mapBottomInset))
         // Room at the sides for a pin's name, which runs wider than the pin.
         let usableHeight = max(open - 2 * 56, 80), usableWidth = max(width - 2 * 72, 80)
@@ -514,20 +439,4 @@ private struct MapBody: View {
         look(.region(center: GeoPoint(center), latitudeSpan: perPoint * safeHeight, longitudeSpan: perPoint * width / scale))
     }
 
-    /// Walk the route stop by stop, from wherever the walker is on it.
-    private func walk(_ route: EcoRoute, _ stops: [TrailStop]) {
-        if beforeRoute == nil { beforeRoute = viewport }
-        dismissSelection()
-        trail.start(route, stops: stops)
-        // Where you are counts too: standing away from the trail, you and it both show.
-        let here = CLLocationManager().location.map { [$0.coordinate] } ?? []
-        frame(route.coordinates + here, cover: 150)
-    }
-
-    private func navigate(_ destination: Destination) {
-        if beforeRoute == nil { beforeRoute = viewport }
-        routeTarget = picked
-        dismissSelection()
-        Task { await navigator.plan(to: destination) }
-    }
 }

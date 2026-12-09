@@ -19,7 +19,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -82,14 +98,44 @@ fun RemoteImage(url: String?, modifier: Modifier = Modifier, description: String
 
 /** Photos side by side, each a rounded frame; one photo takes the width. */
 @Composable
-fun PhotoStrip(urls: List<String>, modifier: Modifier = Modifier, height: Dp = 210.dp, onClick: (() -> Unit)? = null) {
+fun PhotoStrip(urls: List<String>, modifier: Modifier = Modifier, height: Dp = 210.dp) {
     val shape = RoundedCornerShape(Metrics.radiusCard)
+    var selected by rememberSaveable(urls) { mutableStateOf<Int?>(null) }
     if (urls.size == 1) {
-        RemoteImage(urls.first(), modifier.padding(horizontal = Metrics.gutter).fillMaxWidth().height(height).clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier))
+        RemoteImage(urls.first(), modifier.padding(horizontal = Metrics.gutter).fillMaxWidth().height(height).clip(shape)
+            .clickable { selected = 0 }, description = stringResource(R.string.place_photo_open))
     } else {
         LazyRow(modifier, contentPadding = PaddingValues(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(urls) { url ->
-                RemoteImage(url, Modifier.size(height * 1.25f, height).clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier))
+            itemsIndexed(urls) { index, url ->
+                RemoteImage(url, Modifier.size(height * 1.25f, height).clip(shape).clickable { selected = index },
+                    description = stringResource(R.string.place_photo_open))
+            }
+        }
+    }
+    selected?.let { PhotoViewer(urls, it) { selected = null } }
+}
+
+@Composable
+fun PhotoViewer(urls: List<String>, index: Int, close: () -> Unit) {
+    if (urls.isEmpty()) return
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val pager = rememberPagerState(initialPage = index.coerceIn(urls.indices)) { urls.size }
+            var zoom by remember(pager.currentPage) { mutableFloatStateOf(1f) }
+            HorizontalPager(pager, userScrollEnabled = zoom == 1f) { page ->
+                var pan by remember(pager.currentPage) { mutableStateOf(Offset.Zero) }
+                val transform = rememberTransformableState { factor, delta, _ ->
+                    zoom = (zoom * factor).coerceIn(1f, 5f)
+                    pan = if (zoom > 1f) pan + delta else Offset.Zero
+                }
+                AsyncImage(model = absoluteUrl(urls[page]), contentDescription = stringResource(R.string.place_photo_open),
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
+                        .transformable(state = transform, canPan = { zoom > 1f })
+                        .graphicsLayer { if (page == pager.currentPage) { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y } })
+            }
+            IconButton(onClick = close, modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape)) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.common_close), tint = Color.White)
             }
         }
     }

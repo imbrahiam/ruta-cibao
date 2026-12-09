@@ -1,8 +1,7 @@
 import RutaKit
 import SwiftUI
 
-/// Photos full screen on the page's own background (white in light, black in dark): swipe between them, pinch or double-tap to zoom, drag down or
-/// tap the close button to leave.
+/// The photo canvas extends under system chrome; the close control stays in the safe area.
 struct PhotoViewer: View {
     let urls: [String]
     @State var index: Int
@@ -10,27 +9,30 @@ struct PhotoViewer: View {
     @State private var pull: CGFloat = 0
 
     var body: some View {
-        TabView(selection: $index) {
-            ForEach(Array(urls.enumerated()), id: \.offset) { offset, url in
-                ZoomablePhoto(url: url, pull: $pull, leave: { dismiss() }).tag(offset)
+        ZStack(alignment: .topTrailing) {
+            TabView(selection: $index) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { offset, url in
+                    ZoomablePhoto(url: url, pull: $pull, leave: { dismiss() }).tag(offset)
+                }
             }
-        }
-        .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
-        // The page dots sit on a pill of their own, so they read on a white page too.
-        .indexViewStyle(.page(backgroundDisplayMode: .always))
-        .background(Color(uiColor: .systemBackground).opacity(1 - min(pull / 500, 0.5)).ignoresSafeArea())
-        .overlay(alignment: .topTrailing) {
+            .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .ignoresSafeArea()
+
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(uiColor: .label))
-                    .frame(width: 40, height: 40).background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.white)
+                    .frame(width: 40, height: 40).background(Color.black.opacity(0.60), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Circle())
             }
             .buttonStyle(Pressable())
             .accessibilityLabel(L10n.Common.close)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
         }
-        .presentationBackground(.clear)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .presentationBackground(.black)
+        .persistentSystemOverlays(.hidden)
         .statusBarHidden()
     }
 }
@@ -50,9 +52,9 @@ private struct ZoomablePhoto: View {
             if let image = phase.image {
                 image.resizable().scaledToFit()
             } else if phase.error != nil {
-                Image(systemName: "photo").font(.system(size: 28, weight: .light)).foregroundStyle(Color(uiColor: .tertiaryLabel))
+                Image(systemName: "photo").font(.system(size: 28, weight: .light)).foregroundStyle(.white)
             } else {
-                ProgressView()
+                ProgressView().tint(.white)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

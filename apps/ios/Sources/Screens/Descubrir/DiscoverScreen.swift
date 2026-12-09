@@ -18,6 +18,7 @@ private struct CategoryRoute: Hashable {
 private struct DiscoverBody: View {
     let model: Screen<DiscoverViewModel, DiscoverUiState>
     @Environment(DeepLinks.self) private var links
+    @Environment(AppChrome.self) private var chrome: AppChrome?
     @State private var path: [CategoryRoute] = []
 
     private var state: DiscoverUiState { model.state }
@@ -47,6 +48,7 @@ private struct DiscoverBody: View {
             DiscoverSkeleton()
         } else if let error = state.error, state.shelves.isEmpty {
             StateView(error: error) { model.vm.refresh() }
+                .toolbarVisibility(error == .offline ? .hidden : .automatic, for: .tabBar)
         } else if state.isEmpty {
             StateView(symbol: "square.grid.2x2", title: L10n.Discover.empty, message: L10n.Discover.emptyBody, actionTitle: nil, action: nil)
         } else {
@@ -67,7 +69,14 @@ private struct DiscoverBody: View {
 
     private func open(_ place: DiscoverPlace) {
         path.removeAll()
+        chrome?.tab = .map
         links.go(.place(slug: place.slug))
+    }
+
+    private func openRoute(_ route: RoutesBrowseOutput.Item) {
+        path.removeAll()
+        chrome?.tab = .map
+        links.go(.route(id: route.id))
     }
 
     // MARK: Shortcuts
@@ -98,15 +107,19 @@ private struct DiscoverBody: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 12) {
                     ForEach(state.routes, id: \.id) { route in
-                        Button { links.go(.route(id: route.id)) } label: { RouteCard(route: route) }
+                        Button { openRoute(route) } label: { RouteCard(route: route) }
                             .buttonStyle(Pressable(scale: 0.98))
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
+                .padding(.top, 6)
+                .padding(.bottom, 18)
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
             .modifier(CardShelfEdges())
+            .padding(.top, -6)
+            .padding(.bottom, -18)
         }
     }
 }
@@ -132,24 +145,17 @@ private struct DiscoverSkeleton: View {
                     SectionTitle(title: L10n.Discover.routes, symbol: "figure.hiking", model: .adventure, subtitle: L10n.Discover.routesBody)
                     row(fades: true) {
                         ForEach(0..<2) { _ in
-                            VStack(alignment: .leading, spacing: 0) {
-                                Rectangle().frame(height: RouteCard.imageHeight)
-                                    .overlay(alignment: .topLeading) {
-                                        Capsule().fill(Color.paper3).frame(width: 88, height: 26).padding(10)
+                            RoundedRectangle(cornerRadius: RouteCard.radius, style: .continuous)
+                                .frame(width: RouteCard.width, height: RouteCard.height)
+                                .overlay(alignment: .bottomLeading) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        SkeletonLine(164, lineHeight: 20, barHeight: 13, relativeTo: .headline)
+                                        SkeletonLine(142, lineHeight: 16, barHeight: 10, relativeTo: .caption)
+                                        SkeletonLine(96, lineHeight: 16, barHeight: 10, relativeTo: .caption)
                                     }
-                                VStack(alignment: .leading, spacing: 10) {
-                                    SkeletonLine(164, lineHeight: 20, barHeight: 13, relativeTo: .headline)
-                                    HStack(spacing: 6) {
-                                        ForEach([76.0, 68, 78], id: \.self) { width in
-                                            Capsule().frame(width: width, height: 28)
-                                        }
-                                    }
+                                    .foregroundStyle(Color.paper2)
+                                    .padding(16)
                                 }
-                                .padding(14)
-                            }
-                            .frame(width: RouteCard.width, alignment: .leading)
-                            .background(Color.paper2)
-                            .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusCard))
                         }
                     }
                 }
@@ -157,15 +163,17 @@ private struct DiscoverSkeleton: View {
                     SectionTitle(title: L10n.Discover.todo, symbol: "sparkles")
                     row(fades: true) {
                         ForEach(0..<2) { _ in
-                            VStack(alignment: .leading, spacing: 0) {
-                                RoundedRectangle(cornerRadius: Metrics.radiusCard)
-                                    .frame(width: DiscoverCard.width, height: DiscoverCard.imageHeight)
-
-                                SkeletonLine(160).padding(.top, 10)
-                                SkeletonLine(76, lineHeight: 16, barHeight: 10, relativeTo: .caption).padding(.top, 3)
-                                SkeletonLine(92, lineHeight: 16, barHeight: 10, relativeTo: .caption).padding(.top, 3)
-                            }
-                            .frame(width: DiscoverCard.width, alignment: .leading)
+                            RoundedRectangle(cornerRadius: DiscoverCard.radius, style: .continuous)
+                                .frame(width: DiscoverCard.width, height: DiscoverCard.height)
+                                .overlay(alignment: .bottomLeading) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        SkeletonLine(160, lineHeight: 20, barHeight: 13, relativeTo: .headline)
+                                        SkeletonLine(94, lineHeight: 16, barHeight: 10, relativeTo: .caption)
+                                        SkeletonLine(82, lineHeight: 16, barHeight: 10, relativeTo: .caption)
+                                    }
+                                    .foregroundStyle(Color.paper2)
+                                    .padding(16)
+                                }
                         }
                     }
                 }
@@ -203,7 +211,7 @@ private struct SectionTitle: View {
             HStack(spacing: 8) {
                 if let symbol {
                     CategoryArtwork(model: model, symbol: symbol, size: 17).foregroundStyle(Color.brandDeep)
-                        .frame(width: 28, height: 28).background(Color.brandSoft, in: Circle())
+                        .frame(width: 24, height: 24)
                 }
                 Text(title).type(.title).accessibilityAddTraits(.isHeader)
             }
@@ -229,7 +237,6 @@ private struct CategoryTile: View {
             CategoryArtwork(icon: icon, size: 34)
                 .foregroundStyle(tone)
                 .frame(width: Self.iconSize, height: Self.iconSize)
-                .background(tone.opacity(0.13), in: Circle())
             Text(name)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Color.ink)
@@ -289,10 +296,14 @@ private struct ShelfView: View {
                     }
                 }
                 .padding(.horizontal, Metrics.gutter)
+                .padding(.top, 6)
+                .padding(.bottom, 18)
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
             .modifier(CardShelfEdges())
+            .padding(.top, -6)
+            .padding(.bottom, -18)
         }
     }
 }
@@ -323,59 +334,149 @@ private struct CardShelfEdges: ViewModifier {
     }
 }
 
-/// A place's picture, or its glyph on its colour when there is none.
+/// Place photos take precedence over labeled category references in discovery cards.
 private struct PlacePicture: View {
     let place: DiscoverPlace
+    /// Framed full-bleed cards get a deep tonal backdrop when photo-less so white text reads crisply.
+    var framed = false
+
+    private static let referenceCategories: Set<String> = ["comedor", "bar", "hospedaje", "colmado", "farmacia"]
 
     var body: some View {
-        let tone = PinTone.of(hex: place.categoryColor).color
-        ZStack {
-            tone.opacity(0.14)
-            CategoryArtwork(icon: place.categoryIcon, size: PlaceModel(icon: place.categoryIcon) == nil ? 42 : 84)
-                .foregroundStyle(tone.opacity(0.7))
-            if let image = place.imageUrl, let url = URL(string: image) {
-                AsyncImage(url: url) { phase in
-                    if let picture = phase.image {
-                        picture.resizable().scaledToFill().transition(.opacity)
-                    } else if phase.error == nil {
-                        Skeleton { Rectangle() }
+        backdrop
+            .accessibilityHidden(true)
+            .overlay {
+                if let image = place.imageUrl, let url = URL(string: image) {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let picture):
+                            picture.resizable().scaledToFill().accessibilityHidden(true)
+                        case .failure: referencePicture
+                        case .empty: Skeleton { Rectangle() }.accessibilityHidden(true)
+                        @unknown default: EmptyView()
+                        }
                     }
+                } else {
+                    referencePicture
+                }
+            }
+            .clipped()
+    }
+
+    @ViewBuilder private var referencePicture: some View {
+        if Self.referenceCategories.contains(place.categoryId),
+           let url = AppConfig.url("/media/categories/\(place.categoryId).webp") {
+            AsyncImage(url: url) { phase in
+                if let picture = phase.image {
+                    Color.clear
+                        .overlay { picture.resizable().scaledToFill().accessibilityHidden(true) }
+                        .clipped()
+                        .overlay(alignment: framed ? .topLeading : .bottomLeading) {
+                            Text(L10n.Discover.referenceImage)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, framed ? 7 : 4)
+                                .padding(.vertical, 3)
+                                .background(.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 5))
+                                .padding(framed ? 10 : 4)
+                        }
                 }
             }
         }
-        .clipped()
-        .accessibilityHidden(true)
+    }
+
+    private var backdrop: some View {
+        let tone = PinTone.of(hex: place.categoryColor).color
+        return ZStack {
+            if framed {
+                LinearGradient(
+                    colors: [tone.mix(with: .white, by: 0.08), tone.mix(with: .black, by: 0.34)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [Color.white.opacity(0.22), .clear],
+                    center: UnitPoint(x: 0.5, y: 0.34),
+                    startRadius: 4,
+                    endRadius: 96
+                )
+                Image(systemName: Glyph.symbol(place.categoryIcon, filled: true))
+                    .font(.system(size: 40, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .offset(y: -26)
+            } else {
+                tone.opacity(0.14)
+                Image(systemName: Glyph.symbol(place.categoryIcon, filled: true))
+                    .font(.system(size: 28, weight: .medium))
+                    .foregroundStyle(tone.opacity(0.82))
+            }
+        }
     }
 }
 
-/// The category and its glyph beside the place details.
+/// The category and its glyph beside the place details (used in list rows).
 private struct KindChip: View {
     let place: DiscoverPlace
 
     var body: some View {
         HStack(spacing: 5) {
-            CategoryArtwork(icon: place.categoryIcon, size: 15).foregroundStyle(PinTone.of(hex: place.categoryColor).color)
-            Text(place.categoryName).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+            Image(systemName: Glyph.symbol(place.categoryIcon, filled: true))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(PinTone.of(hex: place.categoryColor).color)
+            Text(place.categoryName).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.ink2).lineLimit(1)
         }
     }
 }
 
+/// An editorial place card: full-bleed photo with progressive bottom blur and scrim so the
+/// place's name, inline category, and municipality sit cleanly inside the frame.
 private struct DiscoverCard: View {
-    static let width: CGFloat = 228
-    static let imageHeight: CGFloat = 152
+    static let width: CGFloat = 238
+    static let height: CGFloat = 244
+    static let radius: CGFloat = 22
 
     let place: DiscoverPlace
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PlacePicture(place: place)
-                .frame(width: Self.width, height: Self.imageHeight)
-                .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
-            Text(place.name).type(.bodyStrong).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 10)
-            KindChip(place: place).padding(.top, 3)
-            Label(place.municipalityName, systemImage: "mappin.and.ellipse").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink3).padding(.top, 3)
+        let tone = PinTone.of(hex: place.categoryColor).color
+        ZStack(alignment: .bottomLeading) {
+            PlacePicture(place: place, framed: true)
+                .frame(width: Self.width, height: Self.height)
+            MediaCaptionScrim(blurStart: 0.42, scrimStart: 0.28, peakOpacity: 0.86)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(place.name)
+                    .font(.system(size: 17.5, weight: .semibold))
+                    .tracking(-0.25)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 5) {
+                    Image(systemName: Glyph.symbol(place.categoryIcon, filled: true))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(tone.mix(with: .white, by: 0.45))
+                    Text(place.categoryName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    Image(systemName: Glyph.location)
+                        .font(.system(size: 11, weight: .medium))
+                    Text(place.municipalityName)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.76))
+                .padding(.top, 1)
+            }
+            .padding(16)
         }
-        .frame(width: Self.width, alignment: .leading)
+        .frame(width: Self.width, height: Self.height)
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(MediaCardRim(radius: Self.radius))
+        .shadow(color: colorScheme == .light ? Color.black.opacity(0.07) : .clear, radius: 10, y: 4)
         .accessibilityElement(children: .combine)
     }
 }
@@ -392,83 +493,36 @@ private extension RoutesBrowseOutput.Item {
     var difficultyTint: Color {
         switch difficulty {
         case .easy: Color.success
-        case .moderate: Color.solid(0xA9740F)
-        case .hard: Color.solid(0xC0623A)
+        case .moderate: Color.adaptive(light: 0xB87503, dark: 0xE6A73C)
+        case .hard: Color.adaptive(light: 0xC05532, dark: 0xE88263)
         }
     }
 }
 
-/// An eco route: its line drawn over contours, how hard it is, and how long and far.
 private struct RouteCard: View {
-    static let width: CGFloat = 300
-    static let imageHeight: CGFloat = 140
-
+    static let width: CGFloat = 260
+    static let height: CGFloat = 146
+    static let radius: CGFloat = 16
     let route: RoutesBrowseOutput.Item
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            RouteSketch(points: route.path.map { CGPoint(x: $0.lng, y: $0.lat) })
-                .frame(height: Self.imageHeight)
-                .overlay(alignment: .topLeading) {
-                    HStack(spacing: 6) {
-                        Circle().fill(route.difficultyTint).frame(width: 8, height: 8)
-                        Text(route.difficultyTitle).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.ink)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(Color.paper3, in: Capsule())
-                    .padding(10)
-                }
-            VStack(alignment: .leading, spacing: 10) {
-                Text(route.name).type(.heading).lineLimit(2).multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    MetaTag(symbol: "clock", text: L10n.Discover.minutes(minutes: "\(Int(route.durationMinutes))"), fill: .brandSoft)
-                    MetaTag(symbol: "point.topleft.down.to.point.bottomright.curvepath", text: L10n.Discover.km(km: (route.distanceMeters / 1000).formatted(.number.precision(.fractionLength(1)))), fill: .brandSoft)
-                    MetaTag(symbol: "mappin.and.ellipse", text: route.municipalityName, fill: .brandSoft)
-                }
-            }
-            .padding(14)
-        }
-        .frame(width: Self.width)
-        .background(Color.paper2)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
-        .accessibilityElement(children: .combine)
+    private var summary: String {
+        let minutes = L10n.Discover.minutes(minutes: "\(Int(route.durationMinutes))")
+        let km = L10n.Discover.km(km: (route.distanceMeters / 1000).formatted(.number.precision(.fractionLength(1))))
+        return "\(route.difficultyTitle) · \(minutes) · \(km)"
     }
-}
-
-/// The route's line, fitted into the card over faint contour lines, with its start and end.
-private struct RouteSketch: View {
-    let points: [CGPoint]
 
     var body: some View {
-        Canvas { context, size in
-            for index in 0..<7 {
-                let y = size.height * (0.1 + CGFloat(index) * 0.14)
-                var line = Path()
-                line.move(to: CGPoint(x: -10, y: y))
-                line.addCurve(to: CGPoint(x: size.width + 10, y: y - 10), control1: CGPoint(x: size.width * 0.35, y: y - 22), control2: CGPoint(x: size.width * 0.7, y: y + 18))
-                context.stroke(line, with: .color(Color.brand.opacity(0.12)), lineWidth: 1)
-            }
-            guard points.count > 1 else { return }
-            let latitude = points[0].y * .pi / 180
-            let xs = points.map { $0.x * cos(latitude) }, ys = points.map(\.y)
-            let minX = xs.min()!, maxX = xs.max()!, minY = ys.min()!, maxY = ys.max()!
-            let pad: CGFloat = 26
-            let scale = min((size.width - pad * 2) / max(maxX - minX, 1e-9), (size.height - pad * 2) / max(maxY - minY, 1e-9))
-            let offX = (size.width - (maxX - minX) * scale) / 2, offY = (size.height - (maxY - minY) * scale) / 2
-            let projected = zip(xs, ys).map { CGPoint(x: ($0 - minX) * scale + offX, y: size.height - (($1 - minY) * scale + offY)) }
-            var trail = Path()
-            trail.addLines(projected)
-            context.stroke(trail, with: .color(.white), style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-            context.stroke(trail, with: .color(Color.brand), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
-            if let start = projected.first, let end = projected.last {
-                context.fill(Circle().path(in: CGRect(x: start.x - 7, y: start.y - 7, width: 14, height: 14)), with: .color(.white))
-                context.stroke(Circle().path(in: CGRect(x: start.x - 5.5, y: start.y - 5.5, width: 11, height: 11)), with: .color(Color.brand), lineWidth: 3)
-                context.fill(Circle().path(in: CGRect(x: end.x - 6.5, y: end.y - 6.5, width: 13, height: 13)), with: .color(Color.brand))
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: "figure.walk").foregroundStyle(Color.ink2).accessibilityHidden(true)
+            Text(route.name).type(.heading).multilineTextAlignment(.leading)
+            Text(summary).type(.caption, .ink2)
+            Text(route.municipalityName).type(.caption, .ink3)
         }
-        .background(Color.brandSoft)
-        .accessibilityHidden(true)
+        .padding(16)
+        .frame(width: Self.width, alignment: .leading)
+        .frame(minHeight: Self.height, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Color.line))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -491,17 +545,25 @@ private struct CategoryPage: View {
                             HStack(spacing: 14) {
                                 PlacePicture(place: place)
                                     .frame(width: Self.imageSize, height: Self.imageSize)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(Color.ink.opacity(0.06), lineWidth: 0.75)
+                                    )
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(place.name).type(.bodyStrong).lineLimit(2).multilineTextAlignment(.leading)
                                     KindChip(place: place)
-                                    Label(place.municipalityName, systemImage: "mappin.and.ellipse").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ink3)
+                                    Label(place.municipalityName, systemImage: Glyph.location).type(.caption, .ink3)
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink4)
                             }
                             .padding(10)
-                            .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
+                            .background(Color.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(Color.line, lineWidth: 1)
+                            )
                         }
                         .buttonStyle(Pressable(scale: 0.98))
                         .accessibilityHint(L10n.Discover.openMap)

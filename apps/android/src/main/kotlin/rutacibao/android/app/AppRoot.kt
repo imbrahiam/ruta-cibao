@@ -10,7 +10,6 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import rutacibao.android.design.LocalContribute
 import rutacibao.android.screens.ContributeSheet
 import rutacibao.android.screens.SignInDialog
 import androidx.compose.animation.AnimatedVisibility
@@ -127,7 +126,7 @@ sealed interface Route : NavKey {
     @Serializable data object Discover : Route
     @Serializable data class DiscoverCategory(val id: String) : Route
     @Serializable data object Account : Route
-    @Serializable data class Consultation(val slug: String) : Route
+    @Serializable data class Consultation(val slug: String, val showOfficialReplies: Boolean = false) : Route
     @Serializable data object NewConsultation : Route
     @Serializable data object TrafficReport : Route
     @Serializable data object SuggestPlace : Route
@@ -220,6 +219,11 @@ fun AppRoot(
         }
     }
 
+    fun openContributions() {
+        stacks.getValue(Tab.Contributions).popToRoot()
+        selected = Tab.Contributions
+    }
+
     val stack = stacks.getValue(selected)
     val graph = LocalAppGraph.current
     val contributions: ContributionsViewModel = rootViewModel("contributions") { graph.viewModels.contributions() }
@@ -264,7 +268,7 @@ fun AppRoot(
     }
 
     CompositionLocalProvider(
-        LocalBarClearance provides clearance, LocalTabChrome provides chrome, LocalContribute provides { contributing = true },
+        LocalBarClearance provides clearance, LocalTabChrome provides chrome,
         LocalAccountButton provides accountButton,
     ) {
         Column(Modifier.fillMaxSize().background(Ink.colors.paper)) {
@@ -276,11 +280,12 @@ fun AppRoot(
                     onBack = { stack.removeLastOrNull() },
                     entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
                     entryProvider = entryProvider {
-                        entry<Route.Home> { MapScreen(mapPlace, mapRoute, mapTraffic, mapRequest, startSearching = debugCompose == "search") }
-                        entry<Route.Consultations> { ConsultationsScreen(onOpen = { push(Route.Consultation(it)) }, onCompose = { push(Route.NewConsultation) }) }
+                        entry<Route.Home> { MapScreen(mapPlace, mapRoute, mapTraffic, mapRequest, onOpenContributions = ::openContributions, startSearching = debugCompose == "search") }
+                        entry<Route.Consultations> { ConsultationsScreen(onOpen = { push(Route.Consultation(it)) }, onOpenContributions = ::openContributions) }
                         entry<Route.Contributions> {
                             ContributionsScreen(
-                                onOpenConsultation = { push(Route.Consultation(it)) },
+                                onContribute = { contributing = true },
+                                onOpenConsultation = { slug, replies -> push(Route.Consultation(slug, replies)) },
                                 startOnInbox = debugCompose == "inbox",
                                 inboxRequest = inboxRequest,
                                 onOpenHref = { href -> AppTarget.parse(href, BuildConfig.API_ORIGIN, BuildConfig.APP_SCHEME)?.let { openTarget(it, System.nanoTime()) } },
@@ -305,7 +310,7 @@ fun AppRoot(
                             })
                         }
                         entry<Route.Gestion> { GestionScreen(onBack = ::pop, onOpenConsultation = { push(Route.Consultation(it)) }) }
-                        entry<Route.Consultation> { ConsultationDetailScreen(it.slug, onBack = ::pop) }
+                        entry<Route.Consultation> { ConsultationDetailScreen(it.slug, showOfficialReplies = it.showOfficialReplies, onBack = ::pop) }
                         entry<Route.NewConsultation> {
                             NewConsultationScreen(onBack = ::pop, onOpened = { slug ->
                                 contributions.refresh()
@@ -370,7 +375,7 @@ private fun TabBar(selected: Tab, navInset: Dp, onSelect: (Tab) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(if (on) tab.iconSelected else tab.icon, null, Modifier.size(24.dp), tint = tint)
+                    Icon(tab.icon, null, Modifier.size(24.dp), tint = tint)
                     Text(stringResource(tab.label), style = Type.caption.copy(fontSize = 11.sp, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), color = tint, maxLines = 1)
                 }
             }

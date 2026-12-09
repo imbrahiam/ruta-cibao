@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Mirrors one shared Kotlin view model into Observation and owns its lifetime.
 /// All logic stays in Kotlin; a screen reads `state` and calls `vm`.
-@Observable
+@MainActor @Observable
 final class Screen<VM: AnyObject, State> {
     private(set) var state: State
 
@@ -19,8 +19,10 @@ final class Screen<VM: AnyObject, State> {
         state = self.flow.value
     }
 
-    /// Runs for as long as the view's `.task` does.
+    /// Runs for as long as the view's `.task` does, syncing the latest snapshot first so
+    /// switching tabs never flashes stale state.
     func observe() async {
+        state = flow.value
         for await next in flow { state = next }
     }
 

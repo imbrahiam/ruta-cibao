@@ -30,6 +30,7 @@ import {
   logPhoneCode,
   startPhoneVerification,
 } from "@/lib/sms";
+import { revokePushDevicesWhenSignedOut } from "@/modules/notifications/devices";
 
 /**
  * Two ways in, neither of them a password.
@@ -329,6 +330,14 @@ function createAuth() {
                 displayName: "",
               })
               .onConflictDoNothing();
+          },
+        },
+      },
+      session: {
+        delete: {
+          after: async (deleted) => {
+            if (!deleted.userId) return;
+            await revokePushDevicesWhenSignedOut(deleted.userId);
           },
         },
       },

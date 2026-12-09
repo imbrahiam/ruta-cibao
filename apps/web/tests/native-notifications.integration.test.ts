@@ -21,6 +21,7 @@ import {
   places,
   realtimeEvents,
   savedPlaces,
+  session,
   trafficReports,
   user,
 } from "@/db/schema";
@@ -36,6 +37,7 @@ import {
   type Viewer,
 } from "@/modules/access/viewer";
 import {
+  revokePushDevicesWhenSignedOut,
   subscribeNativePush,
   unsubscribeNativePush,
 } from "@/modules/notifications/devices";
@@ -953,6 +955,53 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")(
         expect(await reportNotifications(reportId)).toHaveLength(0);
       }
       expect(await notifyNearbyOfTraffic(crypto.randomUUID())).toBe(0);
+    });
+
+    test("revoking the last active session removes push bindings and writes an audit row", async () => {
+      const owner = await member();
+      const installationId = crypto.randomUUID();
+      await subscribeNativePush(owner, {
+        requestId: crypto.randomUUID(),
+        installationId,
+        platform: "ios",
+        token: `${prefix}-signout-token`,
+      });
+
+      const sessionId = `${prefix}-session-${crypto.randomUUID()}`;
+      await db.insert(session).values({
+        id: sessionId,
+        userId: owner.userId,
+        token: `${prefix}-tok-${crypto.randomUUID()}`,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      // While an active session exists, push devices stay bound.
+      expect(await revokePushDevicesWhenSignedOut(owner.userId)).toBe(0);
+      const stillBound = await db
+        .select()
+        .from(nativePushDevices)
+        .where(eq(nativePushDevices.installationId, installationId));
+      expect(stillBound).toHaveLength(1);
+
+      // Once the last active session is gone, push devices are dropped and audited.
+      await db.delete(session).where(eq(session.id, sessionId));
+      expect(await revokePushDevicesWhenSignedOut(owner.userId)).toBe(1);
+      const afterRevoke = await db
+        .select()
+        .from(nativePushDevices)
+        .where(eq(nativePushDevices.installationId, installationId));
+      expect(afterRevoke).toHaveLength(0);
+
+      const audits = await db
+        .select()
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.action, "native_push.revoked_on_signout"),
+            eq(auditEvents.subjectId, installationId),
+          ),
+        );
+      expect(audits).toHaveLength(1);
     });
   },
 );

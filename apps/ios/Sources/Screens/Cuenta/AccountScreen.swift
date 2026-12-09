@@ -3,7 +3,30 @@ import RutaKit
 import SwiftUI
 
 enum AccountRoute: Hashable {
-    case settings, profile, saved, passport, notifications, privacy, about, deletion, gestion, offline, consultation(String)
+    case profileOverview, saved, passport, notifications, privacy, about, deletion, gestion, offline, consultation(String)
+}
+
+/// Modal container for Account and all of its pushed sub-screens, owning its own single
+/// NavigationStack so it never nests inside the tab shell.
+struct AccountSheet: View {
+    let model: Screen<AccountViewModel, AccountUiState>
+    @Binding var path: [AccountRoute]
+    let close: () -> Void
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            AccountScreen(model: model, close: close)
+                .navigationDestination(for: AccountRoute.self) { route in
+                    AccountDestination(
+                        model: model,
+                        route: route,
+                        close: close,
+                        openConsultation: { path.append(.consultation($0)) }
+                    )
+                }
+        }
+        .presentationCornerRadius(Metrics.radiusPanel)
+    }
 }
 
 struct AccountDestination: View {
@@ -14,8 +37,7 @@ struct AccountDestination: View {
 
     var body: some View {
         switch route {
-        case .settings: AccountScreen(model: model)
-        case .profile: ProfilePage(model: model)
+        case .profileOverview: OwnProfilePage(model: model)
         case .saved: SavedPage(items: model.state.saved, leave: close)
         case .passport: PassportPage(passport: model.state.passport, leave: close)
         case .notifications: NotificationsPage(model: model)
@@ -31,18 +53,20 @@ struct AccountDestination: View {
 
 private struct AccountScreen: View {
     let model: Screen<AccountViewModel, AccountUiState>
+    let close: () -> Void
     @State private var signingIn = false
-    @State private var showingProfile = false
 
     var body: some View {
         root(model)
             .fullScreenCover(isPresented: $signingIn, onDismiss: { model.vm.refresh() }) { SignInScreen() }
-            .sheet(isPresented: $showingProfile) {
-                OwnProfileSheet(model: model)
-                    .presentationCornerRadius(Metrics.radiusPanel)
-            }
             .navigationTitle(L10n.Account.title)
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L10n.Common.close, systemImage: "xmark", action: close)
+                        .labelStyle(.iconOnly)
+                }
+            }
             .paperBackground()
             .onAppear { model.vm.refresh() }
     }
@@ -52,13 +76,40 @@ private struct AccountScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if state.signedIn {
-                    RowGroup {
-                        Button { showingProfile = true } label: {
-                            RowLabel(symbol: "person.crop.circle", title: L10n.Account.profile, value: state.me?.displayName)
+                    NavigationLink(value: AccountRoute.profileOverview) {
+                        HStack(spacing: 14) {
+                            PersonAvatar(name: state.me?.displayName, image: state.me?.image, size: 58)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if let rank = state.reputation?.rank {
+                                        RankEmblem(rank: rank, size: 22, ring: true)
+                                            .offset(x: 2, y: 2)
+                                    }
+                                }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(state.me?.displayName ?? L10n.Account.profile)
+                                    .type(.heading)
+                                    .lineLimit(1)
+                                if let rank = state.reputation?.rank, let pts = state.reputation?.points {
+                                    Text("\(rank.title) · \(L10n.Reputation.points(count: Int(pts)))")
+                                        .type(.caption, .brandDeep)
+                                        .fontWeight(.semibold)
+                                } else if let place = state.municipalityName {
+                                    Text(place).type(.callout, .ink3)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color.ink4)
                         }
-                        .buttonStyle(RowPress())
-                        link(.profile, "person.text.rectangle", L10n.Account.editProfile, divider: false)
+                        .padding(16)
+                        .background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(Color.line, lineWidth: 1)
+                        )
                     }
+                    .buttonStyle(Pressable(scale: 0.985))
                     .rise(0)
 
                     RowGroup {
@@ -72,12 +123,23 @@ private struct AccountScreen: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
-                        Mark(size: 44)
-                        Text(L10n.Account.signedOutTitle).type(.title)
-                        Text(L10n.Account.signedOutBody).type(.body, .ink2)
-                        Button(L10n.Account.signIn) { signingIn = true }.buttonStyle(.ink).padding(.top, 4)
+                        HStack(spacing: 12) {
+                            Mark(size: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Account.signedOutTitle).type(.title)
+                                Text(L10n.Map.province).type(.caption, .brandDeep).fontWeight(.semibold)
+                            }
+                        }
+                        Text(L10n.Account.signedOutBody).type(.body, .ink2).lineSpacing(3)
+                        Button(L10n.Account.signIn) { signingIn = true }.buttonStyle(.ink).padding(.top, 2)
                     }
-                    .padding(.vertical, 8)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(Color.line, lineWidth: 1)
+                    )
                     .rise(0)
                 }
 
@@ -115,87 +177,45 @@ private struct AccountScreen: View {
     }
 }
 
-private struct OwnProfileSheet: View {
+private struct OwnProfilePage: View {
     let model: Screen<AccountViewModel, AccountUiState>
-    @Environment(\.dismiss) private var dismiss
     @State private var sheet: ReputationSheet?
     @State private var editing = false
-    @State private var choosingPhoto = false
-    @State private var showingLibrary = false
-    @State private var showingCamera = false
-    @State private var pickedPhoto: PhotosPickerItem?
-    @State private var photoReadFailed = false
-
     var body: some View {
         let state = model.state
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ProfileHero(
-                        name: state.me?.displayName,
-                        image: state.me?.image,
-                        place: state.municipalityName,
-                        residencyVerified: state.me?.residencyVerified == true,
-                        reputation: state.reputation,
-                        editProfile: { editing = true },
-                        changePhoto: { choosingPhoto = true },
-                        savingPhoto: state.savingPhoto,
-                        explainResident: { sheet = .resident }
-                    )
-                    if state.photoError || photoReadFailed {
-                        Label(L10n.Profile.photoFailed, systemImage: "exclamationmark.circle").type(.callout, .danger)
-                    }
-                    if let reputation = state.reputation {
-                        RankCard(reputation: reputation) { sheet = .ranks }
-                        BadgesCard(reputation: reputation) { sheet = .badge($0) }
-                        RewardsSection(reputation: reputation, invite: { sheet = .invite }, enterCode: { sheet = .redeem })
-                    }
-                }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, 16)
-                .readable()
-            }
-            .navigationTitle(L10n.Account.profile)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.Common.close, systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ProfileHero(
+                    name: state.me?.displayName,
+                    image: state.me?.image,
+                    place: state.municipalityName,
+                    residencyVerified: state.me?.residencyVerified == true,
+                    reputation: state.reputation,
+                    explainResident: { sheet = .resident }
+                )
+                if let reputation = state.reputation {
+                    RankCard(reputation: reputation) { sheet = .ranks }
+                    BadgesCard(reputation: reputation) { sheet = .badge($0) }
+                    RewardsSection(reputation: reputation, invite: { sheet = .invite }, enterCode: { sheet = .redeem })
                 }
             }
-            .confirmationDialog(L10n.Profile.changePhoto, isPresented: $choosingPhoto, titleVisibility: .visible) {
-                Button(L10n.Contribute.Photos.libraryShort) { showingLibrary = true }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button(L10n.Contribute.Photos.camera) { showingCamera = true }
-                }
-            }
-            .photosPicker(isPresented: $showingLibrary, selection: $pickedPhoto, matching: .images)
-            .onChange(of: pickedPhoto) { _, item in
-                guard let item else { return }
-                pickedPhoto = nil
-                Task {
-                    let data = try? await item.loadTransferable(type: Data.self)
-                    savePhoto(data.flatMap { UIImage(data: $0) })
-                }
-            }
-            .fullScreenCover(isPresented: $showingCamera) {
-                CameraCapture { if let image = $0 { savePhoto(image) } }.ignoresSafeArea()
-            }
-            .navigationDestination(isPresented: $editing) { ProfilePage(model: model) }
-            .sheet(item: $sheet, onDismiss: { model.vm.redeemReset(); model.vm.refresh() }) { shown in
-                reputationSheet(shown, model)
-            }
-            .paperBackground()
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, 16)
+            .readable()
         }
-    }
-
-    private func savePhoto(_ image: UIImage?) {
-        guard let image, let jpeg = PhotoTray.jpeg(image, maxSide: 384), jpeg.count <= 192_000 else {
-            photoReadFailed = true
-            return
+        .hardTopScrollEdge()
+        .navigationTitle(L10n.Account.profile)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(L10n.Account.editProfile, systemImage: "pencil") { editing = true }
+            }
         }
-        photoReadFailed = false
-        model.vm.savePhoto(jpeg: jpeg.base64EncodedString())
+        .navigationDestination(isPresented: $editing) { ProfilePage(model: model) }
+        .sheet(item: $sheet, onDismiss: { model.vm.redeemReset(); model.vm.refresh() }) { shown in
+            reputationSheet(shown, model)
+        }
+        .paperBackground()
     }
 
     @ViewBuilder
@@ -243,15 +263,18 @@ private struct PublicProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             SheetBar(title: L10n.Account.profile) { dismiss() }
-            ProfileHero(name: name, image: image, place: nil, residencyVerified: false, reputation: nil, explainResident: {})
-                .padding(.horizontal, Metrics.gutter)
+            HStack(spacing: 14) {
+                PersonAvatar(name: name, image: image, size: 58)
+                Text(name).type(.title).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.bottom, 24)
         }
-        .padding(.bottom, 20)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .paperBackground()
-        .presentationDetents([.medium, .large])
+        .presentationSizing(.fitted)
         .presentationCornerRadius(Metrics.radiusPanel)
     }
 }
@@ -265,11 +288,37 @@ private struct ProfilePage: View {
     @State private var municipality: String?
     @State private var loaded = false
 
+    @State private var choosingPhoto = false
+    @State private var showingLibrary = false
+    @State private var showingCamera = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var photoReadFailed = false
+
+    private func savePhoto(_ image: UIImage?) {
+        guard let image, let jpeg = PhotoTray.jpeg(image, maxSide: 384), jpeg.count <= 192_000 else {
+            photoReadFailed = true
+            return
+        }
+        photoReadFailed = false
+        model.vm.savePhoto(jpeg: jpeg.base64EncodedString())
+    }
+
     private var tooShort: Bool { name.trimmingCharacters(in: .whitespaces).count < 2 }
     private var changed: Bool { name != (model.state.me?.displayName ?? "") || municipality != model.state.me?.municipalityId }
 
     var body: some View {
-        Page(title: L10n.Profile.title) {
+        Page(title: L10n.Account.editProfile) {
+            Button { choosingPhoto = true } label: {
+                HStack(spacing: 12) {
+                    PersonAvatar(name: model.state.me?.displayName, image: model.state.me?.image, size: 52)
+                    Text(L10n.Profile.changePhoto).type(.label, .brandDeep)
+                    if model.state.savingPhoto { ProgressView() }
+                }
+            }
+            .disabled(model.state.savingPhoto)
+            if model.state.photoError || photoReadFailed {
+                Text(L10n.Profile.photoFailed).type(.callout, .danger)
+            }
             Field(placeholder: L10n.Profile.name, text: $name).textContentType(.name)
             Text(tooShort && !name.isEmpty ? L10n.Profile.nameError : L10n.Profile.nameHelper)
                 .type(.caption, tooShort && !name.isEmpty ? .danger : .ink3)
@@ -289,6 +338,24 @@ private struct ProfilePage: View {
             .buttonStyle(.ink)
             .disabled(tooShort || !changed || model.state.savingProfile)
             .padding(.top, 10)
+        }
+        .confirmationDialog(L10n.Profile.changePhoto, isPresented: $choosingPhoto, titleVisibility: .visible) {
+            Button(L10n.Contribute.Photos.libraryShort) { showingLibrary = true }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button(L10n.Contribute.Photos.camera) { showingCamera = true }
+            }
+        }
+        .photosPicker(isPresented: $showingLibrary, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            pickedPhoto = nil
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                savePhoto(data.flatMap { UIImage(data: $0) })
+            }
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraCapture { if let image = $0 { savePhoto(image) } }.ignoresSafeArea()
         }
         .onAppear {
             guard !loaded else { return }
@@ -320,7 +387,7 @@ private struct SavedPage: View {
             } else {
                 RowGroup {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, place in
-                        Button { links.open("/lugares/\(place.slug)"); if links.pending == nil { links.pending = .place(slug: place.slug) }; chrome.tab = .map; leave() } label: {
+                        Button { links.go(.place(slug: place.slug)); chrome.tab = .map; leave() } label: {
                             HStack(spacing: 14) {
                                 GlyphDisc(icon: place.icon, tint: .neutral)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -568,7 +635,10 @@ private struct AboutPage: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 14)
         }
-        .onAppear { withAnimation(.spring(duration: 0.6, bounce: 0.3)) { settled = true } }
+        .onAppear {
+            if reduceMotion { settled = true }
+            else { withAnimation(.spring(duration: 0.6, bounce: 0.3)) { settled = true } }
+        }
     }
 
     private func open(_ address: String) { if let url = URL(string: address) { openURL(url) } }

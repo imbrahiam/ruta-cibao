@@ -1,0 +1,231 @@
+{
+  "release": "2026-11-18.0",
+  "license": "CDLA-Permissive-2.0",
+  "places": [
+    {
+      "id": "0bd479cb-6263-4e52-ae8e-eeb0a633e41b",
+      "name": "Shell",
+      "category": "combustible",
+      "municipality": "sabaneta",
+      "coordinates": [-71.32106529, 19.48008755],
+      "sources": ["Overture", "Uberall"],
+      "sourceCategory": "gas_station"
+    },
+    {
+      "id": "7beeed77-4686-4437-bf53-c61f74b23bba",
+      "name": "Vivero Terraflor",
+      "category": "ferreteria",
+      "municipality": "sabaneta",
+      "coordinates": [-71.25791976, 19.37634453],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "hardware_home_and_garden_store"
+    },
+    {
+      "id": "7938f2a8-c1d6-4dda-9bc2-490d0eca38ab",
+      "name": "Iglesia Casa de Gloria",
+      "category": "religion",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34367536, 19.47717433],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "christian_place_of_worship"
+    },
+    {
+      "id": "ca77fdde-d0c2-420f-a540-f04e87763dfc",
+      "name": "MC Lubriauto",
+      "category": "taller",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34548343, 19.47605792],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "automotive_service"
+    },
+    {
+      "id": "7b7377ff-dc4a-49b7-8c71-1a7c6c782fda",
+      "name": "Casa de Restauración Santiago Rodriguez",
+      "category": "religion",
+      "municipality": "sabaneta",
+      "coordinates": [-71.3424299, 19.47646],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "christian_place_of_worship"
+    },
+    {
+      "id": "c2fee06d-b6e2-48b2-90c1-7d6d2ba745bb",
+      "name": "Fuentedeamor.",
+      "category": "religion",
+      "municipality": "sabaneta",
+      "coordinates": [-71.341497302055, 19.47945709836],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "christian_place_of_worship"
+    },
+    {
+      "id": "bd9a9087-f17a-4152-9f26-85bfc88a9353",
+      "name": "Socio Gym",
+      "category": "deporte",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34150694, 19.47640234],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "gym"
+    },
+    {
+      "id": "b49020c9-3b3e-48d8-b7cf-03ab36941f1b",
+      "name": "Garcia Gym",
+      "category": "deporte",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34941577, 19.480975140000005],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "gym"
+    },
+    {
+      "id": "dfb947a0-5828-4b18-8bcf-3d10b79d8262",
+      "name": "Colmado y Terraza Martínez",
+      "category": "colmado",
+      "municipality": "sabaneta",
+      "coordinates": [-71.20581832, 19.47924085],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "food_and_beverage_store"
+    },
+    {
+      "id": "7a520d81-d6fe-49df-84e7-2316f2ed54a8",
+      "name": "Clínica de Frenos y Repuestos Cabrera",
+      "category": "taller",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34566478, 19.47757651],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "vehicle_parts_store"
+    },
+    {
+      "id": "c1efcee1-1c04-4803-9472-87d8ce3daf6b",
+      "name": "Xiquets Cafeteria Divertida",
+      "category": "comedor",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34592286, 19.47865627],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "restaurant"
+    },
+    {
+      "id": "d024ced9-a339-4745-82da-77244b9e88e1",
+      "name": "Pica pollo cacu",
+      "category": "colmado",
+      "municipality": "villa-los-almacigos",
+      "coordinates": [-71.44056808, 19.40867776],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "food_and_beverage_store"
+    },
+    {
+      "id": "5ae00fb0-deb5-4dfc-8482-877d094da1ef",
+      "name": "046- Carnicentro Sabaneta",
+      "category": "colmado",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34403954544503, 19.476048697583824],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "food_and_beverage_store"
+    },
+    {
+      "id": "f642ba15-dfbd-432e-a9a9-40ecd831c312",
+      "name": "Villas Cola jaquez",
+      "category": "hospedaje",
+      "municipality": "moncion",
+      "coordinates": [-71.15826131, 19.40376003],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "lodging"
+    },
+    {
+      "id": "2b969ef4-9e70-4206-afcd-c47c1d4beee7",
+      "name": "Celeste Supermarket",
+      "category": "colmado",
+      "municipality": "sabaneta",
+      "coordinates": [-71.3443844, 19.477046],
+      "sources": ["Microsoft", "Overture"],
+      "sourceCategory": "food_and_beverage_store"
+    },
+    {
+      "id": "b4b24f6e-45d2-4004-98fd-940a450a421f",
+      "name": "Astro Bar Drink",
+      "category": "bar",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34234627, 19.47589589],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "bar"
+    },
+    {
+      "id": "d530065f-b70b-4581-9eb9-49dafbdf489a",
+      "name": "La Plaza Bar & Restauran",
+      "category": "comedor",
+      "municipality": "sabaneta",
+      "coordinates": [-71.33210789707942, 19.479973579297205],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "restaurant"
+    },
+    {
+      "id": "743329b3-90e1-4151-ba2c-ebc22fd7a890",
+      "name": "Restaurante Cacique",
+      "category": "comedor",
+      "municipality": "moncion",
+      "coordinates": [-71.14834362393181, 19.460655586329356],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "restaurant"
+    },
+    {
+      "id": "df23daa3-296a-46b4-800d-8ca3021a32ff",
+      "name": "Pizza Hot",
+      "category": "comedor",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34225294, 19.47602274],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "restaurant"
+    },
+    {
+      "id": "a72d176c-23b1-4725-8bfd-32e7133cd9f1",
+      "name": "Mediterráneo Bar",
+      "category": "bar",
+      "municipality": "moncion",
+      "coordinates": [-71.1667, 19.4167],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "bar"
+    },
+    {
+      "id": "190832ad-30b3-4100-b738-b1e3b1247011",
+      "name": "The World's Design",
+      "category": "hospedaje",
+      "municipality": "sabaneta",
+      "coordinates": [-71.33477, 19.4793999],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "hotel"
+    },
+    {
+      "id": "cecb840e-9cf3-4c33-a66a-c9445f3e0762",
+      "name": "El Bohio d mama grifa",
+      "category": "comedor",
+      "municipality": "moncion",
+      "coordinates": [-71.14280494972981, 19.408030412319672],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "restaurant"
+    },
+    {
+      "id": "f9df0635-512e-4aab-a8eb-8fe0bd8c68fc",
+      "name": "Palacio de Justicia de Santiago Rodríguez",
+      "category": "gobierno",
+      "municipality": "sabaneta",
+      "coordinates": [-71.34129673189601, 19.475761363269207],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "courthouse"
+    },
+    {
+      "id": "1dbb852f-94e2-4280-897e-53975d2961a8",
+      "name": "Santiago Rodríguez",
+      "category": "gobierno",
+      "municipality": "sabaneta",
+      "coordinates": [-71.35, 19.483333333333],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "government_office"
+    },
+    {
+      "id": "bb369046-5e88-43e2-9ed9-2df6dfb5082e",
+      "name": "Los Multis Viejos",
+      "category": "hospedaje",
+      "municipality": "sabaneta",
+      "coordinates": [-71.320828199387, 19.480460033895],
+      "sources": ["Overture", "meta"],
+      "sourceCategory": "lodging"
+    }
+  ]
+}

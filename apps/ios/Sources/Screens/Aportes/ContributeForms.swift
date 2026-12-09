@@ -152,15 +152,20 @@ struct Notice: View {
     var message: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .light)).foregroundStyle(Color.ink2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.label)
-                if let message { Text(message).type(.callout, .ink3) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundStyle(Color.brandDeep)
+                    .accessibilityHidden(true)
+                Text(title).type(.bodyStrong)
             }
-            Spacer(minLength: 0)
+            if let message {
+                Text(message).type(.callout, .ink2).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(14)
-        .background(Color.paper2, in: RoundedRectangle(cornerRadius: Metrics.radiusField, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
     }
 }

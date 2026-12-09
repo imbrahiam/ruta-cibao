@@ -25,115 +25,155 @@ enum AppTab: String, CaseIterable {
 }
 
 /// What a screen can ask of the shell.
-@Observable
+@MainActor @Observable
 final class AppChrome {
     var tab: AppTab = AppChrome.startTab
-    /// The three ways to add something, opened from any header.
+    /// The action chooser on the contributions tab.
     var contributing = false
-    /// A way to add something asked for from inside a screen (search's "Sugerir un lugar"),
-    /// started like a choice from the add sheet.
-    var requested: ContributeAction?
-    /// Counts what was sent from the add button, so the list of contributions can refresh.
+    /// Triggers a refresh of the resident's history after a form closes.
     var sent = 0
-    /// Screens on show that asked for the tab bar to step aside.
-    var covers = 0
+    /// Whether the Account sheet is open (in its own un-nested NavigationStack).
+    var showingAccount: Bool = {
+        let tab = DebugHook.value("RUTA_DEBUG_TAB")
+        return tab == "gestion" || tab == "account"
+    }()
     var accountPath: [AccountRoute] = {
         switch DebugHook.value("RUTA_DEBUG_TAB") {
-        case "gestion": [.settings, .gestion]
-        case "account": DebugHook.value("RUTA_DEBUG_COMPOSE") == "offline" ? [.settings, .offline] : [.settings]
+        case "gestion": [.gestion]
+        case "account": DebugHook.value("RUTA_DEBUG_COMPOSE") == "offline" ? [.offline] : []
         default: []
         }
     }()
+
+    func openAccount(path: [AccountRoute] = []) {
+        accountPath = path
+        showingAccount = true
+    }
+
+    func closeAccount() {
+        showingAccount = false
+        accountPath.removeAll()
+    }
 
     private static var startTab: AppTab {
         DebugHook.value("RUTA_DEBUG_TAB").flatMap { AppTab(rawValue: $0) } ?? .map
     }
 }
 
-private struct HidesTabBar: ViewModifier {
-    @Environment(AppChrome.self) private var chrome: AppChrome?
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { chrome?.covers += 1 }
-            .onDisappear { chrome?.covers -= 1 }
+extension View {
+    /// Hides the native system tab bar while this pushed view is on screen.
+    func hidesTabBar() -> some View {
+        toolbarVisibility(.hidden, for: .tabBar)
     }
 }
 
-extension View {
-    /// Hides the tab bar while this view is on screen (a thread's reply field, a route, turn-by-turn).
-    func hidesTabBar() -> some View { modifier(HidesTabBar()) }
-}
-
-/// The app's four places over its own tab bar. Adding something lives in every header, so it
-/// is one tap away without taking a tab.
+/// The four tabs share an account sheet with its own navigation stack.
 struct Shell: View {
     @State private var chrome = AppChrome()
     @State private var welcome = Welcome()
-    @State private var typing = false
     @State private var action: ContributeAction? = DebugHook.value("RUTA_DEBUG_COMPOSE").flatMap(ContributeAction.init(rawValue:))
     @State private var wanted: ContributeAction?
     @State private var signingIn = false
     @State private var completedProfile = false
     @Environment(\.graph) private var graph
     @Environment(DeepLinks.self) private var links
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Host(make: { $0.account() }, flow: { $0.state }) { account in
-            content(account)
+            ShellContent(
+                chrome: chrome,
+                welcome: welcome,
+                account: account,
+                action: $action,
+                wanted: $wanted,
+                signingIn: $signingIn,
+                completedProfile: $completedProfile
+            )
         }
     }
+}
 
-    private func content(_ account: Screen<AccountViewModel, AccountUiState>) -> some View {
-        let needsProfile = account.state.me?.displayName == "" && !completedProfile
-        return NavigationStack(path: Bindable(chrome).accountPath) {
-            VStack(spacing: 0) {
-                // The system keeps each tab's state; its own bar stays out of sight.
-                TabView(selection: Bindable(chrome).tab) {
-                    ForEach(AppTab.allCases, id: \.self) { tab in
-                        Tab(value: tab) { screen(tab).toolbarVisibility(.hidden, for: .tabBar) }
-                    }
-                }
-                if chrome.covers == 0, !typing {
-                    TabBar(tab: Bindable(chrome).tab)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+private struct ShellContent: View {
+    @Bindable var chrome: AppChrome
+    let welcome: Welcome
+    let account: Screen<AccountViewModel, AccountUiState>
+    @Binding var action: ContributeAction?
+    @Binding var wanted: ContributeAction?
+    @Binding var signingIn: Bool
+    @Binding var completedProfile: Bool
+
+    @Environment(\.graph) private var graph
+    @Environment(DeepLinks.self) private var links
+
+    private var needsProfile: Bool {
+        account.state.me?.displayName == "" && !completedProfile
+    }
+
+    var body: some View {
+        TabView(selection: $chrome.tab) {
+            Tab(value: AppTab.map) {
+                MapScreen().tint(.ink)
+            } label: {
+                Label(AppTab.map.title, systemImage: AppTab.map.symbol)
+                    .environment(\.symbolVariants, .none)
             }
-            .toolbarVisibility(.hidden, for: .navigationBar)
-            .navigationDestination(for: AccountRoute.self) { route in
-                AccountDestination(
-                    model: account,
-                    route: route,
-                    close: { chrome.accountPath.removeAll() },
-                    openConsultation: { chrome.accountPath.append(.consultation($0)) }
-                )
+            Tab(value: AppTab.discover) {
+                DiscoverScreen().tint(.ink)
+            } label: {
+                Label(AppTab.discover.title, systemImage: AppTab.discover.symbol)
+                    .environment(\.symbolVariants, .none)
+            }
+            Tab(value: AppTab.consultations) {
+                ConsultationsScreen().tint(.ink)
+            } label: {
+                Label(AppTab.consultations.title, systemImage: AppTab.consultations.symbol)
+                    .environment(\.symbolVariants, .none)
+            }
+            Tab(value: AppTab.contributions) {
+                ContributionsScreen().tint(.ink)
+            } label: {
+                Label(AppTab.contributions.title, systemImage: AppTab.contributions.symbol)
+                    .environment(\.symbolVariants, .none)
             }
         }
-        .animation(reduceMotion ? nil : Motion.quick, value: chrome.covers == 0)
-        // The keyboard takes the bar's place instead of lifting it.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        // System controls (dialogs, menus, back chevrons) read in ink: green stays for the
-        // main action and the selected state, never for text.
-        .tint(.ink)
+        // Native Liquid Glass tab bar: brand green on the active tab, recedes on scroll.
+        .tint(.brand)
+        .tabBarMinimizesOnScroll()
+        .tabViewStyle(.sidebarAdaptable)
+        .sensoryFeedback(.selection, trigger: chrome.tab)
         .environment(chrome)
         .environment(\.account, account)
-        .background(StatusBar.Anchor())
+        // Account opens in its own un-nested NavigationStack sheet (matching iOS HIG: App Store,
+        // Maps, Health) so no NavigationStack ever wraps the TabView.
+        .sheet(isPresented: $chrome.showingAccount, onDismiss: { chrome.accountPath.removeAll() }) {
+            AccountSheet(
+                model: account,
+                path: $chrome.accountPath,
+                close: { chrome.closeAccount() }
+            )
+            .tint(.ink)
+            .environment(chrome)
+            .environment(\.account, account)
+            .environment(links)
+        }
         // The choice opens once its sheet has left, so two presentations never overlap.
-        .sheet(isPresented: Bindable(chrome).contributing, onDismiss: begin) {
+        .sheet(isPresented: $chrome.contributing, onDismiss: begin) {
             ContributeSheet { choice in
                 wanted = choice
                 chrome.contributing = false
             }
+            .tint(.ink)
         }
-        .fullScreenCover(isPresented: $signingIn, onDismiss: begin) { SignInScreen() }
+        .fullScreenCover(isPresented: $signingIn, onDismiss: begin) { SignInScreen().tint(.ink) }
         .fullScreenCover(item: $action, onDismiss: { chrome.sent += 1 }) { action in
-            switch action {
-            case .consultation: NewConsultationScreen { slug in links.go(.consultation(slug: slug)) }
-            case .traffic: TrafficReportScreen()
-            case .place: SuggestPlaceScreen()
+            Group {
+                switch action {
+                case .consultation: NewConsultationScreen { slug in links.go(.consultation(slug: slug)) }
+                case .traffic: TrafficReportScreen()
+                case .place: SuggestPlaceScreen()
+                }
             }
+            .tint(.ink)
         }
         // First run: the welcome stands in front of the app until it is done, then lifts away.
         .allowsHitTesting(!welcome.showing && !needsProfile)
@@ -141,26 +181,27 @@ struct Shell: View {
         .overlay {
             if needsProfile {
                 SignInScreen(finishProfile: true) { completedProfile = true; account.vm.refresh() }
+                    .tint(.ink)
             }
         }
         .onChange(of: account.state.signedIn) { _, signedIn in
             if !signedIn { completedProfile = false }
         }
-        .overlay { if welcome.showing { Onboarding(welcome: welcome).transition(.opacity) } }
-        .onChange(of: chrome.requested) { _, request in
-            guard let request else { return }
-            chrome.requested = nil
-            wanted = request
-            begin()
-        }
+        .overlay { if welcome.showing { Onboarding(welcome: welcome).tint(.ink).transition(.opacity) } }
         .onChange(of: links.requestId, initial: true) { _, _ in
             switch links.pending {
-            case .consultation: chrome.tab = .consultations
-            case .place, .route, .traffic: chrome.tab = .map
-            case .contributions: chrome.tab = .contributions
+            case .consultation:
+                chrome.closeAccount()
+                chrome.tab = .consultations
+            case .place, .route, .traffic:
+                chrome.closeAccount()
+                chrome.tab = .map
+            case .contributions:
+                chrome.closeAccount()
+                chrome.tab = .contributions
             case .report:
                 links.pending = nil
-                chrome.accountPath = [.settings, .gestion]
+                chrome.openAccount(path: [.gestion])
             case nil: break
             }
         }
@@ -178,49 +219,6 @@ struct Shell: View {
         } else {
             signingIn = true
         }
-    }
-
-    @ViewBuilder private func screen(_ tab: AppTab) -> some View {
-        switch tab {
-        case .map: MapScreen()
-        case .consultations: ConsultationsScreen()
-        case .discover: DiscoverScreen()
-        case .contributions: ContributionsScreen()
-        }
-    }
-}
-
-/// The app's own tab bar: flat on white under a hairline, an icon and its name for each place,
-/// grey until you are there. Where you are is the brand green, filled in and heavier, so it
-/// never rests on colour alone.
-struct TabBar: View {
-    @Binding var tab: AppTab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(AppTab.allCases, id: \.self) { item in
-                let on = item == tab
-                Button { tab = item } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: on ? item.symbol + ".fill" : item.symbol).font(.system(size: 21)).frame(height: 26).accessibilityHidden(true)
-                        Text(item.title).font(.system(size: 11, weight: on ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(on ? Color.brand : Color.ink3)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(Pressable(scale: 0.94))
-                .accessibilityAddTraits(on ? .isSelected : [])
-                // The bar keeps its size at large text sizes; a long press shows the tab large.
-                .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.symbol) }
-            }
-        }
-        .padding(.top, 6)
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        .background(Color.paper.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Hairline() }
-        .sensoryFeedback(.selection, trigger: tab)
     }
 }
 

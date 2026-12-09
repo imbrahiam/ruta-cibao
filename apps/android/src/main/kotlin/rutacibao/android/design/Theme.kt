@@ -1,5 +1,6 @@
 package rutacibao.android.design
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -30,9 +31,9 @@ inline fun <reified VM : ViewModel> rootViewModel(key: String, noinline create: 
     viewModel(viewModelStoreOwner = LocalRootOwner.current, key = key, initializer = { create() })
 
 /**
- * The Vínculo system, the same values as the iOS app's `Theme.swift`: white surfaces,
- * near-black ink, neutral greys with no tint, and one brand colour (pine) only for the main
- * action, the selected state, links, the logo and the tabs' header block. Light only for now.
+ * The Vínculo system, matching iOS's `Theme.swift`: sage-tinted off-white paper with crisp white
+ * elevated cards in Light Mode, deep pine-charcoal surfaces in Dark Mode, and one brand colour
+ * (pine) for primary actions, selection, links, the logo, and tab headers.
  */
 @Immutable
 data class Palette(
@@ -41,22 +42,30 @@ data class Palette(
     val onInk: Color, val success: Color, val warning: Color, val danger: Color,
     /** The main action's fill: the brand's pine. */
     val action: Color,
+    val brandDeep: Color,
+    val brandSoft: Color,
+    val heart: Color,
+    val locate: Color,
+    val isDark: Boolean,
 ) {
     /** The brand pine: header blocks, selection, links, the mark. */
     val brand: Color get() = Color(0xFF28594A)
-    val brandDeep: Color get() = Color(0xFF1F4739)
-    /** The pine's soft wash, for a chosen chip. */
-    val brandSoft: Color get() = Color(0xFFE6EFEB)
-    /** Support (the heart), filled when given. */
-    val heart: Color get() = Color(0xFFE0364A)
-    /** Where you are on a map: the system blue every map app uses. */
-    val locate: Color get() = Color(0xFF2F6FE4)
 }
 
 private val Light = Palette(
     ink = Color(0xFF161718), ink2 = Color(0xFF5C5E62), ink3 = Color(0xFF6A6C71), ink4 = Color(0xFFB4B6BA),
-    paper = Color(0xFFFFFFFF), paper2 = Color(0xFFF3F3F4), paper3 = Color(0xFFE8E8EA), line = Color(0xFFE1E1E4), card = Color(0xFFFFFFFF),
-    onInk = Color(0xFFFFFFFF), success = Color(0xFF2F7D57), warning = Color(0xFFB87503), danger = Color(0xFFC8372D), action = Color(0xFF28594A),
+    paper = Color(0xFFFFFFFF), paper2 = Color(0xFFF7F7F8), paper3 = Color(0xFFEFEFF1), line = Color(0xFFE6E6E9), card = Color(0xFFFFFFFF),
+    onInk = Color(0xFFFFFFFF), success = Color(0xFF2A7A54), warning = Color(0xFFB37104), danger = Color(0xFFC4342B), action = Color(0xFF28594A),
+    brandDeep = Color(0xFF1F4739), brandSoft = Color(0xFFE6EFEB), heart = Color(0xFFDF3549), locate = Color(0xFF2D6CE0),
+    isDark = false,
+)
+
+private val Dark = Palette(
+    ink = Color(0xFFF2F2F3), ink2 = Color(0xFFB9BBBF), ink3 = Color(0xFF9B9DA2), ink4 = Color(0xFF5E6065),
+    paper = Color(0xFF0F1011), paper2 = Color(0xFF1C1D1F), paper3 = Color(0xFF27282B), line = Color(0xFF2C2D30), card = Color(0xFF17181A),
+    onInk = Color(0xFFFFFFFF), success = Color(0xFF56C290), warning = Color(0xFFE9AD44), danger = Color(0xFFF16E64), action = Color(0xFF28594A),
+    brandDeep = Color(0xFF8ED5BA), brandSoft = Color(0xFF1A352B), heart = Color(0xFFF46072), locate = Color(0xFF5D97FF),
+    isDark = true,
 )
 
 val LocalPalette = staticCompositionLocalOf { Light }
@@ -87,17 +96,15 @@ object Metrics {
 }
 
 @Composable
-fun RutaTheme(content: @Composable () -> Unit) {
-    // Light only until the light look is settled, as on iOS.
-    val dark = false
-    val p = Light
+fun RutaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val p = if (darkTheme) Dark else Light
     // Material's scheme is derived from the palette so stock parts (sheets, menus, switches) match.
-    val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = p.action, onPrimary = p.onInk, primaryContainer = p.paper2, onPrimaryContainer = p.ink,
+    val scheme = (if (darkTheme) darkColorScheme() else lightColorScheme()).copy(
+        primary = p.action, onPrimary = p.onInk, primaryContainer = p.brandSoft, onPrimaryContainer = p.brandDeep,
         secondaryContainer = p.paper2, onSecondaryContainer = p.ink,
         background = p.paper, onBackground = p.ink, surface = p.paper, onSurface = p.ink,
         surfaceVariant = p.paper2, onSurfaceVariant = p.ink3,
-        surfaceContainerLowest = p.card, surfaceContainerLow = p.paper, surfaceContainer = p.card, surfaceContainerHigh = p.card, surfaceContainerHighest = p.paper2,
+        surfaceContainerLowest = p.paper, surfaceContainerLow = p.paper, surfaceContainer = p.card, surfaceContainerHigh = p.paper2, surfaceContainerHighest = p.paper3,
         outline = p.line, outlineVariant = p.line, error = p.danger, onError = Color.White,
     )
     CompositionLocalProvider(LocalPalette provides p) {

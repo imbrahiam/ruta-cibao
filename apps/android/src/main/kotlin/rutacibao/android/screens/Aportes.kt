@@ -55,14 +55,14 @@ import rutacibao.presentation.contributions.InboxUiState
 import rutacibao.presentation.contributions.InboxViewModel
 
 enum class ContributeAction(val title: Int, val detail: Int, val icon: ImageVector, val tint: Tint) {
-    Consultation(R.string.contributions_example_case_title, R.string.contributions_example_case_body, Icons.Outlined.ChatBubbleOutline, Tint.Neutral),
-    Traffic(R.string.contributions_example_traffic_title, R.string.contributions_example_traffic_body, Icons.Outlined.WarningAmber, Tint.Neutral),
-    Place(R.string.contributions_example_place_title, R.string.contributions_example_place_body, Icons.Outlined.Place, Tint.Neutral),
+    Consultation(R.string.contributions_example_case_title, R.string.contributions_example_case_body, Icons.Outlined.ChatBubbleOutline, Tint.Brand),
+    Traffic(R.string.contributions_example_traffic_title, R.string.contributions_example_traffic_body, Icons.Outlined.WarningAmber, Tint.Ochre),
+    Place(R.string.contributions_example_place_title, R.string.contributions_example_place_body, Icons.Outlined.Place, Tint.Sky),
 }
 
 /**
  * The three ways to add something, opened from the add button in every header (iOS's
- * `ContributeSheet`): grey blocks with a glyph, a title and one line, no rules between them.
+ * `ContributeSheet`): crisp framed action cards with tinted icon tiles.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,11 +72,20 @@ fun ContributeSheet(onDismiss: () -> Unit, onChoose: (ContributeAction) -> Unit)
         Text(stringResource(R.string.contributions_contribute), style = Type.bodyStrong, color = p.ink, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ContributeAction.entries.forEachIndexed { index, action ->
+                val accent = action.tint.solid
+                val cardShape = RoundedCornerShape(20.dp)
+                val iconShape = RoundedCornerShape(14.dp)
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Metrics.radiusCard)).background(p.paper2).pressable(scale = 0.98f) { onChoose(action) }.padding(14.dp).rise(index),
+                    Modifier.fillMaxWidth().clip(cardShape).background(p.card).border(1.dp, p.line, cardShape)
+                        .pressable(scale = 0.98f) { onChoose(action) }.padding(14.dp).rise(index),
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlyphDisc(action.icon, size = 48.dp, tint = Tint.Neutral)
+                    Box(
+                        Modifier.size(48.dp).clip(iconShape).background(accent.copy(alpha = if (p.isDark) 0.22f else 0.13f)).border(1.dp, accent.copy(alpha = 0.22f), iconShape),
+                        Alignment.Center,
+                    ) {
+                        Icon(action.icon, null, Modifier.size(22.dp), tint = accent)
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(stringResource(action.title), style = Type.bodyStrong, color = p.ink)
                         Text(stringResource(action.detail), style = Type.callout, color = p.ink3, maxLines = 2)
@@ -91,7 +100,7 @@ fun ContributeSheet(onDismiss: () -> Unit, onChoose: (ContributeAction) -> Unit)
 /** What a resident sent and what came back: their contributions and their notices, under the green header. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContributionsScreen(onOpenConsultation: (String) -> Unit, startOnInbox: Boolean, inboxRequest: Long, onOpenHref: (String) -> Unit) {
+fun ContributionsScreen(onContribute: () -> Unit, onOpenConsultation: (String, Boolean) -> Unit, startOnInbox: Boolean, inboxRequest: Long, onOpenHref: (String) -> Unit) {
     val graph = LocalAppGraph.current
     val vm: ContributionsViewModel = rootViewModel("contributions") { graph.viewModels.contributions() }
     val inboxVm: InboxViewModel = rootViewModel("inbox") { graph.viewModels.inbox() }
@@ -99,12 +108,11 @@ fun ContributionsScreen(onOpenConsultation: (String) -> Unit, startOnInbox: Bool
     val inbox by inboxVm.state.collectAsStateWithLifecycle()
     var onInbox by rememberSaveable { mutableStateOf(startOnInbox) }
     var signingIn by remember { mutableStateOf(false) }
-    val contribute = rutacibao.android.design.LocalContribute.current
     LaunchedEffect(inboxRequest) { if (inboxRequest != 0L) { onInbox = true; inboxVm.refresh() } }
     val p = Ink.colors
 
     Column(Modifier.fillMaxSize().background(p.paper)) {
-        RootHeader(stringResource(R.string.contributions_title), filters = if (!state.signedIn) null else ({
+        RootHeader(stringResource(if (state.signedIn && onInbox) R.string.notifications_title else R.string.contributions_title), filters = if (!state.signedIn) null else ({
             Chip(stringResource(R.string.contributions_mine), !onInbox, { onInbox = false }, onBrand = true)
             Chip(stringResource(R.string.contributions_inbox), onInbox, { onInbox = true }, onBrand = true, badge = inbox.unread.toInt())
             if (onInbox && inbox.unread > 0) {
@@ -121,6 +129,10 @@ fun ContributionsScreen(onOpenConsultation: (String) -> Unit, startOnInbox: Bool
         }))
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(); inboxVm.refresh() }, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = LocalBarClearance.current + 24.dp)) {
+                if (state.signedIn && !onInbox) item {
+                    Pill(stringResource(R.string.contributions_contribute), onContribute,
+                        Modifier.fillMaxWidth().padding(horizontal = Metrics.gutter, vertical = 12.dp), icon = Icons.Outlined.Add)
+                }
                 if (!state.signedIn) {
                     item {
                         StateView(stringResource(R.string.contributions_signed_out_title), Modifier.height(380.dp), message = stringResource(R.string.contributions_signed_out_body),
@@ -130,12 +142,11 @@ fun ContributionsScreen(onOpenConsultation: (String) -> Unit, startOnInbox: Bool
                     ContributionsUiState.Phase.Loading -> item { ContributionSkeleton(showsStatus = true) }
                     ContributionsUiState.Phase.Failed -> item { ErrorView(state.error ?: UiError.Unknown, Modifier.height(280.dp), vm::retry) }
                     ContributionsUiState.Phase.Empty -> item {
-                        StateView(stringResource(R.string.contributions_empty), Modifier.height(280.dp), message = stringResource(R.string.contributions_empty_body),
-                            action = stringResource(R.string.contributions_contribute), onAction = contribute)
+                        StateView(stringResource(R.string.contributions_empty), Modifier.height(280.dp), message = stringResource(R.string.contributions_empty_body))
                     }
                     ContributionsUiState.Phase.Ready -> items(state.items, key = { "${it.kind}:${it.id}" }) { item ->
                         val slug = state.slugFor(item)
-                        MineRow(item, enabled = slug != null || item.href != null) { if (slug != null) onOpenConsultation(slug) else item.href?.let(onOpenHref) }
+                        MineRow(item, enabled = slug != null || item.href != null) { if (slug != null) onOpenConsultation(slug, false) else item.href?.let(onOpenHref) }
                     }
                 } else when (inbox.phase) {
                     InboxUiState.Phase.Loading -> item { ContributionSkeleton(showsStatus = false) }
@@ -144,19 +155,27 @@ fun ContributionsScreen(onOpenConsultation: (String) -> Unit, startOnInbox: Bool
                     InboxUiState.Phase.Ready -> items(inbox.items, key = { it.id }) { notice ->
                         val context = LocalContext.current
                         Row(
-                            Modifier.fillMaxWidth().clickable { inboxVm.markRead(notice.id); notice.consultationSlug?.let(onOpenConsultation) ?: notice.href?.let(onOpenHref) }
+                            Modifier.fillMaxWidth().clickable { inboxVm.markRead(notice.id); notice.consultationSlug?.let { onOpenConsultation(it, notice.messageKey == "notifications.consultationAnswered") } ?: notice.href?.let(onOpenHref) }
                                 .padding(horizontal = Metrics.gutter, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Box {
-                                GlyphDisc(notice.categoryIcon?.let(::categoryIcon) ?: Icons.Outlined.Notifications, tint = Tint.Neutral)
-                                if (notice.unread) Box(Modifier.align(Alignment.TopEnd).size(11.dp).background(p.paper, CircleShape).padding(2.dp).background(p.brand, CircleShape))
+                            val answered = notice.messageKey == "notifications.consultationAnswered"
+                            if (notice.actorImage != null || notice.actorName != null) PersonAvatar(notice.actorName, notice.actorImage, 36.dp)
+                            else Icon(if (answered) Icons.Outlined.AccountBalance else Icons.Outlined.Notifications, null,
+                                Modifier.size(24.dp), tint = if (notice.unread) p.brandDeep else p.ink3)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                val title = notice.params["title"]
+                                if (answered && !title.isNullOrBlank()) {
+                                    Text(notice.actorName?.let { stringResource(R.string.notifications_named_reply, it) } ?: stringResource(R.string.notifications_reply_heading), style = Type.bodyStrong, color = p.ink)
+                                    Text(title, style = Type.body, color = p.ink2)
+                                } else {
+                                    Text(remember(notice) { noticeMessage(context, notice.messageKey, notice.params) }, style = if (notice.unread) Type.bodyStrong else Type.body, color = p.ink)
+                                }
+                                Text(listOfNotNull(relativeTimeText(notice.createdAt), if (notice.unread) stringResource(R.string.notifications_unread) else null).joinToString(" · "), style = Type.caption, color = p.ink3)
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(remember(notice) { noticeMessage(context, notice.messageKey, notice.params) }, style = if (notice.unread) Type.bodyStrong else Type.body, color = if (notice.unread) p.ink else p.ink2)
-                                Text(relativeTimeText(notice.createdAt), style = Type.caption, color = p.ink3)
-                            }
+                            notice.previewImage?.let { RemoteImage(it, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) }
                         }
+                        Hairline(inset = Metrics.gutter)
                     }
                 }
             }

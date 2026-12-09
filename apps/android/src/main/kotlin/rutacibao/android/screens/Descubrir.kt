@@ -1,7 +1,7 @@
 package rutacibao.android.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Route
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -27,12 +25,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
@@ -45,10 +40,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
+import rutacibao.android.BuildConfig
 import rutacibao.android.R
 import rutacibao.android.app.LocalBarClearance
 import rutacibao.android.design.*
@@ -114,7 +107,7 @@ private fun SectionTitle(title: String, icon: ImageVector? = null, subtitle: Str
     Column(Modifier.padding(horizontal = Metrics.gutter), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) {
-                Box(Modifier.size(28.dp).background(p.brandSoft, CircleShape), Alignment.Center) { Icon(icon, null, Modifier.size(15.dp), tint = p.brandDeep) }
+                Box(Modifier.size(24.dp), Alignment.Center) { Icon(icon, null, Modifier.size(15.dp), tint = p.brandDeep) }
             }
             Text(title, style = Type.title, color = p.ink, modifier = Modifier.semantics { heading() })
         }
@@ -142,8 +135,10 @@ private fun CategoryTile(category: PlacesCategoriesItem, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(58.dp).background(tone.copy(alpha = 0.13f), CircleShape), Alignment.Center) {
-            Icon(categoryIcon(category.icon), null, Modifier.size(24.dp), tint = tone)
+        Box(Modifier.size(58.dp), Alignment.Center) {
+            val artwork = PlaceArtwork.of(category.icon)
+            if (artwork != null) artwork.Image(Modifier.size(50.dp))
+            else Icon(categoryIcon(category.icon), null, Modifier.size(24.dp), tint = tone)
         }
         Text(
             category.name, style = Type.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = p.ink,
@@ -192,13 +187,54 @@ private fun ShelfRow(shelf: Shelf, onOpen: (DiscoverPlace) -> Unit, modifier: Mo
 
 // ---------------------------------------------------------------- cards
 
-/** A place's picture, or its glyph on its colour when there is none. */
+private val referencePhotoCategories = setOf("comedor", "bar", "hospedaje", "colmado", "farmacia")
+
+/** Reference photographs illustrate a category only when a Discover card has no usable place photo. */
 @Composable
-private fun PlacePicture(place: DiscoverPlace, modifier: Modifier = Modifier, glyph: Int = 34) {
+private fun PlacePicture(place: DiscoverPlace, modifier: Modifier = Modifier, glyph: Int = 34, framed: Boolean = false) {
     val tone = parseCategoryColor(place.categoryColor, Ink.colors.brand)
-    Box(modifier.background(tone.copy(alpha = 0.14f)), Alignment.Center) {
-        Icon(categoryIcon(place.categoryIcon), null, Modifier.size(glyph.dp), tint = tone.copy(alpha = 0.7f))
-        if (place.imageUrl != null) AsyncImage(model = place.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+    val backdrop = if (framed) {
+        Modifier.background(
+            Brush.linearGradient(
+                listOf(lerp(tone, Color.White, 0.08f), lerp(tone, Color.Black, 0.34f)),
+            ),
+        )
+    } else {
+        Modifier.background(tone.copy(alpha = 0.14f))
+    }
+    val realPhoto = place.imageUrl?.takeIf { it.isNotBlank() }
+    var realPhotoFailed by remember(place.id, realPhoto) { mutableStateOf(false) }
+    val isReference = (realPhoto == null || realPhotoFailed) && place.categoryId in referencePhotoCategories
+    val photo = when {
+        isReference -> "${BuildConfig.API_ORIGIN.trimEnd('/')}/media/categories/${place.categoryId}.webp"
+        realPhotoFailed -> null
+        else -> realPhoto
+    }
+    Box(modifier.then(backdrop), Alignment.Center) {
+        Icon(
+            categoryIcon(place.categoryIcon),
+            null,
+            Modifier.size(if (framed) 48.dp else glyph.dp).offset(y = if (framed) (-24).dp else 0.dp),
+            tint = if (framed) Color.White.copy(alpha = 0.88f) else tone.copy(alpha = 0.82f),
+        )
+        if (photo != null) key(place.id, photo, isReference) {
+            var loaded by remember { mutableStateOf(false) }
+            AsyncImage(
+                model = photo, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+                onSuccess = { loaded = true },
+                onError = { if (!isReference) realPhotoFailed = true },
+            )
+            if (isReference && loaded) {
+                Text(
+                    stringResource(R.string.discover_reference_image),
+                    modifier = Modifier.align(Alignment.TopStart).padding(if (framed) 10.dp else 3.dp)
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    style = Type.caption, color = Color.White,
+                )
+            }
+        }
     }
 }
 
@@ -212,23 +248,51 @@ private fun KindChip(place: DiscoverPlace, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(categoryIcon(place.categoryIcon), null, Modifier.size(12.dp), tint = parseCategoryColor(place.categoryColor, p.brand))
-        Text(place.categoryName, style = Type.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = p.ink, maxLines = 1)
+        Text(place.categoryName, style = Type.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = p.ink2, maxLines = 1)
     }
 }
 
 @Composable
 private fun DiscoverCard(place: DiscoverPlace, onClick: () -> Unit) {
-    val p = Ink.colors
-    Column(Modifier.width(228.dp).clip(RoundedCornerShape(Metrics.radiusCard)).pressable(scale = 0.98f, onClick = onClick).semantics(mergeDescendants = true) {}) {
-        Box(Modifier.size(228.dp, 152.dp).clip(RoundedCornerShape(Metrics.radiusCard))) {
-            PlacePicture(place, Modifier.matchParentSize())
+    val tone = parseCategoryColor(place.categoryColor, Ink.colors.brand)
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        Modifier.size(238.dp, 244.dp).clip(shape)
+            .pressable(scale = 0.98f, onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        PlacePicture(place, Modifier.matchParentSize(), framed = true)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0.28f to Color.Transparent,
+                    0.56f to Color.Black.copy(alpha = 0.34f),
+                    0.82f to Color.Black.copy(alpha = 0.70f),
+                    1.0f to Color.Black.copy(alpha = 0.88f),
+                ),
+            ),
+        )
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(place.name, style = Type.heading.copy(fontSize = 17.5.sp), color = Color.White, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(categoryIcon(place.categoryIcon), null, Modifier.size(12.dp), tint = lerp(tone, Color.White, 0.45f))
+                Text(place.categoryName, style = Type.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.92f), maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Outlined.Place, null, Modifier.size(13.dp), tint = Color.White.copy(alpha = 0.76f))
+                Text(place.municipalityName, style = Type.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.76f), maxLines = 1)
+            }
         }
-        Text(place.name, style = Type.bodyStrong, color = p.ink, maxLines = 2, modifier = Modifier.padding(top = 10.dp))
-        KindChip(place, Modifier.padding(top = 3.dp))
-        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Outlined.Place, null, Modifier.size(14.dp), tint = p.ink3)
-            Text(place.municipalityName, style = Type.callout.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = p.ink3, maxLines = 1)
-        }
+        Box(
+            Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))),
+                shape,
+            ),
+        )
     }
 }
 
@@ -248,68 +312,23 @@ private val RoutesBrowseOutput.Item.difficultyTint: Color
         RoutesBrowseOutput.Item.Difficulty.Hard -> Color(0xFFC0623A)
     }
 
-/** An eco route: its line drawn over contours, how hard it is, and how long and far. */
+/** An eco route: full-bleed topographic trail with a soft bottom dock holding its details. */
 @Composable
 private fun RouteCard(route: RoutesBrowseOutput.Item, onClick: () -> Unit) {
     val p = Ink.colors
+    val minutes = stringResource(R.string.discover_minutes, route.durationMinutes.toInt().toString())
+    val km = stringResource(R.string.discover_km, String.format(Locale.forLanguageTag("es-DO"), "%.1f", route.distanceMeters / 1000))
+    val summary = "${route.difficultyTitle()} · $minutes · $km"
+    val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.width(300.dp).clip(RoundedCornerShape(Metrics.radiusCard)).background(p.paper2)
-            .pressable(scale = 0.98f, onClick = onClick).semantics(mergeDescendants = true) {},
+        Modifier.width(260.dp).heightIn(min = 146.dp).clip(shape).border(1.dp, p.line, shape)
+            .pressable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.fillMaxWidth().height(140.dp)) {
-            RouteSketch(route.path, Modifier.matchParentSize())
-            Row(
-                Modifier.padding(10.dp).height(26.dp).background(p.paper, CircleShape).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.size(8.dp).background(route.difficultyTint, CircleShape))
-                Text(route.difficultyTitle(), style = Type.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = p.ink)
-            }
-        }
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(route.name, style = Type.heading, color = p.ink, maxLines = 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetaTag(Icons.Outlined.Schedule, stringResource(R.string.discover_minutes, route.durationMinutes.toInt().toString()))
-                MetaTag(Icons.Outlined.Route, stringResource(R.string.discover_km, String.format(Locale.forLanguageTag("es-DO"), "%.1f", route.distanceMeters / 1000)))
-            }
-            MetaTag(Icons.Outlined.Place, route.municipalityName)
-        }
-    }
-}
-
-/** The route's line, fitted into the card over faint contour lines, with its start and end. */
-@Composable
-private fun RouteSketch(path: List<RoutesBrowseOutput.Item.PathItem>, modifier: Modifier = Modifier) {
-    val p = Ink.colors
-    Canvas(modifier.background(p.brandSoft)) {
-        for (index in 0 until 7) {
-            val y = size.height * (0.1f + index * 0.14f)
-            val line = Path().apply {
-                moveTo(-10f, y)
-                cubicTo(size.width * 0.35f, y - 22.dp.toPx(), size.width * 0.7f, y + 18.dp.toPx(), size.width + 10f, y - 10.dp.toPx())
-            }
-            drawPath(line, p.brand.copy(alpha = 0.12f), style = Stroke(1.dp.toPx()))
-        }
-        if (path.size < 2) return@Canvas
-        val latitude = path[0].lat * PI / 180
-        val xs = path.map { it.lng * cos(latitude) }
-        val ys = path.map { it.lat }
-        val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
-        val pad = 26.dp.toPx()
-        val scale = min((size.width - pad * 2) / max(maxX - minX, 1e-9), (size.height - pad * 2) / max(maxY - minY, 1e-9))
-        val offX = (size.width - (maxX - minX) * scale) / 2
-        val offY = (size.height - (maxY - minY) * scale) / 2
-        val points = xs.indices.map { i -> Offset(((xs[i] - minX) * scale + offX).toFloat(), (size.height - ((ys[i] - minY) * scale + offY)).toFloat()) }
-        val trail = Path().apply {
-            moveTo(points[0].x, points[0].y)
-            points.drop(1).forEach { lineTo(it.x, it.y) }
-        }
-        drawPath(trail, Color.White, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(trail, p.brand, style = Stroke(4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Color.White, 7.dp.toPx(), points.first())
-        drawCircle(p.brand, 4.dp.toPx(), points.first(), style = Stroke(3.dp.toPx()))
-        drawCircle(p.brand, 6.5.dp.toPx(), points.last())
+        Icon(Icons.Filled.Hiking, null, Modifier.size(20.dp), tint = p.ink2)
+        Text(route.name, style = Type.heading, color = p.ink)
+        Text(summary, style = Type.caption, color = p.ink2)
+        Text(route.municipalityName, style = Type.caption, color = p.ink3)
     }
 }
 
@@ -341,12 +360,13 @@ fun DiscoverCategoryScreen(categoryId: String, onBack: () -> Unit, onOpenPlace: 
                 item { Text(pluralStringResource(R.plurals.discover_count, places.size, places.size), style = Type.callout, color = p.ink3) }
                 items(places, key = { it.id }) { place ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Metrics.radiusCard)).background(p.paper2)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.card)
+                            .border(1.dp, p.line, RoundedCornerShape(20.dp))
                             .pressable(scale = 0.98f) { onOpenPlace(place.slug) }.semantics(mergeDescendants = true) {}.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        PlacePicture(place, Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)), glyph = 28)
+                        PlacePicture(place, Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)), glyph = 28)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(place.name, style = Type.bodyStrong, color = p.ink, maxLines = 2)
                             KindChip(place)
@@ -387,14 +407,12 @@ private fun DiscoverSkeleton() {
             Skeleton {
                 Row(Modifier.padding(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(2) {
-                        Column(Modifier.width(300.dp).clip(RoundedCornerShape(Metrics.radiusCard)).background(Ink.colors.paper2)) {
-                            Box(Modifier.fillMaxWidth().height(140.dp)) {
-                                Bone(Modifier.matchParentSize(), RoundedCornerShape(0.dp))
-                                Box(Modifier.padding(10.dp).size(88.dp, 26.dp).background(Ink.colors.paper3, CircleShape))
-                            }
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                BoneLine(164.dp, lineHeight = 20.dp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(76, 68, 78).forEach { Bone(Modifier.size(it.dp, 28.dp)) } }
+                        Box(Modifier.size(260.dp, 146.dp)) {
+                            Bone(Modifier.matchParentSize(), RoundedCornerShape(22.dp))
+                            Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(164.dp, 13.dp).background(Ink.colors.paper2, CircleShape))
+                                Box(Modifier.size(142.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
+                                Box(Modifier.size(96.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
                             }
                         }
                     }
@@ -406,14 +424,13 @@ private fun DiscoverSkeleton() {
             Skeleton {
                 Row(Modifier.padding(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(2) {
-                        Column(Modifier.width(228.dp)) {
-                            Bone(Modifier.size(228.dp, 152.dp), RoundedCornerShape(Metrics.radiusCard))
-                            Spacer(Modifier.height(10.dp))
-                            BoneLine(160.dp)
-                            Spacer(Modifier.height(3.dp))
-                            BoneLine(76.dp, lineHeight = 16.dp, barHeight = 10.dp)
-                            Spacer(Modifier.height(3.dp))
-                            BoneLine(92.dp, lineHeight = 16.dp, barHeight = 10.dp)
+                        Box(Modifier.size(238.dp, 244.dp)) {
+                            Bone(Modifier.matchParentSize(), RoundedCornerShape(22.dp))
+                            Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(160.dp, 13.dp).background(Ink.colors.paper2, CircleShape))
+                                Box(Modifier.size(94.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
+                                Box(Modifier.size(82.dp, 10.dp).background(Ink.colors.paper2, CircleShape))
+                            }
                         }
                     }
                 }

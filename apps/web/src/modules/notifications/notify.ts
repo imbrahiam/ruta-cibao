@@ -12,9 +12,10 @@
  * tomorrow, and the catalogue stays the single source of user-facing text.
  */
 
+import { consultationStatusSchema } from "@ruta/contracts";
 import { type AppTarget, parseAppTarget } from "@ruta/shared/app-target";
 import { catalogues } from "@ruta/shared/messages";
-import { renderNotification } from "@ruta/shared/open-keys";
+import { keyParam, renderNotification } from "@ruta/shared/open-keys";
 import { and, eq, gt } from "drizzle-orm";
 import { createTranslator } from "next-intl";
 import { z } from "zod";
@@ -33,6 +34,21 @@ import { QUEUES } from "@/lib/jobs/queues";
 import { isDeliverableAddress, isEmailConfigured, sendEmail } from "@/lib/mail";
 import { sendPushToUser } from "@/lib/push";
 import { publishRealtimeEvent, userChannel } from "@/lib/realtime";
+
+/** Older demo notices stored a raw consultation status instead of its catalogue key. */
+export function inboxParams(
+  notice: Pick<typeof notifications.$inferSelect, "messageKey" | "params">,
+) {
+  if (notice.messageKey !== "notifications.consultationStatusChanged")
+    return notice.params;
+  const status = consultationStatusSchema.safeParse(notice.params.status);
+  return status.success
+    ? {
+        ...notice.params,
+        status: keyParam(`consultations.status.${status.data}`),
+      }
+    : notice.params;
+}
 
 export type NotifyInput = {
   dedupeKey?: string;

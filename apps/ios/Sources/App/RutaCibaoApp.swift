@@ -1,5 +1,5 @@
-import GoogleMaps
 import UIKit
+import UserNotifications
 import RutaKit
 import SwiftUI
 
@@ -7,11 +7,12 @@ import SwiftUI
 struct RutaCibaoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
+    @State private var network = NetworkMonitor()
     /// Built once at launch; every screen reads it from the environment.
     private let graph: AppGraph
 
     init() {
-        // The app speaks only Spanish, so system text it borrows (MapKit's turn instructions,
+        // The app speaks only Spanish, so system text it borrows (MapKit's labels,
         // permission prompts, share sheet) follows it even on a phone set to another language.
         if Locale.preferredLanguages.first?.hasPrefix("es") != true {
             UserDefaults.standard.set(["es-DO", "es"], forKey: "AppleLanguages")
@@ -31,38 +32,48 @@ struct RutaCibaoApp: App {
         // and from the background task iOS schedules (registered before launch finishes).
         graph.offline.start()
         OfflineScheduler.shared.register(graph: graph)
-        if let key = Bundle.main.object(forInfoDictionaryKey: "RutaGoogleMapsKey") as? String, !key.isEmpty { GMSServices.provideAPIKey(key) }
     }
 
     var body: some Scene {
         WindowGroup {
-            Shell()
-                .launchVeil()
-                // Light only until the light look is settled.
-                .preferredColorScheme(.light)
-                .environment(\.graph, graph)
-                .environment(delegate.links)
-                // Custom-scheme and universal links share the notification router.
-                .onOpenURL { url in
-                    #if DEBUG
-                    // Simulator has no way to cut the network: `rutacibao-dev://debug/offline|online|download|sync`.
-                    if url.host == "debug" {
-                        switch url.lastPathComponent {
-                        case "offline": DebugNetwork.shared.offline = true
-                        case "online": DebugNetwork.shared.offline = false
-                        case "download": graph.offline.download()
-                        case "sync": graph.offline.flush()
-                        default: break
-                        }
-                        return
+            Group {
+                if network.isConnected {
+                    Shell()
+                        .transition(.opacity)
+                } else {
+                    OfflineGateView(network: network)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.28), value: network.isConnected)
+            .launchVeil()
+            .environment(\.graph, graph)
+            .environment(delegate.links)
+            // Custom-scheme and universal links share the notification router.
+            .onOpenURL { url in
+                #if DEBUG
+                // Simulator has no way to cut the network: `rutacibao-dev://debug/offline|online|download|sync`.
+                if url.host == "debug" {
+                    switch url.lastPathComponent {
+                    case "offline": network.setDebugOffline(true)
+                    case "online": network.setDebugOffline(false)
+                    case "download": graph.offline.download()
+                    case "sync": graph.offline.flush()
+                    default: break
                     }
-                    #endif
-                    delegate.links.open(url.absoluteString)
+                    return
                 }
-                // Coverage often returns while the app is away; send the queue on return.
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { graph.offline.flush() }
-                }
+                #endif
+                delegate.links.open(url.absoluteString)
+            }
+            // Coverage often returns while the app is away; send the queue on return.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, network.isConnected { graph.offline.flush() }
+            }
+            .onChange(of: network.isConnected) { was, now in
+                if !was, now { graph.offline.flush() }
+            }
+            .sensoryFeedback(.success, trigger: network.isConnected) { was, now in !was && now }
                 .task {
                     delegate.graph = graph
                     // Signed in: make sure this phone gets the account's notices.
@@ -70,10 +81,17 @@ struct RutaCibaoApp: App {
                     for await signedIn in graph.session.isSignedIn {
                         // Ask at the moment of signing in, when there is something to be
                         // notified about; never over the first screen of a launch.
-                        let justSignedIn = !launching
+                        let justChanged = !launching
                         launching = false
-                        guard signedIn.boolValue else { continue }
-                        await PushPermission.registerIfAllowed(ask: justSignedIn)
+                        guard signedIn.boolValue else {
+                            // Immediately stop APNs delivery and clear prior account notices on sign-out, even if offline.
+                            if justChanged {
+                                UIApplication.shared.unregisterForRemoteNotifications()
+                                UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+                            }
+                            continue
+                        }
+                        await PushPermission.registerIfAllowed(ask: justChanged)
                         _ = try? await graph.push.resync()
                     }
                 }

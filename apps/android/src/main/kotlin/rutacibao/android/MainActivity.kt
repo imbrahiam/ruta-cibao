@@ -20,7 +20,11 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import rutacibao.android.app.AppRoot
 import rutacibao.android.app.LinkRequest
+import rutacibao.android.platform.OfflineGateScreen
 import rutacibao.android.platform.PushNotifications
+import rutacibao.android.platform.rememberIsOnline
+import rutacibao.android.screens.OnboardingScreen
+import rutacibao.android.screens.needsOnboarding
 import rutacibao.android.design.LocalAppGraph
 import rutacibao.android.design.LocalRootOwner
 import rutacibao.android.design.RutaTheme
@@ -57,8 +61,18 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalAppGraph provides graph, LocalRootOwner provides this) {
                 RutaTheme {
-                    AppRoot(debugTab, debugCompose, debugSlug, debugStepUp, pendingLink) { request ->
-                        if (pendingLink?.id == request.id) pendingLink = null
+                    val (online, recheck) = rememberIsOnline()
+                    var showOnboarding by androidx.compose.runtime.saveable.rememberSaveable {
+                        mutableStateOf(
+                            debugCompose == "primer" || (debugTab == null && debugCompose == null && needsOnboarding(this@MainActivity)),
+                        )
+                    }
+                    when {
+                        !online -> OfflineGateScreen(onCheckConnection = recheck)
+                        showOnboarding -> OnboardingScreen(onDone = { showOnboarding = false })
+                        else -> AppRoot(debugTab, debugCompose, debugSlug, debugStepUp, pendingLink) { request ->
+                            if (pendingLink?.id == request.id) pendingLink = null
+                        }
                     }
                 }
             }

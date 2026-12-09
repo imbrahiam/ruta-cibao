@@ -5,11 +5,15 @@ import {
   subscribeNativePush,
   unsubscribeNativePush,
 } from "@/modules/notifications/devices";
+import { inboxParams } from "@/modules/notifications/notify";
 import {
   getNotificationPreferences,
   setNotificationPreferences,
 } from "@/modules/notifications/preferences";
-import { subjectCategories } from "@/modules/notifications/subjects";
+import {
+  replyPreviews,
+  subjectCategories,
+} from "@/modules/notifications/subjects";
 import { impl, member } from "../base";
 
 export const notificationsRouter = {
@@ -34,13 +38,17 @@ export const notificationsRouter = {
           ),
       ]);
 
-      const subjects = await subjectCategories(items.map((item) => item.href));
+      const [subjects, previews] = await Promise.all([
+        subjectCategories(items.map((item) => item.href)),
+        replyPreviews(items, context.viewer),
+      ]);
       return {
         items: items.map((item) => ({
           id: item.id,
           messageKey: item.messageKey,
-          params: item.params,
+          params: inboxParams(item),
           href: item.href,
+          ...previews.get(item.id),
           categoryIcon: subjects.get(item.href ?? "")?.icon ?? null,
           categoryColor: subjects.get(item.href ?? "")?.color ?? null,
           readAt: item.readAt?.toISOString() ?? null,

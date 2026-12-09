@@ -1,20 +1,8 @@
 import SceneKit
 import SwiftUI
 
-/// Little low-poly models of how you travel (car, motorcycle, person, bicycle), built from
-/// SceneKit primitives in code: no model files to ship or license. They stand in for the blue
-/// dot during navigation, turned the way you are heading.
+/// Procedural SceneKit models for place and category thumbnails.
 enum VehicleModels {
-    /// The model faces +Z; the puck turns it to the heading.
-    static func node(for mode: RouteNavigator.Mode) -> SCNNode {
-        switch mode {
-        case .drive: car()
-        case .moto: motorcycle()
-        case .walk: person()
-        case .bike: bicycle()
-        }
-    }
-
     static func service(_ name: String) -> SCNNode {
         switch name {
         case "parking": return car()
@@ -485,20 +473,6 @@ enum VehicleModels {
         return root
     }
 
-    private static func motorcycle() -> SCNNode {
-        let root = SCNNode()
-        let shell = paint(body, metal: 0.35, rough: 0.3)
-        let chrome = paint(UIColor(white: 0.75, alpha: 1), metal: 0.9, rough: 0.2)
-        root.addChildNode(wheel(radius: 0.42, width: 0.16, at: SCNVector3(0, 0.42, 0.95)))
-        root.addChildNode(wheel(radius: 0.42, width: 0.18, at: SCNVector3(0, 0.42, -0.95)))
-        root.addChildNode(box(0.36, 0.42, 1.2, chamfer: 0.16, shell, at: SCNVector3(0, 0.82, 0)))
-        root.addChildNode(box(0.3, 0.12, 0.7, chamfer: 0.06, paint(glass), at: SCNVector3(0, 1.08, -0.35)))
-        root.addChildNode(rod(from: SCNVector3(0, 0.42, 0.95), to: SCNVector3(0, 1.2, 0.62), radius: 0.04, chrome))
-        root.addChildNode(rod(from: SCNVector3(-0.38, 1.2, 0.6), to: SCNVector3(0.38, 1.2, 0.6), radius: 0.03, chrome))
-        root.addChildNode(box(0.2, 0.12, 0.06, chamfer: 0.03, paint(light), at: SCNVector3(0, 1.0, 0.82)))
-        return root
-    }
-
     private static func person(shirt shirtColor: UIColor = body, trousers trousersColor: UIColor = UIColor(white: 0.22, alpha: 1)) -> SCNNode {
         let root = SCNNode()
         let shirt = paint(shirtColor, rough: 0.7)
@@ -544,99 +518,6 @@ enum VehicleModels {
         root.addChildNode(box(0.2, 0.06, 0.28, chamfer: 0.03, paint(glass), at: SCNVector3(0, 1.05, -0.22)))
         root.addChildNode(rod(from: SCNVector3(-0.28, 1.1, 0.5), to: SCNVector3(0.28, 1.1, 0.5), radius: 0.025, frame))
         return root
-    }
-}
-
-/// The traveller on the map: the chosen model on a soft shadow, seen from above and behind,
-/// turned to the heading relative to the map's own rotation.
-struct VehiclePuck: View {
-    let mode: RouteNavigator.Mode
-    /// Heading in degrees, already relative to the map (course minus the camera's heading).
-    var heading: Double = 0
-    var size: CGFloat = 64
-
-    @State private var scene: SCNScene?
-    @State private var holder = SCNNode()
-
-    var body: some View {
-        ClearScene(scene: scene)
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear { scene = makeScene() }
-            .onChange(of: mode) { _, _ in scene = makeScene() }
-            .onChange(of: heading) { _, angle in
-                SCNTransaction.begin()
-                SCNTransaction.animationDuration = 0.4
-                holder.eulerAngles.y = Float(-angle * .pi / 180)
-                SCNTransaction.commit()
-            }
-    }
-
-    private func makeScene() -> SCNScene {
-        let scene = SCNScene()
-        scene.background.contents = UIColor.clear
-        let holder = SCNNode()
-        let model = VehicleModels.node(for: mode)
-        // Every model is scaled to the same footprint, whatever its real size.
-        let (low, high) = model.boundingBox
-        let span = max(high.x - low.x, high.z - low.z, high.y - low.y)
-        let scale = 3.2 / max(span, 0.01)
-        model.scale = SCNVector3(scale, scale, scale)
-        model.position.y = -Float(low.y) * scale
-        holder.addChildNode(model)
-        holder.eulerAngles.y = Float(-heading * .pi / 180)
-        scene.rootNode.addChildNode(holder)
-        self.holder = holder
-
-        // A soft disc of shadow to sit it on the street.
-        let shadow = SCNPlane(width: 3.2, height: 3.2)
-        let material = SCNMaterial()
-        material.diffuse.contents = UIImage.radialShadow
-        material.lightingModel = .constant
-        material.isDoubleSided = true
-        shadow.materials = [material]
-        let floor = SCNNode(geometry: shadow)
-        floor.eulerAngles.x = -.pi / 2
-        floor.position.y = 0.01
-        scene.rootNode.addChildNode(floor)
-
-        let camera = SCNCamera()
-        camera.fieldOfView = 34
-        let eye = SCNNode()
-        eye.camera = camera
-        eye.position = SCNVector3(0, 6.2, -6.2)
-        eye.look(at: SCNVector3(0, 0.6, 0))
-        scene.rootNode.addChildNode(eye)
-
-        let sun = SCNNode()
-        sun.light = SCNLight()
-        sun.light?.type = .directional
-        sun.light?.intensity = 900
-        sun.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 4, 0)
-        scene.rootNode.addChildNode(sun)
-        return scene
-    }
-}
-
-/// A SceneKit view with a see-through background, so the model stands on the map itself
-/// (SwiftUI's `SceneView` paints an opaque white square behind it).
-private struct ClearScene: UIViewRepresentable {
-    let scene: SCNScene?
-
-    func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = .clear
-        view.isOpaque = false
-        view.antialiasingMode = .multisampling4X
-        view.autoenablesDefaultLighting = true
-        view.isUserInteractionEnabled = false
-        view.scene = scene
-        return view
-    }
-
-    func updateUIView(_ view: SCNView, context: Context) {
-        if view.scene !== scene { view.scene = scene }
     }
 }
 
@@ -702,18 +583,6 @@ enum PlaceModel: String {
 
     var image: UIImage {
         ModelThumbnail.picture(key: "place:" + rawValue) { VehicleModels.place(self) }
-    }
-}
-
-struct RouteServiceModel: View {
-    let service: String
-
-    var body: some View {
-        let name = service.lowercased()
-        Image(uiImage: ModelThumbnail.picture(key: "service:" + name) { VehicleModels.service(name) })
-            .resizable()
-            .scaledToFit()
-            .padding(5)
     }
 }
 

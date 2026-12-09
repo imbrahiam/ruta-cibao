@@ -19,16 +19,7 @@ struct TrailStop: Identifiable, Equatable {
     let along: CLLocationDistance
     var symbol: String = "mappin"
     var tint: Color = PinTone.trail.color
-    var model: PlaceModel?
     var placeId: String?
-
-    var artwork: PlaceModel? {
-        switch kind {
-        case .start: .flag
-        case .end: .finishFlag
-        case .place: model
-        }
-    }
 
     static func == (a: TrailStop, b: TrailStop) -> Bool { a.id == b.id && a.along == b.along }
 }
@@ -54,7 +45,7 @@ enum TrailStops {
             let point = line.project(place.coordinate)
             guard point.offset <= reach, point.along > 40, point.along < total - 40 else { return nil }
             return (TrailStop(id: "place-" + place.id, kind: .place, name: place.name, coordinate: place.coordinate, along: point.along,
-                              symbol: Glyph.symbol(place.icon, filled: true), tint: place.tint, model: PlaceModel(icon: place.icon), placeId: place.id), point.offset)
+                              symbol: Glyph.symbol(place.icon, filled: true), tint: place.tint, placeId: place.id), point.offset)
         }
         // Nearest to the path first, then each keeps its stretch of the walk to itself.
         var kept: [TrailStop] = []
@@ -178,6 +169,17 @@ struct TrailPath {
 
 /// A route's service by its name (the list reaches Swift as Kotlin enum objects).
 enum RouteService {
+    static func symbol(_ name: String) -> String {
+        switch name.lowercased() {
+        case "water": "drop"
+        case "food": "fork.knife"
+        case "lodging": "bed.double"
+        case "guide": "figure.hiking"
+        case "parking": "parkingsign"
+        default: "figure.stand"
+        }
+    }
+
     static func label(_ name: String) -> String {
         switch name.lowercased() {
         case "water": L10n.Routes.Service.water
@@ -195,7 +197,6 @@ enum RouteService {
 struct RoutePage: View {
     let route: EcoRoute
     let stops: [TrailStop]
-    let startTrail: () -> Void
     let openPlace: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -209,8 +210,9 @@ struct RoutePage: View {
                     Text(route.name).type(.title)
                     Text("\(route.categoryName) · \(route.municipalityName)").type(.callout, .ink3)
                 }
-                Button { dismiss(); startTrail() } label: { Label(L10n.Routes.startTrail, systemImage: "figure.hiking") }
-                    .buttonStyle(.ink)
+                if let start = route.start {
+                    ExternalDirectionsButton(title: L10n.Routes.toStart, name: route.name, coordinate: start)
+                }
                 HStack {
                     Text(L10n.Routes.stops).type(.heading)
                     Spacer()
@@ -268,11 +270,72 @@ struct StopDisc: View {
             if stop.kind == .place {
                 Text("\(index)").font(.system(size: 12, weight: .bold).monospacedDigit()).foregroundStyle(PinTone.trail.color)
             } else {
-                CategoryArtwork(model: stop.artwork, symbol: stop.symbol, size: 15).foregroundStyle(Color.onInk)
+                Image(systemName: stop.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.onInk)
             }
         }
         .frame(width: 26, height: 26)
         .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
         .accessibilityLabel(stop.name)
+    }
+}
+
+/// The trail's stops as a timeline: a numbered disc for each, joined by a line, with how far
+/// into the walk it comes.
+struct StopTimeline: View {
+    let stops: [TrailStop]
+    var open: ((TrailStop) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
+                let opens = open != nil && stop.placeId != nil
+                Button { if opens { open?(stop) } } label: {
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(spacing: 0) {
+                            ZStack {
+                                Circle().fill(stop.kind != .place ? PinTone.trail.color : Color.paper).frame(width: 30, height: 30)
+                                Circle().strokeBorder(PinTone.trail.color, lineWidth: 1.5).frame(width: 30, height: 30)
+                                if stop.kind == .place {
+                                    Text("\(index)").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(PinTone.trail.color)
+                                } else {
+                                    Image(systemName: stop.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.onInk)
+                                }
+                            }
+                            if index < stops.count - 1 {
+                                Rectangle().fill(Color.paper3).frame(width: 2).frame(minHeight: 26, maxHeight: .infinity)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stop.name).type(.bodyStrong).lineLimit(2).multilineTextAlignment(.leading)
+                            // The start is where the distances count from: it needs no line of its own.
+                            if stop.kind != .start {
+                                Text(L10n.Routes.fromStart(distance: stop.along.formattedDistance)).type(.callout, .ink3)
+                            } else if stop.name != L10n.Routes.start {
+                                Text(L10n.Routes.start).type(.callout, .ink3)
+                            }
+                        }
+                        .padding(.top, 4)
+                        .padding(.bottom, index < stops.count - 1 ? 14 : 0)
+                        Spacer(minLength: 0)
+                        if opens {
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink3)
+                                .padding(.top, 8)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                // Ends that open nothing stay at full strength, never greyed like a disabled row.
+                .buttonStyle(.plain)
+                .allowsHitTesting(opens)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+private extension CLLocationDistance {
+    var formattedDistance: String {
+        if self < 1000 { return L10n.Directions.distanceMeters(distance: String(Int((self / 10).rounded() * 10))) }
+        return L10n.Directions.distanceKilometers(distance: (self / 1000).formatted(.number.precision(.fractionLength(1))))
     }
 }

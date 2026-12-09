@@ -1,43 +1,62 @@
 import RutaKit
 import SwiftUI
+import UIKit
 
 /// One palette taken from the mark: its pine green for what you act on or have picked, and
-/// nothing else green. Surfaces are white, ink and greys are neutral. Light only for now.
+/// nothing else green. Surfaces and ink adapt cleanly across Light and tinted Dark Mode while
+/// preserving WCAG AA 4.5:1+ text contrast in both appearances.
 extension Color {
     nonisolated static func solid(_ hex: UInt32, alpha: Double = 1) -> Color {
         Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, opacity: alpha)
     }
 
-    static let ink = solid(0x161718)
-    static let ink2 = solid(0x5C5E62)
+    nonisolated private static func uiSolid(_ hex: UInt32, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
+
+    nonisolated static func adaptive(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? uiSolid(dark, alpha: darkAlpha) : uiSolid(light, alpha: lightAlpha)
+        })
+    }
+
+    // Neutral greys with no green in them: the brand is the only green on screen.
+    static let ink = adaptive(light: 0x161718, dark: 0xF2F2F3)
+    static let ink2 = adaptive(light: 0x5C5E62, dark: 0xB9BBBF)
     /// The lightest text allowed: 5.2:1 on white, 4.7:1 on `paper2`.
-    static let ink3 = solid(0x6A6C71)
-    static let ink4 = solid(0xB4B6BA)
-    static let paper = solid(0xFFFFFF)
-    /// Groups, fields and chips resting on the page.
-    static let paper2 = solid(0xF3F3F4)
-    static let paper3 = solid(0xE8E8EA)
-    static let line = solid(0xE1E1E4)
-    static let card = solid(0xFFFFFF)
+    static let ink3 = adaptive(light: 0x6A6C71, dark: 0x9B9DA2)
+    static let ink4 = adaptive(light: 0xB4B6BA, dark: 0x5E6065)
+    /// The page: white.
+    static let paper = adaptive(light: 0xFFFFFF, dark: 0x0F1011)
+    /// Groups, fields, chips and icon discs resting on the page.
+    static let paper2 = adaptive(light: 0xF7F7F8, dark: 0x1C1D1F)
+    static let paper3 = adaptive(light: 0xEFEFF1, dark: 0x27282B)
+    static let line = adaptive(light: 0xE6E6E9, dark: 0x2C2D30)
+    static let card = adaptive(light: 0xFFFFFF, dark: 0x17181A)
     /// Text and glyphs on a brand or ink fill.
     static let onInk = solid(0xFFFFFF)
-    static let success = solid(0x2F7D57)
-    static let warning = solid(0xB87503)
-    static let danger = solid(0xC8372D)
+    static let success = adaptive(light: 0x2A7A54, dark: 0x56C290)
+    static let warning = adaptive(light: 0xB37104, dark: 0xE9AD44)
+    static let danger = adaptive(light: 0xC4342B, dark: 0xF16E64)
     /// The mark's pine green: the selected tab, links, the verified seal, map pins.
     static let brand = solid(0x28594A)
-    /// The green pressed, and as text on its own soft tint.
-    static let brandDeep = solid(0x1F4739)
+    /// The green pressed, and as text on its own soft tint (lightened for AA contrast in dark mode).
+    static let brandDeep = adaptive(light: 0x1F4739, dark: 0x8ED5BA)
     /// A tonal button or a picked chip.
-    static let brandSoft = solid(0xE6EFEB)
+    static let brandSoft = adaptive(light: 0xE6EFEB, dark: 0x1A352B)
     /// The main action's fill.
     static let action = brand
-    static let scrim = solid(0x161718, alpha: 0.32)
+    static let scrim = adaptive(light: 0x161718, dark: 0x000000, lightAlpha: 0.32, darkAlpha: 0.58)
     static let pin = brand
     /// Support given to a post or a place.
-    static let heart = solid(0xE0364A)
+    static let heart = adaptive(light: 0xDF3549, dark: 0xF46072)
     /// "You are here" on the map.
-    static let locate = solid(0x2F6FE4)
+    static let locate = adaptive(light: 0x2D6CE0, dark: 0x5D97FF)
 }
 
 /// The colour of a kind of thing on the map. Categories are database rows with a hex chosen in
@@ -95,9 +114,9 @@ enum Tint {
     case solid(Color)
 
     var fill: Color {
+        // One disc colour for every list glyph; only a category's own pin colour differs.
         switch self {
-        case .brand: .brandSoft
-        case .neutral: .paper3
+        case .brand, .neutral: .paper2
         case .solid(let color): color
         }
     }
@@ -123,18 +142,27 @@ enum TextStyle {
     case caption
     case label
 
-    var font: Font {
+    var size: CGFloat {
         switch self {
-        case .display: .system(size: 34, weight: .bold)
-        case .title: .system(size: 22, weight: .bold)
-        case .heading: .system(size: 17, weight: .semibold)
-        case .body: .system(size: 16, weight: .regular)
-        case .bodyStrong: .system(size: 16, weight: .medium)
-        case .callout: .system(size: 14, weight: .regular)
-        case .caption: .system(size: 12.5, weight: .regular)
-        case .label: .system(size: 14, weight: .medium)
+        case .display: 34
+        case .title: 22
+        case .heading: 17
+        case .body, .bodyStrong: 16
+        case .callout, .label: 14
+        case .caption: 12.5
         }
     }
+
+    var weight: Font.Weight {
+        switch self {
+        case .display, .title: .bold
+        case .heading: .semibold
+        case .bodyStrong, .label: .medium
+        case .body, .callout, .caption: .regular
+        }
+    }
+
+    var font: Font { .system(size: size, weight: weight) }
 
     /// The landing tracks headlines at -0.03em and leaves text alone.
     var tracking: CGFloat {
@@ -161,10 +189,15 @@ enum TextStyle {
 
 private struct Typed: ViewModifier {
     let style: TextStyle
-    @ScaledMetric private var scale: CGFloat = 1
+    @ScaledMetric private var scaledSize: CGFloat
+
+    init(style: TextStyle) {
+        self.style = style
+        _scaledSize = ScaledMetric(wrappedValue: style.size, relativeTo: style.relative)
+    }
 
     func body(content: Content) -> some View {
-        content.font(style.font).tracking(style.tracking)
+        content.font(.system(size: scaledSize, weight: style.weight)).tracking(style.tracking)
     }
 }
 

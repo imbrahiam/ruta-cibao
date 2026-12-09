@@ -1,9 +1,6 @@
 import MapKit
 import SwiftUI
 
-/// The province's map on MapKit, with the same interface as `RutaMap` so the two engines can
-/// be compared on the same screen. Pins are the system's markers in each kind's tone; MapKit
-/// thins them and sets their names itself.
 struct AppleMap: View {
     var pins: [MapPin]
     var lines: [MapLine]
@@ -13,8 +10,6 @@ struct AppleMap: View {
     var bottomInset: CGFloat = 0
     /// Tilted, with terrain and buildings in relief.
     var threeD = false
-    /// While navigating: you are drawn as this little model instead of the blue dot.
-    var traveller: RouteNavigator.Mode?
     var onPick: (String?) -> Void
     var onMove: (Viewport) -> Void
     var onFollowing: (Bool) -> Void
@@ -129,11 +124,7 @@ struct AppleMap: View {
                         .tag(pin.key)
                 }
             }
-            // One user annotation whose content changes: swapping the system's dot for a custom
-            // one inside the map's content did not take, so the dot is drawn here too.
-            UserAnnotation(anchor: .center) { _ in
-                if let traveller { VehiclePuck(mode: traveller) } else { LocationDot() }
-            }
+            UserAnnotation()
         }
         .mapStyle(.standard(elevation: threeD ? .realistic : .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         // Where you are reads in the system's blue, as in every map app, never as a black pin.
@@ -177,22 +168,8 @@ struct AppleMap: View {
             threeD
                 ? .camera(MapCamera(centerCoordinate: center.coordinate, distance: max(latitudeSpan, longitudeSpan) * 111_000 * 1.9, heading: 0, pitch: 55))
                 : .region(MKCoordinateRegion(center: center.coordinate, span: MKCoordinateSpan(latitudeDelta: latitudeSpan, longitudeDelta: longitudeSpan)))
-        case .follow(let center, let distance, let heading):
-            .camera(MapCamera(centerCoordinate: center.coordinate, distance: distance, heading: heading, pitch: 50))
         case .user:
             .userLocation(fallback: position)
         }
-    }
-}
-
-/// Where you are when not travelling: the system's blue dot with its white ring.
-private struct LocationDot: View {
-    var body: some View {
-        Circle().fill(Color.blue)
-            .frame(width: 16, height: 16)
-            .padding(3)
-            .background(Circle().fill(Color.white))
-            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-            .accessibilityHidden(true)
     }
 }

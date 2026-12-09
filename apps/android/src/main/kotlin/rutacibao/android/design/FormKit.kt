@@ -185,12 +185,12 @@ private fun PhotoTile(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
-private fun preparePhoto(resolver: ContentResolver, uri: Uri): ByteArray {
+internal fun preparePhoto(resolver: ContentResolver, uri: Uri, maxSide: Int = 2048): ByteArray {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0)
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
     val decoded = resolver.openInputStream(uri).use { requireNotNull(BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })) }
     val orientation = resolver.openInputStream(uri).use { ExifInterface(requireNotNull(it)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
     val transform = Matrix().apply {
