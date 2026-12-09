@@ -49,6 +49,8 @@ export default function DownloadPage() {
                 android: t("android"),
                 iosSoon: t("iosSoon"),
                 androidSoon: t("androidSoon"),
+                androidDirect: t("androidDirect"),
+                androidDirectNote: t("androidDirectNote"),
               }}
             />
           </div>

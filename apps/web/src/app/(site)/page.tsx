@@ -48,6 +48,8 @@ const STORE_LABELS = {
   android: t("android"),
   iosSoon: t("iosSoon"),
   androidSoon: t("androidSoon"),
+  androidDirect: t("androidDirect"),
+  androidDirectNote: t("androidDirectNote"),
 };
 
 export default function LandingPage() {

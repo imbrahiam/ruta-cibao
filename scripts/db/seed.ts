@@ -18,6 +18,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { categories, municipalities, placePhotos, places } from "@/db/schema";
+import { announcePlaceImport } from "./place-import-published";
 
 // Centres and the landmarks below are OpenStreetMap's positions (parque
 // central, ayuntamiento, hospital, dam), checked against Nominatim on
@@ -420,6 +421,7 @@ async function main() {
     photoCount += keys.length;
   }
 
+  await announcePlaceImport();
   console.log(
     `seeded ${MUNICIPALITIES.length} municipalities, ${CATEGORIES.length} categories, ${PLACES.length} places, ${photoCount} photos`,
   );

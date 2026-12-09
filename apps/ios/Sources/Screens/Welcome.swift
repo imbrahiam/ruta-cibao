@@ -241,9 +241,8 @@ private struct OnboardingSlide<Stage: View>: View {
                         .frame(maxWidth: .infinity, minHeight: 210, alignment: .center)
                         .padding(.bottom, 20)
 
-                    Text(eyebrow.uppercased())
-                        .font(.system(size: 11.5, weight: .bold))
-                        .tracking(1.0)
+                    Text(eyebrow)
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.brandDeep)
 
                     Text(title)

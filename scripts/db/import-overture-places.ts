@@ -47,6 +47,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, pool } from "@/db";
 import { auditEvents, categories, municipalities, places } from "@/db/schema";
+import { announcePlaceImport } from "./place-import-published";
 import { haversineMeters, slugify } from "./place-matching";
 
 const SNAPSHOT = new URL(
@@ -425,6 +426,7 @@ async function main() {
     await refreshSnapshot(values.raw, values.release);
   }
   const result = await importOverturePlaces();
+  await announcePlaceImport();
   console.log(
     `Overture places: ${result.count} on the map, ${result.removed} removed`,
   );
