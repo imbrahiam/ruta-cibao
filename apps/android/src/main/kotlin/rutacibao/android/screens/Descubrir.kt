@@ -1,5 +1,19 @@
 package rutacibao.android.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.runtime.remember
+import kotlin.math.cos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -9,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bed
@@ -102,13 +117,11 @@ fun DiscoverScreen(onOpenPlace: (String) -> Unit, onOpenRoute: (String) -> Unit,
 
 /** A section's title: its glyph in the brand's ink, the title, and a line on what is in it. */
 @Composable
-private fun SectionTitle(title: String, icon: ImageVector? = null, subtitle: String? = null) {
+private fun SectionTitle(title: String, icon: ImageVector? = null, subtitle: String? = null, tone: Color? = null) {
     val p = Ink.colors
     Column(Modifier.padding(horizontal = Metrics.gutter), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) {
-                Box(Modifier.size(24.dp), Alignment.Center) { Icon(icon, null, Modifier.size(15.dp), tint = p.brandDeep) }
-            }
+            if (icon != null) CategoryBadge(icon, tone ?: p.brand)
             Text(title, style = Type.title, color = p.ink, modifier = Modifier.semantics { heading() })
         }
         if (subtitle != null) Text(subtitle, style = Type.callout, color = p.ink3)
@@ -129,17 +142,13 @@ private fun Categories(categories: List<PlacesCategoriesItem>, onOpen: (PlacesCa
 @Composable
 private fun CategoryTile(category: PlacesCategoriesItem, onClick: () -> Unit) {
     val p = Ink.colors
-    val tone = parseCategoryColor(category.color, p.brand)
+    val tone = Tint.of(category.color).solid
     Column(
         Modifier.width(80.dp).clip(RoundedCornerShape(14.dp)).pressable(onClick = onClick).semantics(mergeDescendants = true) {}.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(58.dp), Alignment.Center) {
-            val artwork = PlaceArtwork.of(category.icon)
-            if (artwork != null) artwork.Image(Modifier.size(50.dp))
-            else Icon(categoryIcon(category.icon), null, Modifier.size(24.dp), tint = tone)
-        }
+        CategoryBadge(categoryBadgeIcon(category.icon) ?: categoryIcon(category.icon), tone, size = 58.dp)
         Text(
             category.name, style = Type.caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = p.ink,
             maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -150,7 +159,7 @@ private fun CategoryTile(category: PlacesCategoriesItem, onClick: () -> Unit) {
 @Composable
 private fun Routes(routes: List<RoutesBrowseOutput.Item>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle(stringResource(R.string.discover_routes), Icons.Filled.Hiking, stringResource(R.string.discover_routes_body))
+        SectionTitle(stringResource(R.string.discover_routes), Icons.Filled.Landscape, stringResource(R.string.discover_routes_body), Tint.Trail.solid)
         LazyRow(contentPadding = PaddingValues(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(routes, key = { it.id }) { route -> RouteCard(route) { onOpen(route.id) } }
         }
@@ -312,23 +321,53 @@ private val RoutesBrowseOutput.Item.difficultyTint: Color
         RoutesBrowseOutput.Item.Difficulty.Hard -> Color(0xFFC0623A)
     }
 
-/** An eco route: full-bleed topographic trail with a soft bottom dock holding its details. */
+/** An eco route: its own trace on a wash of the trail colour, then its name and facts. */
 @Composable
 private fun RouteCard(route: RoutesBrowseOutput.Item, onClick: () -> Unit) {
     val p = Ink.colors
     val minutes = stringResource(R.string.discover_minutes, route.durationMinutes.toInt().toString())
     val km = stringResource(R.string.discover_km, String.format(Locale.forLanguageTag("es-DO"), "%.1f", route.distanceMeters / 1000))
-    val summary = "${route.difficultyTitle()} · $minutes · $km"
     val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.width(260.dp).heightIn(min = 146.dp).clip(shape).border(1.dp, p.line, shape)
-            .pressable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-    ) {
-        Icon(Icons.Filled.Hiking, null, Modifier.size(20.dp), tint = p.ink2)
-        Text(route.name, style = Type.heading, color = p.ink)
-        Text(summary, style = Type.caption, color = p.ink2)
-        Text(route.municipalityName, style = Type.caption, color = p.ink3)
+    val trail = Tint.Trail.solid
+    val ink = if (p.isDark) lerp(trail, Color.White, 0.45f) else trail
+    Column(Modifier.width(260.dp).height(206.dp).clip(shape).background(p.card).border(1.dp, p.line, shape).pressable(onClick = onClick)) {
+        RouteTrace(
+            remember(route.id) { route.path.map { Offset(it.lng.toFloat(), it.lat.toFloat()) } }, ink, p.card,
+            Modifier.fillMaxWidth().height(92.dp).background(trail.copy(alpha = if (p.isDark) 0.3f else 0.14f)).padding(horizontal = 22.dp, vertical = 16.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(route.name, style = Type.heading, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Facts(listOf(Fact(route.difficultyTitle(), Icons.Outlined.BarChart), Fact.time(minutes), Fact(km, Icons.Outlined.Straighten)), Type.caption, p.ink2)
+            Facts(listOf(Fact.town(route.municipalityName)), Type.caption, p.ink3)
+        }
+    }
+}
+
+/**
+ * A route's own shape, drawn small: the line it follows on the map fitted to the frame, a ring
+ * where it starts and a filled mark where it ends. Points are longitude and latitude, as x and y.
+ */
+@Composable
+private fun RouteTrace(points: List<Offset>, color: Color, paper: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.clearAndSetSemantics {}) {
+        if (points.size < 2) return@Canvas
+        // A long path is thinned first; at this size a few dozen points draw the same line.
+        val step = maxOf(1, points.size / 160)
+        val thin = points.filterIndexed { index, _ -> index % step == 0 || index == points.lastIndex }
+        val west = thin.minOf { it.x }; val east = thin.maxOf { it.x }
+        val south = thin.minOf { it.y }; val north = thin.maxOf { it.y }
+        // A degree of longitude is shorter than one of latitude away from the equator.
+        val squash = cos(Math.toRadians(((south + north) / 2).toDouble())).toFloat()
+        val inset = 6.dp.toPx()
+        val width = maxOf((east - west) * squash, 1e-9f); val height = maxOf(north - south, 1e-9f)
+        val scale = minOf((size.width - inset * 2) / width, (size.height - inset * 2) / height)
+        val left = size.width / 2 - width * scale / 2; val top = size.height / 2 - height * scale / 2
+        val line = thin.map { Offset(left + (it.x - west) * squash * scale, top + (north - it.y) * scale) }
+        val path = Path().apply { moveTo(line.first().x, line.first().y); line.drop(1).forEach { lineTo(it.x, it.y) } }
+        drawPath(path, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(paper, 4.5.dp.toPx(), line.first())
+        drawCircle(color, 4.5.dp.toPx(), line.first(), style = Stroke(2.5.dp.toPx()))
+        drawCircle(color, 6.dp.toPx(), line.last())
     }
 }
 
@@ -403,7 +442,7 @@ private fun DiscoverSkeleton() {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle(stringResource(R.string.discover_routes), Icons.Filled.Hiking, stringResource(R.string.discover_routes_body))
+            SectionTitle(stringResource(R.string.discover_routes), Icons.Filled.Landscape, stringResource(R.string.discover_routes_body), Tint.Trail.solid)
             Skeleton {
                 Row(Modifier.padding(horizontal = Metrics.gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     repeat(2) {

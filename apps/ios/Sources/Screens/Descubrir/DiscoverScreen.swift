@@ -210,8 +210,7 @@ private struct SectionTitle: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 if let symbol {
-                    CategoryArtwork(model: model, symbol: symbol, size: 17).foregroundStyle(Color.brandDeep)
-                        .frame(width: 24, height: 24)
+                    CategoryArtwork(model: model, symbol: symbol, size: 26, tone: model == nil ? PinTone.ochre.color : nil)
                 }
                 Text(title).type(.title).accessibilityAddTraits(.isHeader)
             }
@@ -234,9 +233,7 @@ private struct CategoryTile: View {
     var body: some View {
         let tone = PinTone.of(hex: color).color
         VStack(spacing: 7) {
-            CategoryArtwork(icon: icon, size: 34)
-                .foregroundStyle(tone)
-                .frame(width: Self.iconSize, height: Self.iconSize)
+            CategoryArtwork(icon: icon, size: Self.iconSize, tone: tone)
             Text(name)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Color.ink)
@@ -501,28 +498,81 @@ private extension RoutesBrowseOutput.Item {
 
 private struct RouteCard: View {
     static let width: CGFloat = 260
-    static let height: CGFloat = 146
+    static let traceHeight: CGFloat = 92
+    static let height: CGFloat = 206
     static let radius: CGFloat = 16
     let route: RoutesBrowseOutput.Item
 
-    private var summary: String {
-        let minutes = L10n.Discover.minutes(minutes: "\(Int(route.durationMinutes))")
-        let km = L10n.Discover.km(km: (route.distanceMeters / 1000).formatted(.number.precision(.fractionLength(1))))
-        return "\(route.difficultyTitle) · \(minutes) · \(km)"
+    var body: some View {
+        let trail = BadgeColors(PinTone.trail.color, dark: scheme == .dark)
+        VStack(alignment: .leading, spacing: 0) {
+            RouteTrace(points: route.path.map { CGPoint(x: $0.lng, y: $0.lat) }, color: trail.ink)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.traceHeight)
+                .background(trail.wash)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(route.name).type(.heading).multilineTextAlignment(.leading).lineLimit(2)
+                Facts([
+                    Fact(route.difficultyTitle, symbol: "chart.bar.fill"),
+                    .time(L10n.Discover.minutes(minutes: "\(Int(route.durationMinutes))")),
+                    Fact(L10n.Discover.km(km: (route.distanceMeters / 1000).formatted(.number.precision(.fractionLength(1)))), symbol: "ruler"),
+                ])
+                .type(.caption, .ink2).lineLimit(1)
+                Facts([.town(route.municipalityName)]).type(.caption, .ink3).lineLimit(1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+        .background(Color.card)
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Color.line))
+        .accessibilityElement(children: .combine)
     }
 
+    @Environment(\.colorScheme) private var scheme
+}
+
+/// A route's own shape, drawn small: the line it follows on the map fitted to the frame, a ring
+/// where it starts and a filled mark where it ends.
+private struct RouteTrace: View {
+    /// Longitude and latitude, as x and y.
+    let points: [CGPoint]
+    let color: Color
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "figure.walk").foregroundStyle(Color.ink2).accessibilityHidden(true)
-            Text(route.name).type(.heading).multilineTextAlignment(.leading)
-            Text(summary).type(.caption, .ink2)
-            Text(route.municipalityName).type(.caption, .ink3)
+        Canvas { context, size in
+            let line = Self.fit(points, in: CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6))
+            guard line.count > 1, let start = line.first, let end = line.last else { return }
+            var path = Path()
+            path.addLines(line)
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            let ring = Path(ellipseIn: CGRect(x: start.x - 4.5, y: start.y - 4.5, width: 9, height: 9))
+            context.fill(ring, with: .color(.card))
+            context.stroke(ring, with: .color(color), lineWidth: 2.5)
+            context.fill(Path(ellipseIn: CGRect(x: end.x - 6, y: end.y - 6, width: 12, height: 12)), with: .color(color))
         }
-        .padding(16)
-        .frame(width: Self.width, alignment: .leading)
-        .frame(minHeight: Self.height, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Color.line))
-        .accessibilityElement(children: .combine)
+        .accessibilityHidden(true)
+    }
+
+    /// The path scaled to fill the frame, keeping its proportions. A long path is thinned first;
+    /// at this size a few dozen points draw the same line.
+    static func fit(_ points: [CGPoint], in frame: CGRect) -> [CGPoint] {
+        guard points.count > 1 else { return [] }
+        let step = max(1, points.count / 160)
+        var thin = stride(from: 0, to: points.count, by: step).map { points[$0] }
+        if let last = points.last, thin.last != last { thin.append(last) }
+        let xs = thin.map(\.x), ys = thin.map(\.y)
+        guard let west = xs.min(), let east = xs.max(), let south = ys.min(), let north = ys.max() else { return [] }
+        // A degree of longitude is shorter than one of latitude away from the equator.
+        let squash = cos((south + north) / 2 * .pi / 180)
+        let width = max((east - west) * squash, 1e-9), height = max(north - south, 1e-9)
+        let scale = min(frame.width / width, frame.height / height)
+        let left = frame.midX - width * scale / 2, top = frame.midY - height * scale / 2
+        return thin.map { CGPoint(x: left + ($0.x - west) * squash * scale, y: top + (north - $0.y) * scale) }
     }
 }
 

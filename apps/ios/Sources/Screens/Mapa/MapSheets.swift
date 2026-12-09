@@ -72,7 +72,7 @@ private struct PanelHeader: View {
     let tint: Color
     let symbol: String
     let title: String
-    let subtitle: String
+    let facts: [Fact?]
     /// Set when the place is verified: the badge sits beside the name, read out with this text.
     var verified: String?
     /// A road notice leads with its report icon, as drawn on the map.
@@ -108,7 +108,7 @@ private struct PanelHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).type(.title).fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(verified.map { "\(title), \($0)" } ?? title)
-                Text(subtitle).type(.callout, .ink3)
+                Facts(facts).type(.callout, .ink3)
             }
             Spacer(minLength: 8)
             // A smaller disc gives the name the width; the target is still 44 points.
@@ -145,7 +145,7 @@ private struct PlacePanel: View {
                 // how to get there, its street, its picture and the check row.
                 VStack(alignment: .leading, spacing: 16) {
                 PanelHeader(tint: place.tint, symbol: Glyph.symbol(place.icon, filled: true), title: place.name,
-                            subtitle: [place.categoryName, sheet.detail?.municipality.name].compactMap { $0 }.joined(separator: " · "),
+                            facts: [Fact(place.categoryName), (sheet.detail?.municipality.name).map(Fact.town)],
                             verified: sheet.detail.flatMap { $0.trust.state == .established ? L10n.Place.Trust.established : nil }, close: close)
 
                 HStack(spacing: 10) {
@@ -407,7 +407,7 @@ private struct RoutePanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PanelHeader(tint: PinTone.trail.color, symbol: "figure.hiking", title: route.name, subtitle: "\(route.categoryName) · \(route.municipalityName)", close: close)
+                PanelHeader(tint: PinTone.trail.color, symbol: "figure.hiking", title: route.name, facts: [Fact(route.categoryName), .town(route.municipalityName)], close: close)
 
                 HStack(spacing: 0) {
                     fact(L10n.Routes.distance, Measurement(value: route.distanceMeters / 1000, unit: UnitLength.kilometers).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(1)))))
@@ -516,7 +516,7 @@ private struct TrafficPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 PanelHeader(tint: notice.tint, symbol: Glyph.symbol(notice.icon, filled: true), title: notice.categoryName,
-                            subtitle: "\(notice.municipality) · \(CompactTime.since(notice.createdAt.date))",
+                            facts: [.town(notice.municipality), .time(CompactTime.since(notice.createdAt.date))],
                             sign: TrafficSignKind.of(category: notice.categoryName, icon: notice.icon), close: close)
                 if let details = notice.details, !details.isEmpty { Text(details).type(.body, .ink2) }
 
@@ -529,7 +529,7 @@ private struct TrafficPanel: View {
                     }
                 } else {
                     if !tally.isEmpty {
-                        Text(tally).type(.callout, .ink3).contentTransition(.numericText())
+                        Facts(tally).type(.callout, .ink3).contentTransition(.numericText())
                     }
                     if let mine = notice.myVerdict {
                         Notice(symbol: "checkmark.circle", title: mine == .still ? L10n.Traffic.thanksStill : L10n.Traffic.thanksCleared)
@@ -546,12 +546,12 @@ private struct TrafficPanel: View {
         .sensoryFeedback(.success, trigger: notice.myVerdict)
     }
 
-    /// "2 personas lo confirman · 1 dice que ya se puede pasar", or empty when nobody answered.
-    private var tally: String {
-        var parts: [String] = []
-        if notice.stillCount > 0 { parts.append(voices(.still)) }
-        if notice.clearedCount > 0 { parts.append(voices(.cleared)) }
-        return parts.joined(separator: " · ")
+    /// "2 personas lo confirman" and "1 dice que ya se puede pasar", or empty when nobody answered.
+    private var tally: [Fact] {
+        var parts: [Fact] = []
+        if notice.stillCount > 0 { parts.append(Fact(voices(.still), symbol: "exclamationmark.triangle")) }
+        if notice.clearedCount > 0 { parts.append(Fact(voices(.cleared), symbol: "checkmark.circle")) }
+        return parts
     }
 
     private func voices(_ verdict: TrafficVerdict) -> String {
@@ -662,13 +662,13 @@ struct MapSearch: View {
                         if !foundRoutes.isEmpty {
                             FormLabel(text: L10n.Map.routes).padding(.horizontal, Metrics.gutter)
                             ForEach(foundRoutes, id: \.id) { route in
-                                row(symbol: "figure.hiking", model: .adventure, tint: .solid(PinTone.trail.color), title: route.name, detail: "\(route.categoryName) · \(route.municipalityName)") { pickRoute(route) }
+                                row(symbol: "figure.hiking", model: .adventure, tint: .solid(PinTone.trail.color), title: route.name, facts: [Fact(route.categoryName), .town(route.municipalityName)]) { pickRoute(route) }
                             }
                         }
                         if !foundPlaces.isEmpty {
                             FormLabel(text: L10n.Search.places).padding(.horizontal, Metrics.gutter).padding(.top, 8)
                             ForEach(foundPlaces, id: \.id) { place in
-                                row(symbol: Glyph.symbol(place.icon, filled: true), model: PlaceModel(icon: place.icon), tint: .solid(place.tint), title: place.name, detail: [place.categoryName, municipalities[place.municipalityId]].compactMap { $0 }.joined(separator: " · ")) { pickPlace(place) }
+                                row(symbol: Glyph.symbol(place.icon, filled: true), model: PlaceModel(icon: place.icon), tint: .solid(place.tint), title: place.name, facts: [Fact(place.categoryName), municipalities[place.municipalityId].map(Fact.town)]) { pickPlace(place) }
                             }
                         }
                     }
@@ -682,14 +682,14 @@ struct MapSearch: View {
         .onAppear { focused = true }
     }
 
-    private func row(symbol: String, model: PlaceModel? = nil, tint: Tint = .neutral, title: String, detail: String, action: @escaping () -> Void) -> some View {
+    private func row(symbol: String, model: PlaceModel? = nil, tint: Tint = .neutral, title: String, facts: [Fact?], action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 14) {
                     GlyphDisc(symbol: symbol, model: model, tint: tint)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).type(.bodyStrong).lineLimit(1)
-                        Text(detail).type(.callout, .ink3)
+                        Facts(facts).type(.callout, .ink3).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }

@@ -503,7 +503,7 @@
         "businessesClaimed": "{count, plural, one {# solicitud de titularidad} other {# solicitudes de titularidad}}",
         "businessesApproved": "{count, plural, one {# aprobada} other {# aprobadas}}",
         "peopleContributors": "{count, plural, one {# persona aportó} other {# personas aportaron}}",
-        "peopleVerified": "{count, plural, one {# cédula verificada} other {# cédulas verificadas}}"
+        "peopleVerified": "{count, plural, one {# residente verificado} other {# residentes verificados}}"
       }
     },
     "cat": {
@@ -1014,7 +1014,7 @@
       "medianResponseNone": "Sin datos",
       "businessesClaimed": "Solicitudes",
       "businessesApproved": "Aprobadas",
-      "peopleVerified": "Cédulas verificadas",
+      "peopleVerified": "Residentes verificados",
       "peopleContributors": "Personas que aportaron"
     },
     "noActivity": "Sin actividad esta semana.",
@@ -2174,8 +2174,8 @@
     "title": "Descubrir",
     "all": "Todo",
     "categories": "Explorar por tipo",
-    "routes": "Rutas para caminar",
-    "routesBody": "Senderos con su recorrido, su tiempo y su dificultad.",
+    "routes": "Rutas ecoturísticas",
+    "routesBody": "Cada una con su trazado, su tiempo y su dificultad.",
     "todo": "Qué hacer",
     "eat": "Dónde comer",
     "shop": "Compras del día",

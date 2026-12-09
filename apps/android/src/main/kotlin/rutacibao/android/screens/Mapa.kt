@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.filled.Bookmark
@@ -308,9 +309,9 @@ fun MapScreen(openPlace: String?, openRoute: String?, openTraffic: String?, requ
                         }
                     }
                 }
-                if (state.routes.isNotEmpty()) Chip(stringResource(R.string.map_routes), state.routesSelected, vm::toggleRoutes, artwork = PlaceArtwork.Adventure, icon = Icons.AutoMirrored.Outlined.DirectionsWalk, onBrand = true)
-                remember(state.categories) { state.categories.sortedByDescending { PlaceArtwork.of(it.icon)?.vividness ?: 0 } }.forEach { category ->
-                    Chip(category.name, category.id in state.selectedCategories, { vm.toggleCategory(category.id) }, artwork = PlaceArtwork.of(category.icon), icon = categoryIcon(category.icon), onBrand = true)
+                if (state.routes.isNotEmpty()) Chip(stringResource(R.string.map_routes), state.routesSelected, vm::toggleRoutes, badgeIcon = Icons.Filled.Landscape, tone = Tint.Trail.solid, onBrand = true)
+                state.categories.forEach { category ->
+                    Chip(category.name, category.id in state.selectedCategories, { vm.toggleCategory(category.id) }, icon = categoryIcon(category.icon), badgeIcon = categoryBadgeIcon(category.icon), tone = Tint.of(category.color).solid, onBrand = true)
                 }
             }
         }
@@ -430,7 +431,7 @@ private fun StopDisc(index: Int, stop: TrailStop) {
 }
 
 @Composable
-private fun PanelHeader(color: Color, icon: ImageVector, title: String, subtitle: String, verified: String? = null, sign: TrafficSignKind? = null, onClose: (() -> Unit)? = null) {
+private fun PanelHeader(color: Color, icon: ImageVector, title: String, facts: List<Fact?>, verified: String? = null, sign: TrafficSignKind? = null, onClose: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         // A road notice leads with its report icon, as drawn on the map.
         if (sign != null) TrafficBadge(sign, 44.dp)
@@ -441,7 +442,7 @@ private fun PanelHeader(color: Color, icon: ImageVector, title: String, subtitle
                 // Verified sits beside the name as a badge, not as a line of its own.
                 if (verified != null) Icon(Icons.Filled.Verified, verified, Modifier.size(19.dp), tint = Ink.colors.brand)
             }
-            Text(subtitle, style = Type.callout, color = Ink.colors.ink3)
+            Facts(facts, Type.callout, Ink.colors.ink3)
         }
         // Close on the right, as everywhere else.
         if (onClose != null) IconDisc(Icons.Outlined.Close, stringResource(R.string.common_close), onClose, floating = true)
@@ -457,7 +458,7 @@ private fun PlacePanel(sheet: PlaceSheet, vm: MapViewModel) {
     val contact = when (val business = sheet.business) { is BusinessState.Listed -> business.contact; is BusinessState.Owned -> business.contact; else -> null }
     val shareLabel = stringResource(R.string.common_share)
     val established = detail != null && !sheet.cached && detail.trust.state == PlacesDetailOutput.Trust.State.Established
-    PanelHeader(place.tint(), categoryIcon(place.icon), place.name, listOfNotNull(place.categoryName, detail?.municipality?.name).joinToString(" · "), if (established) stringResource(R.string.place_trust_established) else null, onClose = vm::dismissSheet)
+    PanelHeader(place.tint(), categoryIcon(place.icon), place.name, listOf(Fact(place.categoryName), detail?.municipality?.name?.let(Fact::town)), if (established) stringResource(R.string.place_trust_established) else null, onClose = vm::dismissSheet)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Pill(stringResource(R.string.place_directions), {
             context.openMapDestination(place.latitude, place.longitude, place.name)
@@ -590,7 +591,7 @@ private fun ReportPlace(report: PlaceReportState, vm: MapViewModel) {
 private fun RoutePanel(route: RoutesBrowseOutput.Item, stops: List<TrailStop>, onClose: () -> Unit, onPlace: (String) -> Unit) {
     val p = Ink.colors
     val context = LocalContext.current
-    PanelHeader(Tint.Trail.solid, Icons.AutoMirrored.Outlined.DirectionsWalk, route.name, "${route.categoryName} · ${route.municipalityName}", onClose = onClose)
+    PanelHeader(Tint.Trail.solid, Icons.AutoMirrored.Outlined.DirectionsWalk, route.name, listOf(Fact(route.categoryName), Fact.town(route.municipalityName)), onClose = onClose)
     Row(Modifier.fillMaxWidth().background(p.paper2, RoundedCornerShape(Metrics.radiusCard)).padding(vertical = 14.dp)) {
         val minutes = route.durationMinutes.toInt()
         Fact(stringResource(R.string.routes_distance), "%.1f km".format(route.distanceMeters / 1000))
@@ -660,7 +661,7 @@ private fun RowScope.Fact(label: String, value: String) {
 @Composable
 private fun TrafficPanel(notice: TrafficNotice, vm: MapViewModel) {
     val p = Ink.colors
-    PanelHeader(if (notice.severity == TrafficSeverity.Blocking) p.danger else p.warning, categoryIcon(notice.icon), notice.categoryName, "${notice.municipality} · ${relativeTimeText(notice.createdAt)}", sign = TrafficSignKind.of(notice.categoryName, notice.icon), onClose = vm::dismissTraffic)
+    PanelHeader(if (notice.severity == TrafficSeverity.Blocking) p.danger else p.warning, categoryIcon(notice.icon), notice.categoryName, listOf(Fact.town(notice.municipality), Fact.time(relativeTimeText(notice.createdAt))), sign = TrafficSignKind.of(notice.categoryName, notice.icon), onClose = vm::dismissTraffic)
     notice.details?.takeIf { it.isNotBlank() }?.let { Text(it, style = Type.body, color = p.ink2) }
     // The answers carry their own tallies, so the panel never says "bloqueada" three times;
     // a side nobody has taken shows no number rather than a zero.
@@ -673,7 +674,7 @@ private fun TrafficPanel(notice: TrafficNotice, vm: MapViewModel) {
             Pill(stringResource(if (blocking) R.string.traffic_gone_blocked else R.string.traffic_gone), { vm.confirmTraffic(TrafficVerdict.Cleared) }, Modifier.weight(1f).semantics { cleared?.let { stateDescription = it } }, kind = if (notice.myVerdict == TrafficVerdict.Cleared) PillKind.Ink else PillKind.Quiet, compact = true, trailing = notice.clearedCount.takeIf { it > 0 }?.toString())
         }
     } else {
-        listOfNotNull(still, cleared).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = Type.callout, color = p.ink3) }
+        if (still != null || cleared != null) Facts(listOf(still?.let { Fact(it, Icons.Outlined.WarningAmber) }, cleared?.let { Fact(it, Icons.Outlined.CheckCircle) }), Type.callout, p.ink3, maxLines = 2)
         notice.myVerdict?.let { Notice(Icons.Outlined.CheckCircle, stringResource(if (it == TrafficVerdict.Still) R.string.traffic_thanks_still else R.string.traffic_thanks_cleared)) }
     }
 }
@@ -729,12 +730,12 @@ private fun MapSearch(state: MapUiState, onDismiss: () -> Unit, onPlace: (MapPla
                 else -> LazyColumn(Modifier.weight(1f)) {
                     if (routes.isNotEmpty()) {
                         item { Box(Modifier.padding(horizontal = Metrics.gutter)) { FormLabel(stringResource(R.string.map_routes)) } }
-                        items(routes, key = { "r${it.id}" }) { route -> SearchRow(Icons.AutoMirrored.Outlined.DirectionsWalk, Tint.Trail, route.name, "${route.categoryName} · ${route.municipalityName}", PlaceArtwork.Adventure) { onRoute(route) } }
+                        items(routes, key = { "r${it.id}" }) { route -> SearchRow(Icons.AutoMirrored.Outlined.DirectionsWalk, Tint.Trail, route.name, listOf(Fact(route.categoryName), Fact.town(route.municipalityName))) { onRoute(route) } }
                     }
                     if (places.isNotEmpty()) {
                         item { Box(Modifier.padding(horizontal = Metrics.gutter).padding(top = 8.dp)) { FormLabel(stringResource(R.string.search_places)) } }
                         items(places, key = { "p${it.id}" }) { place ->
-                            SearchRow(categoryIcon(place.icon), Tint.of(place.color), place.name, listOfNotNull(place.categoryName, state.municipalities[place.municipalityId]).joinToString(" · "), PlaceArtwork.of(place.icon)) { onPlace(place) }
+                            SearchRow(categoryIcon(place.icon), Tint.of(place.color), place.name, listOf(Fact(place.categoryName), state.municipalities[place.municipalityId]?.let(Fact::town))) { onPlace(place) }
                         }
                     }
                 }
@@ -759,12 +760,12 @@ private fun CategoryTile(name: String, icon: ImageVector, color: Color, detail: 
 }
 
 @Composable
-private fun SearchRow(icon: ImageVector, tint: Tint, title: String, detail: String, artwork: PlaceArtwork?, onClick: () -> Unit) {
+private fun SearchRow(icon: ImageVector, tint: Tint, title: String, facts: List<Fact?>, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Metrics.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (artwork != null) artwork.Image(Modifier.size(40.dp)) else GlyphDisc(icon, tint = tint)
+        GlyphDisc(icon, tint = tint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = Type.bodyStrong, color = Ink.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = Type.callout, color = Ink.colors.ink3)
+            Facts(facts, Type.callout, Ink.colors.ink3)
         }
     }
 }

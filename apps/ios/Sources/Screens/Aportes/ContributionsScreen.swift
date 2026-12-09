@@ -137,10 +137,15 @@ private struct MineList: View {
                     if let slug = model.state.slugFor(item: item) { open(slug) } else if let href = item.href { links.open(href) }
                 } label: {
                     HStack(spacing: 14) {
-                        GlyphDisc(symbol: Glyph.symbol(item.categoryIcon), tint: .neutral)
+                        // A road report keeps the sign the map draws; anything else, its kind's badge.
+                        if item.kind == .traffic {
+                            TrafficBadge(kind: .of(category: item.name, icon: item.categoryIcon))
+                        } else {
+                            GlyphDisc(icon: item.categoryIcon, tone: PinTone.of(hex: item.categoryColor).color)
+                        }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name).type(.bodyStrong).lineLimit(1)
-                            Text("\(kind(item)) · \(CompactTime.since(item.createdAt.date))").type(.callout, .ink3)
+                            Facts([Fact(kind(item)), .time(CompactTime.since(item.createdAt.date))]).type(.callout, .ink3)
                             // The team's reason, when they left one: why it was not approved, or what changed.
                             if let note = item.note, !note.isEmpty {
                                 Text(note).type(.callout, .ink2).lineLimit(3).padding(.top, 2)
@@ -247,7 +252,7 @@ private struct InboxList: View {
                                 Text(L10n.message(key: notice.messageKey, params: notice.params))
                                     .type(notice.unread ? .bodyStrong : .body)
                             }
-                            Text(([CompactTime.since(notice.createdAt.date)] + (notice.unread ? [L10n.Notifications.unread] : [])).joined(separator: " · "))
+                            Facts([.time(CompactTime.since(notice.createdAt.date)), notice.unread ? Fact(L10n.Notifications.unread, symbol: "envelope.badge") : nil])
                                 .type(.caption, .ink3)
                         }
                         .multilineTextAlignment(.leading)
