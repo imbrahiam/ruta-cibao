@@ -37,13 +37,13 @@ The open question is the one in section 2.2: **which Google Maps key the
 municipality owns**, or whether the iOS build uses Apple Maps instead. The
 server runs without either; without one, the phone app cannot draw a map.
 
-### 0.1 The contest demo (`demo.rutacibao.com`)
+### 0.1 The contest demo (`demo.rutacibao.app`)
 
 The demonstration is this same stack on its own host and database, not the
 real service. Differences from section 6:
 
 - `APP_URL`/`BETTER_AUTH_URL`/`NEXT_PUBLIC_APP_URL` are
-  `https://demo.rutacibao.com`, and `DEMO_DEPLOYMENT=1` (validation refuses it
+  `https://demo.rutacibao.app`, and `DEMO_DEPLOYMENT=1` (validation refuses it
   on any host not starting with `demo.`).
 - `LOCAL_DEMO_PHONES` (the fictional 809-555-01xx numbers from
   `scripts/db/seed-demo.ts`) and `LOCAL_DEMO_OTP` are set, so the presenter signs
@@ -53,8 +53,13 @@ real service. Differences from section 6:
 - Load content with `bun run db:seed`, the OSM import
   (`bun run scripts/db/import-osm-content.ts`) and `bun run scripts/db/seed-demo.ts`.
 
+`seed-demo.ts` refuses a production `NODE_ENV`, which every image pins, so it runs from a source
+checkout in a one-off container with `NODE_ENV=development` against the demo database. Its road
+reports expire like real ones: run it again shortly before a presentation.
+
 The demo phones run the native apps (`docs/NATIVE.md`) built against
-`https://demo.rutacibao.com`.
+`https://demo.rutacibao.app`: the Android workflow with `target: demo` publishes
+`ruta-cibao-demo.apk`, and the iPhone app is built with `RUTA_API_ORIGIN=https://demo.rutacibao.app`.
 
 What the code already guarantees, so you do not have to:
 
