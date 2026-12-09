@@ -7,11 +7,14 @@
  * the old offline copy.
  */
 import { db } from "@/db";
+import { enqueueJob } from "@/lib/jobs/outbox";
+import { QUEUES } from "@/lib/jobs/queues";
 import { refreshPublicCaches } from "@/lib/web-cache";
-import { scheduleOfflineSnapshotRebuild } from "@/modules/offline/snapshot";
 
 export async function announcePlaceImport(): Promise<void> {
-  await db.transaction((tx) => scheduleOfflineSnapshotRebuild(tx));
+  // Queued directly rather than through the offline module: that one builds the copy too, and
+  // would bring the image library into scripts that run in an image without it.
+  await db.transaction((tx) => enqueueJob(tx, QUEUES.offlineSnapshot, {}));
   // Best effort: on a server that is not running yet there is no cache to drop.
   const refreshed = await refreshPublicCaches();
   console.log(
