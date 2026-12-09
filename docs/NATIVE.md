@@ -230,7 +230,9 @@ A read that comes back 401 while a session cookie was sent clears the local sess
 On a wide window (an unfolded phone, an iPad) scrolling pages keep a 640 pt reading width, centred
 (`readableWidth()` in `UI/Chrome.swift`), and the map's search field stays 420 pt wide at the leading
 edge. The trailing column those devices reserve for the clock, bar buttons and tab rail is the
-system's and cannot be drawn under.
+system's: content stays out of it, and only backgrounds run under it (the map, the page colour and
+each tab's green header, which reaches both screen edges instead of ending short like a card). A
+tab's title stays on one line and shrinks before it wraps.
 
 A consultation thread hides the tab bar (`AppChrome.conversation`) so the reply field sits at the
 bottom edge; Android does the same through `isForm()`. A search result opens only after the search

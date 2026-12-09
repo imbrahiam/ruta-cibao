@@ -724,7 +724,10 @@ extension View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
-                        Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.onInk).accessibilityAddTraits(.isHeader)
+                        // One line always: a long title shrinks before it wraps.
+                        Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.6).foregroundStyle(Color.onInk)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
                         trailing()
                         HeaderActions()
@@ -743,12 +746,13 @@ extension View {
     }
 
     /// The header's slab: the brand green from the top of the screen, rounded where it meets
-    /// the page. Flat: no gradient, no texture.
+    /// the page. Flat: no gradient, no texture. It runs to both screen edges, under the column a
+    /// wide iPhone keeps for the clock and the tab rail, so it never ends short like a card.
     func brandHeader() -> some View {
         background {
             UnevenRoundedRectangle(bottomLeadingRadius: Metrics.radiusPanel, bottomTrailingRadius: Metrics.radiusPanel, style: .continuous)
                 .fill(Color.brand)
-                .ignoresSafeArea(edges: .top)
+                .ignoresSafeArea(edges: [.top, .horizontal])
         }
         .lightStatusBar()
     }
