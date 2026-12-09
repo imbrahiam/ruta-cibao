@@ -15,12 +15,13 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { loadTheme } from "@/features/appearance/theme-store";
-import { NotificationResponseListener } from "@/features/notifications/response-listener";
+import { loadAppearance } from "@/features/appearance/theme-store";
+import { AppListeners } from "@/features/auth/app-listeners";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
 import { reportError } from "@/lib/report-error";
+import { LaunchVeil } from "@/ui/launch-veil";
 import { palettes, useScheme } from "@/ui/theme";
 import { ToastProvider } from "@/ui/toast";
 
@@ -95,11 +96,11 @@ function navigationTheme(scheme: "light" | "dark") {
     ...base,
     colors: {
       ...base.colors,
-      primary: colors.accent,
+      primary: colors.accentInk,
       background: colors.background,
-      card: colors.surface,
+      card: colors.background,
       text: colors.text,
-      border: colors.separator,
+      border: colors.line,
       notification: colors.danger,
     },
   };
@@ -109,6 +110,10 @@ function RootStack() {
   return (
     <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="account"
+        options={{ presentation: "modal", headerShown: false }}
+      />
       <Stack.Screen name="search" />
       <Stack.Screen
         name="map-layers"
@@ -195,7 +200,7 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    Promise.all([forgetPreviousInstall(), loadTheme()])
+    Promise.all([forgetPreviousInstall(), loadAppearance()])
       .catch(() => undefined) // expected: startup must continue even if local state is unreadable.
       .finally(() => {
         setReady(true);
@@ -215,7 +220,8 @@ export default function RootLayout() {
                 <ToastProvider>
                   <StatusBar style="auto" />
                   <RootStack />
-                  <NotificationResponseListener />
+                  <AppListeners />
+                  <LaunchVeil />
                 </ToastProvider>
               </BottomSheetModalProvider>
             </ThemeProvider>

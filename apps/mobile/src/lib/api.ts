@@ -1,20 +1,29 @@
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import type { ApiInputs, ApiOutputs } from "@ruta/contracts";
-import { createApiClient } from "@ruta/contracts/client";
-import { authClient } from "./auth";
+import { type ApiClient, createApiClient } from "@ruta/contracts/client";
+import { authClient, sessionFetch } from "./auth";
 import { API_ORIGIN } from "./config";
 
 /**
- * The typed Ruta Cibao API. Every call carries the session cookie from the
- * keychain; signed out, it carries nothing and public procedures still answer.
+ * A typed API client that carries the session cookie from the keychain and the
+ * app's `Origin`, plus any extra headers (`x-expected-user-id` for queued
+ * writes). Signed out, it carries no cookie and public procedures still answer.
  */
-export const api = createApiClient({
-  origin: API_ORIGIN,
-  headers: async (): Promise<Record<string, string>> => {
-    const cookie = await authClient.getCookie();
-    return cookie ? { cookie } : {};
-  },
-});
+export function createSessionApiClient(
+  extra?: () => Promise<Record<string, string>> | Record<string, string>,
+): ApiClient {
+  return createApiClient({
+    origin: API_ORIGIN,
+    fetch: sessionFetch as typeof globalThis.fetch,
+    headers: async (): Promise<Record<string, string>> => {
+      const cookie = await authClient.getCookie();
+      return { ...(cookie ? { cookie } : {}), ...(await extra?.()) };
+    },
+  });
+}
+
+/** The typed Ruta Cibao API. */
+export const api = createSessionApiClient();
 
 /** TanStack Query helpers: `orpc.places.detail.queryOptions({ input })`. */
 export const orpc = createTanstackQueryUtils(api);

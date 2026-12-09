@@ -1,25 +1,48 @@
+import { BlurView } from "expo-blur";
 import type { LucideIcon } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
+import { useReduceTransparency } from "./a11y";
+import { CategoryBadge } from "./category-badge";
 import { Icon } from "./icon";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
-import { type Palette, radius, space, useTheme } from "./theme";
+import {
+  floating,
+  type Palette,
+  radius,
+  space,
+  useTheme,
+  withAlpha,
+} from "./theme";
 
 export type ChipProps = {
   label: string;
   selected?: boolean;
   onPress: () => void;
   icon?: LucideIcon;
-  /** A category colour for the icon; selection never relies on it alone. */
+  /** A colour for the icon; selection never relies on it alone. */
   iconColor?: string;
-  /** Over the map the chip needs its own lift. */
+  /**
+   * A category's own colour and icon name: the chip leads with its badge, so it
+   * matches the pins. Wins over `icon`.
+   */
+  category?: { icon: string | null | undefined; color?: string | null };
+  /** Over the map: a white pill with a shadow, filled pine when picked. */
   floating?: boolean;
+  /** In a brand header: compact, a lighter green that turns white when picked. */
+  onBrand?: boolean;
+  /** A count beside the label (unread notices), in its own small pill. */
+  count?: number;
+  /** Off: still shown, dimmed and not tappable. */
+  disabled?: boolean;
   testID?: string;
 };
 
 /**
- * A filter. Selected chips invert to ink (and the screen reader hears
- * "selected"), so the state reads without colour or a tick.
+ * A filter or a choice. At rest a card with a hairline; the pick takes the
+ * soft green fill, deep green ink and a heavier weight (so the state reads
+ * without colour alone; the screen reader hears "selected"). The visible pill
+ * is compact, the finger still gets 44 points.
  */
 export function Chip({
   label,
@@ -27,90 +50,198 @@ export function Chip({
   onPress,
   icon,
   iconColor,
-  floating = false,
+  category,
+  floating: lifted = false,
+  onBrand = false,
+  count,
+  disabled = false,
   testID,
 }: ChipProps) {
   const { colors, scheme } = useTheme();
+
+  const foreground = disabled
+    ? colors.textTertiary
+    : onBrand
+      ? selected
+        ? colors.brand
+        : colors.onStatus
+      : selected
+        ? lifted
+          ? colors.onAccent
+          : colors.brandDeep
+        : colors.text;
+
+  const surface = onBrand
+    ? {
+        backgroundColor: selected
+          ? colors.onStatus
+          : withAlpha(colors.onStatus, 0.14),
+        borderColor: selected
+          ? "transparent"
+          : withAlpha(colors.onStatus, 0.18),
+      }
+    : lifted
+      ? selected
+        ? { backgroundColor: colors.accent, borderColor: "transparent" }
+        : { backgroundColor: colors.card, borderColor: "transparent" }
+      : selected
+        ? {
+            backgroundColor: colors.brandSoft,
+            borderColor: withAlpha(colors.brand, 0.24),
+          }
+        : { backgroundColor: colors.card, borderColor: colors.line };
+
   return (
     <PressableScale
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       haptic="selection"
-      hitSlop={{ top: 6, bottom: 6 }}
+      hitSlop={{ top: onBrand ? 5 : 3, bottom: onBrand ? 5 : 3 }}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      accessibilityLabel={count ? `${label}, ${count}` : label}
+      accessibilityState={{ selected, disabled }}
       style={[
         styles.chip,
         {
-          backgroundColor: selected
-            ? colors.accent
-            : floating
-              ? colors.surface
-              : colors.fill,
-          borderColor: selected ? colors.accent : colors.hairline,
+          height: onBrand ? 34 : 38,
+          paddingHorizontal: onBrand ? 12 : 14,
+          gap: onBrand ? 5 : 7,
         },
-        floating && !selected
-          ? {
-              shadowColor: colors.shadow,
-              shadowOpacity: scheme === "dark" ? 0.4 : 0.08,
-              shadowRadius: 8,
-              shadowOffset: { width: 0, height: 2 },
-            }
-          : null,
+        surface,
+        lifted && !selected ? floating(scheme) : null,
+        disabled && { opacity: 0.6 },
       ]}
     >
-      {icon ? (
+      {category ? (
+        <CategoryBadge
+          icon={category.icon}
+          color={category.color}
+          size={22}
+          onBrand={onBrand}
+        />
+      ) : icon ? (
         <Icon
           as={icon}
-          size={15}
-          color={
-            selected ? colors.onAccent : (iconColor ?? colors.textSecondary)
-          }
+          size={onBrand ? 15 : 16}
+          color={selected || onBrand ? foreground : (iconColor ?? foreground)}
         />
       ) : null}
       <Text
-        variant="subhead"
-        weight="500"
-        style={{ color: selected ? colors.onAccent : colors.text }}
+        variant="label"
+        style={{ color: foreground }}
+        weight={selected ? "600" : "500"}
         numberOfLines={1}
         maxFontSizeMultiplier={1.6}
       >
         {label}
       </Text>
+      {count && count > 0 ? (
+        <View
+          style={[
+            styles.count,
+            {
+              backgroundColor:
+                onBrand && !selected ? colors.onStatus : colors.accent,
+            },
+          ]}
+        >
+          <Text
+            tabular
+            weight="700"
+            style={[
+              styles.countText,
+              {
+                color: onBrand && !selected ? colors.brand : colors.onAccent,
+              },
+            ]}
+          >
+            {count > 99 ? "99+" : count}
+          </Text>
+        </View>
+      ) : null}
     </PressableScale>
   );
 }
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
-const BADGE: Record<BadgeTone, { bg: keyof Palette; fg: keyof Palette }> = {
-  neutral: { bg: "fill", fg: "textSecondary" },
-  accent: { bg: "accentSoft", fg: "accent" },
-  success: { bg: "successSoft", fg: "successInk" },
-  warning: { bg: "warningSoft", fg: "warningInk" },
-  danger: { bg: "dangerSoft", fg: "dangerInk" },
+const TONE_INK: Record<BadgeTone, keyof Palette> = {
+  neutral: "textTertiary",
+  accent: "accentInk",
+  success: "successInk",
+  warning: "warningInk",
+  danger: "dangerInk",
 };
 
-export type BadgeProps = {
+export type StatusTagProps = {
   label: string;
+  /** A named tone, or a colour of your own with `color`. */
   tone?: BadgeTone;
+  color?: string;
+  /** The state's glyph. Without one the wash and the word say it. */
   icon?: LucideIcon;
+  /** Over a photo: a dark frosted capsule, legible in light and dark. */
+  solid?: boolean;
 };
 
-/** Status always pairs an icon or words with its colour. */
-export function Badge({ label, tone = "neutral", icon }: BadgeProps) {
+/**
+ * Where something stands: its word on a soft wash of the state's colour, with
+ * the state's glyph when it has one, so the state is read from the word and
+ * never from colour alone.
+ */
+export function StatusTag({
+  label,
+  tone = "neutral",
+  color,
+  icon,
+  solid = false,
+}: StatusTagProps) {
   const { colors } = useTheme();
-  const palette = BADGE[tone];
+  const reduceTransparency = useReduceTransparency();
+  const ink = color ?? colors[TONE_INK[tone]];
   return (
-    <View style={[styles.badge, { backgroundColor: colors[palette.bg] }]}>
+    <View
+      style={[
+        styles.tag,
+        solid ? styles.tagSolid : { backgroundColor: withAlpha(ink, 0.13) },
+      ]}
+      accessible
+      accessibilityLabel={label}
+    >
+      {solid ? (
+        <>
+          {reduceTransparency ? null : (
+            <BlurView
+              intensity={30}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: `rgba(0, 0, 0, ${reduceTransparency ? 0.78 : 0.42})`,
+              },
+            ]}
+          />
+        </>
+      ) : null}
       {icon ? (
-        <Icon as={icon} size={13} color={palette.fg} strokeWidth={2.4} />
+        <Icon
+          as={icon}
+          size={13}
+          color={solid ? colors.onStatus : ink}
+          strokeWidth={2.4}
+        />
       ) : null}
       <Text
         variant="caption"
         weight="600"
-        style={{ color: colors[palette.fg] }}
+        numberOfLines={1}
+        // A word on a photo stays white; on a wash it is the page's ink.
+        tone={solid ? "onInk" : "primary"}
       >
         {label}
       </Text>
@@ -118,23 +249,39 @@ export function Badge({ label, tone = "neutral", icon }: BadgeProps) {
   );
 }
 
+/** The older name for `StatusTag`. */
+export function Badge(props: StatusTagProps) {
+  return <StatusTag {...props} />;
+}
+
 const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    minHeight: 40,
-    paddingHorizontal: space.md - 4,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
-  badge: {
+  count: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countText: { fontSize: 12, lineHeight: 16 },
+  tag: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    gap: 4,
-    paddingHorizontal: space.sm,
-    paddingVertical: 3,
+    gap: 5,
+    height: 26,
+    paddingHorizontal: space.sm + 2,
     borderRadius: radius.pill,
+    overflow: "hidden",
+  },
+  tagSolid: {
+    borderWidth: 0.75,
+    borderColor: "rgba(255, 255, 255, 0.22)",
   },
 });

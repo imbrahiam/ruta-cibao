@@ -7,7 +7,10 @@ import { type ConfigPlugin, withEntitlementsPlist } from "expo/config-plugins";
  * One codebase, three installable variants that can live side by side on a
  * phone: a development client, the internal preview, and the store build.
  * Each has its own identifier and URL scheme so a session, a deep link or a
- * push token can never cross from one to another.
+ * push token can never cross from one to another. The development and
+ * production identifiers and schemes are the ones the native apps shipped
+ * (`apps/ios/project.yml`, the Android Gradle `applicationId`), so an install
+ * of this app updates the native one in place and keeps its signing key.
  */
 const VARIANTS = {
   development: {
@@ -38,14 +41,45 @@ function variant(): Variant {
 /** Permission prompts are user-facing text, so they come from the catalogue. */
 const permissions = es.permissions;
 
-const withoutPushEntitlement: ConfigPlugin = (config) =>
+/** What the app collects, and whether it is linked to the account (App Store privacy). */
+const COLLECTED_DATA: [kind: string, linked: boolean][] = [
+  ["PhoneNumber", true],
+  ["EmailAddress", true],
+  ["Name", true],
+  ["PreciseLocation", false],
+  ["PhotosorVideos", true],
+  ["OtherUserContent", true],
+];
+
+/** Capabilities a free (personal) Apple team cannot sign. */
+const withoutPersonalTeamEntitlements: ConfigPlugin = (config) =>
   withEntitlementsPlist(config, (mod) => {
     delete mod.modResults["aps-environment"];
+    delete mod.modResults["com.apple.developer.associated-domains"];
     return mod;
   });
 
+/**
+ * The host whose `/s/...` and `/contributions` links open the app: the build's
+ * own API origin when it is public https. A development build points at
+ * localhost and claims no web links.
+ */
+function linkHost(variantName: Variant): string | null {
+  if (variantName === "development") return null;
+  try {
+    const url = new URL(
+      process.env.EXPO_PUBLIC_API_ORIGIN ?? "https://rutacibao.app",
+    );
+    return url.protocol === "https:" ? url.host : null;
+  } catch {
+    return null;
+  }
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const current = VARIANTS[variant()];
+  const variantName = variant();
+  const current = VARIANTS[variantName];
+  const host = linkHost(variantName);
   const provider =
     process.env.EXPO_PUBLIC_MAP_PROVIDER === "apple" ? "apple" : "google";
 
@@ -93,11 +127,38 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         : {}),
       supportsTablet: false,
       config: { usesNonExemptEncryption: false },
+      // Universal links need the web to serve `/.well-known/apple-app-site-association`.
+      ...(host ? { associatedDomains: [`applinks:${host}`] } : {}),
+      privacyManifests: {
+        NSPrivacyTracking: false,
+        NSPrivacyTrackingDomains: [],
+        NSPrivacyAccessedAPITypes: [
+          {
+            NSPrivacyAccessedAPIType:
+              "NSPrivacyAccessedAPICategoryUserDefaults",
+            NSPrivacyAccessedAPITypeReasons: ["CA92.1"],
+          },
+        ],
+        NSPrivacyCollectedDataTypes: COLLECTED_DATA.map(([kind, linked]) => ({
+          NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${kind}`,
+          NSPrivacyCollectedDataTypeLinked: linked,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: [
+            "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+          ],
+        })),
+      },
       infoPlist: {
+        CFBundleDevelopmentRegion: "es",
+        // `remote-notification` wakes the app for pushes; `processing` lets
+        // the outbox send while the app is closed.
+        UIBackgroundModes: ["remote-notification", "processing"],
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
         CADisableMinimumFrameDurationOnPhone: true,
         NSLocationWhenInUseUsageDescription: permissions.location,
         NSCameraUsageDescription: permissions.camera,
         NSPhotoLibraryUsageDescription: permissions.photos,
+        NSContactsUsageDescription: permissions.contacts,
       },
     },
     android: {
@@ -107,11 +168,41 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: "./assets/images/android-icon-foreground.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
+      // So a restored backup never brings a session back to another phone.
+      allowBackup: false,
+      // Firebase config for FCM, from an env path (an EAS file variable); the
+      // real file is never committed. Without it the build installs fine and
+      // push is simply unavailable. One file lists every variant's package.
+      ...(process.env.GOOGLE_SERVICES_JSON
+        ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+        : {}),
       permissions: [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.READ_CONTACTS",
         "android.permission.CAMERA",
       ],
+      // The app only reads contacts, to pick people to invite.
+      blockedPermissions: ["android.permission.WRITE_CONTACTS"],
+      // Verified app links need the web to serve `/.well-known/assetlinks.json`.
+      ...(host
+        ? {
+            intentFilters: [
+              {
+                action: "VIEW",
+                autoVerify: true,
+                data: [
+                  { scheme: "https", host, pathPrefix: "/s/" },
+                  { scheme: "https", host, path: "/contributions" },
+                ],
+                category: ["BROWSABLE", "DEFAULT"],
+              },
+            ],
+          }
+        : {}),
       predictiveBackGestureEnabled: true,
     },
     plugins: [
@@ -137,7 +228,20 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           microphonePermission: false,
         },
       ],
-      ["expo-notifications", { color: "#000000", defaultChannel: "default" }],
+      ["expo-contacts", { contactsPermission: permissions.contacts }],
+      [
+        "expo-notifications",
+        {
+          color: BRAND_COLORS.pine,
+          // The channel the server's FCM payload names (`channel_id`).
+          defaultChannel: "notifications",
+          enableBackgroundRemoteNotifications: true,
+          // Development builds register with the APNs sandbox.
+          mode: variantName === "development" ? "development" : "production",
+        },
+      ],
+      "expo-background-task",
+      ["expo-build-properties", { ios: { deploymentTarget: "16.4" } }],
       [
         "expo-splash-screen",
         {
@@ -146,7 +250,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           backgroundColor: "#FFFFFF",
           dark: {
             image: "./assets/images/splash-icon.png",
-            backgroundColor: "#000000",
+            backgroundColor: "#FFFFFF",
           },
         },
       ],
@@ -166,10 +270,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
     },
   };
-  // A free (personal) Apple team cannot sign the Push Notifications
-  // capability, so a local device build on one drops it; push simply stays
-  // unavailable on that build.
+  // A free (personal) Apple team cannot sign the Push Notifications or
+  // Associated Domains capabilities, so a local device build on one drops
+  // them; push and universal links stay unavailable on that build.
   return process.env.APPLE_PERSONAL_TEAM === "1"
-    ? withoutPushEntitlement(expo)
+    ? withoutPersonalTeamEntitlements(expo)
     : expo;
 };

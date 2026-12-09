@@ -1,64 +1,105 @@
-import type { LucideIcon } from "lucide-react-native";
+import { CircleAlert, type LucideIcon, WifiOff } from "lucide-react-native";
 import { type DimensionValue, StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
-import { Button } from "./button";
+import { useTranslations } from "use-intl";
+import { BrandMark } from "./brand";
+import { PillButton } from "./button";
 import { Icon } from "./icon";
 import { Text } from "./text";
 import { radius, space, useTheme } from "./theme";
 
-export type EmptyStateProps = {
-  icon: LucideIcon;
+export type StateViewProps = {
+  /** The state's thin glyph. Without one the brand mark stands in. */
+  icon?: LucideIcon;
   title: string;
+  /** One line of why. */
   body?: string;
+  /** The one next step, as a real button. */
   action?: { label: string; onPress: () => void };
+  /** The page's main way forward (signing in): filled instead of outlined. */
+  prominent?: boolean;
+  /** A failure reads in danger ink. */
   tone?: "neutral" | "danger";
+  testID?: string;
 };
 
-/** What a screen says when there is nothing, or when something failed. */
-export function EmptyState({
+/**
+ * Empty, offline or failed: one thin glyph, a title, a line of why and one
+ * next step. Fills the space it is given and centres itself.
+ */
+export function StateView({
   icon,
   title,
   body,
   action,
+  prominent = false,
   tone = "neutral",
-}: EmptyStateProps) {
-  const { colors } = useTheme();
+  testID,
+}: StateViewProps) {
   return (
-    <View style={styles.empty} accessible accessibilityRole="summary">
-      <View
-        style={[
-          styles.emptyIcon,
-          {
-            backgroundColor:
-              tone === "danger" ? colors.dangerSoft : colors.accentSoft,
-          },
-        ]}
-      >
+    <View
+      style={styles.state}
+      accessible
+      accessibilityRole="summary"
+      testID={testID}
+    >
+      {icon ? (
         <Icon
           as={icon}
-          size={26}
-          color={tone === "danger" ? "dangerInk" : "accent"}
+          size={32}
+          strokeWidth={1.5}
+          color={tone === "danger" ? "dangerInk" : "textTertiary"}
         />
-      </View>
-      <Text variant="title3" align="center">
-        {title}
-      </Text>
-      {body ? (
-        <Text tone="secondary" align="center" style={styles.emptyBody}>
-          {body}
+      ) : (
+        <BrandMark size={44} />
+      )}
+      <View style={styles.copy}>
+        <Text variant="title" align="center">
+          {title}
         </Text>
-      ) : null}
+        {body ? (
+          <Text tone="tertiary" align="center">
+            {body}
+          </Text>
+        ) : null}
+      </View>
       {action ? (
-        <View style={styles.emptyAction}>
-          <Button
+        <View style={prominent ? styles.prominent : styles.outlined}>
+          <PillButton
             label={action.label}
             onPress={action.onPress}
-            variant="secondary"
-            size="md"
+            kind={prominent ? "ink" : "outline"}
+            compact={!prominent}
+            fill={prominent}
           />
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** The older name for `StateView`. */
+export const EmptyState = StateView;
+
+/**
+ * A failed load. Offline reads differently from a failure: another glyph, the
+ * catalogue's offline wording, and the same single way forward, retry.
+ */
+export function ErrorStateView({
+  offline = false,
+  onRetry,
+}: {
+  offline?: boolean;
+  onRetry: () => void;
+}) {
+  const t = useTranslations("common");
+  return (
+    <StateView
+      icon={offline ? WifiOff : CircleAlert}
+      title={offline ? t("offline") : t("errorTitle")}
+      body={offline ? t("offlineBody") : undefined}
+      action={{ label: t("retry"), onPress: onRetry }}
+    />
   );
 }
 
@@ -69,56 +110,95 @@ export type SkeletonProps = {
 };
 
 /**
- * Placeholder while content loads, shaped like what is coming. A slow breathe,
- * not a sweeping shimmer; static when the system asks for reduced motion.
+ * Placeholder while content loads, shaped like what is coming: a quiet slab
+ * with a soft highlight sweeping across. Static when the system asks for
+ * reduced motion. Hidden from screen readers; the screen announces loading.
  */
 export function Skeleton({
   width = "100%",
   height = 16,
   rounded = radius.sm,
 }: SkeletonProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const reduced = useReducedMotion();
+  const sheen =
+    scheme === "dark"
+      ? "rgba(255, 255, 255, 0.07)"
+      : "rgba(255, 255, 255, 0.6)";
   return (
-    <Animated.View
+    <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[
-        {
-          width,
-          height,
-          borderRadius: rounded,
-          backgroundColor: colors.fill,
-        },
-        reduced
-          ? null
-          : {
-              animationName: { from: { opacity: 1 }, to: { opacity: 0.55 } },
-              animationDuration: "900ms",
+      style={{
+        width,
+        height,
+        borderRadius: rounded,
+        backgroundColor: colors.line,
+        overflow: "hidden",
+      }}
+    >
+      {reduced ? null : (
+        <Animated.View
+          style={[
+            styles.sheen,
+            {
+              experimental_backgroundImage: `linear-gradient(90deg, rgba(255,255,255,0), ${sheen}, rgba(255,255,255,0))`,
+              animationName: {
+                from: { transform: [{ translateX: "-100%" }] },
+                to: { transform: [{ translateX: "270%" }] },
+              },
+              animationDuration: "1300ms",
               animationIterationCount: "infinite",
-              animationDirection: "alternate",
               animationTimingFunction: "ease-in-out",
             },
-      ]}
-    />
+          ]}
+        />
+      )}
+    </View>
+  );
+}
+
+/**
+ * A run of text in a loading layout, with the real line height around the
+ * bar so the content that replaces it does not shift the page.
+ */
+export function SkeletonLine({
+  width = "60%",
+  lineHeight = 22,
+  barHeight = 13,
+}: {
+  width?: DimensionValue;
+  lineHeight?: number;
+  barHeight?: number;
+}) {
+  return (
+    <View style={{ height: lineHeight, justifyContent: "center" }}>
+      <Skeleton width={width} height={barHeight} rounded={barHeight / 2} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: {
-    alignItems: "center",
-    paddingHorizontal: space.xl,
-    paddingVertical: space.xxl,
-    gap: space.sm,
-  },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  state: {
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: space.sm,
+    padding: space.xl,
+    gap: 14,
   },
-  emptyBody: { maxWidth: 320 },
-  emptyAction: { marginTop: space.md },
+  copy: { gap: 6, alignItems: "center", maxWidth: 320 },
+  prominent: {
+    alignSelf: "stretch",
+    maxWidth: 300,
+    width: "100%",
+    marginTop: 6,
+  },
+  outlined: { marginTop: 4 },
+  sheen: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: "40%",
+  },
 });

@@ -1,13 +1,19 @@
 import { formatPhone } from "@ruta/shared/phone";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { signInErrorKey } from "@/features/auth/errors";
-import { closeSignIn } from "@/features/auth/session";
+import {
+  markCodeSpent,
+  requestCode,
+  type SignInMethod,
+  useCodeState,
+} from "@/features/auth/code-requests";
+import { type SignInErrorKey, signInErrorKey } from "@/features/auth/errors";
+import { closeSignIn, needsName } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
@@ -19,29 +25,20 @@ import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-const RESEND_SECONDS = 60;
-
 export default function VerifyScreen() {
   const t = useTranslations("signIn");
   const tc = useTranslations("common");
-  const defaultName = useTranslations("auth")("defaultDisplayName");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { method, destination } = useLocalSearchParams<{
-    method: "phone" | "email";
+    method: SignInMethod;
     destination: string;
   }>();
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SignInErrorKey | null>(null);
   const [verifying, setVerifying] = useState(false);
-  const [wait, setWait] = useState(RESEND_SECONDS);
-
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = setTimeout(() => setWait((seconds) => seconds - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
+  const { waitSeconds: wait } = useCodeState(method, destination);
 
   const shown =
     method === "phone" ? `+1 ${formatPhone(destination)}` : destination;
@@ -61,36 +58,32 @@ export default function VerifyScreen() {
       if (result.error) {
         haptic("medium");
         setCode("");
-        setError(t(signInErrorKey(result.error)));
+        const reason = signInErrorKey(result.error);
+        // A spent code frees the address to ask for a new one.
+        if (reason === "codeExpired" || reason === "tooManyAttempts") {
+          markCodeSpent(method, destination);
+        }
+        setError(reason);
         return;
       }
+      markCodeSpent(method, destination);
       await queryClient.invalidateQueries();
       toast.show({ title: t("welcome") });
+      // A new account has a blank name; the app does not go on until it has one.
       const me = await api.me.get().catch(() => null);
-      const needsProfile =
-        me?.kind === "member" &&
-        me.municipalityId === null &&
-        (me.displayName ?? "").startsWith(`${defaultName} `);
-      if (needsProfile) {
+      if (me && needsName(me)) {
         router.replace("/sign-in/profile");
         return;
       }
       closeSignIn();
     },
-    [destination, method, t, toast, defaultName],
+    [destination, method, t, toast],
   );
 
   const resend = async () => {
     setError(null);
-    const result =
-      method === "phone"
-        ? await authClient.phoneNumber.sendOtp({ phoneNumber: destination })
-        : await authClient.emailOtp.sendVerificationOtp({
-            email: destination,
-            type: "sign-in",
-          });
-    if (result.error) return setError(t(signInErrorKey(result.error)));
-    setWait(RESEND_SECONDS);
+    const result = await requestCode(method, destination);
+    if (!result.ok) return setError(result.error);
     toast.show({ title: t("resent"), tone: "info" });
   };
 
@@ -141,14 +134,14 @@ export default function VerifyScreen() {
             if (next.length === 6 && !verifying) verify(next);
           }}
         />
-        {error ? (
+        {error && !(error === "rateLimited" && wait === 0) ? (
           <Text
             tone="danger"
             variant="subhead"
             align="center"
             accessibilityLiveRegion="assertive"
           >
-            {error}
+            {t(error)}
           </Text>
         ) : null}
 

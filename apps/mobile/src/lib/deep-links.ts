@@ -1,0 +1,75 @@
+import { type AppTarget, parseAppTarget } from "@ruta/shared/app-target";
+import { useSyncExternalStore } from "react";
+import { APP_SCHEME, LINK_HOSTS } from "./config";
+
+/** A link the app has accepted and not yet shown. */
+export type PendingLink = { id: number; target: AppTarget };
+
+let serial = 0;
+let pending: PendingLink | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Reads a link, a path or a notification `href` into a target, with the same
+ * rules as the native `AppTarget.parse`: a bare path, `<scheme>://s/...`, or an
+ * https/http URL on one of this build's own hosts. Anything else is not ours.
+ */
+export function parseIncomingLink(href: string): AppTarget | null {
+  const schemePrefix = `${APP_SCHEME}://`;
+  if (href.startsWith(schemePrefix)) {
+    if (/[?#\\\s]/.test(href)) return null;
+    return parseAppTarget(`/${href.slice(schemePrefix.length)}`);
+  }
+  if (/^https?:\/\//i.test(href)) {
+    try {
+      if (!LINK_HOSTS.includes(new URL(href).host)) return null;
+    } catch {
+      return null;
+    }
+  }
+  return parseAppTarget(href);
+}
+
+/**
+ * Accepts a link as the one pending target. Every accepted opening gets a new
+ * id, so the same URL twice still navigates. Returns whether it was accepted.
+ */
+export function acceptLink(href: string | null | undefined): boolean {
+  const target = href ? parseIncomingLink(href) : null;
+  if (!target) return false;
+  pending = { id: ++serial, target };
+  emit();
+  return true;
+}
+
+/** Marks a pending link as shown; a newer one that arrived meanwhile stays. */
+export function consumeLink(id: number): void {
+  if (pending?.id !== id) return;
+  pending = null;
+  emit();
+}
+
+/** The link waiting to be shown, if any. The router consumes it once. */
+export function usePendingLink(): PendingLink | null {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => pending,
+    () => null,
+  );
+}
+
+/**
+ * For `src/app/+native-intent.tsx`: routes every link the system hands the app
+ * (cold start included) through the pending store, then lands on the root so
+ * expo-router does not also navigate to it.
+ */
+export function redirectSystemLink(path: string): string {
+  return acceptLink(path) ? "/" : path;
+}

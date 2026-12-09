@@ -1,35 +1,35 @@
 import { File, Paths } from "expo-file-system";
-import { applyTheme, DEFAULT_THEME, THEMES, type ThemeId } from "@/ui/theme";
+import { type AppearanceChoice, applyAppearance } from "@/ui/theme";
 
 /**
- * Which theme the person picked, kept in the app's documents so it survives
- * restarts. `applyTheme` rewrites the live tokens and re-renders everything
- * that reads them through `useTheme`.
+ * Whether the person follows the system or forces light or dark, kept in the
+ * app's documents so it survives restarts. `applyAppearance` overrides the
+ * app's colour scheme and re-renders everything that reads the theme.
  */
-const file = new File(Paths.document, "theme.json");
+const file = new File(Paths.document, "appearance.json");
 
-function isThemeId(value: unknown): value is ThemeId {
-  return typeof value === "string" && value in THEMES;
+function isChoice(value: unknown): value is AppearanceChoice {
+  return value === "system" || value === "light" || value === "dark";
 }
 
 /** Reads the saved choice and applies it; call once before the first render. */
-export async function loadTheme(): Promise<void> {
-  let id: ThemeId = DEFAULT_THEME;
+export async function loadAppearance(): Promise<void> {
+  let choice: AppearanceChoice = "system";
   try {
     if (file.exists) {
-      const saved = JSON.parse(await file.text())?.theme;
-      if (isThemeId(saved)) id = saved;
+      const saved = JSON.parse(await file.text())?.appearance;
+      if (isChoice(saved)) choice = saved;
     }
   } catch {
-    // expected: an unreadable file falls back to the default theme.
+    // expected: an unreadable file falls back to following the system.
   }
-  applyTheme(id);
+  applyAppearance(choice);
 }
 
-export function setTheme(id: ThemeId): void {
-  applyTheme(id);
+export function setAppearance(choice: AppearanceChoice): void {
+  applyAppearance(choice);
   try {
-    file.write(JSON.stringify({ theme: id }));
+    file.write(JSON.stringify({ appearance: choice }));
   } catch {
     // expected: the switch applies for this session without persisting.
   }

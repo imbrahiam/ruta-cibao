@@ -20,6 +20,7 @@ import {
   Lightbulb,
   type LucideIcon,
   MapPin,
+  MessagesSquare,
   Mountain,
   OctagonX,
   Pill,
@@ -31,6 +32,7 @@ import {
   Trash2,
   Trees,
   TriangleAlert,
+  Trophy,
   Utensils,
   Waves,
   Wheat,
@@ -41,8 +43,9 @@ import { type Palette, useTheme } from "./theme";
 
 /**
  * Category icons are data: an official picks one in the admin panel and it is
- * stored by its Lucide name. This is the set the admin can choose from; an
- * unknown name falls back to a pin rather than to nothing.
+ * stored by its Lucide name. This is the set the admin can choose from (the 38
+ * `categoryIconNames` of the contract); an unknown name falls back to a pin
+ * rather than to nothing.
  */
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   bed: Bed,
@@ -65,6 +68,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   leaf: Leaf,
   lightbulb: Lightbulb,
   "map-pin": MapPin,
+  "messages-square": MessagesSquare,
   mountain: Mountain,
   "octagon-x": OctagonX,
   pill: Pill,
@@ -76,6 +80,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "trash-2": Trash2,
   trees: Trees,
   "triangle-alert": TriangleAlert,
+  trophy: Trophy,
   utensils: Utensils,
   waves: Waves,
   wheat: Wheat,
@@ -92,6 +97,8 @@ export type IconProps = {
   size?: number;
   color?: keyof Palette | (string & {});
   strokeWidth?: number;
+  /** Solid glyph, as on category badges and the rank emblems. */
+  fill?: string;
 };
 
 /** Decorative by default: the label next to it is what a screen reader hears. */
@@ -100,13 +107,18 @@ export function Icon({
   size = 20,
   color = "text",
   strokeWidth = 2,
+  fill,
 }: IconProps) {
   const { colors } = useTheme();
-  const resolved = color in colors ? colors[color as keyof Palette] : color;
+  // A glyph in "accent" is pine on a surface, so it takes the ink that stays
+  // legible in dark mode; the fill colour is for backgrounds.
+  const key = color === "accent" ? "accentInk" : color;
+  const resolved = key in colors ? colors[key as keyof Palette] : key;
   return (
     <Glyph
       size={size}
       color={resolved}
+      fill={fill}
       strokeWidth={strokeWidth}
       accessibilityElementsHidden
       importantForAccessibility="no"

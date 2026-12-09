@@ -12,6 +12,9 @@ export const API_ORIGIN = (
 /** The URL scheme of the running variant (`rutacibao`, `rutacibao-dev`, …). */
 export const APP_SCHEME = String(Constants.expoConfig?.scheme ?? "rutacibao");
 
+/** What the server lists in `trustedOrigins` for this build: `<scheme>://`. */
+export const APP_ORIGIN = `${APP_SCHEME}://`;
+
 export const APP_VARIANT = String(
   Constants.expoConfig?.extra?.variant ?? "development",
 );
@@ -22,3 +25,22 @@ export const APP_VARIANT = String(
  */
 export const MAP_PROVIDER: "google" | "apple" =
   process.env.EXPO_PUBLIC_MAP_PROVIDER === "apple" ? "apple" : "google";
+
+/** The public web origin people share links to. */
+const PUBLIC_ORIGIN = "https://rutacibao.app";
+
+/**
+ * Where share links point. Production and demo builds share their own origin,
+ * so a link from the demo opens the demo; a development build points at the
+ * public site because `localhost` means nothing to the person receiving it.
+ */
+export const SHARE_ORIGIN =
+  APP_VARIANT === "production" || APP_VARIANT === "preview"
+    ? API_ORIGIN
+    : PUBLIC_ORIGIN;
+
+/** Hosts whose `/s/...` and `/contributions` links this build opens. */
+export const LINK_HOSTS: readonly string[] = [
+  new URL(API_ORIGIN).host,
+  new URL(PUBLIC_ORIGIN).host,
+];

@@ -1,7 +1,7 @@
-import { formatPhoneInput, normalizePhone } from "@ruta/shared/phone";
+import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
-import { X } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { Clock, X } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   KeyboardAwareScrollView,
@@ -9,8 +9,14 @@ import {
 } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { signInErrorKey } from "@/features/auth/errors";
-import { authClient } from "@/lib/auth";
+import {
+  requestCode,
+  type SignInMethod,
+  useCodeState,
+} from "@/features/auth/code-requests";
+import type { SignInErrorKey } from "@/features/auth/errors";
+import { usePhoneInput } from "@/features/auth/phone-input";
+import { dropWantedAction } from "@/features/auth/session";
 import { BrandMark } from "@/ui/brand";
 import { Button } from "@/ui/button";
 import { Field, type TextInputHandle } from "@/ui/field";
@@ -19,54 +25,63 @@ import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
-type Method = "phone" | "email";
-
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /** Height of the sticky send button bar above the keyboard. */
-const FOOTER = 72;
+const FOOTER = 96;
 
 export default function SignInScreen() {
   const t = useTranslations("signIn");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [method, setMethod] = useState<Method>("phone");
-  const [phone, setPhone] = useState("");
+  const [method, setMethod] = useState<SignInMethod>("email");
+  const phone = usePhoneInput();
   const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    SignInErrorKey | "phoneInvalid" | "emailInvalid" | null
+  >(null);
   const [sending, setSending] = useState(false);
   const input = useRef<TextInputHandle>(null);
 
-  const send = async () => {
-    setError(null);
-    if (method === "phone") {
-      const e164 = normalizePhone(phone);
-      if (!e164) return setError(t("phoneInvalid"));
-      setSending(true);
-      const result = await authClient.phoneNumber.sendOtp({
-        phoneNumber: e164,
-      });
-      setSending(false);
-      if (result.error) return setError(t(signInErrorKey(result.error)));
-      router.push({
-        pathname: "/sign-in/verify",
-        params: { method, destination: e164 },
-      });
-      return;
-    }
-    const address = email.trim().toLowerCase();
-    if (!EMAIL.test(address)) return setError(t("emailInvalid"));
-    setSending(true);
-    const result = await authClient.emailOtp.sendVerificationOtp({
-      email: address,
-      type: "sign-in",
-    });
-    setSending(false);
-    if (result.error) return setError(t(signInErrorKey(result.error)));
+  // The address the field currently holds, once it is complete.
+  const address =
+    method === "phone"
+      ? normalizePhone(phone.value)
+      : EMAIL.test(email.trim())
+        ? email.trim().toLowerCase()
+        : null;
+  const { waitSeconds, codeLive } = useCodeState(method, address ?? "");
+
+  // The rate-limit message goes away when its wait ends.
+  useEffect(() => {
+    if (error === "rateLimited" && waitSeconds === 0) setError(null);
+  }, [error, waitSeconds]);
+
+  const goToCode = (destination: string) =>
     router.push({
       pathname: "/sign-in/verify",
-      params: { method, destination: address },
+      params: { method, destination },
     });
+
+  const send = async () => {
+    setError(null);
+    if (!address) {
+      return setError(method === "phone" ? "phoneInvalid" : "emailInvalid");
+    }
+    // A code already sent is still good: go back to it without a new request.
+    if (codeLive) return goToCode(address);
+    if (waitSeconds > 0) return;
+    setSending(true);
+    const result = await requestCode(method, address);
+    setSending(false);
+    if (!result.ok) return setError(result.error);
+    goToCode(address);
   };
+
+  const wait =
+    waitSeconds > 60
+      ? t("waitMinutes", { minutes: Math.ceil(waitSeconds / 60) })
+      : t("waitSeconds", { seconds: waitSeconds });
+  const errorText = error ? t(error) : undefined;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -74,7 +89,10 @@ export default function SignInScreen() {
         <IconButton
           icon={X}
           label={t("close")}
-          onPress={() => router.back()}
+          onPress={() => {
+            dropWantedAction();
+            router.back();
+          }}
           haptic="none"
         />
       </View>
@@ -98,7 +116,7 @@ export default function SignInScreen() {
           </Text>
         </View>
 
-        <Segmented<Method>
+        <Segmented<SignInMethod>
           accessibilityLabel={t("methodLabel")}
           value={method}
           onChange={(next) => {
@@ -107,8 +125,8 @@ export default function SignInScreen() {
             requestAnimationFrame(() => input.current?.focus());
           }}
           options={[
-            { value: "phone", label: t("phone") },
             { value: "email", label: t("email") },
+            { value: "phone", label: t("phone") },
           ]}
         />
 
@@ -119,11 +137,13 @@ export default function SignInScreen() {
             testID="sign-in-phone"
             label={t("phoneLabel")}
             helper={t("phoneHelper")}
-            error={error ?? undefined}
+            error={errorText}
             prefix="+1"
             placeholder={t("phonePlaceholder")}
-            value={phone}
-            onChangeText={(text) => setPhone(formatPhoneInput(text))}
+            value={phone.value}
+            selection={phone.selection}
+            onChangeText={phone.onChangeText}
+            onSelectionChange={phone.onSelectionChange}
             keyboardType="phone-pad"
             textContentType="telephoneNumber"
             autoComplete="tel-national"
@@ -136,7 +156,7 @@ export default function SignInScreen() {
             ref={input}
             testID="sign-in-email"
             label={t("emailLabel")}
-            error={error ?? undefined}
+            error={errorText}
             placeholder={t("emailPlaceholder")}
             value={email}
             onChangeText={setEmail}
@@ -165,14 +185,20 @@ export default function SignInScreen() {
             },
           ]}
         >
+          {waitSeconds > 0 ? (
+            <View style={styles.wait} accessibilityLiveRegion="polite">
+              <Clock size={18} color={colors.textTertiary} />
+              <Text variant="subhead" tone="tertiary" tabular>
+                {wait}
+              </Text>
+            </View>
+          ) : null}
           <Button
             testID="sign-in-send"
-            label={t("sendCode")}
+            label={codeLive ? t("useSentCode") : t("sendCode")}
             onPress={send}
             loading={sending}
-            disabled={
-              method === "phone" ? phone.length < 12 : email.trim().length < 5
-            }
+            disabled={!address || (waitSeconds > 0 && !codeLive)}
             block
           />
         </View>
@@ -190,5 +216,6 @@ const styles = StyleSheet.create({
     paddingBottom: FOOTER + space.xl,
   },
   heading: { gap: space.sm },
-  footer: { paddingHorizontal: space.lg, paddingTop: space.sm },
+  footer: { paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm },
+  wait: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

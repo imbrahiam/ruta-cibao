@@ -1,16 +1,19 @@
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { useReduceTransparency } from "./a11y";
 import { Icon } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import {
   floating,
+  motion,
   type Palette,
   radius,
   raised,
   space,
-  TOUCH,
   useTheme,
+  withAlpha,
 } from "./theme";
 
 export type CardProps = {
@@ -23,7 +26,7 @@ export type CardProps = {
   testID?: string;
 };
 
-/** Content on paper: white surface, hairline ring, the faintest lift. */
+/** Content on paper: a card surface with a hairline, no lift. */
 export function Card({
   children,
   onPress,
@@ -55,7 +58,7 @@ export function Card({
     <PressableScale
       testID={testID}
       onPress={onPress}
-      scaleTo={0.985}
+      scaleTo={motion.cardPressScale}
       haptic="none"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -67,12 +70,27 @@ export function Card({
   );
 }
 
+/** The smallest touch target of an icon button; a smaller disc keeps this reach. */
+const TARGET = 44;
+
+export type IconButtonVariant =
+  /** A quiet slab in the content. */
+  | "plain"
+  /** A white disc with a shadow, for controls over the map. */
+  | "floating"
+  /** The ways out (close, back): Liquid Glass on iOS 26, a floating disc elsewhere. */
+  | "glass"
+  | "filled"
+  | "tinted"
+  /** A plain white line glyph on the brand header, no disc. */
+  | "onBrand";
+
 export type IconButtonProps = {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
-  /** `glass` floats over the map; `plain` sits in content; `filled` is the accent. */
-  variant?: "glass" | "plain" | "filled" | "tinted";
+  variant?: IconButtonVariant;
+  /** Diameter of the visible disc; the touch target stays at least 44. */
   size?: number;
   iconColor?: keyof Palette;
   haptic?: Haptic;
@@ -81,13 +99,22 @@ export type IconButtonProps = {
   testID?: string;
 };
 
-/** A round, labelled control. The label is what VoiceOver says. */
+let glassAvailable: boolean | null = null;
+function hasLiquidGlass(): boolean {
+  glassAvailable ??= isLiquidGlassAvailable();
+  return glassAvailable;
+}
+
+/**
+ * A round, labelled control. The label is what VoiceOver says. One component
+ * for every icon button in the app: only the variant changes.
+ */
 export function IconButton({
   icon,
   label,
   onPress,
   variant = "plain",
-  size = TOUCH,
+  size = TARGET,
   iconColor,
   haptic = "light",
   selected,
@@ -95,18 +122,29 @@ export function IconButton({
   testID,
 }: IconButtonProps) {
   const { colors, scheme } = useTheme();
-  const glyphSize = Math.round(size * 0.44);
+  const reduceTransparency = useReduceTransparency();
+  const onBrand = variant === "onBrand";
+  const glyphSize = onBrand ? 22 : Math.round(size * 0.42);
   const color =
     iconColor ??
     (variant === "filled"
       ? "onAccent"
       : variant === "tinted"
         ? "accent"
-        : "text");
-  const base: StyleProp<ViewStyle> = [
-    styles.round,
-    { width: size, height: size, borderRadius: size / 2 },
-  ];
+        : onBrand
+          ? "onStatus"
+          : "text");
+  const disc = {
+    width: size,
+    height: size,
+    borderRadius: size / 2,
+  } as const;
+  const glass = variant === "glass" && hasLiquidGlass() && !reduceTransparency;
+  const lifted = variant === "floating" || (variant === "glass" && !glass);
+
+  const content = (
+    <Icon as={icon} size={glyphSize} color={color} strokeWidth={2} />
+  );
 
   return (
     <PressableScale
@@ -114,23 +152,39 @@ export function IconButton({
       onPress={onPress}
       disabled={disabled}
       haptic={haptic}
-      hitSlop={size < TOUCH ? (TOUCH - size) / 2 : 0}
+      hitSlop={size < TARGET ? Math.ceil((TARGET - size) / 2) : 0}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
       style={[
-        base,
-        variant === "glass" && [
+        styles.round,
+        disc,
+        lifted && [
           floating(scheme),
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
+          {
+            backgroundColor: colors.card,
+            borderColor: withAlpha(colors.text, 0.07),
+            borderWidth: StyleSheet.hairlineWidth * 2,
+          },
         ],
-        variant === "plain" && { backgroundColor: colors.fill },
+        variant === "plain" && { backgroundColor: colors.paper2 },
         variant === "filled" && { backgroundColor: colors.accent },
-        variant === "tinted" && { backgroundColor: colors.accentSoft },
+        variant === "tinted" && { backgroundColor: colors.brandSoft },
         disabled && { opacity: 0.45 },
       ]}
     >
-      <Icon as={icon} size={glyphSize} color={color} />
+      {glass ? (
+        <GlassView
+          isInteractive
+          colorScheme={scheme}
+          glassEffectStyle="regular"
+          style={[styles.round, disc]}
+        >
+          {content}
+        </GlassView>
+      ) : (
+        content
+      )}
     </PressableScale>
   );
 }
@@ -144,8 +198,5 @@ const styles = StyleSheet.create({
   round: {
     alignItems: "center",
     justifyContent: "center",
-    overflow: "visible",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "transparent",
   },
 });

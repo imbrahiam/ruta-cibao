@@ -1,92 +1,52 @@
 import { ChevronRight, type LucideIcon } from "lucide-react-native";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "./icon";
-import { PressableScale } from "./pressable";
+import { type BadgeTone, StatusTag } from "./tags";
 import { Text } from "./text";
-import { radius, space, TOUCH, useTheme } from "./theme";
+import { radius, space, useTheme } from "./theme";
 
-export type ListSectionProps = {
-  title?: string;
-  footer?: string;
-  children: ReactNode;
-};
-
-/** An inset grouped section, the way Settings lays out rows. */
-export function ListSection({ title, footer, children }: ListSectionProps) {
-  const { colors } = useTheme();
-  const rows = Children.toArray(children).filter(isValidElement<ListRowProps>);
-  return (
-    <View style={styles.section}>
-      {title ? (
-        <Text
-          variant="footnote"
-          tone="secondary"
-          style={styles.sectionTitle}
-          accessibilityRole="header"
-        >
-          {title}
-        </Text>
-      ) : null}
-      <View
-        style={[
-          styles.group,
-          { backgroundColor: colors.groupedRow, borderColor: colors.hairline },
-        ]}
-      >
-        {rows.map((row, index) => (
-          <Fragment key={row.key ?? index}>
-            {index > 0 ? (
-              <View
-                style={[
-                  styles.separator,
-                  {
-                    backgroundColor: colors.separator,
-                    marginStart: row.props.icon
-                      ? space.md + 24 + (space.md - 4)
-                      : space.md,
-                  },
-                ]}
-              />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
-      </View>
-      {footer ? (
-        <Text variant="footnote" tone="tertiary" style={styles.footer}>
-          {footer}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-export type ListRowProps = {
+export type RowProps = {
   title: string;
   subtitle?: string;
+  /** The current value, quiet, before the chevron. */
   value?: string;
+  /** A value that reads as a chip (a status, a count's word), instead of plain text. */
+  chip?: { label: string; tone?: BadgeTone; icon?: LucideIcon };
+  /** A count in a pine pill (unread, pending). Hidden at zero. */
+  badge?: number;
   icon?: LucideIcon;
   onPress?: () => void;
   destructive?: boolean;
-  /** A trailing control (switch, badge) instead of the chevron. */
+  /** Where it leads; default is on whenever the row is pressable. */
+  chevron?: boolean;
+  /** A trailing control (switch) instead of the chevron. */
   accessory?: ReactNode;
   accessibilityHint?: string;
   testID?: string;
 };
 
-export function ListRow({
+/**
+ * One line of a group: a thin glyph, a title, an optional value or chip and
+ * where it leads. A pressed row tints to `paper3`.
+ */
+export function Row({
   title,
   subtitle,
   value,
+  chip,
+  badge,
   icon,
   onPress,
   destructive,
+  chevron,
   accessory,
   accessibilityHint,
   testID,
-}: ListRowProps) {
+}: RowProps) {
   const { colors } = useTheme();
+  const showChevron = chevron ?? (!!onPress && !destructive);
+
   const body = (
     <View style={styles.row}>
       {icon ? (
@@ -94,6 +54,7 @@ export function ListRow({
           <Icon
             as={icon}
             size={20}
+            strokeWidth={1.75}
             color={destructive ? colors.danger : colors.text}
           />
         </View>
@@ -101,19 +62,33 @@ export function ListRow({
       <View style={styles.rowText}>
         <Text tone={destructive ? "danger" : "primary"}>{title}</Text>
         {subtitle ? (
-          <Text variant="footnote" tone="tertiary">
+          <Text variant="callout" tone="tertiary">
             {subtitle}
           </Text>
         ) : null}
       </View>
-      {value ? (
-        <Text tone="tertiary" numberOfLines={1} style={styles.value}>
+      {badge && badge > 0 ? (
+        <View style={[styles.badge, { backgroundColor: colors.accent }]}>
+          <Text tabular weight="600" style={{ color: colors.onAccent }}>
+            {badge > 99 ? "99+" : badge}
+          </Text>
+        </View>
+      ) : null}
+      {chip ? (
+        <StatusTag label={chip.label} tone={chip.tone} icon={chip.icon} />
+      ) : value ? (
+        <Text
+          variant="callout"
+          tone="tertiary"
+          numberOfLines={1}
+          style={styles.value}
+        >
           {value}
         </Text>
       ) : null}
       {accessory ??
-        (onPress && !destructive ? (
-          <Icon as={ChevronRight} size={18} color="textDisabled" />
+        (showChevron ? (
+          <Icon as={ChevronRight} size={16} color="textDisabled" />
         ) : null)}
     </View>
   );
@@ -121,14 +96,13 @@ export function ListRow({
   if (!onPress) {
     // A row with a control (a switch) must not be one accessibility element,
     // or VoiceOver reads the label and can never reach the switch inside it.
-    // The label goes on the text instead; the control stays focusable.
-    if (accessory) {
-      return <View testID={testID}>{body}</View>;
-    }
+    if (accessory) return <View testID={testID}>{body}</View>;
     return (
       <View
         accessible
-        accessibilityLabel={[title, subtitle, value].filter(Boolean).join(", ")}
+        accessibilityLabel={[title, subtitle, chip?.label ?? value]
+          .filter(Boolean)
+          .join(", ")}
         testID={testID}
       >
         {body}
@@ -136,46 +110,111 @@ export function ListRow({
     );
   }
   return (
-    <PressableScale
+    <Pressable
       testID={testID}
       onPress={onPress}
-      scaleTo={0.985}
       accessibilityRole="button"
-      accessibilityLabel={[title, value].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, chip?.label ?? value]
+        .filter(Boolean)
+        .join(", ")}
       accessibilityHint={accessibilityHint}
+      style={({ pressed }) => ({
+        backgroundColor: pressed ? colors.paper3 : "transparent",
+      })}
     >
       {body}
-    </PressableScale>
+    </Pressable>
   );
 }
 
+/** Rows that belong together, on one quiet slab with a hairline between them. */
+export function RowGroup({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  const rows = Children.toArray(children).filter(isValidElement<RowProps>);
+  return (
+    <View style={[styles.group, { backgroundColor: colors.paper2 }]}>
+      {rows.map((row, index) => (
+        <Fragment key={row.key ?? index}>
+          {index > 0 ? (
+            <View
+              style={[
+                styles.separator,
+                {
+                  backgroundColor: colors.line,
+                  marginStart: row.props.icon ? 14 + 24 + 14 : 14,
+                },
+              ]}
+            />
+          ) : null}
+          {row}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+export type ListSectionProps = {
+  title?: string;
+  footer?: string;
+  children: ReactNode;
+};
+
+/** A titled `RowGroup` with an optional footnote, the way Settings lays out rows. */
+export function ListSection({ title, footer, children }: ListSectionProps) {
+  return (
+    <View style={styles.section}>
+      {title ? (
+        <Text
+          variant="label"
+          tone="secondary"
+          style={styles.sectionTitle}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
+      ) : null}
+      <RowGroup>{children}</RowGroup>
+      {footer ? (
+        <Text variant="callout" tone="tertiary" style={styles.footer}>
+          {footer}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The older names for `Row`. */
+export const ListRow = Row;
+export type ListRowProps = RowProps;
+
 const styles = StyleSheet.create({
   section: { gap: space.sm },
-  sectionTitle: { paddingHorizontal: space.md },
+  sectionTitle: { paddingHorizontal: 14 },
   group: {
     borderRadius: radius.card,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-  },
-  footer: { paddingHorizontal: space.md },
+  separator: { height: StyleSheet.hairlineWidth },
+  footer: { paddingHorizontal: 14 },
   row: {
-    minHeight: TOUCH + 4,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm + 2,
+    minHeight: 56,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: space.md - 4,
+    gap: 14,
   },
-  /** Leading icons are plain glyphs in ink, aligned on one column. */
-  iconSlot: {
-    width: 24,
+  /** Leading glyphs are thin, in ink, aligned on one column. */
+  iconSlot: { width: 24, alignItems: "center", justifyContent: "center" },
+  rowText: { flex: 1, gap: 2 },
+  value: { maxWidth: "45%" },
+  badge: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 8,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
-  rowText: { flex: 1, gap: 2 },
-  value: { maxWidth: "45%" },
 });

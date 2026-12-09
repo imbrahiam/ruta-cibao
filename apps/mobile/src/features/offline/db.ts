@@ -47,8 +47,24 @@ async function applySchema(db: SQLite.SQLiteDatabase): Promise<void> {
     "PRAGMA user_version",
   );
   const currentVersion = row?.user_version ?? 0;
-  if (currentVersion >= 1) return;
 
+  if (currentVersion < 1) await createVersionOne(db);
+  if (currentVersion < 2) {
+    // Backoff, the id a created place or case already has, and the photos
+    // kept with a queued entry. `ALTER` keeps what is already queued.
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        ALTER TABLE offline_outbox ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE offline_outbox ADD COLUMN created_id TEXT;
+        ALTER TABLE offline_outbox ADD COLUMN created_slug TEXT;
+        ALTER TABLE offline_outbox ADD COLUMN photos_json TEXT;
+        PRAGMA user_version = 2;
+      `);
+    });
+  }
+}
+
+async function createVersionOne(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS offline_meta (

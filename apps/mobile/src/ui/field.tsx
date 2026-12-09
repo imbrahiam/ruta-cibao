@@ -1,6 +1,8 @@
+import { X } from "lucide-react-native";
 import {
   type ComponentRef,
   forwardRef,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -12,6 +14,8 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
+import { useTranslations } from "use-intl";
+import { Icon } from "./icon";
 import { Text } from "./text";
 import { radius, space, type, useTheme } from "./theme";
 
@@ -27,16 +31,34 @@ export type FieldProps = Omit<TextInputProps, "style"> & {
 };
 
 /**
- * A labelled text input. 17pt text so iOS never zooms; the label is always
+ * A labelled text input on the card surface with a hairline that sharpens
+ * into a pine focus ring while typing, and an inline clear button on
+ * single-line inputs. 16pt text so iOS never zooms; the label is always
  * visible (never a placeholder standing in for it); errors are text, not just
  * a red border.
  */
 export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
-  { label, helper, error, prefix, onFocus, onBlur, multiline, ...input },
+  {
+    label,
+    helper,
+    error,
+    prefix,
+    onFocus,
+    onBlur,
+    onChangeText,
+    multiline,
+    ...input
+  },
   ref,
 ) {
   const { colors } = useTheme();
+  const tc = useTranslations("common");
   const [focused, setFocused] = useState(false);
+  const inner = useRef<TextInputHandle>(null);
+  useImperativeHandle(ref, () => inner.current as TextInputHandle, []);
+  const [typed, setTyped] = useState(input.defaultValue ?? "");
+  const text = input.value ?? typed;
+  const clearable = !multiline && focused && text.length > 0;
   const textContentType =
     input.textContentType ??
     (input.keyboardType === "phone-pad"
@@ -58,12 +80,12 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   const border = error
     ? colors.danger
     : focused
-      ? colors.accent
-      : colors.separator;
+      ? colors.accentInk
+      : colors.line;
 
   return (
     <View style={styles.wrap}>
-      <Text variant="subhead" weight="600" tone="secondary">
+      <Text variant="label" tone="secondary">
         {label}
       </Text>
       <View
@@ -71,9 +93,9 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           styles.box,
           multiline && styles.multiline,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: colors.card,
             borderColor: border,
-            borderWidth: focused || error ? 1.5 : StyleSheet.hairlineWidth * 2,
+            borderWidth: focused || error ? 1.75 : 1,
           },
         ]}
       >
@@ -83,16 +105,19 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           </Text>
         ) : null}
         <TextInput
-          ref={ref}
-          clearButtonMode={multiline ? "never" : "while-editing"}
+          ref={inner}
           {...input}
+          onChangeText={(value) => {
+            setTyped(value);
+            onChangeText?.(value);
+          }}
           textContentType={textContentType}
           autoComplete={autoComplete}
           multiline={multiline}
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}
           placeholderTextColor={colors.textTertiary}
-          selectionColor={colors.accent}
+          selectionColor={colors.accentInk}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -108,6 +133,21 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             { color: colors.text },
           ]}
         />
+        {clearable ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tc("close")}
+            hitSlop={8}
+            onPress={() => {
+              inner.current?.clear();
+              setTyped("");
+              onChangeText?.("");
+            }}
+            style={[styles.clear, { backgroundColor: colors.textDisabled }]}
+          >
+            <Icon as={X} size={14} color="onStatus" strokeWidth={2.6} />
+          </Pressable>
+        ) : null}
       </View>
       {error ? (
         <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
@@ -168,12 +208,12 @@ export function OtpInput({
             style={[
               styles.otpCell,
               {
-                backgroundColor: colors.surface,
+                backgroundColor: colors.card,
                 borderColor: error
                   ? colors.danger
                   : active
-                    ? colors.accent
-                    : colors.separator,
+                    ? colors.accentInk
+                    : colors.line,
                 borderWidth: active || error ? 2 : 1,
                 transform: [{ scale: active ? 1.04 : 1 }],
               },
@@ -221,6 +261,13 @@ const styles = StyleSheet.create({
   multiline: { alignItems: "flex-start", paddingVertical: space.sm + 4 },
   prefix: { paddingRight: space.xs },
   input: { flex: 1, paddingVertical: space.sm + 4 },
+  clear: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   inputMultiline: {
     minHeight: 96,
     textAlignVertical: "top",

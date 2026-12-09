@@ -15,18 +15,20 @@ export type TextTone =
   | "success"
   | "warning"
   | "onAccent"
-  | "onPine";
+  | "onPine"
+  | "onInk";
 
 const TONE: Record<TextTone, keyof Palette> = {
   primary: "text",
   secondary: "textSecondary",
   tertiary: "textTertiary",
-  accent: "accent",
+  accent: "accentInk",
   danger: "dangerInk",
   success: "successInk",
   warning: "warningInk",
   onAccent: "onAccent",
   onPine: "onPine",
+  onInk: "onAccent",
 };
 
 export type TextProps = Omit<NativeTextProps, "style"> & {
@@ -36,6 +38,7 @@ export type TextProps = Omit<NativeTextProps, "style"> & {
   align?: TextStyle["textAlign"];
   /** Tabular figures, for counts and times that change in place. */
   tabular?: boolean;
+  /** Kept for old call sites; labels are sentence case, so avoid it. */
   uppercase?: boolean;
   style?: NativeTextProps["style"];
   children?: ReactNode;

@@ -49,7 +49,63 @@ export function SheetHeader({
   );
 }
 
+/**
+ * A sheet or pushed form's top row: a centred title with the way out at the
+ * trailing edge. When the sheet has its own main action (send a reply), that
+ * takes the trailing edge and the way out moves to the leading one, as in the
+ * system's compose sheets.
+ */
+export function SheetBar({
+  title,
+  onClose = () => router.back(),
+  action,
+}: {
+  title: string;
+  onClose?: () => void;
+  action?: ReactNode;
+}) {
+  const tc = useTranslations("common");
+  const close = (
+    <IconButton
+      icon={X}
+      label={tc("close")}
+      onPress={onClose}
+      variant="glass"
+    />
+  );
+  return (
+    <View style={styles.bar}>
+      <Text
+        variant="bodyStrong"
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={styles.barTitle}
+      >
+        {title}
+      </Text>
+      <View style={styles.barRow} pointerEvents="box-none">
+        {action ? close : <View />}
+        {action ?? close}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  bar: {
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    minHeight: 64,
+  },
+  barTitle: { textAlign: "center", marginHorizontal: 56 },
+  barRow: {
+    ...StyleSheet.absoluteFill,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.md - 4 },
   text: { flex: 1, gap: 2, paddingTop: 2 },
 });

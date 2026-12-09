@@ -4,7 +4,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { API_ORIGIN } from "@/lib/config";
 import { CategoryBadge } from "./category-badge";
 import { categoryIcon, Icon } from "./icon";
-import { useTheme } from "./theme";
+import { badgeColors, pinTone, useTheme } from "./theme";
 
 /**
  * A place's picture: its own photo, or Google's for places that exist there,
@@ -34,18 +34,17 @@ export function PlaceThumb({
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const missing = !uri || failedUri === uri;
   const tile = size > 64;
-  const tint = color && /^#[0-9a-f]{6}$/i.test(color) ? color : null;
+  const look =
+    color && /^#[0-9a-f]{6}$/i.test(color)
+      ? badgeColors(pinTone(color), scheme)
+      : null;
   return (
     <View
       style={[
         styles.frame,
         { width: size, height: size, borderRadius: Math.min(16, size / 4) },
         missing && tile
-          ? {
-              backgroundColor: tint
-                ? `${tint}${scheme === "dark" ? "33" : "1F"}`
-                : colors.fill,
-            }
+          ? { backgroundColor: look?.wash ?? colors.paper3 }
           : null,
         style,
       ]}
@@ -55,7 +54,7 @@ export function PlaceThumb({
           <Icon
             as={categoryIcon(icon)}
             size={Math.round(size * 0.28)}
-            color={tint ?? colors.textSecondary}
+            color={look?.ink ?? colors.textSecondary}
           />
         ) : (
           <CategoryBadge icon={icon} color={color} size={size} />

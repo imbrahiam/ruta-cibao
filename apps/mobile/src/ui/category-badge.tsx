@@ -1,41 +1,96 @@
+import type { LucideIcon } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { categoryIcon, Icon } from "./icon";
-import { useTheme } from "./theme";
+import { badgeColors, pinTone, useTheme } from "./theme";
+
+const HEX = /^#[0-9a-f]{6}$/i;
 
 /**
- * A category's glyph in a round tile. With the category's colour (taxonomy
- * data an admin edits), the tile is a soft wash of it and the glyph is the
- * colour itself, matching the pin on the map; `inverse` makes it solid with a
- * white glyph, for the thing that is selected. Without a colour it falls back
- * to the neutral grey tile.
+ * A category's glyph in its own tone on a soft wash of that tone: one
+ * component for chips, rows, tiles and shelf titles, so a kind looks the same
+ * everywhere. The admin's colour folds onto the nearest pin tone (`pinTone`)
+ * so it matches the map pin. Without a colour it is a neutral tile.
+ *
+ * - `inverse`: solid tone with a white glyph, for the thing that is selected.
+ * - `onBrand`: a white tile, for the green header where a wash disappears.
  */
 export function CategoryBadge({
   icon,
   color,
   size = 40,
   inverse = false,
+  onBrand = false,
 }: {
   icon: string | null | undefined;
   color?: string | null;
   size?: number;
   inverse?: boolean;
+  onBrand?: boolean;
 }) {
   const { colors, scheme } = useTheme();
-  const tint = color && /^#[0-9a-f]{6}$/i.test(color) ? color : null;
-  const background = tint
-    ? inverse
-      ? tint
-      : `${tint}${scheme === "dark" ? "33" : "1F"}`
+  const tone = color && HEX.test(color) ? pinTone(color) : null;
+  const look = tone ? badgeColors(tone, onBrand ? "light" : scheme) : null;
+  const background = onBrand
+    ? "rgba(255, 255, 255, 0.94)"
     : inverse
-      ? colors.accent
-      : colors.fill;
-  const glyph = tint
-    ? inverse
-      ? colors.onStatus
-      : tint
-    : inverse
-      ? colors.onAccent
-      : colors.text;
+      ? (tone ?? colors.accent)
+      : (look?.wash ?? colors.paper3);
+  const glyph = inverse
+    ? colors.onStatus
+    : onBrand
+      ? (tone ?? colors.accent)
+      : (look?.ink ?? colors.textSecondary);
+  return (
+    <View
+      style={[
+        styles.badge,
+        {
+          width: size,
+          height: size,
+          borderRadius: size * 0.3,
+          backgroundColor: background,
+        },
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Icon
+        as={categoryIcon(icon)}
+        size={Math.round(size * 0.52)}
+        color={glyph}
+        strokeWidth={2.25}
+      />
+    </View>
+  );
+}
+
+/**
+ * A glyph on a round soft disc: the leading tile of a list row. Quiet by
+ * default; `tint="brand"` is the soft green for rows that are the app's own;
+ * a hex `tint` is a category's own colour with a white glyph, as on its pin.
+ * Pass `tone` instead to wash the disc with a category colour.
+ */
+export function GlyphDisc({
+  icon,
+  size = 40,
+  tint = "neutral",
+  tone,
+}: {
+  icon: LucideIcon;
+  size?: number;
+  tint?: "neutral" | "brand" | (string & {});
+  tone?: string | null;
+}) {
+  const { colors, scheme } = useTheme();
+  const solid = tint !== "neutral" && tint !== "brand";
+  const kind =
+    tone && HEX.test(tone) ? badgeColors(pinTone(tone), scheme) : null;
+  const fill = solid
+    ? tint
+    : (kind?.wash ?? (tint === "brand" ? colors.brandSoft : colors.paper2));
+  const ink = solid
+    ? colors.onStatus
+    : (kind?.ink ?? (tint === "brand" ? colors.brandDeep : colors.text));
   return (
     <View
       style={[
@@ -44,15 +99,13 @@ export function CategoryBadge({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: background,
+          backgroundColor: fill,
         },
       ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     >
-      <Icon
-        as={categoryIcon(icon)}
-        size={Math.round(size * 0.45)}
-        color={glyph}
-      />
+      <Icon as={icon} size={Math.round(size * 0.44)} color={ink} />
     </View>
   );
 }

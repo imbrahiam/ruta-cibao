@@ -6,10 +6,16 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import Animated from "react-native-reanimated";
-import { curve } from "./theme";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import { curve, motion } from "./theme";
 
-export type Haptic = "selection" | "light" | "medium" | "success" | "none";
+export type Haptic =
+  | "selection"
+  | "light"
+  | "medium"
+  | "success"
+  | "error"
+  | "none";
 
 export function haptic(kind: Haptic) {
   switch (kind) {
@@ -23,6 +29,8 @@ export function haptic(kind: Haptic) {
       return Haptics.notificationAsync(
         Haptics.NotificationFeedbackType.Success,
       );
+    case "error":
+      return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     case "none":
       return undefined;
   }
@@ -32,21 +40,22 @@ export type PressableScaleProps = Omit<PressableProps, "style" | "children"> & {
   style?: StyleProp<ViewStyle>;
   /** Applied to the outer touch area, e.g. flex sizing in a row. */
   containerStyle?: StyleProp<ViewStyle>;
-  /** How far it presses in. 0.97 for buttons, 0.985 for large cards. */
+  /** How far it presses in. 0.96 for pills and chips, 0.985 for large cards. */
   scaleTo?: number;
   haptic?: Haptic;
   children: ReactNode;
 };
 
 /**
- * Every tappable thing. Feedback lands on press-in (120 ms, 3%), the action on
+ * Every tappable thing. Feedback lands on press-in (120 ms, 4%), the action on
  * release; a finger that drifts a little does not cancel. No animation runs per
- * frame: two state changes per press drive a native style transition.
+ * frame: two state changes per press drive a native style transition. With
+ * reduced motion it dims instead of scaling.
  */
 export function PressableScale({
   style,
   containerStyle,
-  scaleTo = 0.97,
+  scaleTo = motion.pressScale,
   haptic: hapticKind = "none",
   onPressIn,
   onPressOut,
@@ -56,6 +65,8 @@ export function PressableScale({
   ...rest
 }: PressableScaleProps) {
   const [pressed, setPressed] = useState(false);
+  const reduced = useReducedMotion();
+  const down = pressed && !disabled;
 
   return (
     <Pressable
@@ -80,10 +91,11 @@ export function PressableScale({
         style={[
           style,
           {
-            transitionProperty: "transform",
+            transitionProperty: ["transform", "opacity"],
             transitionDuration: 120,
             transitionTimingFunction: curve.out,
-            transform: [{ scale: pressed && !disabled ? scaleTo : 1 }],
+            transform: [{ scale: down && !reduced ? scaleTo : 1 }],
+            ...(down && reduced ? { opacity: 0.72 } : null),
           },
         ]}
       >

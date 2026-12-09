@@ -1323,7 +1323,13 @@
   },
   "appearance": {
     "title": "Apariencia",
-    "systemFootnote": "El modo claro u oscuro sigue la configuración de tu dispositivo.",
+    "systemFootnote": "Elige cómo se ve la app. Con «Automático» sigue la configuración de tu teléfono.",
+    "system": "Automático",
+    "systemBody": "Cambia con el teléfono",
+    "light": "Claro",
+    "lightBody": "Fondo blanco siempre",
+    "dark": "Oscuro",
+    "darkBody": "Fondo oscuro siempre",
     "previewAction": "Ir",
     "suave": {
       "name": "Suave",

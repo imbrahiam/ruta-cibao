@@ -2,10 +2,13 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback } from "react";
-import { unregisterPush } from "@/features/notifications/push";
+import {
+  forgetPushRegistration,
+  unregisterPush,
+} from "@/features/notifications/push";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api, orpc } from "@/lib/api";
-import { authClient } from "@/lib/auth";
+import { authClient, clearStoredSession, onSessionExpired } from "@/lib/auth";
 import { queryClient as defaultQueryClient } from "@/lib/query";
 
 /** The last answer to `me.get`, so a member without signal stays a member. */
@@ -46,19 +49,48 @@ export function useMe() {
   };
 }
 
+/** A member whose display name is still blank must name themselves first. */
+export function needsName(me: ReturnType<typeof useMe>["me"]): boolean {
+  return me?.kind === "member" && (me.displayName ?? "").trim() === "";
+}
+
+/** What a signed-out person wanted to do; run once sign-in ends with an account. */
+let wanted: (() => void) | null = null;
+
 /**
- * Runs `action` for a member; otherwise opens sign-in. The screen stays where
- * it is, so whatever was typed survives the detour.
+ * Runs `action` for a member; otherwise opens sign-in and remembers the wish.
+ * When sign-in closes with an account the action runs once, so the form the
+ * person tapped opens; closed without one, the wish is dropped. The screen
+ * stays where it is, so whatever was typed survives the detour.
  */
 export function useMemberAction() {
   const { signedIn } = useMe();
   return useCallback(
     (action: () => void) => {
-      if (signedIn) action();
-      else router.push("/sign-in");
+      if (signedIn) {
+        action();
+        return;
+      }
+      wanted = action;
+      router.push("/sign-in");
     },
     [signedIn],
   );
+}
+
+/** Sign-in was dismissed on purpose: forget what the person wanted. */
+export function dropWantedAction() {
+  wanted = null;
+}
+
+/** Called when the sign-in modal has closed: resume the wish or drop it. */
+export function finishSignIn(client: QueryClient = defaultQueryClient) {
+  const action = wanted;
+  wanted = null;
+  const viewer = client.getQueryData(orpc.me.get.queryKey());
+  if (action && viewer?.kind === "member" && !needsName(viewer)) {
+    setTimeout(action, 150);
+  }
 }
 
 /** Leaves the sign-in modal, wherever in its steps the person is. */
@@ -67,9 +99,17 @@ export function closeSignIn() {
   router.back();
 }
 
+// The server rejected the stored session: every screen goes signed out at once.
+onSessionExpired(() => {
+  SecureStore.deleteItemAsync(LAST_VIEWER_KEY).catch(() => undefined); // expected: the key may already be absent.
+  forgetPushRegistration();
+  void defaultQueryClient.resetQueries();
+});
+
 /**
  * Unbinds native push while the session cookie is still valid, signs out of
- * Better Auth, and resets TanStack Query observers so no private data lingers.
+ * Better Auth, clears the local session whatever the server said, and resets
+ * TanStack Query observers so no private data lingers.
  */
 export async function signOutLocally(
   client: QueryClient = defaultQueryClient,
@@ -77,6 +117,7 @@ export async function signOutLocally(
   try {
     await unregisterPush().catch(() => undefined); // expected: a remote unregister must not block sign-out.
     await authClient.signOut().catch(() => undefined); // expected: local sign-out completes even if the request fails.
+    await clearStoredSession();
     await SecureStore.deleteItemAsync(LAST_VIEWER_KEY).catch(() => undefined); // expected: the key may already be absent.
   } finally {
     await client.resetQueries();

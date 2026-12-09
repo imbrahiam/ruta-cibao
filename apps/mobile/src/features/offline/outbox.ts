@@ -11,17 +11,22 @@ import {
   submitPlaceInput,
   submitRouteInput,
 } from "@ruta/contracts";
-import { type ApiClient, createApiClient } from "@ruta/contracts/client";
+import type { ApiClient } from "@ruta/contracts/client";
 import * as Network from "expo-network";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { z } from "zod";
 import { useMe } from "@/features/auth/session";
-import { api, orpc } from "@/lib/api";
-import { authClient } from "@/lib/auth";
-import { API_ORIGIN } from "@/lib/config";
+import { api, createSessionApiClient, orpc } from "@/lib/api";
 import { queryClient } from "@/lib/query";
 import { getOfflineDb, withOfflineWrite } from "./db";
+import {
+  discardPhotos,
+  type OutboxPhoto,
+  type PhotoInput,
+  persistPhotos,
+  uploadQueuedPhoto,
+} from "./outbox-photos";
 
 export const OUTBOX_PROCEDURES = [
   "places.submit",
@@ -53,6 +58,12 @@ export type OutboxItem = {
   blocked: boolean;
   lastError: string | null;
   errorReason: string | null;
+  /** Earliest time the next automatic attempt may run (epoch ms). */
+  nextAttemptAt: number;
+  /** Set once the place or case exists, so a retry only sends the photos. */
+  createdId: string | null;
+  createdSlug: string | null;
+  photos: OutboxPhoto[];
 };
 
 export type FlushResult = {
@@ -74,6 +85,10 @@ type OutboxRow = {
   blocked: number;
   last_error: string | null;
   error_reason: string | null;
+  next_attempt_at: number;
+  created_id: string | null;
+  created_slug: string | null;
+  photos_json: string | null;
 };
 
 /**
@@ -90,6 +105,8 @@ const PERMANENT_ERRORS: Record<string, true> = {
   DUPLICATE_REPORT: true,
   MUNICIPALITY_MISMATCH: true,
 };
+/** How often the app, while open, looks for queued items that are due. */
+const SYNC_LOOP_MS = 30_000;
 /** Server traffic report TTL is 6 hours (`TRAFFIC_REPORT_TTL_MINUTES = 360`). */
 const TRAFFIC_TTL_MS = 6 * 60 * 60 * 1_000;
 
@@ -138,7 +155,26 @@ function rowToItem(row: OutboxRow): OutboxItem | null {
     blocked: row.blocked !== 0,
     lastError: row.last_error,
     errorReason: row.error_reason,
+    nextAttemptAt: row.next_attempt_at,
+    createdId: row.created_id,
+    createdSlug: row.created_slug,
+    photos: parsePhotos(row.photos_json),
   };
+}
+
+function parsePhotos(json: string | null): OutboxPhoto[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? (parsed as OutboxPhoto[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** `min(1 h, 5 s * 2^attempts)`: the wait before the next automatic attempt. */
+export function backoffMs(attempts: number): number {
+  return Math.min(3_600_000, 5_000 * 2 ** Math.min(attempts, 20));
 }
 
 /** Reloads all outbox rows from SQLite into the reactive store. */
@@ -146,7 +182,8 @@ export async function refreshOutboxState(): Promise<OutboxItem[]> {
   const db = await getOfflineDb();
   const rows = await db.getAllAsync<OutboxRow>(
     `SELECT request_id, user_id, procedure, title, payload_json, observed_at,
-            created_at, attempts, blocked, last_error, error_reason
+            created_at, attempts, blocked, last_error, error_reason,
+            next_attempt_at, created_id, created_slug, photos_json
      FROM offline_outbox
      ORDER BY created_at ASC`,
   );
@@ -232,6 +269,8 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
   procedure: P;
   input: OutboxInputMap[P];
   title?: string;
+  /** Photos for a place or a consultation; they are copied and sent with it. */
+  photos?: readonly PhotoInput[];
 }): Promise<OutboxItem> {
   const { requestId, title, observedAt, validated } = validateOutboxPayload(
     params.procedure,
@@ -239,6 +278,12 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
   );
   const displayTitle = params.title?.trim() || title;
   const now = Date.now();
+  // Persisted before any request, photo bytes included.
+  const photos =
+    params.procedure === "places.submit" ||
+    params.procedure === "consultations.open"
+      ? await persistPhotos(requestId, params.photos ?? [])
+      : [];
 
   await withOfflineWrite(async (db) => {
     const existing = await db.getFirstAsync<{ user_id: string }>(
@@ -251,7 +296,8 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
     if (existing) {
       await db.runAsync(
         `UPDATE offline_outbox
-         SET title = ?, payload_json = ?, blocked = 0, last_error = NULL, error_reason = NULL
+         SET title = ?, payload_json = ?, blocked = 0, last_error = NULL,
+             error_reason = NULL, next_attempt_at = 0
          WHERE request_id = ? AND user_id = ?`,
         [displayTitle, JSON.stringify(validated), requestId, params.userId],
       );
@@ -259,8 +305,9 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
       await db.runAsync(
         `INSERT INTO offline_outbox (
           request_id, user_id, procedure, title, payload_json, observed_at,
-          created_at, attempts, blocked, last_error, error_reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL)`,
+          created_at, attempts, blocked, last_error, error_reason,
+          next_attempt_at, photos_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, 0, ?)`,
         [
           requestId,
           params.userId,
@@ -269,6 +316,7 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
           JSON.stringify(validated),
           observedAt,
           now,
+          photos.length ? JSON.stringify(photos) : null,
         ],
       );
     }
@@ -290,21 +338,16 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
       blocked: false,
       lastError: null,
       errorReason: null,
+      nextAttemptAt: 0,
+      createdId: null,
+      createdSlug: null,
+      photos,
     }
   );
 }
 
 function createExpectedUserClient(userId: string): ApiClient {
-  return createApiClient({
-    origin: API_ORIGIN,
-    headers: async (): Promise<Record<string, string>> => {
-      const cookie = await authClient.getCookie();
-      return {
-        ...(cookie ? { cookie } : {}),
-        "x-expected-user-id": userId,
-      };
-    },
-  });
+  return createSessionApiClient(() => ({ "x-expected-user-id": userId }));
 }
 
 async function sendQueuedItem(
@@ -313,15 +356,30 @@ async function sendQueuedItem(
 ): Promise<void> {
   switch (item.procedure) {
     case "places.submit":
-      await client.places.submit(submitPlaceInput.parse(item.payload));
+    case "consultations.open": {
+      // Create first, remember what was made, then send each photo; a failure
+      // midway resumes with the photos that are left instead of creating twice.
+      let { createdId } = item;
+      if (!createdId) {
+        const created =
+          item.procedure === "places.submit"
+            ? await client.places.submit(submitPlaceInput.parse(item.payload))
+            : await client.consultations.open(
+                openConsultationInput.parse(item.payload),
+              );
+        createdId = created.id;
+        await saveCreated(item, created.id, created.slug);
+      }
+      const kind =
+        item.procedure === "places.submit" ? "place" : "consultation";
+      for (const photo of item.photos) {
+        await uploadQueuedPhoto(client, kind, item.requestId, createdId, photo);
+        await dropDeliveredPhoto(item, photo);
+      }
       return;
+    }
     case "traffic.report":
       await client.traffic.report(reportTrafficInput.parse(item.payload));
-      return;
-    case "consultations.open":
-      await client.consultations.open(
-        openConsultationInput.parse(item.payload),
-      );
       return;
     case "places.report":
       await client.places.report(reportPlaceInput.parse(item.payload));
@@ -330,6 +388,41 @@ async function sendQueuedItem(
       await client.routes.submit(submitRouteInput.parse(item.payload));
       return;
   }
+}
+
+async function saveCreated(
+  item: OutboxItem,
+  id: string,
+  slug: string,
+): Promise<void> {
+  await withOfflineWrite(async (db) => {
+    await db.runAsync(
+      `UPDATE offline_outbox SET created_id = ?, created_slug = ?
+       WHERE request_id = ? AND user_id = ?`,
+      [id, slug, item.requestId, item.userId],
+    );
+  });
+  item.createdId = id;
+  item.createdSlug = slug;
+}
+
+async function dropDeliveredPhoto(
+  item: OutboxItem,
+  photo: OutboxPhoto,
+): Promise<void> {
+  item.photos = item.photos.filter((p) => p.requestId !== photo.requestId);
+  await withOfflineWrite(async (db) => {
+    await db.runAsync(
+      `UPDATE offline_outbox SET photos_json = ?
+       WHERE request_id = ? AND user_id = ?`,
+      [
+        item.photos.length ? JSON.stringify(item.photos) : null,
+        item.requestId,
+        item.userId,
+      ],
+    );
+  });
+  discardPhotos(item.requestId, photo);
 }
 
 function extractErrorReason(error: unknown, code: string): string {
@@ -409,7 +502,11 @@ export function flushOutbox(expectedUserId?: string): Promise<FlushResult> {
       }
 
       const items = await listOutboxItems(currentUserId);
-      const pending = items.filter((item) => !item.blocked);
+      const now = Date.now();
+      // Items still inside their backoff wait are left for a later pass.
+      const pending = items.filter(
+        (item) => !item.blocked && item.nextAttemptAt <= now,
+      );
       if (pending.length === 0) {
         return result;
       }
@@ -439,6 +536,7 @@ export function flushOutbox(expectedUserId?: string): Promise<FlushResult> {
               [item.requestId, currentUserId],
             );
           });
+          discardPhotos(item.requestId);
           result.sent += 1;
           await refreshOutboxState();
         } catch (error) {
@@ -471,12 +569,22 @@ export function flushOutbox(expectedUserId?: string): Promise<FlushResult> {
               ? "validation_failed"
               : extractErrorReason(error, code);
 
+          const attempts = item.attempts + 1;
           await withOfflineWrite(async (db) => {
             await db.runAsync(
               `UPDATE offline_outbox
-               SET blocked = ?, attempts = attempts + 1, last_error = ?, error_reason = ?
+               SET blocked = ?, attempts = ?, last_error = ?, error_reason = ?,
+                   next_attempt_at = ?
                WHERE request_id = ? AND user_id = ?`,
-              [blocked ? 1 : 0, code, reason, item.requestId, currentUserId],
+              [
+                blocked ? 1 : 0,
+                attempts,
+                code,
+                reason,
+                blocked ? 0 : Date.now() + backoffMs(attempts),
+                item.requestId,
+                currentUserId,
+              ],
             );
           });
           await refreshOutboxState();
@@ -532,13 +640,21 @@ export async function retryOutboxItem(
       await withOfflineWrite(async (db) => {
         await db.runAsync(
           `UPDATE offline_outbox
-           SET blocked = 0, last_error = NULL, error_reason = NULL
+           SET blocked = 0, last_error = NULL, error_reason = NULL, next_attempt_at = 0
            WHERE request_id = ?`,
           [requestId],
         );
       });
       await refreshOutboxState();
     }
+  } else if (userId) {
+    // Retry all: whatever was waiting out a backoff goes now.
+    await withOfflineWrite(async (db) => {
+      await db.runAsync(
+        "UPDATE offline_outbox SET next_attempt_at = 0 WHERE user_id = ? AND blocked = 0",
+        [userId],
+      );
+    });
   }
   return flushOutbox(userId);
 }
@@ -548,6 +664,7 @@ export async function removeOutboxItem(
   requestId: string,
   userId?: string,
 ): Promise<void> {
+  discardPhotos(requestId);
   await withOfflineWrite(async (db) => {
     if (userId) {
       await db.runAsync(
@@ -569,6 +686,15 @@ export async function removeOutboxItem(
  */
 export async function clearOutboxForUser(userId?: string): Promise<void> {
   await withOfflineWrite(async (db) => {
+    const rows = userId
+      ? await db.getAllAsync<{ request_id: string }>(
+          "SELECT request_id FROM offline_outbox WHERE user_id = ?",
+          [userId],
+        )
+      : await db.getAllAsync<{ request_id: string }>(
+          "SELECT request_id FROM offline_outbox",
+        );
+    for (const row of rows) discardPhotos(row.request_id);
     if (userId) {
       await db.runAsync("DELETE FROM offline_outbox WHERE user_id = ?", [
         userId,
@@ -597,6 +723,11 @@ function ensureOutboxWatchers(): void {
       void flushOutbox();
     }
   });
+
+  // Items waiting out a backoff come due while the app is open.
+  setInterval(() => {
+    if (AppState.currentState === "active") void flushOutbox();
+  }, SYNC_LOOP_MS);
 }
 
 /**

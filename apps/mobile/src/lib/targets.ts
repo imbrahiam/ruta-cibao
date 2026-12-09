@@ -6,7 +6,7 @@ import { focusOnMap } from "@/features/map/focus";
 export function canOpenTarget(href: string | null | undefined): boolean {
   if (!href) return false;
   const target = parseAppTarget(href);
-  return target !== null && target.kind !== "report";
+  return target !== null;
 }
 
 /**
@@ -35,7 +35,10 @@ export function openTarget(
       else router.replace("/");
       return true;
     case "report":
-      return false;
+      // A weekly report lives in the staff desk under Account. The desk has
+      // no route of its own yet, so the account tab is the nearest screen.
+      route = "/account";
+      break;
     case "place":
       route = `/place/${target.ref}`;
       break;
