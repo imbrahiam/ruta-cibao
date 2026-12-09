@@ -8,12 +8,14 @@
  * are loaded separately; until then the app asks people which municipality they
  * are in rather than pretending to know where the borders run.
  *
- * The places here are a handful of real, publicly known landmarks — enough to
- * prove the tile pipeline end to end. The full provincial dataset is its own
- * task.
+ * The places here are four real, publicly known landmarks, positioned from
+ * OpenStreetMap. Everything else on the map comes from the open-data imports
+ * (`import-osm-content.ts`, `import-overture-places.ts`) and from residents.
+ * Nothing here is invented: a place that does not exist has no business on a
+ * civic map, not even as a sample.
  */
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { categories, municipalities, placePhotos, places } from "@/db/schema";
 
@@ -282,7 +284,7 @@ const PLACES = [
     name: "Parque Central de Sabaneta",
     description: "Plaza principal del municipio cabecera.",
     address: "Centro de Sabaneta",
-    imageUrl: "/places/parque-sabaneta.webp",
+    imageUrl: null,
     categoryId: "parque",
     municipalityId: "sabaneta",
     location: { x: -71.3418, y: 19.4757 },
@@ -293,7 +295,7 @@ const PLACES = [
     description:
       "Centro de atención de salud para Sabaneta y comunidades cercanas.",
     address: "Sabaneta, Santiago Rodríguez",
-    imageUrl: "/places/hospital-sabaneta.webp",
+    imageUrl: null,
     categoryId: "salud",
     municipalityId: "sabaneta",
     location: { x: -71.3417, y: 19.4785 },
@@ -304,70 +306,36 @@ const PLACES = [
     description:
       "Sede del gobierno municipal y de los servicios del ayuntamiento.",
     address: "Centro de Villa Los Almácigos",
-    imageUrl: "/places/ayuntamiento-almacigos.webp",
+    imageUrl: null,
     categoryId: "gobierno",
     municipalityId: "villa-los-almacigos",
     location: { x: -71.442, y: 19.4088 },
   },
-  // Two businesses, so the claim flow has something real to be demonstrated
-  // against. A business is a place with a `business` category — there is no
-  // separate table — and `business_claims` is what answers "whose is it".
-  {
-    slug: "colmado-la-esquina-sabaneta",
-    name: "Colmado La Esquina",
-    description:
-      "Colmado de barrio con víveres, bebidas frías y servicio de delivery en motor.",
-    address: "Calle Rosa Duarte, Sabaneta",
-    imageUrl: null,
-    categoryId: "colmado",
-    municipalityId: "sabaneta",
-    location: { x: -71.3405, y: 19.4831 },
-  },
-  {
-    slug: "comedor-dona-mercedes-moncion",
-    name: "Comedor Doña Mercedes",
-    description:
-      "Comida criolla al mediodía: sancocho los sábados y plato del día toda la semana.",
-    address: "Frente al parque, Monción",
-    imageUrl: null,
-    categoryId: "comedor",
-    municipalityId: "moncion",
-    location: { x: -71.1497, y: 19.4106 },
-  },
-  {
-    slug: "parada-guaguas-moncion",
-    name: "Parada de guaguas de Monción",
-    description:
-      "Punto de salida del transporte público hacia los municipios cercanos.",
-    address: "Centro de Monción",
-    imageUrl: "/places/parada-moncion.webp",
-    categoryId: "transporte",
-    municipalityId: "moncion",
-    location: { x: -71.151, y: 19.4113 },
-  },
 ] as const;
 
 /**
- * Photos for the seeded places, so the drawer's photo strip and the viewer
- * have more than one image to show before anybody has uploaded anything.
- *
- * A key here is a public path under `public/`, the same convention
- * `places.imageUrl` uses — nothing is in the bucket to sign. The same file
- * repeats under distinct query strings because the key is unique and the
- * strip only needs several photos, not several photographs. Real photos
- * arrive as object keys the moment a citizen uploads one.
+ * Photographs of the seeded places, as public paths under `public/`, the same
+ * convention `places.imageUrl` uses. Credits are in `public/places/CREDITS.md`.
  */
 const PLACE_PHOTOS: Record<string, readonly string[]> = {
-  "presa-de-moncion": [
-    "/places/presa-moncion.webp",
-    "/places/presa-moncion.webp?2",
-    "/places/presa-moncion.webp?3",
-  ],
-  "parque-central-sabaneta": [
-    "/places/parque-sabaneta.webp",
-    "/places/parque-sabaneta.webp?2",
-  ],
+  "presa-de-moncion": ["/places/presa-moncion.webp"],
 };
+
+/**
+ * Sample rows earlier versions of this seed created: two businesses and a bus
+ * stop that do not exist, and pictures that were not photographs of the place.
+ */
+const RETIRED_PLACES = [
+  "colmado-la-esquina-sabaneta",
+  "comedor-dona-mercedes-moncion",
+  "parada-guaguas-moncion",
+];
+const RETIRED_PHOTOS = [
+  "/places/presa-moncion.webp?2",
+  "/places/presa-moncion.webp?3",
+  "/places/parque-sabaneta.webp",
+  "/places/parque-sabaneta.webp?2",
+];
 
 async function main() {
   for (const municipality of MUNICIPALITIES) {
@@ -415,6 +383,16 @@ async function main() {
         },
       });
   }
+
+  // Only rows nobody submitted or claimed: a resident's place with the same slug stays.
+  await db
+    .delete(places)
+    .where(
+      and(inArray(places.slug, RETIRED_PLACES), isNull(places.createdByUserId)),
+    );
+  await db
+    .delete(placePhotos)
+    .where(inArray(placePhotos.storageKey, RETIRED_PHOTOS));
 
   let photoCount = 0;
   for (const [slug, keys] of Object.entries(PLACE_PHOTOS)) {

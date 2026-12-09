@@ -4,7 +4,7 @@
     "source": "OpenStreetMap",
     "license": "Open Data Commons Open Database License (ODbL) 1.0",
     "attribution": "© OpenStreetMap contributors",
-    "retrievedAt": "2026-10-23T15:44:02Z",
+    "retrievedAt": "2026-12-09T00:36:45.266Z",
     "territory": "Provincia Santiago Rodríguez, República Dominicana",
     "municipalities": [
       "sabaneta",
@@ -332,38 +332,6 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -71.156974,
-          19.4119056
-        ]
-      },
-      "properties": {
-        "osmType": "way",
-        "osmId": 1177064543,
-        "name": "Texaco",
-        "categoryId": "colmado",
-        "categoryKind": "business",
-        "municipalityId": "moncion",
-        "municipalityName": "Monción",
-        "address": "Calle Juan Pablo Duarte",
-        "phone": null,
-        "openingHours": null,
-        "website": null,
-        "tags": {
-          "addr:city": "Monción",
-          "addr:street": "Calle Juan Pablo Duarte",
-          "brand": "Texaco",
-          "brand:wikidata": "Q775060",
-          "building": "yes",
-          "name": "Texaco",
-          "shop": "convenience"
-        }
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
           -71.1635629,
           19.4135697
         ]
@@ -647,6 +615,40 @@
           "addr:street": "Calle Colón",
           "amenity": "ice_cream",
           "name": "Helados Splash"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -71.1507034,
+          19.4118103
+        ]
+      },
+      "properties": {
+        "osmType": "node",
+        "osmId": 14354211841,
+        "name": "LaGranParrillada",
+        "categoryId": "comedor",
+        "categoryKind": "business",
+        "municipalityId": "moncion",
+        "municipalityName": "Monción",
+        "address": "Calle 16 de Agosto",
+        "phone": "829-448-9408",
+        "openingHours": "Th-Su 17:00-01:00",
+        "website": "https://sites.google.com/view/lagranparillada/home/menu",
+        "tags": {
+          "addr:city": "Monción",
+          "addr:postcode": "51000",
+          "addr:street": "Calle 16 de Agosto",
+          "amenity": "restaurant",
+          "cuisine": "barbecue;grill",
+          "name": "LaGranParrillada",
+          "opening_hours": "Th-Su 17:00-01:00",
+          "phone": "+1 829-448-9408",
+          "website": "https://sites.google.com/view/lagranparillada/home/menu"
         }
       }
     },
@@ -1427,7 +1429,7 @@
         "municipalityId": "moncion",
         "municipalityName": "Monción",
         "address": "Los Pinos, Cacique, Monción",
-        "phone": "829-344-0250",
+        "phone": "829-344-0250/ 795-1620",
         "openingHours": null,
         "website": null,
         "tags": {

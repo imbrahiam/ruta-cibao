@@ -66,12 +66,17 @@ RUN ln -s /app/apps/web/node_modules /app/scripts/node_modules \
       --outfile=/runtime/src/modules/jobs/worker.js --external=sharp --external=pg-native \
     && bun build apps/web/src/db/migrate.ts --target=bun --minify \
       --outfile=/runtime/apps/web/src/db/migrate.ts --external=pg-native \
-    && bun build scripts/db/seed.ts scripts/db/import-boundaries.ts scripts/db/import-roads.ts scripts/ops/grant-staff.ts scripts/ops/apply-deletion-ledger.ts \
+    && bun build scripts/db/seed.ts scripts/db/import-boundaries.ts scripts/db/import-roads.ts \
+      scripts/db/import-osm-content.ts scripts/db/import-overture-places.ts \
+      scripts/db/import-osm-route.ts scripts/db/import-landmark-routes.ts \
+      scripts/ops/grant-staff.ts scripts/ops/apply-deletion-ledger.ts \
       --target=bun --minify --root=scripts --outdir=/runtime/scripts --external=pg-native \
     && bun run scripts/ops/runtime-notices.ts /runtime/THIRD-PARTY-NOTICES.txt \
     && bun run scripts/ops/prepare-runtime.ts /worker-dependencies sharp \
     && find /migrations/meta -type f ! -name _journal.json -delete \
-    && for script in db/seed db/import-boundaries db/import-roads ops/grant-staff ops/apply-deletion-ledger; do \
+    && for script in db/seed db/import-boundaries db/import-roads db/import-osm-content \
+         db/import-overture-places db/import-osm-route db/import-landmark-routes \
+         ops/grant-staff ops/apply-deletion-ledger; do \
          mv "/runtime/scripts/$script.js" "/runtime/scripts/$script.ts"; \
        done
 
@@ -83,6 +88,7 @@ COPY --from=runtime-build /runtime/apps/web/src/db/migrate.ts ./apps/web/src/db/
 COPY --from=runtime-build /runtime/apps/web/src/db/migrate.ts ./src/db/migrate.ts
 COPY --from=runtime-build /runtime/scripts ./scripts
 COPY --from=runtime-build /app/scripts/db/sources/boundaries ./scripts/db/sources/boundaries
+COPY --from=runtime-build /app/scripts/db/sources/content ./scripts/db/sources/content
 COPY --from=runtime-build /migrations ./drizzle
 USER bun
 CMD ["bun", "run", "apps/web/src/db/migrate.ts"]

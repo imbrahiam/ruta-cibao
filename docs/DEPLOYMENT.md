@@ -386,6 +386,8 @@ and re-running is how you update the data.
 rc run --rm migrate bun run scripts/db/seed.ts               # municipalities, categories
 rc run --rm migrate bun run scripts/db/import-boundaries.ts  # exact OSM municipal relations
 rc run --rm migrate bun run scripts/db/import-roads.ts       # road network (OpenStreetMap)
+rc run --rm migrate bun run scripts/db/import-osm-content.ts # places (OpenStreetMap)
+rc run --rm migrate bun run scripts/db/import-overture-places.ts # businesses (Overture Maps)
 ```
 
 | If you skip | What stops working |
@@ -393,6 +395,23 @@ rc run --rm migrate bun run scripts/db/import-roads.ts       # road network (Ope
 | `seed.ts` | No categories: nothing can be added or filtered |
 | `import-boundaries.ts` | The location picker cannot name the municipality |
 | `import-roads.ts` | Traffic reports cannot cover a whole street, only a point |
+| `import-osm-content.ts` | The map starts with four landmarks instead of the province's known places |
+| `import-overture-places.ts` | Businesses that only exist as a business page are missing |
+
+Both place imports read snapshots committed under `scripts/db/sources/content/`, so they need no
+network. They never change a place a resident submitted. Each script's header says how to refresh
+its snapshot from the source.
+
+Routes are published by a person, so their two imports run after section 9.1, with the user id
+the grant command printed for a moderator or administrator:
+
+```bash
+rc run --rm migrate bun run scripts/db/import-osm-route.ts --staff-user-id=REPLACE_ME       # Camino Los Cacaos
+rc run --rm migrate bun run scripts/db/import-landmark-routes.ts --staff-user-id=REPLACE_ME # park to landmark, by road
+```
+
+Both follow OpenStreetMap geometry. Neither certifies a route as safe: time and difficulty are
+estimated from distance alone, and the review note of each route says so.
 
 The road import downloads from Overpass and may be retried after a timeout.
 Boundary import uses the reviewed GeoJSON in the repository. To refresh it

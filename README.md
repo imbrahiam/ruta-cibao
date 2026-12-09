@@ -172,6 +172,10 @@ MIT — see [LICENSE](LICENSE).
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, under the ODbL.
+- Local businesses: [Overture Maps Foundation](https://overturemaps.org), places theme,
+  CDLA-Permissive-2.0, pinned in `scripts/db/sources/content/`.
+- Place photographs: Wikimedia Commons, CC BY-SA 4.0, credited in
+  `apps/web/public/places/CREDITS.md`.
 - Municipal boundaries: Oficina Nacional de Estadística, via
   [OCHA COD-AB](https://data.humdata.org/dataset/cod-ab-dom) (CC BY-IGO),
   pinned in `scripts/db/sources/boundaries/`.
