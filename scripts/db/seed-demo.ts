@@ -988,7 +988,7 @@ const CLAIMS: readonly {
   hoursAgo: number;
 }[] = [
   {
-    slug: "colmado-la-esquina-sabaneta",
+    slug: "d-laura-sabaneta-n4740503067",
     municipality: "sabaneta",
     status: "approved",
     hours: "Lunes a sábado de 7:00 a. m. a 9:00 p. m.",
@@ -1023,7 +1023,7 @@ const CLAIMS: readonly {
     hoursAgo: 70,
   },
   {
-    slug: "comedor-dona-mercedes-moncion",
+    slug: "comedor-magalis-moncion-w1359716292",
     municipality: "moncion",
     status: "pending",
     hours: "Lunes a sábado de 6:30 a. m. a 3:00 p. m.",

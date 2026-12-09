@@ -39,7 +39,13 @@ import { mkdir } from "node:fs/promises";
 import { formatPhone, isCompletePhone } from "@ruta/shared/phone";
 import { sql } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { auditEvents, categories, municipalities, places } from "@/db/schema";
+import {
+  auditEvents,
+  categories,
+  municipalities,
+  placePhotos,
+  places,
+} from "@/db/schema";
 import { env } from "@/lib/env";
 
 const PLACES_SNAPSHOT = new URL(
@@ -134,27 +140,6 @@ export const SEEDED_PLACES = [
     municipalityId: "villa-los-almacigos",
     location: { x: -71.442, y: 19.4088 },
   },
-  {
-    slug: "colmado-la-esquina-sabaneta",
-    name: "Colmado La Esquina",
-    categoryId: "colmado",
-    municipalityId: "sabaneta",
-    location: { x: -71.3405, y: 19.4831 },
-  },
-  {
-    slug: "comedor-dona-mercedes-moncion",
-    name: "Comedor Doña Mercedes",
-    categoryId: "comedor",
-    municipalityId: "moncion",
-    location: { x: -71.1497, y: 19.4106 },
-  },
-  {
-    slug: "parada-guaguas-moncion",
-    name: "Parada de guaguas de Monción",
-    categoryId: "transporte",
-    municipalityId: "moncion",
-    location: { x: -71.151, y: 19.4113 },
-  },
 ] as const;
 
 export function haversineMeters(
@@ -216,6 +201,16 @@ export function isDuplicateOfSeeded(
   }
   return { isDuplicate: false };
 }
+
+/**
+ * OpenStreetMap elements that have a photograph of their own under
+ * `apps/web/public/places` (credits in its CREDITS.md).
+ */
+const LANDMARK_PHOTOS: Record<string, string> = {
+  "way/493307705": "/places/parque-moncion.webp",
+  "way/493307800": "/places/iglesia-moncion.webp",
+  "way/1177064553": "/places/play-moncion.webp",
+};
 
 /**
  * Deterministic UUID v5 generator based on standard DNS namespace.
@@ -865,6 +860,24 @@ export async function importOsmContent(): Promise<{
       .where(
         sql`${places.id} IN ${duplicateIdsToDelete} AND ${places.createdByUserId} IS NULL`,
       );
+  }
+
+  // Photographs of the place itself, as public paths. Only where nobody has put a cover yet.
+  for (const [key, photo] of Object.entries(LANDMARK_PHOTOS)) {
+    const [osmType = "", osmId = ""] = key.split("/");
+    const id = osmUuid(osmType, osmId);
+    const [place] = await db
+      .update(places)
+      .set({ imageUrl: photo })
+      .where(
+        sql`${places.id} = ${id} AND ${places.createdByUserId} IS NULL AND ${places.imageUrl} IS NULL`,
+      )
+      .returning({ id: places.id });
+    if (!place) continue;
+    await db
+      .insert(placePhotos)
+      .values({ placeId: place.id, storageKey: photo, status: "published" })
+      .onConflictDoNothing({ target: placePhotos.storageKey });
   }
 
   // Append-only audit record per import batch
