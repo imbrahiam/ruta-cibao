@@ -133,6 +133,7 @@ const NAME_FIXES: Record<string, string> = {
   "5ae00fb0-deb5-4dfc-8482-877d094da1ef": "Carnicentro Sabaneta",
   "3520bdb6-05cf-4b17-b414-ab801b2e27c9": "Colmado Pérez",
   "3a991734-895e-4714-9ede-e6f9803854fa": "Parque Olegario Rodríguez",
+  "d530065f-b70b-4581-9eb9-49dafbdf489a": "La Plaza Bar & Restaurant",
 };
 
 const placeSchema = z.object({
