@@ -34,9 +34,9 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 /**
  * The payload each queue takes.
  *
- * `Record<string, never>` rather than `void` for the queues that need nothing:
- * pg-boss stores a JSON object either way, and an empty object is what comes
- * back out.
+ * `Record<string, never>` rather than `void` for the queues that need nothing.
+ * A job sent with data comes back with that object; a job a schedule created
+ * comes back with no data at all, which is what `jobPayload` is for.
  */
 export type JobPayloads = {
   [QUEUES.trafficNotifyNearby]: { reportId: string };
@@ -54,6 +54,19 @@ export type JobPayloads = {
   [QUEUES.accountDeletion]: { deletionId: string };
   [QUEUES.offlineSnapshot]: Record<string, never>;
 };
+
+/**
+ * The payload a handler receives, for a job that may carry none.
+ *
+ * pg-boss hands a scheduled job over with `null` data. A handler that reads an
+ * optional field from it (the weekly report's period) threw before doing any
+ * work, every Monday, and no report was ever produced on a schedule.
+ */
+export function jobPayload<Q extends QueueName>(
+  data: JobPayloads[Q] | null | undefined,
+): JobPayloads[Q] {
+  return (data ?? {}) as JobPayloads[Q];
+}
 
 /**
  * When the unattended queues run, in `America/Santo_Domingo`.
