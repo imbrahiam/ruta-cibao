@@ -1,11 +1,4 @@
-import {
-  CircleCheck,
-  CircleX,
-  Eye,
-  Inbox,
-  type LucideIcon,
-  MessageCircle,
-} from "lucide-react-native";
+import type { IconName } from "@/ui/icon";
 import type { BadgeTone } from "@/ui/tags";
 
 export type ConsultationStatus =
@@ -18,13 +11,13 @@ export type ConsultationStatus =
 /** Every status reads with an icon and a word, never by colour alone. */
 export const STATUS_STYLE: Record<
   ConsultationStatus,
-  { tone: BadgeTone; icon: LucideIcon }
+  { tone: BadgeTone; icon: IconName }
 > = {
-  open: { tone: "neutral", icon: Inbox },
-  in_review: { tone: "warning", icon: Eye },
-  answered: { tone: "success", icon: MessageCircle },
-  resolved: { tone: "success", icon: CircleCheck },
-  rejected: { tone: "danger", icon: CircleX },
+  open: { tone: "neutral", icon: "inbox" },
+  in_review: { tone: "warning", icon: "eye" },
+  answered: { tone: "success", icon: "chat" },
+  resolved: { tone: "success", icon: "checkCircle" },
+  rejected: { tone: "danger", icon: "closeCircle" },
 };
 
 export const STATUSES = Object.keys(STATUS_STYLE) as ConsultationStatus[];

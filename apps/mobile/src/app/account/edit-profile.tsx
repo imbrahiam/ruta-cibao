@@ -1,5 +1,4 @@
 import { router, Stack } from "expo-router";
-import { UserRound } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { ProfileForm } from "@/features/account/profile-form";
@@ -27,7 +26,7 @@ export default function EditProfileScreen() {
           <Skeleton height={52} rounded={radius.input} />
         </View>
       ) : (
-        <StateView icon={UserRound} title={t("signedOutTitle")} />
+        <StateView icon="user" title={t("signedOutTitle")} />
       )}
     </View>
   );

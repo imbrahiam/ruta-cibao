@@ -1,6 +1,5 @@
 import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
-import { Clock } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -87,7 +86,7 @@ export default function SignInScreen() {
           secondary={
             waitSeconds > 0 ? (
               <View style={styles.wait} accessibilityLiveRegion="polite">
-                <Icon as={Clock} size={18} color="textSecondary" />
+                <Icon name="clock" size={18} color="textSecondary" />
                 <Text variant="callout" tone="secondary" tabular>
                   {wait}
                 </Text>

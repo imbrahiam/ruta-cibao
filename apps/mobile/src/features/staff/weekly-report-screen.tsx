@@ -8,13 +8,6 @@ import {
   useNavigation,
 } from "expo-router";
 import * as Sharing from "expo-sharing";
-import {
-  ChevronLeft,
-  Eye,
-  FileText,
-  Share2,
-  ShieldAlert,
-} from "lucide-react-native";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -132,7 +125,7 @@ export function WeeklyReportScreen() {
           headerLeft: router.canGoBack()
             ? () => (
                 <IconButton
-                  icon={ChevronLeft}
+                  icon="chevronLeft"
                   label={tc("back")}
                   variant="glass"
                   onPress={() => router.back()}
@@ -143,7 +136,7 @@ export function WeeklyReportScreen() {
             userId && data && !forbidden
               ? () => (
                   <IconButton
-                    icon={Share2}
+                    icon="share"
                     variant="glass"
                     label={tc("share")}
                     onPress={() => void exportPdf("share")}
@@ -161,7 +154,7 @@ export function WeeklyReportScreen() {
         ]}
       >
         {notFound ? (
-          <StateView icon={FileText} title={t("notFound")} />
+          <StateView icon="fileText" title={t("notFound")} />
         ) : isPending || (userId && report.isPending && !waitingOffline) ? (
           <View style={styles.skeleton} accessibilityLabel={tc("loading")}>
             <SkeletonLine width="64%" lineHeight={42} barHeight={24} />
@@ -174,7 +167,7 @@ export function WeeklyReportScreen() {
             </Card>
           </View>
         ) : !userId || forbidden ? (
-          <StateView icon={ShieldAlert} title={t("forbidden")} />
+          <StateView icon="shieldAlert" title={t("forbidden")} />
         ) : !data ? (
           <ErrorStateView
             offline={waitingOffline || isNetworkError(report.error)}
@@ -197,7 +190,7 @@ export function WeeklyReportScreen() {
               <ReportMetrics values={data.metrics} />
             ) : (
               <StateView
-                icon={FileText}
+                icon="fileText"
                 title={
                   data.status === "ready" ? t("unreadable") : t(data.status)
                 }
@@ -219,7 +212,7 @@ export function WeeklyReportScreen() {
           ) : null}
           <PillButton
             label={preparing ? t("preparingPdf") : t("previewPdf")}
-            icon={Eye}
+            icon="eye"
             loading={preparing}
             onPress={() => void exportPdf("preview")}
           />

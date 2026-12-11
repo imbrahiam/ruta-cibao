@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowRight, ShieldCheck } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   type NativeScrollEvent,
@@ -205,7 +204,7 @@ export function WelcomeScreen() {
                 </Text>
                 {id === "location" ? (
                   <View style={styles.footnote}>
-                    <Icon as={ShieldCheck} size={18} color="accent" />
+                    <Icon name="shieldCheck" size={18} color="accent" />
                     <Text
                       variant="callout"
                       tone="secondary"
@@ -242,7 +241,7 @@ export function WelcomeScreen() {
                 ? t("allowLocation")
                 : common("continue")
           }
-          icon={onLocation ? undefined : ArrowRight}
+          icon={onLocation ? undefined : "arrowRight"}
           loading={working}
           haptic="none"
           onPress={() => (onLocation ? void allowLocation() : next())}

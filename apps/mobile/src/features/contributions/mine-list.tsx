@@ -2,7 +2,6 @@ import type { ApiOutputs } from "@ruta/contracts";
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Eye, Inbox, Sparkles, WifiOff } from "lucide-react-native";
 import { type ReactElement, useMemo } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -103,7 +102,7 @@ export function MineList({ header }: { header: ReactElement }) {
         ) : list.isError ? (
           isNetworkError(list.error) ? (
             <StateView
-              icon={WifiOff}
+              icon="wifiOff"
               title={tc("offline")}
               body={tc("offlineBody")}
               action={{
@@ -113,7 +112,7 @@ export function MineList({ header }: { header: ReactElement }) {
             />
           ) : (
             <StateView
-              icon={Inbox}
+              icon="inbox"
               tone="danger"
               title={tc("errorTitle")}
               body={tc("errorBody")}
@@ -125,7 +124,7 @@ export function MineList({ header }: { header: ReactElement }) {
           )
         ) : queued ? null : (
           <StateView
-            icon={Sparkles}
+            icon="sparkles"
             title={t("empty")}
             body={t("emptyBody")}
             action={{
@@ -197,7 +196,7 @@ export function MineList({ header }: { header: ReactElement }) {
                 <>
                   {withheld ? (
                     <View style={styles.withheld}>
-                      <Icon as={Eye} size={18} color="warningInk" />
+                      <Icon name="eye" size={18} color="warningInk" />
                       <Text variant="callout" style={styles.flex}>
                         {withheld}
                       </Text>

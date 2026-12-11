@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,7 +51,7 @@ function AccountButton() {
           size={ACCOUNT_SIZE}
         />
       ) : (
-        <Icon as={UserRound} size={20} color="accentInk" strokeWidth={2.2} />
+        <Icon name="user" size={20} color="accentInk" />
       )}
       {signedIn && rank ? (
         <View style={[styles.rank, { backgroundColor: colors.page }]}>

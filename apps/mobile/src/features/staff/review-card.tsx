@@ -1,23 +1,4 @@
 import { Image } from "expo-image";
-import {
-  ChevronDown,
-  ChevronUp,
-  CircleCheck,
-  ClipboardCheck,
-  Clock,
-  EyeOff,
-  FileCheck,
-  Image as ImageIcon,
-  type LucideIcon,
-  MapPin,
-  MessageSquare,
-  Send,
-  ShieldAlert,
-  Store,
-  Trash2,
-  TriangleAlert,
-  X,
-} from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
@@ -25,6 +6,7 @@ import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
+import type { IconName } from "@/ui/icon";
 import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { SkeletonLine } from "@/ui/states";
@@ -40,29 +22,29 @@ import {
   reviewStatus,
 } from "./review";
 
-const queueIcons: Record<Queue, LucideIcon> = {
-  places: MapPin,
-  reports: ClipboardCheck,
-  photos: ImageIcon,
-  claims: Store,
-  traffic: TriangleAlert,
-  contentReports: ShieldAlert,
-  consultations: MessageSquare,
+const queueIcons: Record<Queue, IconName> = {
+  places: "pin",
+  reports: "clipboardCheck",
+  photos: "image",
+  claims: "store",
+  traffic: "warning",
+  contentReports: "shieldAlert",
+  consultations: "message",
 };
 
-const actionIcons: Record<Decision["label"] | "respond", LucideIcon> = {
-  publish: FileCheck,
-  reject: X,
-  resolve: CircleCheck,
-  dismiss: X,
-  approve: CircleCheck,
-  hide: EyeOff,
-  remove: Trash2,
-  removeTraffic: Trash2,
-  publishText: FileCheck,
-  hideText: EyeOff,
-  hideCase: EyeOff,
-  respond: Send,
+const actionIcons: Record<Decision["label"] | "respond", IconName> = {
+  publish: "fileCheck",
+  reject: "close",
+  resolve: "checkCircle",
+  dismiss: "close",
+  approve: "checkCircle",
+  hide: "eyeOff",
+  remove: "trash",
+  removeTraffic: "trash",
+  publishText: "fileCheck",
+  hideText: "eyeOff",
+  hideCase: "eyeOff",
+  respond: "send",
 };
 
 export function ReviewCard({
@@ -104,7 +86,7 @@ export function ReviewCard({
           trailing={
             <PillButton
               label={expanded ? tc("close") : t("attend")}
-              icon={expanded ? ChevronUp : ChevronDown}
+              icon={expanded ? "chevronUp" : "chevronDown"}
               kind="quiet"
               compact
               fill={false}
@@ -113,7 +95,7 @@ export function ReviewCard({
           }
         />
         <View style={styles.metadata}>
-          <StatusTag icon={Clock} label={ago(item.createdAt)} />
+          <StatusTag icon="clock" label={ago(item.createdAt)} />
           {status ? (
             <StatusTag label={t(`state.${status}`)} tone="warning" />
           ) : null}

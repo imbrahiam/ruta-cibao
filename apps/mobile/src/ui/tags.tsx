@@ -1,9 +1,8 @@
 import { BlurView } from "expo-blur";
-import type { LucideIcon } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useReduceTransparency } from "./a11y";
 import { CategoryBadge } from "./category-badge";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
 import {
@@ -19,7 +18,7 @@ type ChipProps = {
   label: string;
   selected?: boolean;
   onPress: () => void;
-  icon?: LucideIcon;
+  icon?: IconName;
   /** A colour for the icon; selection never relies on it alone. */
   iconColor?: string;
   /**
@@ -97,7 +96,7 @@ export function Chip({
         <CategoryBadge icon={category.icon} color={category.color} size={24} />
       ) : icon ? (
         <Icon
-          as={icon}
+          name={icon}
           size={18}
           color={selected ? foreground : (iconColor ?? foreground)}
         />
@@ -143,7 +142,7 @@ type StatusTagProps = {
   tone?: BadgeTone;
   color?: string;
   /** The state's glyph. Without one the wash and the word say it. */
-  icon?: LucideIcon;
+  icon?: IconName;
   /** Over a photo: a dark frosted capsule, legible in light and dark. */
   solid?: boolean;
 };
@@ -192,12 +191,7 @@ export function StatusTag({
         </>
       ) : null}
       {icon ? (
-        <Icon
-          as={icon}
-          size={16}
-          color={solid ? colors.onStatus : ink}
-          strokeWidth={2.2}
-        />
+        <Icon name={icon} size={16} color={solid ? colors.onStatus : ink} />
       ) : null}
       <Text
         variant="callout"

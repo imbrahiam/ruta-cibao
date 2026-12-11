@@ -16,7 +16,6 @@ import {
 import type { ContentTarget } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { Ellipsis } from "lucide-react-native";
 import { Alert, Platform, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
@@ -240,7 +239,7 @@ export function ContentMenu({
                   variant === "glass" ? colors.surface : undefined,
               }}
             >
-              <Icon as={Ellipsis} size={22} />
+              <Icon name="ellipsis" size={22} />
             </View>
           </RNHostView>
         </DropdownMenu.Trigger>

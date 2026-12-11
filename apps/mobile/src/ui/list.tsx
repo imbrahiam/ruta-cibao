@@ -1,7 +1,6 @@
-import { ChevronRight, type LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { type BadgeTone, StatusTag } from "./tags";
 import { Text } from "./text";
 import { radius, raised, space, useTheme } from "./theme";
@@ -12,10 +11,10 @@ export type RowProps = {
   /** The current value, quiet, before the chevron. */
   value?: string;
   /** A value that reads as a chip (a status, a count's word), instead of plain text. */
-  chip?: { label: string; tone?: BadgeTone; icon?: LucideIcon };
+  chip?: { label: string; tone?: BadgeTone; icon?: IconName };
   /** A count in a pine pill (unread, pending). Hidden at zero. */
   badge?: number;
-  icon?: LucideIcon;
+  icon?: IconName;
   onPress?: () => void;
   destructive?: boolean;
   /** Where it leads; default is on whenever the row is pressable. */
@@ -61,9 +60,8 @@ export function Row({
           ]}
         >
           <Icon
-            as={icon}
+            name={icon}
             size={20}
-            strokeWidth={2}
             color={destructive ? colors.danger : colors.text}
           />
         </View>
@@ -99,12 +97,7 @@ export function Row({
       ) : null}
       {accessory ??
         (showChevron ? (
-          <Icon
-            as={ChevronRight}
-            size={18}
-            strokeWidth={2}
-            color="textTertiary"
-          />
+          <Icon name="chevronRight" size={18} color="textTertiary" />
         ) : null)}
     </View>
   );

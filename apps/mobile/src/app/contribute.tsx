@@ -1,14 +1,8 @@
 import { type Href, router } from "expo-router";
-import {
-  type LucideIcon,
-  MapPinPlus,
-  MessageSquareText,
-  TriangleAlert,
-} from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
@@ -18,7 +12,7 @@ type Option = {
   key: "place" | "traffic" | "consultation";
   title: "exampleCaseTitle" | "exampleTrafficTitle" | "examplePlaceTitle";
   body: "exampleCaseBody" | "exampleTrafficBody" | "examplePlaceBody";
-  icon: LucideIcon;
+  icon: IconName;
   /** The tile's colour: pine for a case, ochre for the road, sky for a place. */
   tone: string;
   href: Href;
@@ -30,7 +24,7 @@ const OPTIONS: Option[] = [
     key: "consultation",
     title: "exampleCaseTitle",
     body: "exampleCaseBody",
-    icon: MessageSquareText,
+    icon: "messageText",
     tone: PIN_TONES.pine,
     href: "/consultation/new",
   },
@@ -38,7 +32,7 @@ const OPTIONS: Option[] = [
     key: "traffic",
     title: "exampleTrafficTitle",
     body: "exampleTrafficBody",
-    icon: TriangleAlert,
+    icon: "warning",
     tone: PIN_TONES.ochre,
     href: "/contribute/traffic",
   },
@@ -46,7 +40,7 @@ const OPTIONS: Option[] = [
     key: "place",
     title: "examplePlaceTitle",
     body: "examplePlaceBody",
-    icon: MapPinPlus,
+    icon: "pinPlus",
     tone: PIN_TONES.sky,
     href: "/contribute/place",
   },
@@ -81,12 +75,7 @@ export default function ContributeSheet() {
               style={[styles.option, { backgroundColor: colors.paper2 }]}
             >
               <View style={[styles.tile, { backgroundColor: look.wash }]}>
-                <Icon
-                  as={option.icon}
-                  size={30}
-                  color={look.ink}
-                  strokeWidth={2}
-                />
+                <Icon name={option.icon} size={30} color={look.ink} />
               </View>
               <View style={styles.text}>
                 <Text variant="heading">{tc(option.title)}</Text>

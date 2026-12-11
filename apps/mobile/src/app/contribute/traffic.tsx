@@ -1,7 +1,6 @@
 import { isDefinedError } from "@orpc/client";
 import { reportTrafficInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Users } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -166,14 +165,14 @@ export default function ReportTrafficScreen() {
       {problem === "duplicate" ? (
         <View style={styles.notice} accessibilityLiveRegion="polite">
           <View style={styles.noticeTitle}>
-            <Icon as={Users} size={18} color="accent" />
+            <Icon name="users" size={18} color="accent" />
             <Text variant="bodyStrong">{t("traffic.duplicate")}</Text>
           </View>
           <Text tone="secondary">{t("traffic.duplicateBody")}</Text>
         </View>
       ) : problem ? (
         <View style={styles.noticeTitle} accessibilityLiveRegion="polite">
-          <Icon as={CircleAlert} size={18} color="dangerInk" />
+          <Icon name="alertCircle" size={18} color="dangerInk" />
           <Text variant="callout" tone="danger" style={styles.flex}>
             {problem === "outside"
               ? t("traffic.outsideProvince")

@@ -1,4 +1,3 @@
-import { CircleAlert, type LucideIcon, WifiOff } from "lucide-react-native";
 import {
   ActivityIndicator,
   type DimensionValue,
@@ -10,13 +9,13 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { BrandMark } from "./brand";
 import { PillButton } from "./button";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { Text } from "./text";
 import { radius, space, useTheme } from "./theme";
 
 type StateViewProps = {
   /** The state's glyph, on a soft tile. Without one the brand mark stands in. */
-  icon?: LucideIcon;
+  icon?: IconName;
   title: string;
   /** One line of why. */
   body?: string;
@@ -59,9 +58,8 @@ export function StateView({
           ]}
         >
           <Icon
-            as={icon}
+            name={icon}
             size={28}
-            strokeWidth={2}
             color={danger ? "dangerInk" : "accentInk"}
           />
         </View>
@@ -122,7 +120,7 @@ export function ErrorStateView({
   const t = useTranslations("common");
   return (
     <StateView
-      icon={offline ? WifiOff : CircleAlert}
+      icon={offline ? "wifiOff" : "alertCircle"}
       title={offline ? t("offline") : t("errorTitle")}
       body={offline ? t("offlineBody") : undefined}
       action={{ label: t("retry"), onPress: onRetry }}

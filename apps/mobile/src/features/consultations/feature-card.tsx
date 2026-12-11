@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Heart, MessageCircle } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useFormatter, useTranslations } from "use-intl";
@@ -10,7 +9,7 @@ import { categoryIcon, Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { palettes, radius, space, useTheme } from "@/ui/theme";
+import { palettes, radius, space } from "@/ui/theme";
 import type { FeedItem } from "./feed";
 import { STATUS_STYLE } from "./status";
 
@@ -29,7 +28,6 @@ export function FeatureCard({
   const ago = useAgo();
   const format = useFormatter();
   const reduced = useReducedMotion();
-  const { colors } = useTheme();
   const photo = item.photos?.[0];
   const status = STATUS_STYLE[item.status];
   return (
@@ -75,7 +73,7 @@ export function FeatureCard({
         </Text>
         <View style={styles.line}>
           <Icon
-            as={categoryIcon(item.categoryIcon)}
+            name={categoryIcon(item.categoryIcon)}
             size={14}
             color="onAccent"
           />
@@ -94,10 +92,10 @@ export function FeatureCard({
           </Text>
           <View style={styles.count}>
             <Icon
-              as={Heart}
+              name="heart"
               size={14}
               color="onAccent"
-              fill={item.supported ? colors.onAccent : undefined}
+              filled={item.supported}
             />
             <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
               {format.number(item.supportCount)}
@@ -105,7 +103,7 @@ export function FeatureCard({
           </View>
           {item.responseCount > 0 ? (
             <View style={styles.count}>
-              <Icon as={MessageCircle} size={14} color="onAccent" />
+              <Icon name="chat" size={14} color="onAccent" />
               <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
                 {format.number(item.responseCount)}
               </Text>

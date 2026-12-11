@@ -1,9 +1,8 @@
-import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
 import { radius, space, type, useTheme, withAlpha } from "./theme";
@@ -26,7 +25,7 @@ type PillButtonProps = {
   fill?: boolean;
   /** The main action in the colour of what it acts on (a place's tone), not the brand's. */
   tint?: string;
-  icon?: LucideIcon;
+  icon?: IconName;
   /** Shows a spinner, keeps the width, and blocks a second press. */
   loading?: boolean;
   disabled?: boolean;
@@ -110,7 +109,7 @@ export function PillButton({
     >
       <View style={[styles.content, loading && styles.hidden]}>
         {icon ? (
-          <Icon as={icon} size={compact ? 16 : 19} color={foreground} />
+          <Icon name={icon} size={compact ? 16 : 19} color={foreground} />
         ) : null}
         <Text
           style={[

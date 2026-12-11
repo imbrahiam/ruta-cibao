@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { Stamp } from "lucide-react-native";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -55,7 +54,7 @@ export default function PassportScreen() {
             {data.items.map(({ id, place, stampedAt }) => (
               <Row
                 key={id}
-                icon={Stamp}
+                icon="stamp"
                 title={place?.name ?? t("passportRemoved")}
                 subtitle={place?.municipalityName}
                 chip={{
@@ -79,7 +78,7 @@ export default function PassportScreen() {
         </View>
       ) : !signedIn ? (
         <StateView
-          icon={Stamp}
+          icon="stamp"
           title={t("signedOutTitle")}
           body={t("signedOutBody")}
           action={{
@@ -94,7 +93,7 @@ export default function PassportScreen() {
         />
       ) : (
         <StateView
-          icon={Stamp}
+          icon="stamp"
           title={t("passportEmpty")}
           body={t("passportEmptyBody")}
         />

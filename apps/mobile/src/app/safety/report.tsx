@@ -1,7 +1,6 @@
 import type { ContentTarget } from "@ruta/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Check, Flag } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -82,7 +81,7 @@ export default function ReportContentSheet() {
             >
               <Text style={styles.flex}>{t(`reasons.${item}`)}</Text>
               {reason === item ? (
-                <Icon as={Check} size={20} color="accentInk" />
+                <Icon name="check" size={20} color="accentInk" />
               ) : null}
             </PressableScale>
           ))}
@@ -104,7 +103,7 @@ export default function ReportContentSheet() {
       </KeyboardAwareScrollView>
       <ActionBar>
         <PillButton
-          icon={Flag}
+          icon="flag"
           label={t("report.submit")}
           disabled={!reason || !kind || !ref}
           loading={report.isPending}

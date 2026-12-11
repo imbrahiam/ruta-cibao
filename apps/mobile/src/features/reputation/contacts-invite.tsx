@@ -1,17 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import {
-  Check,
-  ChevronLeft,
-  Lock,
-  MessageSquare,
-  Search,
-  Settings,
-  Share2,
-  UserRound,
-  X,
-} from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionSheetIOS,
@@ -226,7 +215,7 @@ export function ContactsInvite() {
           trailing={
             <PillButton
               label={done ? label : t("inviteAction")}
-              icon={done ? Check : MessageSquare}
+              icon={done ? "check" : "message"}
               kind="quiet"
               compact
               fill={false}
@@ -245,7 +234,7 @@ export function ContactsInvite() {
     message && (denied || empty) ? (
       <PillButton
         label={t("shareLink")}
-        icon={Share2}
+        icon="share"
         kind={denied ? "quiet" : "ink"}
         onPress={() => void shareInvitation()}
       />
@@ -263,7 +252,7 @@ export function ContactsInvite() {
     >
       <View style={styles.bar}>
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={tc("back")}
           onPress={() => router.back()}
           variant="glass"
@@ -273,7 +262,7 @@ export function ContactsInvite() {
           {t("inviteContacts")}
         </Text>
         <IconButton
-          icon={X}
+          icon="close"
           label={tc("close")}
           onPress={() => router.dismissTo("/account/profile")}
           variant="glass"
@@ -312,7 +301,7 @@ export function ContactsInvite() {
           ]}
         >
           <StateView
-            icon={Lock}
+            icon="lock"
             title={t("contactsDeniedTitle")}
             body={t("contactsDeniedBody")}
           />
@@ -324,7 +313,7 @@ export function ContactsInvite() {
             { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
           ]}
         >
-          <StateView icon={UserRound} title={t("contactsEmpty")} />
+          <StateView icon="user" title={t("contactsEmpty")} />
         </View>
       ) : (
         <>
@@ -338,7 +327,7 @@ export function ContactsInvite() {
               testID="invite-search"
             />
             <View style={styles.inlineRow}>
-              <Icon as={Lock} size={15} color="textTertiary" />
+              <Icon name="lock" size={15} color="textTertiary" />
               <Text variant="callout" tone="tertiary">
                 {t("contactsPrivate")}
               </Text>
@@ -359,7 +348,7 @@ export function ContactsInvite() {
               ) : null
             }
             ListEmptyComponent={
-              <StateView icon={Search} title={t("noMatches")} />
+              <StateView icon="search" title={t("noMatches")} />
             }
             renderItem={renderContact}
           />
@@ -390,7 +379,7 @@ export function ContactsInvite() {
                       key={entry.value}
                       title={displayPhone(entry.value)}
                       subtitle={entry.label ?? undefined}
-                      icon={MessageSquare}
+                      icon="message"
                       onPress={() => {
                         setNumberPicker(null);
                         void composeText(numberPicker, entry.value);
@@ -408,7 +397,7 @@ export function ContactsInvite() {
           {denied ? (
             <PillButton
               label={t("openSettings")}
-              icon={Settings}
+              icon="settings"
               onPress={() => void Linking.openSettings()}
             />
           ) : (

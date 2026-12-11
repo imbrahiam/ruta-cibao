@@ -2,7 +2,6 @@ import { submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { CircleAlert, Clock } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -326,7 +325,7 @@ export default function SubmitPlaceScreen() {
 
       {problem ? (
         <View style={styles.line} accessibilityLiveRegion="polite">
-          <Icon as={CircleAlert} size={18} color="dangerInk" />
+          <Icon name="alertCircle" size={18} color="dangerInk" />
           <Text variant="callout" tone="danger" style={styles.flex}>
             {problem === "offline" ? tc("offline") : tc("errorTitle")}
           </Text>
@@ -349,7 +348,7 @@ export default function SubmitPlaceScreen() {
         </Card>
       ) : null}
       <View style={styles.line}>
-        <Icon as={Clock} size={16} color="textTertiary" />
+        <Icon name="clock" size={16} color="textTertiary" />
         <Text variant="callout" tone="tertiary" style={styles.flex}>
           {t("reviewNote")}
         </Text>

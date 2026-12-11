@@ -1,5 +1,4 @@
 import type { ReputationOutput } from "@ruta/contracts";
-import { ChevronRight } from "lucide-react-native";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -110,7 +109,7 @@ export function RankCard({
         kind="tonal"
         compact
         fill={false}
-        icon={ChevronRight}
+        icon="chevronRight"
         onPress={onKnowMore}
       />
     </Card>

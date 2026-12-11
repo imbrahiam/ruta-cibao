@@ -1,4 +1,3 @@
-import { Landmark } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { GlyphDisc } from "@/ui/category-badge";
@@ -35,7 +34,7 @@ export function OfficialReplies({
         return (
           <Card key={reply.id} style={styles.card}>
             <View style={styles.head}>
-              <GlyphDisc icon={Landmark} size={40} tint="brand" />
+              <GlyphDisc icon="landmark" size={40} tint="brand" />
               <View style={styles.who}>
                 <Text variant="bodyStrong">
                   {reply.author ?? t("officialBadge")}

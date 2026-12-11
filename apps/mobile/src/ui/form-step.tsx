@@ -1,4 +1,3 @@
-import { ChevronLeft, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -75,7 +74,7 @@ export function FormStep({
         {onExit ? (
           <View style={[styles.corner, { top: insets.top + space.sm }]}>
             <IconButton
-              icon={exit === "close" ? X : ChevronLeft}
+              icon={exit === "close" ? "close" : "chevronLeft"}
               label={exit === "close" ? tc("close") : tc("back")}
               variant="glass"
               onPress={onExit}

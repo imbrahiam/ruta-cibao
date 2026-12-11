@@ -1,9 +1,8 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
-import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReduceTransparency } from "./a11y";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import {
   floating,
@@ -88,7 +87,7 @@ type IconButtonVariant =
   | "onBrand";
 
 export type IconButtonProps = {
-  icon: LucideIcon;
+  icon: IconName;
   label: string;
   onPress: () => void;
   variant?: IconButtonVariant;
@@ -142,9 +141,7 @@ export function IconButton({
   const glass = variant === "glass" && hasLiquidGlass() && !reduceTransparency;
   const lifted = variant === "floating" || (variant === "glass" && !glass);
 
-  const content = (
-    <Icon as={icon} size={glyphSize} color={color} strokeWidth={2} />
-  );
+  const content = <Icon name={icon} size={glyphSize} color={color} />;
 
   return (
     <PressableScale

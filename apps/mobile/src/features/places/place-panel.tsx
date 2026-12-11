@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { Info } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { type PlaceFeature, placePoint } from "@/features/map/data";
@@ -85,7 +84,7 @@ export function PlacePanel({
         />
         <PillButton
           label={t("map.details")}
-          icon={Info}
+          icon="info"
           kind="quiet"
           onPress={() =>
             router.push({

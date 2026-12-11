@@ -1,22 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Application from "expo-application";
 import { router } from "expo-router";
-import {
-  Bell,
-  Bookmark,
-  CloudDownload,
-  EyeOff,
-  Info,
-  ListChecks,
-  LogIn,
-  LogOut,
-  Palette,
-  Pencil,
-  ShieldCheck,
-  Stamp,
-  Trash2,
-  UserRound,
-} from "lucide-react-native";
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -129,7 +113,7 @@ export default function AccountScreen() {
             <View style={styles.actions}>
               <PillButton
                 label={t("editProfile")}
-                icon={Pencil}
+                icon="pencil"
                 kind="quiet"
                 compact
                 fill={false}
@@ -164,7 +148,7 @@ export default function AccountScreen() {
               )}
               <PillButton
                 label={tr("overview")}
-                icon={UserRound}
+                icon="user"
                 kind="quiet"
                 compact
                 fill={false}
@@ -184,7 +168,7 @@ export default function AccountScreen() {
             </Text>
             <PillButton
               label={t("signIn")}
-              icon={LogIn}
+              icon="logIn"
               onPress={() => router.push("/sign-in")}
               testID="account-sign-in"
             />
@@ -195,7 +179,7 @@ export default function AccountScreen() {
           <RowGroup>
             <Row
               title={t("saved")}
-              icon={Bookmark}
+              icon="bookmark"
               chip={
                 saved.data
                   ? { label: format.number(saved.data.length) }
@@ -205,7 +189,7 @@ export default function AccountScreen() {
             />
             <Row
               title={t("passport")}
-              icon={Stamp}
+              icon="stamp"
               chip={
                 passport.data
                   ? { label: format.number(passport.data.total) }
@@ -220,7 +204,7 @@ export default function AccountScreen() {
           <RowGroup>
             <Row
               title={tg("title")}
-              icon={ListChecks}
+              icon="listChecks"
               badge={pending.data}
               onPress={() => router.push("/staff")}
               testID="account-gestion"
@@ -233,7 +217,7 @@ export default function AccountScreen() {
           {signedIn ? (
             <Row
               title={notificationSettings("title")}
-              icon={Bell}
+              icon="bell"
               onPress={() => router.push("/account/notifications")}
               testID="account-notifications"
             />
@@ -241,7 +225,7 @@ export default function AccountScreen() {
           {signedIn ? (
             <Row
               title={ts("blocks.title")}
-              icon={EyeOff}
+              icon="eyeOff"
               onPress={() => router.push("/account/blocked")}
               testID="account-blocked"
             />
@@ -249,7 +233,7 @@ export default function AccountScreen() {
           <Row
             title={to("rowTitle")}
             chip={offline.ready ? { label: to("rowReadyValue") } : undefined}
-            icon={CloudDownload}
+            icon="cloudDownload"
             onPress={() => router.push("/account/offline")}
             testID="account-offline"
           />
@@ -258,19 +242,19 @@ export default function AccountScreen() {
         <RowGroup>
           <Row
             title={appearance("title")}
-            icon={Palette}
+            icon="palette"
             chip={{ label: appearance(choice) }}
             onPress={() => router.push("/account/appearance")}
             testID="account-appearance"
           />
           <Row
             title={t("privacy")}
-            icon={ShieldCheck}
+            icon="shieldCheck"
             onPress={() => router.push("/account/privacy")}
           />
           <Row
             title={t("aboutApp")}
-            icon={Info}
+            icon="info"
             chip={
               Application.nativeApplicationVersion
                 ? { label: Application.nativeApplicationVersion }
@@ -285,7 +269,7 @@ export default function AccountScreen() {
             <RowGroup>
               <Row
                 title={t("signOut")}
-                icon={LogOut}
+                icon="logOut"
                 destructive
                 onPress={signOut}
                 testID="account-sign-out"
@@ -295,7 +279,7 @@ export default function AccountScreen() {
               <Row
                 title={td("rowTitle")}
                 subtitle={td("rowHint")}
-                icon={Trash2}
+                icon="trash"
                 destructive
                 onPress={() => router.push("/account/delete")}
                 testID="account-delete"

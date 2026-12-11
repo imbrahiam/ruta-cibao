@@ -1,6 +1,6 @@
-import type { LucideIcon } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { GlyphDisc } from "@/ui/category-badge";
+import type { IconName } from "@/ui/icon";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 
@@ -11,7 +11,7 @@ export function SectionTitle({
   tone,
 }: {
   title: string;
-  icon?: LucideIcon;
+  icon?: IconName;
   /** The section's colour as a hex; it folds onto the pin tones. */
   tone?: string;
 }) {

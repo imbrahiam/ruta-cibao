@@ -1,6 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
-import { MessageSquareText, Plus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
   ScrollView,
@@ -93,7 +92,7 @@ export default function ConsultationsScreen() {
         title={t("title")}
         trailing={
           <IconButton
-            icon={Plus}
+            icon="plus"
             label={t("new")}
             onPress={contribute}
             variant="floating"
@@ -157,7 +156,7 @@ export default function ConsultationsScreen() {
                 />
               ) : (
                 <StateView
-                  icon={MessageSquareText}
+                  icon="messageText"
                   title={t("empty")}
                   body={t("emptyBody")}
                   action={{ label: t("new"), onPress: contribute }}

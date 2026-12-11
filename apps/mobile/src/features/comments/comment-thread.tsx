@@ -4,7 +4,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { ChevronDown, Ellipsis, MessageCircle } from "lucide-react-native";
 import { useEffect, useRef } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -141,7 +140,7 @@ export function CommentThread({
           onRetry={() => void refetch()}
         />
       ) : items.length === 0 ? (
-        <StateView icon={MessageCircle} title={t("empty")} />
+        <StateView icon="chat" title={t("empty")} />
       ) : (
         <RowGroup>
           {items.map((comment) => (
@@ -173,7 +172,7 @@ export function CommentThread({
                 <Text>{comment.body}</Text>
               </View>
               <IconButton
-                icon={Ellipsis}
+                icon="ellipsis"
                 label={t("options")}
                 onPress={() => options(comment)}
                 size={44}
@@ -185,7 +184,7 @@ export function CommentThread({
       )}
       {comments.hasNextPage && items.length < total ? (
         <PillButton
-          icon={ChevronDown}
+          icon="chevronDown"
           label={comments.isFetchNextPageError ? tc("retry") : t("more")}
           kind="tonal"
           fill={false}

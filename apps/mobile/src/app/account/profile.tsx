@@ -1,5 +1,4 @@
 import { router, Stack } from "expo-router";
-import { Pencil, UserRound } from "lucide-react-native";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
@@ -47,7 +46,7 @@ export default function ProfileScreen() {
           headerRight: member
             ? () => (
                 <IconButton
-                  icon={Pencil}
+                  icon="pencil"
                   label={t("editProfile")}
                   onPress={() => router.push("/account/edit-profile")}
                 />
@@ -87,7 +86,7 @@ export default function ProfileScreen() {
         <ProfilePlaceholder label={tc("loading")} />
       ) : (
         <StateView
-          icon={UserRound}
+          icon="user"
           title={t("signedOutTitle")}
           body={t("signedOutBody")}
           action={{

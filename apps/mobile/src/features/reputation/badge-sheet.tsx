@@ -1,4 +1,3 @@
-import { BadgeCheck, UserRound } from "lucide-react-native";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -82,7 +81,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
             </Text>
             {earned ? (
               <StatusTag
-                icon={BadgeCheck}
+                icon="verified"
                 tone="success"
                 label={t("badgeEarned")}
               />
@@ -103,7 +102,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
         ) : isPending || (signedIn && query.isPending && !offline) ? (
           <Skeleton width={120} height={56} />
         ) : !signedIn ? (
-          <StateView icon={UserRound} title={ta("signedOutTitle")} />
+          <StateView icon="user" title={ta("signedOutTitle")} />
         ) : !reputation ? (
           <ErrorStateView
             offline={offline || isNetworkError(query.error)}

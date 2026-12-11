@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -49,7 +48,7 @@ export default function PrivacyScreen() {
         accessibilityHint={t(
           detailsVisible ? "hideDetailsHint" : "showDetailsHint",
         )}
-        icon={detailsVisible ? ChevronUp : ChevronDown}
+        icon={detailsVisible ? "chevronUp" : "chevronDown"}
         kind="quiet"
         onPress={() => setDetailsVisible((visible) => !visible)}
       />

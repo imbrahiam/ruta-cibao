@@ -1,12 +1,5 @@
 import { ORPCError } from "@orpc/client";
 import { router, useNavigation } from "expo-router";
-import {
-  CircleAlert,
-  KeyRound,
-  ShieldCheck,
-  Smartphone,
-  X,
-} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -131,7 +124,7 @@ export function StepUpSheet() {
       >
         {prompt.mode === "enroll" ? (
           <View style={styles.body}>
-            <Icon as={ShieldCheck} size={48} color="accentInk" />
+            <Icon name="shieldCheck" size={48} color="accentInk" />
             <Text variant="lead">{t("enrollOnWeb")}</Text>
           </View>
         ) : (
@@ -176,7 +169,7 @@ export function StepUpSheet() {
             )}
             {failureText ? (
               <View style={styles.failure} accessibilityLiveRegion="polite">
-                <Icon as={CircleAlert} size={18} color="dangerInk" />
+                <Icon name="alertCircle" size={18} color="dangerInk" />
                 <Text
                   variant="callout"
                   tone="danger"
@@ -188,7 +181,7 @@ export function StepUpSheet() {
             ) : null}
             <PillButton
               label={recovery ? t("useAuthenticator") : t("useRecovery")}
-              icon={recovery ? Smartphone : KeyRound}
+              icon={recovery ? "smartphone" : "key"}
               kind="quiet"
               disabled={busy}
               onPress={() => {
@@ -204,14 +197,14 @@ export function StepUpSheet() {
         {prompt.mode === "enroll" ? (
           <PillButton
             label={tc("close")}
-            icon={X}
+            icon="close"
             kind="quiet"
             onPress={() => router.back()}
           />
         ) : (
           <PillButton
             label={tc("continue")}
-            icon={ShieldCheck}
+            icon="shieldCheck"
             loading={busy}
             disabled={
               recovery ? code.trim().length < RECOVERY_MIN : code.length !== 6

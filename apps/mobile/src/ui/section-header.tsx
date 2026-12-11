@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react-native";
 import { Pressable, StyleSheet } from "react-native";
 import { Icon } from "./icon";
 import { Text } from "./text";
@@ -33,10 +32,10 @@ export function SectionHeader({
       </Text>
       {onPress ? (
         <Icon
-          as={ChevronRight}
+          name="chevronRight"
           size={18}
           color="textTertiary"
-          strokeWidth={2.6}
+          weight="semibold"
         />
       ) : null}
     </Pressable>

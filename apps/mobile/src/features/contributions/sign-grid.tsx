@@ -1,4 +1,3 @@
-import { Check } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { TrafficSign, trafficSignKind } from "@/features/map/traffic-signs";
 import { Icon } from "@/ui/icon";
@@ -59,7 +58,12 @@ export function SignGrid({
                 <View
                   style={[styles.check, { backgroundColor: colors.accent }]}
                 >
-                  <Icon as={Check} size={14} color="onAccent" strokeWidth={3} />
+                  <Icon
+                    name="check"
+                    size={14}
+                    color="onAccent"
+                    weight="semibold"
+                  />
                 </View>
               ) : null}
               <Text

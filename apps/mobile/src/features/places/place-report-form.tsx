@@ -1,6 +1,5 @@
 import type { ReportPlaceInput } from "@ruta/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -131,7 +130,7 @@ export function PlaceReportForm({
       <ActionBar>
         <PillButton
           label={t("common.send")}
-          icon={Send}
+          icon="send"
           disabled={!reason}
           loading={report.isPending}
           onPress={() => {

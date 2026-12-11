@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Search, UserRound } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -38,7 +37,7 @@ export function MapSearchBar() {
         ]}
         testID="map-search"
       >
-        <Icon as={Search} size={20} color="textSecondary" />
+        <Icon name="search" size={20} color="textSecondary" />
         <Text
           variant="body"
           tone="secondary"
@@ -65,7 +64,7 @@ export function MapSearchBar() {
         </PressableScale>
       ) : (
         <IconButton
-          icon={UserRound}
+          icon="user"
           label={account("account")}
           onPress={() => router.push("/account")}
           size={TOUCH}

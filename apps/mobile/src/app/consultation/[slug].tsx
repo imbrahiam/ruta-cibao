@@ -1,15 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import {
-  ChevronLeft,
-  Heart,
-  HeartHandshake,
-  MapPin,
-  MessageSquareText,
-  PenLine,
-  Share2,
-} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   RefreshControl,
@@ -132,7 +123,7 @@ export default function ConsultationScreen() {
         style={[styles.nav, horizontal, { paddingTop: insets.top + space.sm }]}
       >
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={tc("back")}
           onPress={back}
           variant="glass"
@@ -209,7 +200,7 @@ export default function ConsultationScreen() {
               <GroupHeader title={t("details")} />
               <RowGroup>
                 <Row
-                  icon={MapPin}
+                  icon="pin"
                   title={t("municipality")}
                   subtitle={data.municipalityName}
                 />
@@ -225,7 +216,7 @@ export default function ConsultationScreen() {
                     count: data.supportCount,
                   })}
                 >
-                  <Icon as={HeartHandshake} size={24} color="accentInk" />
+                  <Icon name="heartHandshake" size={24} color="accentInk" />
                   <Text variant="figure" numberOfLines={1}>
                     {format.number(data.supportCount)}
                   </Text>
@@ -306,7 +297,7 @@ export default function ConsultationScreen() {
                   />
                 ) : null}
                 <PillButton
-                  icon={PenLine}
+                  icon="penLine"
                   kind="tonal"
                   fill={false}
                   label={isStaff ? tg("replyTitle") : tm("replyTitle")}
@@ -329,7 +320,7 @@ export default function ConsultationScreen() {
       ) : (
         <View style={styles.center}>
           {missing ? (
-            <StateView icon={MessageSquareText} title={t("missing")} />
+            <StateView icon="messageText" title={t("missing")} />
           ) : (
             <ErrorStateView
               offline={isNetworkError(detail.error)}
@@ -343,7 +334,7 @@ export default function ConsultationScreen() {
         <ActionBar
           secondary={
             <PillButton
-              icon={Share2}
+              icon="share"
               kind="quiet"
               label={tc("share")}
               onPress={share}
@@ -351,7 +342,7 @@ export default function ConsultationScreen() {
           }
         >
           <PillButton
-            icon={Heart}
+            icon="heart"
             label={data.supported ? t("supported") : t("support")}
             kind={data.supported ? "tonal" : "ink"}
             selected={data.supported}
@@ -411,7 +402,7 @@ function StatusTimeline({
                 ]}
               >
                 <Icon
-                  as={STATUS_STYLE[step].icon}
+                  name={STATUS_STYLE[step].icon}
                   size={18}
                   color={active ? "accentInk" : "textSecondary"}
                 />

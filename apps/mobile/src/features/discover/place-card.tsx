@@ -1,4 +1,3 @@
-import { MapPin } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { categoryIcon, Icon } from "@/ui/icon";
@@ -66,17 +65,17 @@ export function PlaceCard({
           </Text>
           <View style={styles.line}>
             <Icon
-              as={categoryIcon(place.categoryIcon)}
+              name={categoryIcon(place.categoryIcon)}
               size={16}
               color={toward(tone, 0.45)}
-              strokeWidth={2.4}
+              weight="semibold"
             />
             <Text variant="label" tone="onInk" weight="600" numberOfLines={1}>
               {place.categoryName}
             </Text>
           </View>
           <View style={styles.line}>
-            <Icon as={MapPin} size={16} color="rgba(255, 255, 255, 0.85)" />
+            <Icon name="pin" size={16} color="rgba(255, 255, 255, 0.85)" />
             <Text variant="label" tone="onInk" weight="600" numberOfLines={1}>
               {place.municipalityName}
             </Text>

@@ -1,6 +1,5 @@
 import { Stack } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
-import { ChevronLeft } from "lucide-react-native";
 import type { ReactElement } from "react";
 import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,7 +60,7 @@ export default function AccountLayout() {
         headerLeft: navigation.canGoBack()
           ? () => (
               <IconButton
-                icon={ChevronLeft}
+                icon="chevronLeft"
                 label={tc("back")}
                 variant="glass"
                 onPress={navigation.goBack}

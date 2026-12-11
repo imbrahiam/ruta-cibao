@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { Eye, EyeOff, UserRound } from "lucide-react-native";
 import { Alert, RefreshControl, ScrollView, StyleSheet } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -83,7 +82,7 @@ export function BlockedScreen() {
       >
         {!signedIn ? (
           <StateView
-            icon={EyeOff}
+            icon="eyeOff"
             title={t("blocks.title")}
             body={t("blocks.signIn")}
           />
@@ -95,7 +94,7 @@ export function BlockedScreen() {
             onRetry={() => void blocks.refetch()}
           />
         ) : items.length === 0 ? (
-          <StateView icon={EyeOff} title={t("blocks.empty")} />
+          <StateView icon="eyeOff" title={t("blocks.empty")} />
         ) : (
           <ListSection footer={t("blocks.intro")}>
             {items.map((item) => {
@@ -104,11 +103,11 @@ export function BlockedScreen() {
                 <Row
                   key={item.id}
                   title={name}
-                  icon={UserRound}
+                  icon="user"
                   testID={`blocked-${item.id}`}
                   accessory={
                     <PillButton
-                      icon={Eye}
+                      icon="eye"
                       label={t("blocks.unblock")}
                       kind="quiet"
                       fill={false}

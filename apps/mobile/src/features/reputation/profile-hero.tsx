@@ -1,5 +1,4 @@
 import type { ReputationOutput } from "@ruta/contracts";
-import { BadgeCheck, Calendar, MapPin } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { PersonAvatar } from "@/ui/people";
@@ -35,7 +34,7 @@ export function ProfileHero({
         </Text>
         {residencyVerified ? (
           <IconButton
-            icon={BadgeCheck}
+            icon="verified"
             variant="tinted"
             label={ta("residentVerified")}
             onPress={onExplainResident}
@@ -43,10 +42,10 @@ export function ProfileHero({
         ) : null}
       </View>
       <View style={styles.tags}>
-        {place ? <StatusTag icon={MapPin} label={place} /> : null}
+        {place ? <StatusTag icon="pin" label={place} /> : null}
         {reputation ? (
           <StatusTag
-            icon={Calendar}
+            icon="calendar"
             label={t("memberSince", {
               date: format.dateTime(new Date(reputation.joinedAt), {
                 month: "short",

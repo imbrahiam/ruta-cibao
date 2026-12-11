@@ -1,20 +1,5 @@
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
-import {
-  CircleAlert,
-  CircleCheck,
-  Clock,
-  CloudDownload,
-  Footprints,
-  HardDrive,
-  RefreshCw,
-  Route,
-  Send,
-  Smartphone,
-  Trash2,
-  Wifi,
-  WifiOff,
-} from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -167,7 +152,7 @@ export default function OfflineScreen() {
           <View style={styles.badgeRow}>
             <Badge
               tone={offline.ready ? "success" : "neutral"}
-              icon={offline.ready ? CircleCheck : CloudDownload}
+              icon={offline.ready ? "checkCircle" : "cloudDownload"}
               label={offline.ready ? t("readyBadge") : t("notDownloadedBadge")}
             />
             <Badge
@@ -180,10 +165,10 @@ export default function OfflineScreen() {
               }
               icon={
                 offline.isOffline
-                  ? WifiOff
+                  ? "wifiOff"
                   : offline.isMetered
-                    ? Smartphone
-                    : Wifi
+                    ? "smartphone"
+                    : "wifi"
               }
               label={
                 offline.isOffline
@@ -250,7 +235,7 @@ export default function OfflineScreen() {
             testID="offline-error-card"
           >
             <View style={styles.noticeHeader}>
-              <Icon as={CircleAlert} size={20} color="dangerInk" />
+              <Icon name="alertCircle" size={20} color="dangerInk" />
               <Text
                 variant="subhead"
                 weight="600"
@@ -277,31 +262,31 @@ export default function OfflineScreen() {
               <ListRow
                 title={t("versionDate")}
                 chip={{ label: formatDate(offline.snapshot.generatedAt) }}
-                icon={Clock}
+                icon="clock"
                 testID="offline-version-date"
               />
               <ListRow
                 title={t("sizeLabel")}
                 chip={{ label: formatBytes(offline.snapshot.sizeBytes) }}
-                icon={HardDrive}
+                icon="hardDrive"
                 testID="offline-version-size"
               />
               <ListRow
                 title={t("routesRowTitle")}
                 chip={{ label: format.number(offline.snapshot.routeCount) }}
-                icon={Footprints}
+                icon="trail"
               />
               <ListRow
                 title={t("roadsRowTitle")}
                 chip={{ label: format.number(offline.snapshot.roadCount) }}
-                icon={Route}
+                icon="route"
               />
             </ListSection>
 
             <ListSection footer={t("removeHint")}>
               <ListRow
                 title={t("removeAction")}
-                icon={Trash2}
+                icon="trash"
                 destructive
                 onPress={() => void handleRemove()}
                 testID="offline-remove"
@@ -312,7 +297,7 @@ export default function OfflineScreen() {
 
         <ListSection title={t("outboxSection")}>
           {outbox.items.length === 0 ? (
-            <ListRow title={t("outboxEmpty")} icon={Send} />
+            <ListRow title={t("outboxEmpty")} icon="send" />
           ) : (
             outbox.items.map((item) => (
               <OutboxRowItem
@@ -333,7 +318,7 @@ export default function OfflineScreen() {
             label={
               outbox.flushing ? t("outboxFlushing") : t("outboxFlushAction")
             }
-            icon={Send}
+            icon="send"
             variant="secondary"
             loading={outbox.flushing}
             disabled={outbox.flushing || offline.isOffline}
@@ -352,7 +337,7 @@ export default function OfflineScreen() {
                 ? t("updateAction")
                 : t("downloadAction")
           }
-          icon={offline.ready ? RefreshCw : CloudDownload}
+          icon={offline.ready ? "refresh" : "cloudDownload"}
           loading={offline.downloading || checkingNetwork}
           disabled={offline.downloading || checkingNetwork}
           onPress={() => void handleRequestDownload()}
@@ -395,7 +380,7 @@ function OutboxRowItem({
         </View>
         <Badge
           tone={item.blocked ? "danger" : "warning"}
-          icon={item.blocked ? CircleAlert : Clock}
+          icon={item.blocked ? "alertCircle" : "clock"}
           label={
             item.blocked ? t("outboxStatusBlocked") : t("outboxStatusWaiting")
           }
@@ -412,7 +397,7 @@ function OutboxRowItem({
         {item.errorReason !== "stale_report" ? (
           <Button
             label={t("outboxRetryAction")}
-            icon={RefreshCw}
+            icon="refresh"
             variant="secondary"
             size="sm"
             onPress={onRetry}
@@ -421,7 +406,7 @@ function OutboxRowItem({
         ) : null}
         <Button
           label={t("outboxRemoveAction")}
-          icon={Trash2}
+          icon="trash"
           variant="destructive"
           size="sm"
           onPress={onRemove}

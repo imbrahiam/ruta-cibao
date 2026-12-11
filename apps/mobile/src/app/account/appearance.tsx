@@ -1,9 +1,8 @@
 import { Stack } from "expo-router";
-import { Check, Moon, Smartphone, Sun } from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { setAppearance } from "@/features/appearance/theme-store";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
 import {
@@ -17,10 +16,10 @@ import {
 } from "@/ui/theme";
 
 const CHOICES = [
-  { id: "system", icon: Smartphone },
-  { id: "light", icon: Sun },
-  { id: "dark", icon: Moon },
-] as const satisfies ReadonlyArray<{ id: AppearanceChoice; icon: typeof Sun }>;
+  { id: "system", icon: "smartphone" },
+  { id: "light", icon: "sun" },
+  { id: "dark", icon: "moon" },
+] as const satisfies ReadonlyArray<{ id: AppearanceChoice; icon: IconName }>;
 
 export default function AppearanceScreen() {
   const t = useTranslations("appearance");
@@ -58,7 +57,7 @@ export default function AppearanceScreen() {
             ]}
           >
             <View style={styles.copy}>
-              <Icon as={icon} size={20} />
+              <Icon name={icon} size={20} />
               <View style={styles.label}>
                 <Text variant="bodyStrong">{t(id)}</Text>
                 <Text variant="callout" tone="secondary">
@@ -78,10 +77,10 @@ export default function AppearanceScreen() {
               >
                 {checked ? (
                   <Icon
-                    as={Check}
+                    name="check"
                     size={14}
                     color="onPrimary"
-                    strokeWidth={3}
+                    weight="semibold"
                   />
                 ) : null}
               </View>

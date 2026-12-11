@@ -1,4 +1,3 @@
-import { Flag, Footprints, Goal } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Polyline } from "react-native-maps";
@@ -86,10 +85,10 @@ export function PlacePin({
   return (
     <Pin tone={pinTone(color)} diameter={diameter}>
       <Icon
-        as={categoryIcon(icon)}
+        name={categoryIcon(icon)}
         size={Math.round(diameter * 0.5)}
         color={WHITE}
-        strokeWidth={2.3}
+        weight="semibold"
       />
     </Pin>
   );
@@ -100,7 +99,7 @@ export function RouteStartPin() {
   const diameter = placePinSize(false);
   return (
     <Pin tone={PIN_TONES.trail} diameter={diameter}>
-      <Icon as={Footprints} size={17} color={WHITE} strokeWidth={2.3} />
+      <Icon name="trail" size={17} color={WHITE} weight="semibold" />
     </Pin>
   );
 }
@@ -144,10 +143,10 @@ export function StopDisc({
         </Text>
       ) : (
         <Icon
-          as={stop.kind === "start" ? Flag : Goal}
+          name={stop.kind === "start" ? "flag" : "goal"}
           size={Math.round(size * 0.5)}
           color={WHITE}
-          strokeWidth={2.4}
+          weight="semibold"
         />
       )}
     </View>

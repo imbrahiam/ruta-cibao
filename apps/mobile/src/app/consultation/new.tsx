@@ -2,13 +2,6 @@ import { ORPCError } from "@orpc/client";
 import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
-import {
-  ArrowRight,
-  CircleCheck,
-  CloudOff,
-  MapPin,
-  Send,
-} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -223,14 +216,14 @@ export default function NewConsultationScreen() {
             ]}
           >
             <StateView
-              icon={CloudOff}
+              icon="cloudOff"
               title={to("queuedToast")}
               body={to("queuedToastBody")}
             />
           </View>
           <ActionBar>
             <PillButton
-              icon={CircleCheck}
+              icon="checkCircle"
               label={tc("done")}
               onPress={() => router.back()}
             />
@@ -257,7 +250,7 @@ export default function NewConsultationScreen() {
           actions={
             <ActionBar>
               <PillButton
-                icon={last ? Send : ArrowRight}
+                icon={last ? "send" : "arrowRight"}
                 label={
                   last
                     ? serverError
@@ -307,7 +300,7 @@ export default function NewConsultationScreen() {
                   : t("locationOptional")}
               </Text>
               <PillButton
-                icon={MapPin}
+                icon="pin"
                 label={picked ? t("changeLocation") : t("addLocation")}
                 kind="tonal"
                 fill={false}

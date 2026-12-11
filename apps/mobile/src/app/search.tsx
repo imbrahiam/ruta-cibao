@@ -1,7 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { ChevronRight, Footprints, Plus, Search, X } from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
 import {
   Keyboard,
@@ -168,14 +167,14 @@ export default function SearchScreen() {
         ]}
       >
         <IconButton
-          icon={X}
+          icon="close"
           label={t("common.close")}
           onPress={close}
           variant="floating"
           size={TOUCH}
         />
         <View style={[styles.field, { backgroundColor: colors.paper3 }]}>
-          <Icon as={Search} size={18} color="textSecondary" />
+          <Icon name="search" size={18} color="textSecondary" />
           <TextInput
             ref={input}
             accessibilityLabel={t("map.searchLabel")}
@@ -192,7 +191,7 @@ export default function SearchScreen() {
           />
           {query ? (
             <IconButton
-              icon={X}
+              icon="close"
               label={t("search.clear")}
               onPress={() => {
                 setQuery("");
@@ -239,7 +238,7 @@ export default function SearchScreen() {
                         <Chip
                           key={term}
                           label={term}
-                          icon={Search}
+                          icon="search"
                           onPress={() => setQuery(term)}
                         />
                       ))}
@@ -256,7 +255,7 @@ export default function SearchScreen() {
                       {allRoutes.length ? (
                         <Chip
                           label={t("map.routes")}
-                          icon={Footprints}
+                          icon="trail"
                           iconColor={PIN_TONES.trail}
                           count={allRoutes.length}
                           onPress={() => {
@@ -302,13 +301,13 @@ export default function SearchScreen() {
           ) : needle ? (
             <View style={styles.empty}>
               <StateView
-                icon={Search}
+                icon="search"
                 title={t("search.emptyTitle")}
                 body={t("search.emptyBody")}
               />
               <PillButton
                 label={t("contributions.examplePlaceTitle")}
-                icon={Plus}
+                icon="plus"
                 kind="quiet"
                 fill={false}
                 onPress={() => {
@@ -343,15 +342,11 @@ export default function SearchScreen() {
                     size={48}
                   />
                 ) : (
-                  <GlyphDisc
-                    icon={Footprints}
-                    tone={PIN_TONES.trail}
-                    size={48}
-                  />
+                  <GlyphDisc icon="trail" tone={PIN_TONES.trail} size={48} />
                 )
               }
               trailing={
-                <Icon as={ChevronRight} size={18} color="textSecondary" />
+                <Icon name="chevronRight" size={18} color="textSecondary" />
               }
               onPress={() => {
                 rememberQuery();

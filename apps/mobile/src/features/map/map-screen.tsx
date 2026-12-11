@@ -6,14 +6,6 @@ import BottomSheet, {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
 import { useIsFocused } from "expo-router";
-import {
-  Box,
-  Footprints,
-  Locate,
-  LocateFixed,
-  Map as MapIcon,
-  X,
-} from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -523,7 +515,7 @@ export function MapScreen() {
             >
               {categoryIds.length || routesOnly ? (
                 <IconButton
-                  icon={X}
+                  icon="close"
                   label={t("map.clearFilters")}
                   variant="floating"
                   onPress={() => {
@@ -535,7 +527,7 @@ export function MapScreen() {
               {allRoutes.length ? (
                 <Chip
                   label={t("map.routes")}
-                  icon={Footprints}
+                  icon="trail"
                   iconColor={PIN_TONES.trail}
                   floating={!routesOnly}
                   selected={routesOnly}
@@ -589,7 +581,7 @@ export function MapScreen() {
         ]}
       >
         <IconButton
-          icon={threeD ? MapIcon : Box}
+          icon={threeD ? "map" : "cube"}
           label={t(threeD ? "map.view2d" : "map.view3d")}
           onPress={() => setMapThreeD(!threeD)}
           variant="floating"
@@ -597,7 +589,7 @@ export function MapScreen() {
           haptic="selection"
         />
         <IconButton
-          icon={following ? LocateFixed : Locate}
+          icon={following ? "locateFixed" : "locate"}
           label={t("map.locate")}
           selected={following}
           iconColor={following ? "accentInk" : undefined}

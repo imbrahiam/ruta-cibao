@@ -1,16 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import {
-  CircleCheck,
-  Clock,
-  MapPin,
-  Ruler,
-  ShieldCheck,
-  ThumbsDown,
-  ThumbsUp,
-  UserRound,
-} from "lucide-react-native";
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
@@ -125,13 +115,13 @@ export function TrafficSummary({
       verdict: "still",
       label: t(blocking ? "traffic.stillBlocked" : "traffic.still"),
       count: shown.stillCount,
-      icon: ThumbsUp,
+      icon: "thumbsUp",
     },
     {
       verdict: "cleared",
       label: t(blocking ? "traffic.goneBlocked" : "traffic.gone"),
       count: shown.clearedCount,
-      icon: ThumbsDown,
+      icon: "thumbsDown",
     },
   ] as const;
   const description = report.description?.trim();
@@ -149,8 +139,8 @@ export function TrafficSummary({
         }
       />
       <View style={styles.actions}>
-        <Badge label={report.municipalityName} icon={MapPin} />
-        <Badge label={ago(report.createdAt)} icon={Clock} />
+        <Badge label={report.municipalityName} icon="pin" />
+        <Badge label={ago(report.createdAt)} icon="clock" />
         <Badge
           label={t(`traffic.severity.${report.severity ?? "minor"}`)}
           tone={blocking ? "danger" : "warning"}
@@ -183,7 +173,7 @@ export function TrafficSummary({
                   label={
                     count > 0 ? `${label}  ${format.number(count)}` : label
                   }
-                  icon={chosen ? CircleCheck : icon}
+                  icon={chosen ? "checkCircle" : icon}
                   kind="quiet"
                   disabled={confirm.isPending || chosen}
                   haptic="none"
@@ -208,14 +198,14 @@ export function TrafficSummary({
         <Facts
           facts={[
             shown.stillCount > 0 && {
-              icon: ThumbsUp,
+              icon: "thumbsUp",
               text: t(
                 blocking ? "traffic.stillBlockedVoices" : "traffic.stillVoices",
                 { count: shown.stillCount },
               ),
             },
             shown.clearedCount > 0 && {
-              icon: ThumbsDown,
+              icon: "thumbsDown",
               text: t(
                 blocking
                   ? "traffic.goneBlockedVoices"
@@ -232,7 +222,7 @@ export function TrafficSummary({
             tone="accent"
             facts={[
               {
-                icon: CircleCheck,
+                icon: "checkCircle",
                 text: t(
                   report.myVerdict === "still"
                     ? "traffic.thanksStill"
@@ -245,7 +235,7 @@ export function TrafficSummary({
       ) : null}
       {report.lengthMeters ? (
         <Card style={styles.measure}>
-          <GlyphDisc icon={Ruler} tint="brand" />
+          <GlyphDisc icon="ruler" tint="brand" />
           <View style={styles.measureCopy}>
             <Text variant="figureSm" numberOfLines={1}>
               {t("directions.distanceMeters", {
@@ -260,7 +250,7 @@ export function TrafficSummary({
       ) : null}
       <View style={styles.actions}>
         <Badge
-          icon={Clock}
+          icon="clock"
           label={t("traffic.expires", {
             time: format.dateTime(new Date(report.expiresAt), "time"),
           })}
@@ -269,13 +259,13 @@ export function TrafficSummary({
       <Facts
         facts={[
           {
-            icon: UserRound,
+            icon: "user",
             text: report.reportedBy
               ? t("traffic.reportedBy", { name: report.reportedBy })
               : t("traffic.reportedAnon"),
           },
           report.reporterResidentVerified && {
-            icon: ShieldCheck,
+            icon: "shieldCheck",
             text: t("traffic.resident"),
           },
         ]}

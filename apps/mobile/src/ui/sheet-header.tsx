@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -39,7 +38,7 @@ export function SheetHeader({
         ) : null}
       </View>
       <IconButton
-        icon={X}
+        icon="close"
         label={tc("close")}
         onPress={onClose}
         size={40}
@@ -67,7 +66,7 @@ export function SheetBar({
   const tc = useTranslations("common");
   const close = (
     <IconButton
-      icon={X}
+      icon="close"
       label={tc("close")}
       onPress={onClose}
       variant="glass"

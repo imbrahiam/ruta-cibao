@@ -1,19 +1,9 @@
 import type { ReputationOutput } from "@ruta/contracts";
 import { useQuery } from "@tanstack/react-query";
-import {
-  CircleCheck,
-  Footprints,
-  type LucideIcon,
-  MapPin,
-  MessageSquareText,
-  Stamp,
-  ThumbsUp,
-  TriangleAlert,
-  UserPlus,
-} from "lucide-react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
+import type { IconName } from "@/ui/icon";
 
 /** Points, rank, badges and invite for the signed-in person. */
 export function useReputation() {
@@ -53,14 +43,14 @@ export function hostEarned(reputation: ReputationOutput): boolean {
 
 export const KIND_GLYPHS: Record<
   ReputationOutput["breakdown"][number]["kind"],
-  LucideIcon
+  IconName
 > = {
-  place: MapPin,
-  route: Footprints,
-  consultation: MessageSquareText,
-  traffic: TriangleAlert,
-  confirmation: CircleCheck,
-  stamp: Stamp,
-  support: ThumbsUp,
-  invite: UserPlus,
+  place: "pin",
+  route: "trail",
+  consultation: "messageText",
+  traffic: "warning",
+  confirmation: "checkCircle",
+  stamp: "stamp",
+  support: "thumbsUp",
+  invite: "userPlus",
 };

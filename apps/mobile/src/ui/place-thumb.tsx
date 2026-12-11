@@ -45,7 +45,7 @@ export function PlaceThumb({
       {photo ??
         (tile ? (
           <Icon
-            as={categoryIcon(icon)}
+            name={categoryIcon(icon)}
             size={Math.round(size * 0.28)}
             color={look?.ink ?? colors.textSecondary}
           />

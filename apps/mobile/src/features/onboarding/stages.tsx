@@ -1,12 +1,3 @@
-import {
-  BadgeCheck,
-  Footprints,
-  Leaf,
-  MapPin,
-  MessageCircle,
-  MessagesSquare,
-  Utensils,
-} from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { BrandMark } from "@/ui/brand";
@@ -29,14 +20,14 @@ export function DiscoverStage() {
   const { colors } = useTheme();
   return (
     <View style={styles.stage}>
-      <Icon as={Footprints} size={72} color={colors.brand} strokeWidth={1.25} />
+      <Icon name="trail" size={72} color={colors.brand} weight="regular" />
       <View
         style={[
           styles.at,
           { transform: [{ translateX: -62 }, { translateY: 34 }] },
         ]}
       >
-        <Icon as={Utensils} size={26} color={colors.textTertiary} />
+        <Icon name="utensils" size={26} color={colors.textTertiary} />
       </View>
       <View
         style={[
@@ -44,7 +35,7 @@ export function DiscoverStage() {
           { transform: [{ translateX: 62 }, { translateY: -34 }] },
         ]}
       >
-        <Icon as={Leaf} size={26} color={colors.brandDeep} />
+        <Icon name="leaf" size={26} color={colors.brandDeep} />
       </View>
     </View>
   );
@@ -62,11 +53,11 @@ export function CommunityStage() {
         ]}
       >
         <Icon
-          as={MessageCircle}
+          name="chat"
           size={64}
           color={withAlpha(colors.brand, 0.3)}
-          fill={withAlpha(colors.brand, 0.14)}
-          strokeWidth={1.25}
+          filled
+          weight="regular"
         />
       </View>
       <View
@@ -75,12 +66,7 @@ export function CommunityStage() {
           { transform: [{ translateX: 10 }, { translateY: -4 }] },
         ]}
       >
-        <Icon
-          as={MessagesSquare}
-          size={72}
-          color={colors.brand}
-          strokeWidth={1.25}
-        />
+        <Icon name="messages" size={72} color={colors.brand} weight="regular" />
       </View>
       <View
         style={[
@@ -88,7 +74,7 @@ export function CommunityStage() {
           { transform: [{ translateX: 52 }, { translateY: -44 }] },
         ]}
       >
-        <Icon as={BadgeCheck} size={28} color={colors.successInk} />
+        <Icon name="verified" size={28} color={colors.successInk} />
       </View>
     </View>
   );
@@ -128,7 +114,7 @@ export function BeaconStage() {
           ]}
         />
       ))}
-      <Icon as={MapPin} size={82} color={colors.brand} strokeWidth={1.25} />
+      <Icon name="pin" size={82} color={colors.brand} weight="regular" />
     </View>
   );
 }

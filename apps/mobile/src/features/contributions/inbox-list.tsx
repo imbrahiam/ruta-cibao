@@ -3,7 +3,6 @@ import { renderNotification } from "@ruta/shared/open-keys";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Bell, Landmark, Mail, WifiOff } from "lucide-react-native";
 import { type ReactElement, useMemo } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -104,7 +103,7 @@ export function InboxList({ header }: { header: ReactElement }) {
           </View>
         ) : list.isError ? (
           <StateView
-            icon={isNetworkError(list.error) ? WifiOff : Bell}
+            icon={isNetworkError(list.error) ? "wifiOff" : "bell"}
             tone={isNetworkError(list.error) ? "neutral" : "danger"}
             title={
               isNetworkError(list.error) ? tc("offline") : tc("errorTitle")
@@ -116,7 +115,7 @@ export function InboxList({ header }: { header: ReactElement }) {
           />
         ) : (
           <StateView
-            icon={Bell}
+            icon="bell"
             title={t("inboxEmpty")}
             body={t("inboxEmptyBody")}
           />
@@ -161,7 +160,7 @@ export function InboxList({ header }: { header: ReactElement }) {
                   size={LEAD}
                 />
               ) : item.messageKey === ANSWERED ? (
-                <GlyphDisc icon={Landmark} size={LEAD} tint="brand" />
+                <GlyphDisc icon="landmark" size={LEAD} tint="brand" />
               ) : item.categoryIcon ? (
                 <CategoryBadge
                   icon={item.categoryIcon}
@@ -169,7 +168,7 @@ export function InboxList({ header }: { header: ReactElement }) {
                   size={LEAD}
                 />
               ) : (
-                <GlyphDisc icon={Bell} size={LEAD} />
+                <GlyphDisc icon="bell" size={LEAD} />
               )
             }
             trailing={
@@ -183,7 +182,7 @@ export function InboxList({ header }: { header: ReactElement }) {
                   />
                 ) : null}
                 {unread ? (
-                  <StatusTag label={tn("unread")} tone="accent" icon={Mail} />
+                  <StatusTag label={tn("unread")} tone="accent" icon="mail" />
                 ) : null}
                 <Text variant="callout" tone="tertiary">
                   {ago(item.createdAt)}

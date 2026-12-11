@@ -1,19 +1,4 @@
 import { router } from "expo-router";
-import {
-  BedDouble,
-  ChevronRight,
-  Clock,
-  Droplets,
-  Footprints,
-  Gauge,
-  Map as MapIcon,
-  MapPin,
-  ParkingCircle,
-  Ruler,
-  ShieldAlert,
-  Toilet,
-  Utensils,
-} from "lucide-react-native";
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
@@ -32,12 +17,12 @@ import { StopDisc } from "./markers";
 import { type TrailStop, trailStops } from "./trail-stops";
 
 const SERVICES = {
-  water: Droplets,
-  food: Utensils,
-  lodging: BedDouble,
-  guide: Footprints,
-  parking: ParkingCircle,
-  restrooms: Toilet,
+  water: "droplets",
+  food: "utensils",
+  lodging: "bedDouble",
+  guide: "trail",
+  parking: "parking",
+  restrooms: "toilet",
 } as const;
 
 export function useTrailStops(
@@ -76,8 +61,8 @@ export function RouteContent({
   const preview = Boolean(onClose);
   const tags = (
     <View style={styles.row}>
-      <StatusTag label={route.categoryName} icon={Footprints} tone="accent" />
-      <StatusTag label={route.municipalityName} icon={MapPin} />
+      <StatusTag label={route.categoryName} icon="trail" tone="accent" />
+      <StatusTag label={route.municipalityName} icon="pin" />
     </View>
   );
   const placesCount = stops.length - 2;
@@ -107,7 +92,7 @@ export function RouteContent({
           {preview ? (
             <PillButton
               label={t("seeRoute")}
-              icon={MapIcon}
+              icon="map"
               kind="quiet"
               onPress={() =>
                 router.push({
@@ -124,7 +109,7 @@ export function RouteContent({
         <Text tone="secondary">{route.description}</Text>
       ) : null}
       <RowGroup>
-        <Row icon={ShieldAlert} title={t("safetyTitle")} />
+        <Row icon="shieldAlert" title={t("safetyTitle")} />
         <Text tone="secondary" style={styles.safety}>
           {t("safetyBody")}
         </Text>
@@ -154,7 +139,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
   const minutes = rounded % 60;
   const facts = [
     {
-      icon: Ruler,
+      icon: "ruler" as const,
       label: t("routes.distance"),
       value: t("directions.distanceKilometers", {
         distance: format.number(route.distanceMeters / 1000, {
@@ -164,7 +149,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
       }),
     },
     {
-      icon: Clock,
+      icon: "clock" as const,
       figure: true,
       label: t("routes.duration"),
       value: hours
@@ -172,7 +157,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
         : t("directions.durationMinutes", { minutes }),
     },
     {
-      icon: Gauge,
+      icon: "gauge" as const,
       label: t("routes.difficulty"),
       value: t(`explore.difficulty.${route.difficulty}`),
     },
@@ -276,7 +261,7 @@ function StopTimeline({
               leading={<StopDisc stop={stop} index={index} size={48} />}
               trailing={
                 placeId ? (
-                  <Icon as={ChevronRight} size={18} color="textSecondary" />
+                  <Icon name="chevronRight" size={18} color="textSecondary" />
                 ) : undefined
               }
               onPress={placeId ? () => onPlace(placeId) : undefined}

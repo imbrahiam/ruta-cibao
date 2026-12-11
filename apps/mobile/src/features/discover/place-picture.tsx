@@ -37,10 +37,10 @@ export function PlacePicture({
         >
           <View style={styles.glyph}>
             <Icon
-              as={categoryIcon(place.categoryIcon)}
+              name={categoryIcon(place.categoryIcon)}
               size={40}
               color="rgba(255, 255, 255, 0.9)"
-              strokeWidth={1.75}
+              weight="regular"
             />
           </View>
         </View>
@@ -53,7 +53,7 @@ export function PlacePicture({
           ]}
         >
           <Icon
-            as={categoryIcon(place.categoryIcon)}
+            name={categoryIcon(place.categoryIcon)}
             size={28}
             color={look.ink}
           />

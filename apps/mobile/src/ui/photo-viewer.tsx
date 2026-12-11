@@ -1,6 +1,5 @@
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
-import { Image as ImageGlyph, X } from "lucide-react-native";
 import { type ReactElement, useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -167,7 +166,7 @@ function Zoomable({
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ width, height }, styles.center, style]}>
         {status === "failed" ? (
-          <Icon as={ImageGlyph} size={28} color="#FFFFFF" strokeWidth={1.5} />
+          <Icon name="image" size={28} color="#FFFFFF" weight="regular" />
         ) : (
           <Image
             source={uri}
@@ -270,7 +269,7 @@ function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
             hitSlop={2}
             style={styles.closeDisc}
           >
-            <Icon as={X} size={18} color="#FFFFFF" strokeWidth={2.4} />
+            <Icon name="close" size={18} color="#FFFFFF" weight="semibold" />
           </PressableScale>
         </View>
       </GestureHandlerRootView>

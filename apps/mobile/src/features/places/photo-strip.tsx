@@ -1,5 +1,4 @@
 import { Image } from "expo-image";
-import { Camera, ImagePlus, X } from "lucide-react-native";
 import {
   ActionSheetIOS,
   Alert,
@@ -79,7 +78,7 @@ export function PhotoStrip({
             />
             <View style={styles.remove}>
               <IconButton
-                icon={X}
+                icon="close"
                 label={t("remove", { n: index + 1 })}
                 size={28}
                 variant="glass"
@@ -108,7 +107,7 @@ export function PhotoStrip({
             ]}
           >
             <Icon
-              as={photos.length === 0 ? Camera : ImagePlus}
+              name={photos.length === 0 ? "camera" : "imagePlus"}
               size={24}
               color="accent"
             />

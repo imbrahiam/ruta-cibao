@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from "expo-router";
-import { UserRound } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PersonAvatar } from "@/ui/people";
@@ -38,7 +37,7 @@ export default function PersonSheet() {
           </Text>
         </View>
       ) : (
-        <StateView icon={UserRound} title={t("profileUnavailable")} />
+        <StateView icon="user" title={t("profileUnavailable")} />
       )}
     </View>
   );

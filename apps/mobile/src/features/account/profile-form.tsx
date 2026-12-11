@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Check, ImagePlus } from "lucide-react-native";
 import { useState } from "react";
 import {
   ActionSheetIOS,
@@ -77,7 +76,7 @@ function PhotoRow() {
       <View style={styles.photoText}>
         <PillButton
           label={t("changePhoto")}
-          icon={Platform.OS === "ios" ? ImagePlus : Camera}
+          icon={Platform.OS === "ios" ? "imagePlus" : "camera"}
           kind="tonal"
           compact
           fill={false}
@@ -192,7 +191,7 @@ export function ProfileForm({
       <ActionBar>
         <PillButton
           label={tc("save")}
-          icon={Check}
+          icon="check"
           loading={save.isPending}
           disabled={tooShort || unchanged}
           testID="profile-save"

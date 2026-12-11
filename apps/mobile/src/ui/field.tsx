@@ -1,4 +1,3 @@
-import { X } from "lucide-react-native";
 import {
   type ComponentRef,
   forwardRef,
@@ -145,7 +144,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             }}
             style={[styles.clear, { backgroundColor: colors.textDisabled }]}
           >
-            <Icon as={X} size={16} color="onStatus" strokeWidth={2.6} />
+            <Icon name="close" size={16} color="onStatus" weight="semibold" />
           </Pressable>
         ) : null}
       </View>

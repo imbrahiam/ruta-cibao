@@ -1,7 +1,6 @@
 import { municipalityAt } from "@ruta/shared/boundaries";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, LocateFixed, MapPin } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
@@ -190,14 +189,14 @@ export default function PickLocationScreen() {
         ]}
       >
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={tc("back")}
           variant="glass"
           onPress={() => router.back()}
           haptic="none"
         />
         <IconButton
-          icon={LocateFixed}
+          icon="locateFixed"
           label={t("locate")}
           variant="glass"
           onPress={locate}
@@ -237,7 +236,7 @@ export default function PickLocationScreen() {
       <ActionBar>
         <PillButton
           label={t("confirm")}
-          icon={MapPin}
+          icon="pin"
           disabled={where.state === "outside"}
           testID="pick-confirm"
           onPress={() => {

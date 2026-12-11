@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { ArrowUpRight, Bookmark } from "lucide-react-native";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -59,7 +58,7 @@ export default function SavedPlacesScreen() {
             />
           ) : (
             <StateView
-              icon={Bookmark}
+              icon="bookmark"
               title={signedIn ? t("savedEmpty") : t("savedSignedOut")}
               body={signedIn ? t("savedEmptyBody") : undefined}
               action={
@@ -91,7 +90,7 @@ export default function SavedPlacesScreen() {
                 <CategoryBadge icon={item.icon} color={item.color} size={48} />
               }
               trailing={
-                <Icon as={ArrowUpRight} color="textTertiary" size={18} />
+                <Icon name="arrowUpRight" color="textTertiary" size={18} />
               }
               onPress={() => openMap(item.slug)}
             />

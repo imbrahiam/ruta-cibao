@@ -1,4 +1,3 @@
-import { BadgeCheck } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
@@ -18,7 +17,7 @@ export function ResidentSheet() {
     <View style={[sheetContent, { backgroundColor: colors.page }]}>
       <SheetHeader title={ta("residentVerified")} />
       <View style={styles.body}>
-        <Icon as={BadgeCheck} size={56} strokeWidth={1.5} color="accent" />
+        <Icon name="verified" size={56} color="accent" weight="regular" />
         <Text tone="secondary" align="center" style={styles.text}>
           {place ? t("residentBody", { place }) : t("residentBodyNoPlace")}
         </Text>

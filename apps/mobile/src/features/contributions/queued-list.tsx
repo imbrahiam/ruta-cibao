@@ -1,4 +1,3 @@
-import { CircleAlert, CloudOff, RotateCw, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -76,7 +75,7 @@ export function QueuedContributions() {
                   ]}
                 >
                   <Icon
-                    as={item.blocked ? CircleAlert : CloudOff}
+                    name={item.blocked ? "alertCircle" : "cloudOff"}
                     size={22}
                     color={item.blocked ? "dangerInk" : "warningInk"}
                   />
@@ -86,7 +85,7 @@ export function QueuedContributions() {
                 <StatusTag
                   label={status}
                   tone={item.blocked ? "danger" : "warning"}
-                  icon={item.blocked ? CircleAlert : CloudOff}
+                  icon={item.blocked ? "alertCircle" : "cloudOff"}
                 />
               }
             />
@@ -98,7 +97,7 @@ export function QueuedContributions() {
                     kind="tonal"
                     compact
                     fill={false}
-                    icon={RotateCw}
+                    icon="rotate"
                     disabled={locked}
                     onPress={() => void act(item.requestId, "retry")}
                   />
@@ -110,7 +109,7 @@ export function QueuedContributions() {
                   kind="danger"
                   compact
                   fill={false}
-                  icon={Trash2}
+                  icon="trash"
                   disabled={locked}
                   onPress={() => void act(item.requestId, "remove")}
                 />

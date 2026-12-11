@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { UserRound } from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -89,7 +88,7 @@ export function RankSheet() {
         />
       ) : (
         <StateView
-          icon={UserRound}
+          icon="user"
           title={ta("signedOutTitle")}
           body={ta("signedOutBody")}
           action={{

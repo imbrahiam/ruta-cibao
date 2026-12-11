@@ -1,22 +1,11 @@
 import { router } from "expo-router";
-import {
-  Bookmark,
-  BookmarkCheck,
-  CircleCheck,
-  CircleHelp,
-  Clock,
-  Map as MapIcon,
-  MapPin,
-  MessageCircle,
-  Phone,
-  ShieldCheck,
-} from "lucide-react-native";
 import { Linking, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { focusOnMap } from "@/features/map/focus";
 import { useShareTarget } from "@/features/map/use-share-target";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { CategoryBadge } from "@/ui/category-badge";
+import type { IconName } from "@/ui/icon";
 import { Row, RowGroup } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
 import { IconButton } from "@/ui/surfaces";
@@ -28,13 +17,13 @@ import type { PlaceInfo, usePlaceSave } from "./place-data";
 
 type Place = NonNullable<PlaceInfo>;
 const TRUST = {
-  established: { tone: "success", icon: ShieldCheck },
-  confirmed: { tone: "success", icon: CircleCheck },
-  new: { tone: "accent", icon: MapPin },
-  doubted: { tone: "warning", icon: CircleHelp },
+  established: { tone: "success", icon: "shieldCheck" },
+  confirmed: { tone: "success", icon: "checkCircle" },
+  new: { tone: "accent", icon: "pin" },
+  doubted: { tone: "warning", icon: "helpCircle" },
 } satisfies Record<
   NonNullable<Place["trust"]>["state"],
-  { tone: BadgeTone; icon: typeof ShieldCheck }
+  { tone: BadgeTone; icon: IconName }
 >;
 
 export function PlaceHeader({
@@ -83,7 +72,7 @@ export function PlaceHeader({
             </Text>
           </View>
         ) : null}
-        {municipality ? <StatusTag label={municipality} icon={MapPin} /> : null}
+        {municipality ? <StatusTag label={municipality} icon="pin" /> : null}
       </View>
       {trust && (!onClose || trust.state === "established") ? (
         <StatusTag label={t(`trust.${trust.state}`)} {...TRUST[trust.state]} />
@@ -111,7 +100,7 @@ export function PlaceActions({
   return (
     <View style={styles.row}>
       <IconButton
-        icon={saved.selected ? BookmarkCheck : Bookmark}
+        icon={saved.selected ? "bookmarkCheck" : "bookmark"}
         iconColor={saved.selected ? "accentInk" : undefined}
         label={t(saved.selected ? "savedLabel" : "save")}
         onPress={saved.toggle}
@@ -127,7 +116,7 @@ export function PlaceActions({
       ) : null}
       {!onClose ? (
         <IconButton
-          icon={MapIcon}
+          icon="map"
           label={t("onMap")}
           size={48}
           onPress={() => {
@@ -164,14 +153,14 @@ export function PlaceFacts({
       {address || hours || phone || whatsapp ? (
         <RowGroup>
           {address ? (
-            <Row icon={MapPin} title={t("place.address")} subtitle={address} />
+            <Row icon="pin" title={t("place.address")} subtitle={address} />
           ) : null}
           {hours ? (
-            <Row icon={Clock} title={t("place.hours")} subtitle={hours} />
+            <Row icon="clock" title={t("place.hours")} subtitle={hours} />
           ) : null}
           {phone ? (
             <Row
-              icon={Phone}
+              icon="phone"
               title={t("place.call")}
               value={phone}
               onPress={() => openContact(`tel:${phone.replace(/[^\d+]/g, "")}`)}
@@ -179,7 +168,7 @@ export function PlaceFacts({
           ) : null}
           {whatsapp ? (
             <Row
-              icon={MessageCircle}
+              icon="chat"
               title={t("place.whatsapp")}
               value={whatsapp}
               onPress={() =>

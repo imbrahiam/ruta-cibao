@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { Heart } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   FadeInDown,
@@ -13,7 +12,7 @@ import { ActivityRow } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { motion, space, useTheme } from "@/ui/theme";
+import { motion, space } from "@/ui/theme";
 import type { FeedItem } from "./feed";
 import { PostActions } from "./post-actions";
 import { STATUS_STYLE } from "./status";
@@ -29,7 +28,6 @@ export function FeedRow({
   const tt = useTranslations("traffic");
   const format = useFormatter();
   const ago = useAgo();
-  const { colors } = useTheme();
   const author = item.openedBy ?? tt("resident");
   const date = ago(item.createdAt);
   const status = STATUS_STYLE[item.status];
@@ -50,10 +48,10 @@ export function FeedRow({
           trailing={
             <View style={styles.count}>
               <Icon
-                as={Heart}
+                name="heart"
                 size={16}
                 color={item.supported ? "accentInk" : "textSecondary"}
-                fill={item.supported ? colors.accentInk : undefined}
+                filled={item.supported}
               />
               <View style={styles.countValue}>
                 <LayoutAnimationConfig skipEntering>

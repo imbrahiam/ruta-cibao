@@ -1,4 +1,3 @@
-import { Heart, MessageCircle, Share2 } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
@@ -48,10 +47,10 @@ export function PostActions({
         testID="post-support"
       >
         <Icon
-          as={Heart}
+          name="heart"
           size={18}
           color={supported ? "accentInk" : "textSecondary"}
-          fill={supported ? colors.accentInk : undefined}
+          filled={supported}
         />
         <Text variant="label" tabular numberOfLines={1}>
           {format.number(supportCount)}
@@ -64,12 +63,12 @@ export function PostActions({
         style={[styles.action, { backgroundColor: colors.paper3 }]}
         testID="post-reply"
       >
-        <Icon as={MessageCircle} size={18} color="textSecondary" />
+        <Icon name="chat" size={18} color="textSecondary" />
         <Text variant="label" tabular numberOfLines={1}>
           {format.number(replies)}
         </Text>
       </PressableScale>
-      <IconButton icon={Share2} label={tc("share")} onPress={share} />
+      <IconButton icon="share" label={tc("share")} onPress={share} />
       <View style={styles.spacer} />
       <ContentMenu
         target={{ kind: "consultation", ref: slug }}

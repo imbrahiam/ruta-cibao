@@ -2,7 +2,6 @@ import { ORPCError } from "@orpc/client";
 import { MAX_COMMENT_LENGTH } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Send } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -173,7 +172,7 @@ export default function ReplyScreen() {
       </KeyboardAwareScrollView>
       <ActionBar>
         <PillButton
-          icon={Send}
+          icon="send"
           label={tc("send")}
           disabled={!ready}
           loading={send.isPending}

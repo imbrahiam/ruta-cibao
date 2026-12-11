@@ -1,4 +1,3 @@
-import { Navigation } from "lucide-react-native";
 import { Alert, Linking, Platform } from "react-native";
 import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
@@ -51,7 +50,7 @@ export function ExternalDirectionsButton({
   return (
     <PillButton
       label={label}
-      icon={Navigation}
+      icon="navigation"
       onPress={() => open(point, name, label)}
     />
   );

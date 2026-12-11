@@ -1,7 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { BadgeCheck, Ticket, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -133,7 +132,7 @@ export function RedeemSheet() {
                 size={76}
               />
               <View style={[styles.seal, { backgroundColor: colors.accent }]}>
-                <Icon as={BadgeCheck} size={20} color="onAccent" />
+                <Icon name="verified" size={20} color="onAccent" />
               </View>
             </View>
             <View style={styles.doneName}>
@@ -181,13 +180,13 @@ export function RedeemSheet() {
         {inviter ? (
           <PillButton
             label={tc("close")}
-            icon={X}
+            icon="close"
             onPress={() => router.back()}
           />
         ) : (
           <PillButton
             label={t("redeemAction")}
-            icon={Ticket}
+            icon="ticket"
             loading={working}
             disabled={me?.kind !== "member" || code.length < 8}
             onPress={() => void submit()}

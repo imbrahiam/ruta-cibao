@@ -1,14 +1,5 @@
 import * as Application from "expo-application";
 import { Stack } from "expo-router";
-import {
-  Code2,
-  Globe,
-  Map as MapIcon,
-  MapPin,
-  Scale,
-  ShieldCheck,
-  Trophy,
-} from "lucide-react-native";
 import { useEffect } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
@@ -93,7 +84,7 @@ export default function AboutScreen() {
               accessible
               accessibilityLabel={t(`town.${town}`)}
             >
-              <Icon as={MapPin} size={22} color="accent" />
+              <Icon name="pin" size={22} color="accent" />
               <Text
                 variant="callout"
                 weight="600"
@@ -111,28 +102,24 @@ export default function AboutScreen() {
         <ListSection>
           <ListRow
             title={t("website")}
-            icon={Globe}
+            icon="globe"
             onPress={() => void Linking.openURL(SITE)}
           />
           <ListRow
             title={ta("privacy")}
-            icon={ShieldCheck}
+            icon="shieldCheck"
             onPress={() => void Linking.openURL(`${SITE}/privacy`)}
           />
-          <ListRow
-            title={t("maps")}
-            subtitle={t("mapsCredit")}
-            icon={MapIcon}
-          />
+          <ListRow title={t("maps")} subtitle={t("mapsCredit")} icon="map" />
           <ListRow
             title={t("license")}
             chip={{ label: t("licenseName") }}
-            icon={Scale}
+            icon="scale"
           />
           {SOURCE_URL ? (
             <ListRow
               title={t("source")}
-              icon={Code2}
+              icon="code"
               onPress={() => void Linking.openURL(SOURCE_URL)}
             />
           ) : null}
@@ -140,7 +127,7 @@ export default function AboutScreen() {
       </Rise>
 
       <View style={styles.contest}>
-        <Icon as={Trophy} size={18} color="textTertiary" />
+        <Icon name="trophy" size={18} color="textTertiary" />
         <Text variant="callout" tone="tertiary" style={styles.contestText}>
           {t("contest")}
         </Text>

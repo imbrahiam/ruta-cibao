@@ -1,10 +1,4 @@
 import {
-  CircleAlert,
-  CircleCheck,
-  Info,
-  type LucideIcon,
-} from "lucide-react-native";
-import {
   createContext,
   type ReactNode,
   useCallback,
@@ -23,7 +17,7 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { haptic } from "./pressable";
 import { Text } from "./text";
 import { floating, radius, space, useTheme } from "./theme";
@@ -38,10 +32,10 @@ type ToastApi = {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const ICONS: Record<ToastTone, LucideIcon> = {
-  success: CircleCheck,
-  error: CircleAlert,
-  info: Info,
+const ICONS: Record<ToastTone, IconName> = {
+  success: "checkCircle",
+  error: "alertCircle",
+  info: "info",
 };
 
 const ENTER = SlideInUp.duration(280).easing(Easing.bezier(0.23, 1, 0.32, 1));
@@ -99,7 +93,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             ]}
           >
             <Icon
-              as={ICONS[current.tone]}
+              name={ICONS[current.tone]}
               size={20}
               color={
                 current.tone === "error"

@@ -110,12 +110,7 @@ function Hero({
             { backgroundColor: color, borderColor: colors.background },
           ]}
         >
-          <Icon
-            as={categoryIcon(icon)}
-            size={40}
-            color={colors.onStatus}
-            strokeWidth={2}
-          />
+          <Icon name={categoryIcon(icon)} size={40} color={colors.onStatus} />
         </View>
         <Text variant="footnote" tone="secondary">
           {t("noPhotos")}

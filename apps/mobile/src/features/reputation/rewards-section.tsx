@@ -1,6 +1,5 @@
 import type { ReputationOutput } from "@ruta/contracts";
 import { router } from "expo-router";
-import { BadgeCheck, Ticket, UserPlus } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { ActivityRow, Row, RowGroup } from "@/ui/list";
@@ -53,13 +52,13 @@ export function RewardsSection({
         <Row
           title={t("inviteCard")}
           subtitle={t("invitePoints")}
-          icon={UserPlus}
+          icon="userPlus"
           onPress={() => router.push("/account/invite")}
         />
         {!invite.invitedBy ? (
           <Row
             title={t("haveCode")}
-            icon={Ticket}
+            icon="ticket"
             onPress={() => router.push("/account/redeem")}
           />
         ) : (
@@ -80,7 +79,7 @@ export function RewardsSection({
       </RowGroup>
       <View style={styles.host}>
         <StatusTag
-          icon={BadgeCheck}
+          icon="verified"
           tone={host ? "success" : "neutral"}
           label={host ? t("hostEarned") : t("hostPending")}
         />

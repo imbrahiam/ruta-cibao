@@ -1,13 +1,6 @@
 import type { ApiOutputs } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import {
-  ChevronDown,
-  ChevronUp,
-  CircleCheck,
-  Flag,
-  MapPinOff,
-} from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -88,7 +81,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
           ) : null}
           {place.myVerdict ? (
             <View style={styles.verdict}>
-              <Icon as={CircleCheck} size={16} color="accent" />
+              <Icon name="checkCircle" size={16} color="accent" />
               <Text variant="callout" tone="accent">
                 {t(`place.${place.myVerdict}`)}
               </Text>
@@ -96,7 +89,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
           ) : null}
         </View>
         <Icon
-          as={expanded ? ChevronUp : ChevronDown}
+          name={expanded ? "chevronUp" : "chevronDown"}
           size={20}
           color="textSecondary"
         />
@@ -115,7 +108,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
             >
               <PillButton
                 label={t(`place.${verdict}`)}
-                icon={verdict === "exists" ? CircleCheck : MapPinOff}
+                icon={verdict === "exists" ? "checkCircle" : "pinOff"}
                 kind="quiet"
                 disabled={confirm.isPending || place.myVerdict === verdict}
                 loading={
@@ -132,7 +125,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
       {report ? (
         <PillButton
           label={t("place.report")}
-          icon={Flag}
+          icon="flag"
           kind="quiet"
           onPress={() =>
             asMember(() =>

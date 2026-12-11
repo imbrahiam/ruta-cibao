@@ -1,6 +1,5 @@
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { Check, Copy, LogIn, Share2, UserRoundPlus } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -59,7 +58,7 @@ export function InviteHome() {
           { paddingBottom: ACTION_BAR_SPACE + bottom + space.xxl },
         ]}
       >
-        <GlyphDisc icon={UserRoundPlus} tint="brand" size={48} />
+        <GlyphDisc icon="userPlus" tint="brand" size={48} />
         <Text variant="headline" accessibilityRole="header">
           {t("inviteTitle")}
         </Text>
@@ -79,7 +78,7 @@ export function InviteHome() {
               </Text>
               <PillButton
                 label={copied ? t("codeCopied") : t("copyCode")}
-                icon={copied ? Check : Copy}
+                icon={copied ? "check" : "copy"}
                 kind="quiet"
                 fill={false}
                 compact
@@ -97,7 +96,7 @@ export function InviteHome() {
             onRetry={() => void query.refetch()}
           />
         ) : (
-          <StateView icon={LogIn} title={ta("signedOutTitle")} />
+          <StateView icon="logIn" title={ta("signedOutTitle")} />
         )}
       </ScrollView>
       {message ? (
@@ -105,7 +104,7 @@ export function InviteHome() {
           secondary={
             <PillButton
               label={t("chooseContacts")}
-              icon={UserRoundPlus}
+              icon="userPlus"
               kind="quiet"
               onPress={() => router.push("/account/invite-contacts")}
             />
@@ -113,7 +112,7 @@ export function InviteHome() {
         >
           <PillButton
             label={t("shareLink")}
-            icon={Share2}
+            icon="share"
             onPress={() =>
               void Share.share({ message }).catch(() =>
                 toast.show({ title: tc("errorTitle"), tone: "error" }),

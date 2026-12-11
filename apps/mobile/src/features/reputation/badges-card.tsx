@@ -1,6 +1,5 @@
 import type { ReputationOutput } from "@ruta/contracts";
 import { router } from "expo-router";
-import { BadgeCheck } from "lucide-react-native";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PressableScale } from "@/ui/pressable";
@@ -22,7 +21,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
           {t("badgesTitle")}
         </Text>
         <StatusTag
-          icon={BadgeCheck}
+          icon="verified"
           label={t("badgesCount", {
             earned: reputation.badges.filter((badge) => badge.earned).length,
             total: reputation.badges.length,

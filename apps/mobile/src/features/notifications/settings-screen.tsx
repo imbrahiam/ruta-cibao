@@ -3,14 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Application from "expo-application";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
-import {
-  Bell,
-  Mail,
-  MessageCircle,
-  RefreshCw,
-  Settings,
-  TrafficCone,
-} from "lucide-react-native";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
@@ -253,7 +245,7 @@ export default function NotificationSettingsScreen() {
         </View>
       ) : !signedIn ? (
         <StateView
-          icon={Bell}
+          icon="bell"
           title={t("signInTitle")}
           body={t("signInBody")}
           action={{
@@ -275,7 +267,7 @@ export default function NotificationSettingsScreen() {
             <ToggleRow
               title={t("caseUpdates")}
               subtitle={t("caseHint")}
-              icon={MessageCircle}
+              icon="chat"
               value={data.caseUpdatesEnabled}
               disabled={mutation.isPending}
               onChange={(value) => toggle("caseUpdatesEnabled", value)}
@@ -288,7 +280,7 @@ export default function NotificationSettingsScreen() {
             <ToggleRow
               title={t("traffic")}
               subtitle={t("trafficHint")}
-              icon={TrafficCone}
+              icon="trafficCone"
               value={data.trafficEnabled}
               disabled={mutation.isPending}
               onChange={(value) => toggle("trafficEnabled", value)}
@@ -315,7 +307,7 @@ export default function NotificationSettingsScreen() {
                     ) : filter.failed ? (
                       <Button
                         label={t("retry")}
-                        icon={RefreshCw}
+                        icon="refresh"
                         variant="tertiary"
                         onPress={() => void filter.retry()}
                         accessibilityHint={t("filtersFailed")}
@@ -350,7 +342,7 @@ export default function NotificationSettingsScreen() {
             <ToggleRow
               title={t("email")}
               subtitle={t("emailHint")}
-              icon={Mail}
+              icon="mail"
               value={data.emailEnabled}
               disabled={mutation.isPending}
               onChange={(value) => toggle("emailEnabled", value)}
@@ -361,12 +353,12 @@ export default function NotificationSettingsScreen() {
             <ListRow
               title={t("permission")}
               chip={{ label: t(permissionLabel[permission]) }}
-              icon={Settings}
+              icon="settings"
               testID="notifications-permission"
             />
             <ListRow
               title={t("openSettings")}
-              icon={Settings}
+              icon="settings"
               onPress={() => void openSystemSettings()}
               testID="notifications-open-settings"
             />

@@ -1,6 +1,5 @@
 import { formatPhone } from "@ruta/shared/phone";
 import { router, useLocalSearchParams } from "expo-router";
-import { RotateCw } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -99,7 +98,7 @@ export default function VerifyScreen() {
             ) : (
               <PillButton
                 label={t("resend")}
-                icon={RotateCw}
+                icon="rotate"
                 kind="quiet"
                 onPress={resend}
               />

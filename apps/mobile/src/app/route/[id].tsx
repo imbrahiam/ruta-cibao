@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, Footprints } from "lucide-react-native";
 import { useRef } from "react";
 import {
   ScrollView,
@@ -68,7 +67,7 @@ export default function RouteScreen() {
         ]}
       >
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={t("common.back")}
           onPress={() => router.back()}
           variant="glass"
@@ -101,7 +100,7 @@ export default function RouteScreen() {
             <ErrorStateView offline onRetry={() => void query.refetch()} />
           ) : (
             <StateView
-              icon={Footprints}
+              icon="trail"
               title={t("routes.missing")}
               action={{
                 label: t("common.retry"),

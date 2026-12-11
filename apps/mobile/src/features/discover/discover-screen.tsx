@@ -1,14 +1,4 @@
 import { router } from "expo-router";
-import {
-  BedDouble,
-  Footprints,
-  LayoutGrid,
-  type LucideIcon,
-  ShoppingBasket,
-  Sparkles,
-  Utensils,
-  Wrench,
-} from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -16,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
+import type { IconName } from "@/ui/icon";
 import { Rise } from "@/ui/rise";
 import { ErrorStateView, StateView } from "@/ui/states";
 import { Chip } from "@/ui/tags";
@@ -29,12 +20,12 @@ import { ROUTE_CARD, RouteCard } from "./route-card";
 import { SectionTitle } from "./section-title";
 import { ShelfRow } from "./shelf-row";
 
-const SHELF_LOOK: Record<ShelfId, { icon: LucideIcon; tone: string }> = {
-  todo: { icon: Sparkles, tone: PIN_TONES.ochre },
-  eat: { icon: Utensils, tone: PIN_TONES.clay },
-  shop: { icon: ShoppingBasket, tone: PIN_TONES.moss },
-  stay: { icon: BedDouble, tone: PIN_TONES.sky },
-  services: { icon: Wrench, tone: PIN_TONES.slate },
+const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
+  todo: { icon: "sparkles", tone: PIN_TONES.ochre },
+  eat: { icon: "utensils", tone: PIN_TONES.clay },
+  shop: { icon: "shoppingBasket", tone: PIN_TONES.moss },
+  stay: { icon: "bedDouble", tone: PIN_TONES.sky },
+  services: { icon: "wrench", tone: PIN_TONES.slate },
 };
 
 /**
@@ -90,7 +81,7 @@ export function DiscoverScreen() {
     );
   } else if (feed.isEmpty) {
     body = (
-      <StateView icon={LayoutGrid} title={t("empty")} body={t("emptyBody")} />
+      <StateView icon="layoutGrid" title={t("empty")} body={t("emptyBody")} />
     );
   } else {
     body = (
@@ -126,7 +117,7 @@ export function DiscoverScreen() {
           <Rise order={1} style={styles.section}>
             <SectionTitle
               title={t("routes")}
-              icon={Footprints}
+              icon="trail"
               tone={PIN_TONES.trail}
             />
             <ShelfRow itemWidth={ROUTE_CARD.width}>

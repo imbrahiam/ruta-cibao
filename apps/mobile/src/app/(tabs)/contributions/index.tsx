@@ -1,13 +1,4 @@
 import { router, useLocalSearchParams } from "expo-router";
-import {
-  CheckCheck,
-  Globe,
-  MapPinPlus,
-  MessageSquareText,
-  Plus,
-  TriangleAlert,
-  UserRound,
-} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -72,19 +63,19 @@ export default function ContributionsScreen() {
           <Text variant="lead">{t("signedOutBody")}</Text>
           <ListSection title={t("signedOutExamples")}>
             <ListRow
-              icon={TriangleAlert}
+              icon="warning"
               title={t("exampleTrafficTitle")}
               subtitle={t("exampleTrafficBody")}
               onPress={() => asMember(() => router.push("/contribute/traffic"))}
             />
             <ListRow
-              icon={MapPinPlus}
+              icon="pinPlus"
               title={t("examplePlaceTitle")}
               subtitle={t("examplePlaceBody")}
               onPress={() => asMember(() => router.push("/contribute/place"))}
             />
             <ListRow
-              icon={MessageSquareText}
+              icon="messageText"
               title={t("exampleCaseTitle")}
               subtitle={t("exampleCaseBody")}
               onPress={() => asMember(() => router.push("/consultation/new"))}
@@ -92,12 +83,12 @@ export default function ContributionsScreen() {
           </ListSection>
           <PillButton
             label={t("signIn")}
-            icon={UserRound}
+            icon="user"
             onPress={() => router.push("/sign-in")}
             testID="contributions-sign-in"
           />
           <View style={styles.note}>
-            <Icon as={Globe} size={18} color="textTertiary" />
+            <Icon name="globe" size={18} color="textTertiary" />
             <Text variant="callout" tone="secondary" style={styles.noteText}>
               {t("signedOutPublic")}
             </Text>
@@ -152,7 +143,7 @@ export default function ContributionsScreen() {
             label={t("examplePlaceTitle")}
             kind="tonal"
             compact
-            icon={MapPinPlus}
+            icon="pinPlus"
             onPress={() => router.push("/contribute/place")}
             testID="contribute-place-quick"
           />
@@ -162,7 +153,7 @@ export default function ContributionsScreen() {
             label={t("exampleTrafficTitle")}
             kind="tonal"
             compact
-            icon={TriangleAlert}
+            icon="warning"
             onPress={() => router.push("/contribute/traffic")}
             testID="contribute-traffic-quick"
           />
@@ -192,13 +183,13 @@ export default function ContributionsScreen() {
           <>
             {section === "inbox" && unread > 0 ? (
               <IconButton
-                icon={CheckCheck}
+                icon="checkDouble"
                 label={tn("markAllRead")}
                 onPress={() => markRead.mutate({})}
               />
             ) : null}
             <IconButton
-              icon={Plus}
+              icon="plus"
               label={t("contribute")}
               onPress={() => router.push("/contribute")}
               testID="contribute-open"

@@ -1,17 +1,16 @@
-import { Calendar, Clock, type LucideIcon, MapPin } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { Text, type TextTone } from "./text";
 import type { TypeVariant } from "./theme";
 
-export type Fact = { text: string; icon?: LucideIcon };
+export type Fact = { text: string; icon?: IconName };
 
 /** A town: pin. */
-export const townFact = (name: string): Fact => ({ text: name, icon: MapPin });
+export const townFact = (name: string): Fact => ({ text: name, icon: "pin" });
 /** A relative or clock time: clock. */
-export const timeFact = (text: string): Fact => ({ text, icon: Clock });
+export const timeFact = (text: string): Fact => ({ text, icon: "clock" });
 /** A date: calendar. */
-export const dateFact = (text: string): Fact => ({ text, icon: Calendar });
+export const dateFact = (text: string): Fact => ({ text, icon: "calendar" });
 
 /**
  * Facts side by side on one run. Space and each fact's own glyph set them
@@ -35,12 +34,9 @@ export function Facts({
       accessibilityLabel={shown.map((fact) => fact.text).join(", ")}
     >
       {shown.map((fact) => (
-        <View
-          key={`${fact.text}-${fact.icon?.displayName ?? ""}`}
-          style={styles.fact}
-        >
+        <View key={`${fact.text}-${fact.icon ?? ""}`} style={styles.fact}>
           {fact.icon ? (
-            <Icon as={fact.icon} size={14} color="textTertiary" />
+            <Icon name={fact.icon} size={14} color="textTertiary" />
           ) : null}
           <Text variant={variant} tone={tone} numberOfLines={1}>
             {fact.text}

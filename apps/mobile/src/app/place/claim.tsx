@@ -1,7 +1,6 @@
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, Send } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -64,7 +63,7 @@ export default function ClaimBusinessScreen() {
         }}
       >
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={tc("back")}
           variant="glass"
           onPress={() => router.back()}
@@ -123,7 +122,7 @@ export default function ClaimBusinessScreen() {
       <ActionBar>
         <PillButton
           label={t("claimSubmit")}
-          icon={Send}
+          icon="send"
           disabled={tooShort}
           loading={claim.isPending}
           onPress={() =>

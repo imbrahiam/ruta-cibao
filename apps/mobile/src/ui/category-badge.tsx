@@ -1,6 +1,5 @@
-import type { LucideIcon } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
-import { categoryIcon, Icon } from "./icon";
+import { categoryIcon, Icon, type IconName } from "./icon";
 import { badgeColors, pinTone, useTheme } from "./theme";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -55,10 +54,10 @@ export function CategoryBadge({
       importantForAccessibility="no-hide-descendants"
     >
       <Icon
-        as={categoryIcon(icon)}
+        name={categoryIcon(icon)}
         size={Math.round(size * 0.52)}
         color={glyph}
-        strokeWidth={2.25}
+        weight="semibold"
       />
     </View>
   );
@@ -76,7 +75,7 @@ export function GlyphDisc({
   tint = "neutral",
   tone,
 }: {
-  icon: LucideIcon;
+  icon: IconName;
   size?: number;
   tint?: "neutral" | "brand" | (string & {});
   tone?: string | null;
@@ -105,7 +104,7 @@ export function GlyphDisc({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Icon as={icon} size={Math.round(size * 0.44)} color={ink} />
+      <Icon name={icon} size={Math.round(size * 0.44)} color={ink} />
     </View>
   );
 }

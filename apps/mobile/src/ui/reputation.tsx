@@ -1,21 +1,7 @@
 import type { ReputationOutput } from "@ruta/contracts";
-import {
-  Binoculars,
-  Book,
-  Compass,
-  Crown,
-  Eye,
-  House,
-  type LucideIcon,
-  Map as MapIcon,
-  Megaphone,
-  Sparkles,
-  TrafficCone,
-  Users,
-} from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { useTheme } from "./theme";
 
 export type RankId = ReputationOutput["rank"];
@@ -26,11 +12,11 @@ export type BadgeId = ReputationOutput["badges"][number]["id"];
  * verification's check: a house for the neighbour, binoculars for the
  * explorer, a compass for the guide and a crown for the legend.
  */
-const RANKS: Record<RankId, { icon: LucideIcon; tint: string }> = {
-  vecino: { icon: House, tint: "#C0623A" },
-  explorador: { icon: Binoculars, tint: "#A9740F" },
-  guia: { icon: Compass, tint: "#28594A" },
-  leyenda: { icon: Crown, tint: "#6A4A9E" },
+const RANKS: Record<RankId, { icon: IconName; tint: string }> = {
+  vecino: { icon: "house", tint: "#C0623A" },
+  explorador: { icon: "binoculars", tint: "#A9740F" },
+  guia: { icon: "compass", tint: "#28594A" },
+  leyenda: { icon: "crown", tint: "#6A4A9E" },
 };
 
 /** A rank's emblem: its glyph on its colour, with a ring when it sits on something. */
@@ -71,7 +57,7 @@ export function RankEmblem({
       importantForAccessibility="no-hide-descendants"
     >
       <Icon
-        as={icon}
+        name={icon}
         size={Math.round(size * 0.46)}
         color={reached ? colors.onStatus : colors.textDisabled}
       />
@@ -79,14 +65,14 @@ export function RankEmblem({
   );
 }
 
-const BADGE_GLYPHS: Record<BadgeId, LucideIcon> = {
-  firstContribution: Sparkles,
-  traveller: Book,
-  threeTowns: MapIcon,
-  watchful: Eye,
-  civicVoice: Megaphone,
-  roadWatch: TrafficCone,
-  host: Users,
+const BADGE_GLYPHS: Record<BadgeId, IconName> = {
+  firstContribution: "sparkles",
+  traveller: "book",
+  threeTowns: "map",
+  watchful: "eye",
+  civicVoice: "megaphone",
+  roadWatch: "trafficCone",
+  host: "users",
 };
 
 /** A scalloped seal: twelve soft bumps around a circle, on a 100 grid. */
@@ -135,7 +121,7 @@ export function BadgeSeal({
         <Path d={SEAL_PATH} fill={earned ? colors.accent : colors.paper3} />
       </Svg>
       <Icon
-        as={BADGE_GLYPHS[id]}
+        name={BADGE_GLYPHS[id]}
         size={Math.round(size * 0.38)}
         color={earned ? colors.onAccent : colors.textTertiary}
       />

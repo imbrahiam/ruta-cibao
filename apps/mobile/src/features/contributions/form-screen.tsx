@@ -1,5 +1,4 @@
 import { router, Stack } from "expo-router";
-import { Check, CloudOff } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -114,10 +113,10 @@ export function SentView({
           ]}
         >
           <Icon
-            as={queued ? CloudOff : Check}
+            name={queued ? "cloudOff" : "check"}
             size={36}
             color={queued ? "warningInk" : "onAccent"}
-            strokeWidth={2.6}
+            weight="semibold"
           />
         </Animated.View>
         <Rise order={1} style={styles.sentCopy}>
@@ -133,7 +132,7 @@ export function SentView({
             <StatusTag
               label={to("outboxStatusWaiting")}
               tone="warning"
-              icon={CloudOff}
+              icon="cloudOff"
             />
           ) : null}
         </Rise>

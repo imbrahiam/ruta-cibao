@@ -2,17 +2,6 @@ import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import {
-  ArrowLeft,
-  Building2,
-  CheckCircle2,
-  CircleAlert,
-  Clock,
-  RefreshCw,
-  ShieldAlert,
-  Trash2,
-  UserRoundX,
-} from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -69,13 +58,13 @@ const REASONS = [
 const DELETION_DETAILS = [
   {
     title: "deletedTitle",
-    icon: Trash2,
+    icon: "trash",
     color: "danger",
     bullets: ["deletedAccount", "deletedContributions", "deletedDevice"],
   },
   {
     title: "keptTitle",
-    icon: Building2,
+    icon: "building",
     color: "textSecondary",
     bullets: ["keptResponses", "keptDirectory", "keptAudit"],
   },
@@ -371,7 +360,7 @@ export function DeleteAccountScreen() {
                   ]}
                 >
                   <Icon
-                    as={completed ? CheckCircle2 : Clock}
+                    name={completed ? "checkCircle" : "clock"}
                     size={28}
                     color={completed ? "successInk" : "accent"}
                   />
@@ -397,7 +386,7 @@ export function DeleteAccountScreen() {
                   <Badge
                     label={t(completed ? "statusCompleted" : "statusPending")}
                     tone={completed ? "success" : "neutral"}
-                    icon={completed ? CheckCircle2 : Clock}
+                    icon={completed ? "checkCircle" : "clock"}
                   />
                 </View>
                 <Text
@@ -419,7 +408,7 @@ export function DeleteAccountScreen() {
             </>
           ) : (
             <EmptyState
-              icon={UserRoundX}
+              icon="userX"
               title={t("signedOutTitle")}
               body={t("signedOutBody")}
               action={{
@@ -450,7 +439,7 @@ export function DeleteAccountScreen() {
               style={[styles.card, { backgroundColor: colors.card }]}
             >
               <View style={styles.cardHeader}>
-                <Icon as={icon} size={18} color={color} />
+                <Icon name={icon} size={18} color={color} />
                 <Text variant="heading">{t(title)}</Text>
               </View>
               {bullets.map((bullet) => (
@@ -477,7 +466,7 @@ export function DeleteAccountScreen() {
               testID="delete-account-reauth-notice"
             >
               <View style={styles.cardHeader}>
-                <Icon as={ShieldAlert} size={18} color="warningInk" />
+                <Icon name="shieldAlert" size={18} color="warningInk" />
                 <Text variant="heading">{t("reauthNoticeTitle")}</Text>
               </View>
               <Text variant="subhead" tone="secondary" style={styles.body}>
@@ -500,7 +489,7 @@ export function DeleteAccountScreen() {
                 },
               ]}
             >
-              <Icon as={CircleAlert} size={20} color="dangerInk" />
+              <Icon name="alertCircle" size={20} color="dangerInk" />
               <View style={styles.errorTextWrap}>
                 {errorKey === "last_administrator" ? (
                   <Text variant="subhead" weight="600" tone="danger">
@@ -537,7 +526,7 @@ export function DeleteAccountScreen() {
             !completed ? (
               <PillButton
                 label={t("checkStatusAction")}
-                icon={RefreshCw}
+                icon="refresh"
                 kind="quiet"
                 loading={statusQuery.isFetching}
                 onPress={() => void statusQuery.refetch()}
@@ -548,7 +537,7 @@ export function DeleteAccountScreen() {
         >
           <PillButton
             label={t("backToAccountAction")}
-            icon={ArrowLeft}
+            icon="arrowLeft"
             onPress={() => router.replace("/account")}
             testID="delete-account-done"
           />
@@ -561,7 +550,7 @@ export function DeleteAccountScreen() {
               sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
             }
             kind="danger"
-            icon={Trash2}
+            icon="trash"
             loading={submitting}
             disabled={!confirmed || submitting}
             onPress={() => void handleSubmit()}

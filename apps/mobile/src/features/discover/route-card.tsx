@@ -1,8 +1,7 @@
-import { ChartNoAxesColumn, Clock, MapPin, Ruler } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
 import {
@@ -52,14 +51,14 @@ function MetaChip({
   wash,
   children,
 }: {
-  icon: typeof Clock;
+  icon: IconName;
   ink: string;
   wash: string;
   children: ReactNode;
 }) {
   return (
     <View style={[styles.chip, { backgroundColor: wash }]}>
-      <Icon as={icon} size={14} color={ink} strokeWidth={2.2} />
+      <Icon name={icon} size={14} color={ink} />
       <Text variant="callout" weight="600" tabular numberOfLines={1}>
         {children}
       </Text>
@@ -114,22 +113,18 @@ export function RouteCard({
             {route.name}
           </Text>
           <View style={styles.facts}>
-            <MetaChip
-              icon={ChartNoAxesColumn}
-              ink={tint}
-              wash={withAlpha(tint, 0.14)}
-            >
+            <MetaChip icon="chartBar" ink={tint} wash={withAlpha(tint, 0.14)}>
               {level}
             </MetaChip>
             <MetaChip
-              icon={Clock}
+              icon="clock"
               ink={colors.textSecondary}
               wash={colors.paper3}
             >
               {t("minutes", { minutes })}
             </MetaChip>
             <MetaChip
-              icon={Ruler}
+              icon="ruler"
               ink={colors.textSecondary}
               wash={colors.paper3}
             >
@@ -137,7 +132,7 @@ export function RouteCard({
             </MetaChip>
           </View>
           <View style={styles.town}>
-            <Icon as={MapPin} size={16} color="textTertiary" />
+            <Icon name="pin" size={16} color="textTertiary" />
             <Text variant="callout" tone="secondary" numberOfLines={1}>
               {route.municipalityName}
             </Text>

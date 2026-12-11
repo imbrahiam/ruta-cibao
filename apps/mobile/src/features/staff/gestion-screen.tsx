@@ -1,11 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
-import {
-  ChevronLeft,
-  CircleCheck,
-  FileChartColumn,
-  ShieldAlert,
-} from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, FlatList, StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
@@ -200,7 +194,7 @@ export function GestionScreen() {
           headerLeft: router.canGoBack()
             ? () => (
                 <IconButton
-                  icon={ChevronLeft}
+                  icon="chevronLeft"
                   label={tc("back")}
                   variant="glass"
                   onPress={() => router.back()}
@@ -229,7 +223,7 @@ export function GestionScreen() {
               {report ? (
                 <RowGroup>
                   <Row
-                    icon={FileChartColumn}
+                    icon="fileChart"
                     title={t("weekly")}
                     subtitle={[report.municipalityName, period].join("\n")}
                     accessibilityHint={[report.municipalityName, period].join(
@@ -255,14 +249,14 @@ export function GestionScreen() {
               <ReviewSkeleton />
             </View>
           ) : !userId ? (
-            <StateView icon={ShieldAlert} title={t("staffOnly")} />
+            <StateView icon="shieldAlert" title={t("staffOnly")} />
           ) : !data ? (
             <ErrorStateView
               offline={waitingOffline || isNetworkError(desk.error)}
               onRetry={() => void refetch()}
             />
           ) : (
-            <StateView icon={CircleCheck} title={t("empty")} />
+            <StateView icon="checkCircle" title={t("empty")} />
           )
         }
         renderItem={({ item: { queue, items }, index }) => (

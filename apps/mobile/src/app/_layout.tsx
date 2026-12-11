@@ -22,6 +22,7 @@ import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
 import { reportError } from "@/lib/report-error";
+import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil } from "@/ui/launch-veil";
 import { palettes, useScheme } from "@/ui/theme";
 import { ToastProvider } from "@/ui/toast";
@@ -217,7 +218,7 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    Promise.all([forgetPreviousInstall(), loadAppearance()])
+    Promise.all([forgetPreviousInstall(), loadAppearance(), preloadIconFonts()])
       .catch(() => undefined) // expected: startup must continue even if local state is unreadable.
       .finally(() => {
         setReady(true);

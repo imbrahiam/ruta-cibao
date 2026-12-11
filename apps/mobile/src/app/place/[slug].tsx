@@ -1,5 +1,4 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, Flag, MapPin, Store } from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -54,7 +53,7 @@ export default function PlaceScreen() {
         ]}
       >
         <IconButton
-          icon={ChevronLeft}
+          icon="chevronLeft"
           label={t("common.back")}
           variant="glass"
           onPress={close}
@@ -82,7 +81,7 @@ export default function PlaceScreen() {
             <ErrorStateView offline onRetry={() => void detail.refetch()} />
           ) : (
             <StateView
-              icon={MapPin}
+              icon="pin"
               title={t("place.missingTitle")}
               body={t("place.missingBody")}
               action={{
@@ -119,7 +118,7 @@ export default function PlaceScreen() {
               {owner?.claimable && !owner.claimed ? (
                 <Card style={styles.block}>
                   <View style={styles.row}>
-                    <GlyphDisc icon={Store} tint="brand" />
+                    <GlyphDisc icon="store" tint="brand" />
                     <Text variant="heading">{t("place.claimTitle")}</Text>
                   </View>
                   <Text tone="secondary">
@@ -130,7 +129,7 @@ export default function PlaceScreen() {
                   {owner.pending ? null : (
                     <PillButton
                       label={t("place.claimAction")}
-                      icon={Store}
+                      icon="store"
                       kind="quiet"
                       onPress={() =>
                         asMember(() =>
@@ -152,7 +151,7 @@ export default function PlaceScreen() {
               {place.isMine ? null : (
                 <PillButton
                   label={t("place.report")}
-                  icon={Flag}
+                  icon="flag"
                   kind="quiet"
                   onPress={() =>
                     asMember(() =>

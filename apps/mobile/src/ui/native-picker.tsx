@@ -29,7 +29,6 @@ import {
   pickerStyle,
   tag,
 } from "@expo/ui/swift-ui/modifiers";
-import { ChevronDown } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Icon } from "./icon";
@@ -133,7 +132,7 @@ export function NativePicker({
               <ListItem.TrailingContent>
                 <RNHostView matchContents>
                   <View style={styles.chevron}>
-                    <Icon as={ChevronDown} size={20} color="accent" />
+                    <Icon name="chevronDown" size={20} color="accent" />
                   </View>
                 </RNHostView>
               </ListItem.TrailingContent>

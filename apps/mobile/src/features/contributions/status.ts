@@ -1,13 +1,4 @@
-import {
-  CircleCheck,
-  CircleX,
-  Clock,
-  Eye,
-  Inbox,
-  type LucideIcon,
-  MessageCircle,
-  Pencil,
-} from "lucide-react-native";
+import type { IconName } from "@/ui/icon";
 import type { BadgeTone } from "@/ui/tags";
 
 type ContributionStatus =
@@ -30,21 +21,21 @@ type ContributionStatus =
 /** Success, warning, danger or quiet, each with its own glyph as on native. */
 export const STATUS: Record<
   ContributionStatus,
-  { tone: BadgeTone; icon: LucideIcon }
+  { tone: BadgeTone; icon: IconName }
 > = {
-  published: { tone: "success", icon: CircleCheck },
-  resolved: { tone: "success", icon: CircleCheck },
-  approved: { tone: "success", icon: CircleCheck },
-  active: { tone: "success", icon: CircleCheck },
-  answered: { tone: "success", icon: MessageCircle },
-  pending: { tone: "warning", icon: Eye },
-  in_review: { tone: "warning", icon: Eye },
-  draft: { tone: "warning", icon: Pencil },
-  rejected: { tone: "danger", icon: CircleX },
-  removed: { tone: "danger", icon: CircleX },
-  open: { tone: "neutral", icon: Inbox },
-  expired: { tone: "neutral", icon: Clock },
-  cleared: { tone: "neutral", icon: Clock },
-  archived: { tone: "neutral", icon: Clock },
-  dismissed: { tone: "neutral", icon: Clock },
+  published: { tone: "success", icon: "checkCircle" },
+  resolved: { tone: "success", icon: "checkCircle" },
+  approved: { tone: "success", icon: "checkCircle" },
+  active: { tone: "success", icon: "checkCircle" },
+  answered: { tone: "success", icon: "chat" },
+  pending: { tone: "warning", icon: "eye" },
+  in_review: { tone: "warning", icon: "eye" },
+  draft: { tone: "warning", icon: "pencil" },
+  rejected: { tone: "danger", icon: "closeCircle" },
+  removed: { tone: "danger", icon: "closeCircle" },
+  open: { tone: "neutral", icon: "inbox" },
+  expired: { tone: "neutral", icon: "clock" },
+  cleared: { tone: "neutral", icon: "clock" },
+  archived: { tone: "neutral", icon: "clock" },
+  dismissed: { tone: "neutral", icon: "clock" },
 };

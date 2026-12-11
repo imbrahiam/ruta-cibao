@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { ChevronRight, MapPin } from "lucide-react-native";
 import { useEffect } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
@@ -114,7 +113,7 @@ export function LocationField({
             { backgroundColor: colors.card },
           ]}
         >
-          <Icon as={MapPin} size={16} color="text" />
+          <Icon name="pin" size={16} color="text" />
           <Text variant="label" weight="600">
             {t("changeLocation")}
           </Text>
@@ -143,7 +142,7 @@ export function LocationField({
         ]}
       >
         <View style={[styles.glyph, { backgroundColor: colors.brandSoft }]}>
-          <Icon as={MapPin} size={20} color="accentInk" strokeWidth={2.2} />
+          <Icon name="pin" size={20} color="accentInk" />
         </View>
         <Text variant="bodyStrong" style={styles.title}>
           {title}
@@ -153,7 +152,7 @@ export function LocationField({
             {tc("optional")}
           </Text>
         )}
-        <Icon as={ChevronRight} size={18} color="textTertiary" />
+        <Icon name="chevronRight" size={18} color="textTertiary" />
       </PressableScale>
       {error ? (
         <Text variant="callout" tone="danger">
