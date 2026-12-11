@@ -102,7 +102,9 @@ export function MineList({
         leading={
           <View style={styles.lead}>
             {item.kind === "traffic" ? (
-              <View style={[styles.signTile, { backgroundColor: colors.card }]}>
+              <View
+                style={[styles.signTile, { backgroundColor: colors.paper3 }]}
+              >
                 <TrafficSign
                   kind={trafficSignKind(item.name, item.categoryIcon)}
                   size={BADGE * 0.7}

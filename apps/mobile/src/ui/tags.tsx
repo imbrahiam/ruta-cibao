@@ -30,7 +30,9 @@ type ChipProps = {
   category?: { icon: string | null | undefined; color?: string | null };
   /**
    * Over the map: an opaque card pill with a hairline and a light shadow,
-   * filled pine when picked, with a trailing close glyph that clears it.
+   * filled with the primary when picked (pine in light, the pale mint pill
+   * in dark, where pine sank into the dark green land), with a trailing close
+   * glyph that clears it.
    */
   floating?: boolean;
   /** Kept for old call sites; a chip looks the same on any surface. */
@@ -66,13 +68,13 @@ export function Chip({
     ? colors.textTertiary
     : selected
       ? lifted
-        ? colors.onAccent
+        ? colors.onPrimary
         : colors.brandDeep
       : colors.text;
 
   const surface = lifted
     ? {
-        backgroundColor: selected ? colors.accent : colors.card,
+        backgroundColor: selected ? colors.primary : colors.card,
         borderColor: "transparent",
         ...(selected
           ? null
@@ -102,7 +104,8 @@ export function Chip({
         styles.chip,
         { height: 40, paddingHorizontal: space.md - 2, gap: space.sm },
         surface,
-        lifted && !selected ? chipShadow(scheme) : null,
+        // No shadow in dark: it reads as the next pill overlapping this one.
+        lifted && !selected && scheme === "light" ? chipShadow(scheme) : null,
         disabled && { opacity: 0.6 },
       ]}
     >

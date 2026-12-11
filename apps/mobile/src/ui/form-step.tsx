@@ -12,6 +12,7 @@ import {
   FormMissingProvider,
   useActionBarRest,
 } from "./button";
+import { useCompactKeyboard } from "./compact-keyboard";
 import { haptic } from "./pressable";
 import { ScrollEdge, useScrollEdge } from "./scroll-edge";
 import { NavButton } from "./surfaces";
@@ -131,7 +132,10 @@ export function FormStep({
   const top = inset === "screen" ? insets.top : 0;
   // Large text: the sentence would push the fields off the first screen, so
   // the headline carries it for screen readers instead.
-  const showLead = Boolean(lead) && !largeText;
+  const compact = useCompactKeyboard();
+  // On a short window with the keyboard up the sentence goes too (it stays in
+  // the headline's hint), so the headline and the field are both in view.
+  const showLead = Boolean(lead) && !largeText && !compact;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
@@ -209,7 +213,7 @@ export function FormStep({
         >
           <Animated.View key={step ?? "step"} style={[styles.column, enter]}>
             <Text
-              variant="headline"
+              variant={compact ? "sheetTitle" : "headline"}
               accessibilityRole="header"
               accessibilityHint={lead && !showLead ? lead : undefined}
               numberOfLines={2}

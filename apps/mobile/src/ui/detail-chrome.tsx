@@ -47,22 +47,30 @@ export function DetailChrome({
   /** Where the close leaves to when nothing is beneath the page. */
   fallback: Href;
   /**
-   * The header buttons sit on a photo until the page scrolls: iOS draws their
-   * glyphs white so they read over the glass in both colour schemes.
+   * The header buttons sit on a photo until the page scrolls: iOS draws them
+   * as dark glass with white glyphs in both colour schemes.
    */
   overPhoto?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const shownTitle = scrolled ? title : "";
   const light = overPhoto && !scrolled;
+  // iOS 26 draws bar buttons in glass that picks its own light or dark look
+  // from what is under it, and a tint alone does not change that: over a
+  // bright sky the glass went pale and the glyphs dark. Forcing the bar's
+  // interface style to dark (react-native-screens sets the navigation bar's
+  // `overrideUserInterfaceStyle` on every header update) keeps every button
+  // on the photo dark glass with a white glyph. The tint is set both ways:
+  // a missing one falls back to the theme's pine, not the root's ink.
   const options = useMemo(
     () => ({
       title: shownTitle,
-      headerTintColor: light ? OVER_PHOTO.glyph : undefined,
+      headerTintColor: light ? OVER_PHOTO.glyph : colors.text,
+      headerUserInterfaceStyle: light ? ("dark" as const) : scheme,
     }),
-    [shownTitle, light],
+    [shownTitle, light, colors.text, scheme],
   );
   return (
     <>

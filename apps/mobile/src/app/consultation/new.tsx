@@ -3,20 +3,8 @@ import type { OpenConsultationInput } from "@ruta/contracts";
 import { appTargetHref } from "@ruta/shared/app-target";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import {
-  BackHandler,
-  Keyboard,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { uploadConsultationPhoto } from "@/features/consultations/photos";
@@ -52,14 +40,7 @@ import { OptionRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Text } from "@/ui/text";
-import {
-  radius,
-  raised,
-  space,
-  type,
-  useLargeText,
-  useTheme,
-} from "@/ui/theme";
+import { radius, raised, space, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const MAX_PHOTOS = 4;
@@ -134,8 +115,6 @@ export default function NewConsultationScreen() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [queued, setQueued] = useState<false | "offline" | "serverDown">(false);
-  // The height the category grid may fill, between the lede and the bar.
-  const [gridRoom, setGridRoom] = useState(0);
 
   const step = Math.min(Math.max(value.step, 0), STEPS.length - 1);
   const current = STEPS[step] ?? "category";
@@ -476,28 +455,20 @@ export default function NewConsultationScreen() {
         ) : null}
         {current === "category" && categories.data ? (
           categories.data.length ? (
-            <CategoryGrid
-              count={categories.data.length}
-              asRows={largeText}
-              room={gridRoom}
-              onRoom={setGridRoom}
-            >
-              {(height) =>
-                categories.data.map((category) => (
-                  <CategoryTile
-                    key={category.id}
-                    row={largeText}
-                    height={height}
-                    name={category.name}
-                    icon={category.icon}
-                    color={category.color}
-                    selected={value.category === category.id}
-                    onPress={() => chooseCategory(category.id)}
-                    testID={`consultation-category-${category.id}`}
-                  />
-                ))
-              }
-            </CategoryGrid>
+            <View style={styles.grid} accessibilityRole="radiogroup">
+              {categories.data.map((category) => (
+                <CategoryTile
+                  key={category.id}
+                  row={largeText}
+                  name={category.name}
+                  icon={category.icon}
+                  color={category.color}
+                  selected={value.category === category.id}
+                  onPress={() => chooseCategory(category.id)}
+                  testID={`consultation-category-${category.id}`}
+                />
+              ))}
+            </View>
           ) : (
             <StateView icon="layoutGrid" title={t("noCategories")} />
           )
@@ -610,59 +581,9 @@ export default function NewConsultationScreen() {
 }
 
 /**
- * The first step's tiles, two across. They share all the free height between
- * the lede and the bar, so the step is one full screen with no empty band
- * under the grid, and are never shorter than a glyph and two lines of name. The tiles hang in an absolute layer, so the room shrinks
- * again when the bar grows. With large text the categories are full-width
- * rows in the flow instead.
- */
-function CategoryGrid({
-  count,
-  asRows,
-  room,
-  onRoom,
-  children,
-}: {
-  count: number;
-  asRows: boolean;
-  room: number;
-  onRoom: (height: number) => void;
-  children: (height: number | undefined) => ReactNode;
-}) {
-  const { fontScale } = useWindowDimensions();
-  if (asRows) {
-    return (
-      <View style={styles.grid} accessibilityRole="radiogroup">
-        {children(undefined)}
-      </View>
-    );
-  }
-  const rows = Math.ceil(count / 2);
-  const gaps = (rows - 1) * space.sm;
-  const floor = Math.max(
-    TILE_HEIGHT,
-    2 * (TILE_PAD + 1) +
-      GRID_GLYPH +
-      TILE_GAP +
-      2 * Math.ceil(type.heading.lineHeight * fontScale),
-  );
-  const height = Math.max(floor, Math.floor((room - gaps) / rows));
-  return (
-    <View
-      style={[styles.room, { minHeight: rows * floor + gaps }]}
-      onLayout={(event) => onRoom(event.nativeEvent.layout.height)}
-    >
-      <View style={[styles.grid, styles.layer]} accessibilityRole="radiogroup">
-        {children(height)}
-      </View>
-    </View>
-  );
-}
-
-/**
- * One category to pick: a 56 pt glyph tile in its own colour centred over its
- * name, on a card; with large text, one full-width row with the glyph beside
- * the name. The pick is outlined in pine ink with a check, so it reads without
+ * One category to pick, two to a row and as tall as its content: a 48 pt glyph
+ * tile in its own colour at the top left, the name under it, left-aligned, on a
+ * card; with large text, one full-width row with the glyph beside the name. The pick is outlined in pine ink with a check, so it reads without
  * colour too; in light the others keep a 1 pt line.
  */
 function CategoryTile({
@@ -671,7 +592,6 @@ function CategoryTile({
   color,
   selected,
   row,
-  height,
   onPress,
   testID,
 }: {
@@ -680,8 +600,6 @@ function CategoryTile({
   color: string;
   selected: boolean;
   row: boolean;
-  /** The grid's shared tile height; rows size to their content. */
-  height?: number;
   onPress: () => void;
   testID: string;
 }) {
@@ -697,7 +615,7 @@ function CategoryTile({
       containerStyle={row ? styles.wide : styles.cell}
       style={[
         styles.tile,
-        row ? styles.row : { minHeight: height },
+        row ? styles.row : null,
         raised(scheme),
         {
           backgroundColor: colors.card,
@@ -714,7 +632,6 @@ function CategoryTile({
       <CategoryBadge icon={icon} color={color} size={row ? 44 : GRID_GLYPH} />
       <Text
         variant={row ? "bodyStrong" : "heading"}
-        align={row ? undefined : "center"}
         numberOfLines={2}
         style={row ? styles.rowName : undefined}
       >
@@ -759,7 +676,7 @@ function ChoiceSkeleton({ grid }: { grid: boolean }) {
 const TILE_HEIGHT = 112;
 const TILE_PAD = 14;
 const TILE_GAP = 12;
-const GRID_GLYPH = 56;
+const GRID_GLYPH = 48;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -769,16 +686,11 @@ const styles = StyleSheet.create({
     rowGap: space.sm,
     marginHorizontal: -space.xs,
   },
-  /** Grows into the free height; the tiles hang in `layer` so it can shrink back. */
-  room: { flexGrow: 1 },
-  layer: { position: "absolute", top: 0, left: 0, right: 0 },
   cell: { width: "50%", paddingHorizontal: space.xs },
   wide: { width: "100%", paddingHorizontal: space.xs },
   tile: {
-    minHeight: TILE_HEIGHT,
     alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "flex-start",
     gap: TILE_GAP,
     borderRadius: radius.option,
     borderCurve: "continuous",

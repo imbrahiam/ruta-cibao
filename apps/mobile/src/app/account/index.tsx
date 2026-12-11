@@ -30,6 +30,7 @@ import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
 import { Skeleton } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
+import { HeaderScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useAppearance, useTheme } from "@/ui/theme";
 
@@ -113,219 +114,228 @@ export default function AccountScreen() {
         scrolled={edge.scrolled}
         edgeColor={colors.page}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        onScroll={edge.onScroll}
-        scrollEventThrottle={16}
-        style={{ backgroundColor: colors.page }}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          signedIn ? (
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void refresh()}
-              tintColor={colors.accent}
-            />
-          ) : undefined
-        }
-      >
-        {isPending ? (
-          <View style={styles.profileSkeleton}>
-            <Skeleton width={64} height={64} rounded={32} />
-            <Skeleton width="55%" height={32} />
-            <Skeleton width="30%" height={56} />
-          </View>
-        ) : signedIn && me?.kind === "member" ? (
-          <View style={styles.profile}>
-            <ProfileHero
-              name={me.displayName}
-              image={me.image}
-              place={town}
-              residencyVerified={me.residencyVerified}
-              reputation={reputation.data}
-              onExplainResident={() => router.push("/account/resident")}
-            />
-            <View style={styles.actions}>
-              <PillButton
-                label={t("editProfile")}
-                icon="pencil"
-                kind="quiet"
-                compact
-                fill={false}
-                onPress={() => router.push("/account/edit-profile")}
+      <HeaderScrollMarker>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          onScroll={edge.onScroll}
+          scrollEventThrottle={16}
+          style={{ backgroundColor: colors.page }}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            signedIn ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void refresh()}
+                tintColor={colors.accent}
               />
+            ) : undefined
+          }
+        >
+          {isPending ? (
+            <View style={styles.profileSkeleton}>
+              <Skeleton width={64} height={64} rounded={32} />
+              <Skeleton width="55%" height={32} />
+              <Skeleton width="30%" height={56} />
             </View>
-            <Card style={styles.score}>
-              {reputation.data ? (
-                <Figure
-                  id="account-points"
-                  value={reputation.data.points}
-                  unit={tr("pointsLabel")}
-                />
-              ) : reputation.isPending &&
-                reputation.fetchStatus !== "paused" ? (
-                <Skeleton width="38%" height={56} rounded={radius.input} />
-              ) : (
-                <Text variant="callout" tone="secondary">
-                  {reputation.fetchStatus === "paused"
-                    ? tc("offline")
-                    : tc("errorTitle")}
-                </Text>
-              )}
-              <View style={styles.rankRow}>
-                {reputation.data ? (
-                  <View style={styles.rank}>
-                    <RankEmblem rank={reputation.data.rank} size={28} />
-                    <Text variant="heading">
-                      {tr(`rank.${reputation.data.rank}`)}
-                    </Text>
-                  </View>
-                ) : (
-                  <View />
-                )}
+          ) : signedIn && me?.kind === "member" ? (
+            <View style={styles.profile}>
+              <ProfileHero
+                name={me.displayName}
+                image={me.image}
+                place={town}
+                residencyVerified={me.residencyVerified}
+                reputation={reputation.data}
+                onExplainResident={() => router.push("/account/resident")}
+              />
+              <View style={styles.actions}>
                 <PillButton
-                  label={tr("overview")}
-                  icon="user"
+                  label={t("editProfile")}
+                  icon="pencil"
                   kind="quiet"
                   compact
                   fill={false}
-                  onPress={() => router.push("/account/profile")}
-                  testID="account-header"
+                  onPress={() => router.push("/account/edit-profile")}
                 />
               </View>
-            </Card>
-          </View>
-        ) : (
-          <Card style={styles.hero}>
-            <View style={[styles.disc, { backgroundColor: colors.brandSoft }]}>
-              <Icon name="user" size={32} color="accentInk" weight="semibold" />
+              <Card style={styles.score}>
+                {reputation.data ? (
+                  <Figure
+                    id="account-points"
+                    value={reputation.data.points}
+                    unit={tr("pointsLabel")}
+                  />
+                ) : reputation.isPending &&
+                  reputation.fetchStatus !== "paused" ? (
+                  <Skeleton width="38%" height={56} rounded={radius.input} />
+                ) : (
+                  <Text variant="callout" tone="secondary">
+                    {reputation.fetchStatus === "paused"
+                      ? tc("offline")
+                      : tc("errorTitle")}
+                  </Text>
+                )}
+                <View style={styles.rankRow}>
+                  {reputation.data ? (
+                    <View style={styles.rank}>
+                      <RankEmblem rank={reputation.data.rank} size={28} />
+                      <Text variant="heading">
+                        {tr(`rank.${reputation.data.rank}`)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View />
+                  )}
+                  <PillButton
+                    label={tr("overview")}
+                    icon="user"
+                    kind="quiet"
+                    compact
+                    fill={false}
+                    onPress={() => router.push("/account/profile")}
+                    testID="account-header"
+                  />
+                </View>
+              </Card>
             </View>
-            <Text variant="title">{t("signedOutTitle")}</Text>
-            <Text tone="secondary">{t("signedOutBody")}</Text>
-            <PillButton
-              label={t("signIn")}
-              icon="logIn"
-              onPress={() => router.push("/sign-in")}
-              testID="account-sign-in"
-            />
-          </Card>
-        )}
+          ) : (
+            <Card style={styles.hero}>
+              <View
+                style={[styles.disc, { backgroundColor: colors.brandSoft }]}
+              >
+                <Icon
+                  name="user"
+                  size={32}
+                  color="accentInk"
+                  weight="semibold"
+                />
+              </View>
+              <Text variant="title">{t("signedOutTitle")}</Text>
+              <Text tone="secondary">{t("signedOutBody")}</Text>
+              <PillButton
+                label={t("signIn")}
+                icon="logIn"
+                onPress={() => router.push("/sign-in")}
+                testID="account-sign-in"
+              />
+            </Card>
+          )}
 
-        {signedIn ? (
-          <RowGroup>
-            <Row
-              title={t("saved")}
-              icon="bookmark"
-              chip={
-                saved.data?.length
-                  ? { label: format.number(saved.data.length) }
-                  : undefined
-              }
-              onPress={() => router.push("/account/saved")}
-            />
-            <Row
-              title={t("passport")}
-              icon="stamp"
-              chip={
-                passport.data?.total
-                  ? { label: format.number(passport.data.total) }
-                  : undefined
-              }
-              onPress={() => router.push("/account/passport")}
-            />
-          </RowGroup>
-        ) : null}
-
-        {staffRole ? (
-          <RowGroup>
-            <Row
-              title={tg("title")}
-              icon="listChecks"
-              badge={pending.data}
-              onPress={() => router.push("/staff")}
-              testID="account-gestion"
-            />
-          </RowGroup>
-        ) : null}
-
-        <GroupHeader title={t("settings")} first />
-        <RowGroup>
           {signedIn ? (
-            <Row
-              title={notificationSettings("title")}
-              icon="bell"
-              onPress={() => router.push("/account/notifications")}
-              testID="account-notifications"
-            />
-          ) : null}
-          {signedIn ? (
-            <Row
-              title={ts("blocks.title")}
-              icon="eyeOff"
-              onPress={() => router.push("/account/blocked")}
-              testID="account-blocked"
-            />
-          ) : null}
-          <Row
-            title={to("rowTitle")}
-            chip={offline.ready ? { label: to("rowReadyValue") } : undefined}
-            icon="cloudDownload"
-            onPress={() => router.push("/account/offline")}
-            testID="account-offline"
-          />
-        </RowGroup>
-
-        <RowGroup>
-          <Row
-            title={appearance("title")}
-            icon="palette"
-            chip={{ label: appearance(choice) }}
-            onPress={() => router.push("/account/appearance")}
-            testID="account-appearance"
-          />
-          <Row
-            title={t("privacy")}
-            icon="shieldCheck"
-            onPress={() => router.push("/account/privacy")}
-          />
-          <Row
-            title={t("aboutApp")}
-            icon="info"
-            chip={
-              Application.nativeApplicationVersion
-                ? { label: Application.nativeApplicationVersion }
-                : undefined
-            }
-            onPress={() => router.push("/account/about")}
-          />
-        </RowGroup>
-
-        {signedIn ? (
-          <>
             <RowGroup>
               <Row
-                title={t("signOut")}
-                icon="logOut"
-                chevron={false}
-                onPress={confirmSignOut}
-                testID="account-sign-out"
+                title={t("saved")}
+                icon="bookmark"
+                chip={
+                  saved.data?.length
+                    ? { label: format.number(saved.data.length) }
+                    : undefined
+                }
+                onPress={() => router.push("/account/saved")}
+              />
+              <Row
+                title={t("passport")}
+                icon="stamp"
+                chip={
+                  passport.data?.total
+                    ? { label: format.number(passport.data.total) }
+                    : undefined
+                }
+                onPress={() => router.push("/account/passport")}
               />
             </RowGroup>
-            <View>
+          ) : null}
+
+          {staffRole ? (
+            <RowGroup>
+              <Row
+                title={tg("title")}
+                icon="listChecks"
+                badge={pending.data}
+                onPress={() => router.push("/staff")}
+                testID="account-gestion"
+              />
+            </RowGroup>
+          ) : null}
+
+          <GroupHeader title={t("settings")} first />
+          <RowGroup>
+            {signedIn ? (
+              <Row
+                title={notificationSettings("title")}
+                icon="bell"
+                onPress={() => router.push("/account/notifications")}
+                testID="account-notifications"
+              />
+            ) : null}
+            {signedIn ? (
+              <Row
+                title={ts("blocks.title")}
+                icon="eyeOff"
+                onPress={() => router.push("/account/blocked")}
+                testID="account-blocked"
+              />
+            ) : null}
+            <Row
+              title={to("rowTitle")}
+              chip={offline.ready ? { label: to("rowReadyValue") } : undefined}
+              icon="cloudDownload"
+              onPress={() => router.push("/account/offline")}
+              testID="account-offline"
+            />
+          </RowGroup>
+
+          <RowGroup>
+            <Row
+              title={appearance("title")}
+              icon="palette"
+              chip={{ label: appearance(choice) }}
+              onPress={() => router.push("/account/appearance")}
+              testID="account-appearance"
+            />
+            <Row
+              title={t("privacy")}
+              icon="shieldCheck"
+              onPress={() => router.push("/account/privacy")}
+            />
+            <Row
+              title={t("aboutApp")}
+              icon="info"
+              chip={
+                Application.nativeApplicationVersion
+                  ? { label: Application.nativeApplicationVersion }
+                  : undefined
+              }
+              onPress={() => router.push("/account/about")}
+            />
+          </RowGroup>
+
+          {signedIn ? (
+            <>
               <RowGroup>
                 <Row
-                  title={td("rowTitle")}
-                  subtitle={td("rowHint")}
-                  icon="trash"
-                  destructive
-                  onPress={() => router.push("/account/delete")}
-                  testID="account-delete"
+                  title={t("signOut")}
+                  icon="logOut"
+                  chevron={false}
+                  onPress={confirmSignOut}
+                  testID="account-sign-out"
                 />
               </RowGroup>
-            </View>
-          </>
-        ) : null}
-      </ScrollView>
+              <View>
+                <RowGroup>
+                  <Row
+                    title={td("rowTitle")}
+                    subtitle={td("rowHint")}
+                    icon="trash"
+                    destructive
+                    onPress={() => router.push("/account/delete")}
+                    testID="account-delete"
+                  />
+                </RowGroup>
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </HeaderScrollMarker>
     </SafeAreaView>
   );
 }

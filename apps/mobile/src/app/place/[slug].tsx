@@ -1,10 +1,8 @@
-import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { type ReactElement, useMemo } from "react";
+import { useMemo } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ScrollViewMarker } from "react-native-screens/experimental";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -35,6 +33,7 @@ import { DetailChrome, leaveDetail } from "@/ui/detail-chrome";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
+import { HeaderScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 
@@ -114,7 +113,11 @@ export default function PlaceScreen() {
           )}
         </View>
       ) : (
-        <HeroScrollMarker>
+        // The page's own scroll view is not in the screen's first-descendant
+        // chain (the header menu and the skeleton come first), so the screen
+        // option cannot reach it: left on, iOS 26's soft edge effect hazes the
+        // top of the photo and turns the status bar dark over it.
+        <HeaderScrollMarker bottom="hidden">
           <ScrollView
             contentInsetAdjustmentBehavior="never"
             scrollEventThrottle={16}
@@ -198,7 +201,7 @@ export default function PlaceScreen() {
               )}
             </View>
           </ScrollView>
-        </HeroScrollMarker>
+        </HeaderScrollMarker>
       )}
       <DetailChrome
         title={place?.name ?? ""}
@@ -235,27 +238,6 @@ export default function PlaceScreen() {
         </View>
       ) : null}
     </View>
-  );
-}
-
-const NATIVE_EDGE = Platform.OS === "ios" && isLiquidGlassAvailable();
-
-/**
- * Turns off iOS 26's scroll edge effect on the page's own scroll view. The
- * screen option only reaches a scroll view in the screen's first-descendant
- * chain, which this one is not (the header menu and the loading skeleton
- * come first). Left on, the soft effect hazes the top of the photo and the
- * status bar turns dark over it.
- */
-function HeroScrollMarker({ children }: { children: ReactElement }) {
-  if (!NATIVE_EDGE) return children;
-  return (
-    <ScrollViewMarker
-      style={styles.screen}
-      scrollEdgeEffects={{ top: "hidden", bottom: "hidden" }}
-    >
-      {children}
-    </ScrollViewMarker>
   );
 }
 

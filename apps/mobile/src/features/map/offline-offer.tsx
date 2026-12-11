@@ -22,19 +22,26 @@ function wasDismissed() {
 }
 
 /**
- * A one-time offer floating over the bottom of the map, after it first loads
- * from the network: keep a copy of the province for places without signal.
+ * A one-time offer floating over the bottom of the map: keep a copy of the
+ * province for places without signal. Only while no copy is kept, and only
+ * when it makes sense: at once when the signal is gone (the moment it is
+ * missed), otherwise at a `calm` moment, never over a first look or a pan.
  * On Wi-Fi "Guardar" saves it here; on mobile data it opens the offline
  * screen, which asks about the data first. Either answer, or the X, puts it
- * away for good; until then it comes back on every visit. It reports its
- * height (0 when hidden) so the map's controls ride above it.
+ * away for good; without signal "Guardar" only opens that screen and the
+ * offer stays. Until then it comes back on every visit. It reports
+ * its height (0 when hidden): the map counts it as chrome, so its controls
+ * ride above it and no reveal lands a pin under it.
  */
 export function OfflineOffer({
   visible,
+  calm,
   bottom,
   onHeight,
 }: {
   visible: boolean;
+  /** The map has been still a while: the offer may interrupt. */
+  calm: boolean;
   /** Its bottom edge, from the bottom of the map. */
   bottom: number;
   onHeight: (height: number) => void;
@@ -51,7 +58,7 @@ export function OfflineOffer({
     !offline.loading &&
     !offline.ready &&
     !offline.downloading &&
-    !offline.isOffline;
+    (offline.isOffline || calm);
   useEffect(() => {
     if (!shown) onHeight(0);
   }, [shown, onHeight]);
@@ -68,6 +75,12 @@ export function OfflineOffer({
   };
 
   const save = () => {
+    // Without signal nothing can be saved yet: the offline screen says so,
+    // and the offer stays until a copy is kept or put away.
+    if (offline.isOffline) {
+      router.push("/account/offline");
+      return;
+    }
     putAway();
     if (offline.isMetered) {
       router.push("/account/offline");

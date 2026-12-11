@@ -14,10 +14,20 @@ import {
 import { getFocusedRouteNameFromRoute } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { loadAppearance } from "@/features/appearance/theme-store";
 import { AppListeners } from "@/features/auth/app-listeners";
@@ -89,6 +99,31 @@ let systemSheetRadius: boolean | null = null;
 function sheetCorner() {
   systemSheetRadius ??= Platform.OS === "ios" && isLiquidGlassAvailable();
   return systemSheetRadius ? {} : { sheetCornerRadius: 24 };
+}
+
+/**
+ * An iOS sheet starts below the status bar, but the insets screens read are
+ * the window's: a sheet that padded its top by them opened with its close a
+ * status bar lower than every other sheet's (Gestión, its weekly report).
+ * Inside a sheet the top inset is zero, so every sheet's header row sits in
+ * the same place. Android presents these full screen and keeps the inset.
+ */
+function SheetInsets({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+      {children}
+    </SafeAreaInsetsContext.Provider>
+  );
+}
+
+function isSheet(presentation: string | undefined) {
+  return (
+    Platform.OS === "ios" &&
+    (presentation === "modal" ||
+      presentation === "pageSheet" ||
+      presentation === "formSheet")
+  );
 }
 
 /** A short interruption over the current screen. Sheets that exist to type open at 1. */
@@ -197,22 +232,24 @@ function RootStack({ scheme }: { scheme: "light" | "dark" }) {
     <Stack
       screenOptions={{ headerBackButtonDisplayMode: "minimal" }}
       screenListeners={settleListeners}
-      screenLayout={
-        leavingCrash
-          ? () => (
-              <View
-                style={{ flex: 1, backgroundColor: palettes[scheme].page }}
-              />
-            )
-          : undefined
+      screenLayout={({ children, options }) =>
+        leavingCrash ? (
+          <View style={{ flex: 1, backgroundColor: palettes[scheme].page }} />
+        ) : isSheet(options.presentation) ? (
+          <SheetInsets>{children}</SheetInsets>
+        ) : (
+          children
+        )
       }
     >
       <Stack.Screen name="(tabs)" options={tabsOptions} />
       <Stack.Screen name="account" options={pageSheet} />
-      <Stack.Screen name="staff/index" options={{ headerShown: false }} />
+      {/* Gestión and its report are sheets wherever they open from (over
+          the account sheet, from a notice), never a full page under one. */}
+      <Stack.Screen name="staff/index" options={pageSheet} />
       <Stack.Screen name="staff/step-up" options={formSheet([1])} />
       <Stack.Screen name="staff/note" options={pageSheet} />
-      <Stack.Screen name="staff/report/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="staff/report/[id]" options={pageSheet} />
       <Stack.Screen
         name="search"
         // Choosing a result fades the screen out quickly over the map's move.

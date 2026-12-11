@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import MapView from "react-native-maps";
-import Svg, { Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
 import { MAP_DEBUG, moveCamera } from "@/features/map/camera";
@@ -29,10 +28,10 @@ const PREVIEW_ZOOM = 15.5;
  * crop while the point stays centred.
  */
 const LEGAL_CROP = usesGoogleMaps() ? 0 : 32;
-/** The drawn pin: 42 high, its tip 58 of the 60 view-box units down. */
+/** The teardrop glyph: 42 square, its drawn tip 22.9 of the 24 view-box units down (stroke included). */
 const PIN_HEIGHT = 42;
-/** Where the needle's tip sits in the preview, from its top. */
-const PIN_TIP = PREVIEW_HEIGHT / 2 - PIN_HEIGHT / 30;
+/** Where the pin's tip sits in the preview, from its top. */
+const PIN_TIP = PREVIEW_HEIGHT / 2 - PIN_HEIGHT * (1 - 22.9 / 24);
 
 /**
  * The point a form is about: on open it is the form's saved point (a draft)
@@ -112,14 +111,13 @@ export function LocationField({
           <View style={styles.preview} pointerEvents="none">
             <PointPreview point={point} />
             <View style={styles.pinSlot}>
-              <Svg width={32} height={PIN_HEIGHT} viewBox="0 0 48 60">
-                <Path
-                  d="M24 58 C24 58 4 37.5 4 24 A20 20 0 1 1 44 24 C44 37.5 24 58 24 58 Z"
-                  fill={palettes[scheme].pin}
-                  stroke={palettes[scheme].background}
-                  strokeWidth={3}
-                />
-              </Svg>
+              <Icon
+                name="teardropPin"
+                size={PIN_HEIGHT}
+                color={palettes[scheme].pin}
+                weight="regular"
+                filled
+              />
               <View
                 style={[
                   styles.pinDot,
@@ -282,7 +280,7 @@ const styles = StyleSheet.create({
   },
   pinDot: {
     position: "absolute",
-    top: PREVIEW_HEIGHT / 2 - PIN_HEIGHT + 13,
+    top: PREVIEW_HEIGHT / 2 - PIN_HEIGHT + (PIN_HEIGHT * 10) / 24 - 4,
     width: 8,
     height: 8,
     borderRadius: 4,

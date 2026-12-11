@@ -84,8 +84,11 @@ const CONTROL_FADE = 80;
 const FILTER_MAX_ZOOM = 15;
 /** A selected route is framed no closer than this. */
 const ROUTE_MAX_ZOOM = 16;
-/** The offline offer lifts the map's legal label this far above itself. */
-const LEGAL_GAP = 8;
+/**
+ * The offline offer waits for a calm moment: the map in front, nothing
+ * selected and nobody moving it, for this long.
+ */
+const CALM_MS = 8000;
 /** Where "my location" lands. */
 const LOCATE_ZOOM = 15;
 /** The first grant's payoff waits for the welcome to finish fading. */
@@ -239,9 +242,18 @@ export function MapScreen() {
     if (tabInset > tabBarInset) setTabBarInset(tabInset);
   }, [tabInset, tabBarInset]);
   const searchBottom = top + space.sm + SEARCH_ROW_HEIGHT;
+  // The floating controls over the bottom of the map (the locate button, and
+  // the offline offer under it while it shows) count as chrome: every reveal
+  // lands its pins above them, and the map's padding, legal label included,
+  // clears them.
+  const [offerHeight, setOfferHeight] = useState(0);
+  const offerSpace = offerHeight ? offerHeight + CONTROL_GAP : 0;
   const chrome = useMemo(
-    () => ({ top: searchBottom, bottom: tabBarInset }),
-    [searchBottom, tabBarInset],
+    () => ({
+      top: searchBottom,
+      bottom: tabBarInset + offerSpace + CONTROL_GAP + CONTROL_SIZE,
+    }),
+    [searchBottom, tabBarInset, offerSpace],
   );
   useToastTopInset(searchBottom);
   // Where the filter chips end: a filter's results land below them.
@@ -697,10 +709,8 @@ export function MapScreen() {
   // before it would reach the search row; the sheet itself never does.
   const animatedIndex = useSharedValue(-1);
   const animatedPosition = useSharedValue(0);
-  const [offerHeight, setOfferHeight] = useState(0);
-  const offerBottom = chrome.bottom + CONTROL_GAP;
-  const restingEdge =
-    height - chrome.bottom - (offerHeight ? offerHeight + CONTROL_GAP : 0);
+  const offerBottom = tabBarInset + CONTROL_GAP;
+  const restingEdge = height - tabBarInset - offerSpace;
   const [locateHidden, setLocateHidden] = useState(true);
   const controlTop = useDerivedValue(
     () =>
@@ -731,6 +741,30 @@ export function MapScreen() {
 
   const failed = places.isError && !places.data;
 
+  // A calm moment for the offline offer: it never interrupts a first look,
+  // a search or a pan. Once reached it holds for this visit to the map.
+  const offerWanted =
+    focused &&
+    selection === null &&
+    Boolean(places.data) &&
+    !places.data?.savedCopyAt;
+  const [calm, setCalm] = useState(false);
+  const calmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const awaitCalm = useCallback(() => {
+    if (calmTimer.current) clearTimeout(calmTimer.current);
+    calmTimer.current = setTimeout(() => setCalm(true), CALM_MS);
+  }, []);
+  useEffect(() => {
+    if (!offerWanted || calm) return;
+    awaitCalm();
+    return () => {
+      if (calmTimer.current) clearTimeout(calmTimer.current);
+    };
+  }, [offerWanted, calm, awaitCalm]);
+  useEffect(() => {
+    if (!focused) setCalm(false);
+  }, [focused]);
+
   return (
     <View
       style={[styles.screen, { backgroundColor: colors.page }]}
@@ -745,7 +779,6 @@ export function MapScreen() {
         routes={visibleRoutes}
         traffic={visibleTraffic}
         routeLines={routesOnly}
-        legalLift={offerHeight ? offerHeight + LEGAL_GAP : 0}
         selection={selection}
         route={route}
         stops={stops}
@@ -756,6 +789,7 @@ export function MapScreen() {
             requestVersion.current += 1;
           interacted.current = true;
           setFollowing(false);
+          if (offerWanted && !calm) awaitCalm();
         }}
       />
       <View
@@ -887,12 +921,8 @@ export function MapScreen() {
         </Animated.View>
       </View>
       <OfflineOffer
-        visible={
-          focused &&
-          selection === null &&
-          Boolean(places.data) &&
-          !places.data?.savedCopyAt
-        }
+        visible={offerWanted}
+        calm={calm}
         bottom={offerBottom}
         onHeight={setOfferHeight}
       />

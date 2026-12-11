@@ -15,6 +15,27 @@ test("only published places count", () => {
   expect(query.sql).toContain(`"places"."status" = 'published'`);
 });
 
+test("an imported place (no publication date) counts from its creation", () => {
+  // The catalogue is imported, never submitted, so `published_at` is null for
+  // it. It must stay in the map's total through the fallback, not drop to 0.
+  expect(query.sql).toContain(`coalesce("places"."published_at"`);
+  expect(query.sql).not.toContain(`"places"."published_at" <`);
+});
+
+test("the total is the map's state, never read from the audit trail", () => {
+  // "Lugares" figures are events (audit rows); the total is a state. A week
+  // with no desk decisions must still show the places that were on the map.
+  expect(query.sql).not.toContain("audit_events");
+});
+
+test("each week's end is its own bound", () => {
+  const later = new Date("2026-12-14T04:00:00.000Z");
+  const next = new PgDialect({ casing: "snake_case" }).sqlToQuery(
+    onMapBy(later),
+  );
+  expect(next.params).toEqual([later]);
+});
+
 test("a place counts from its publication, the row's creation only as a fallback", () => {
   expect(query.sql).toContain(
     `coalesce("places"."published_at", "places"."created_at") < $1`,

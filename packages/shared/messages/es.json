@@ -1577,7 +1577,13 @@
     "now": "ahora mismo",
     "minutes": "{count, plural, one {hace # minuto} other {hace # minutos}}",
     "hours": "{count, plural, one {hace # hora} other {hace # horas}}",
-    "days": "{count, plural, one {hace # día} other {hace # días}}"
+    "days": "{count, plural, one {hace # día} other {hace # días}}",
+    "short": {
+      "now": "ahora",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "days": "{count} d"
+    }
   },
   "permissions": {
     "location": "Ruta Cibao usa tu ubicación para mostrarte lo que tienes cerca y ubicar tus reportes. Puedes elegir el lugar en el mapa sin compartirla.",
@@ -1797,7 +1803,9 @@
     "copyAddress": "Copiar dirección",
     "addressCopied": "Dirección copiada",
     "creditShort": "Foto: {author}{license, select, none {} other {, {license}}}",
-    "photoDetails": "Ver detalles de {name}"
+    "photoDetails": "Ver detalles de {name}",
+    "directionsShort": "Llegar",
+    "onMapShort": "Mapa"
   },
   "mapLayers": {
     "title": "Capas del mapa",

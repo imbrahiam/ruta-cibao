@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { type PlaceFeature, placePoint } from "@/features/map/data";
@@ -68,16 +69,23 @@ export function PlaceSheetHeader({
 
 /**
  * The rest of a place in the map sheet: its photo and the way to its page
- * first, then facts, verification and neighbours. The photo slot reports its
- * height: with the header, it is what the sheet shows at rest.
+ * first, then facts, verification and neighbours. It reports how tall the
+ * photo and "Ver detalles" stand together: with the header, that is what the
+ * sheet shows at rest, so the way to the page is never below the fold.
  */
 export function PlacePanel({
   feature,
-  onPhotoLayout,
+  onLeadLayout,
 }: Pick<PanelProps, "feature"> & {
-  onPhotoLayout?: (height: number) => void;
+  onLeadLayout?: (height: number) => void;
 }) {
   const t = useTranslations();
+  const lead = useRef({ photo: -1, details: -1 });
+  const measureLead = (part: "photo" | "details", height: number) => {
+    lead.current[part] = height;
+    const { photo, details } = lead.current;
+    if (photo >= 0 && details >= 0) onLeadLayout?.(photo + space.md + details);
+  };
   const item = feature.properties;
   const detail = usePlaceDetail(item.slug);
   const place = detail.data;
@@ -89,7 +97,9 @@ export function PlacePanel({
   return (
     <View style={styles.body}>
       <View
-        onLayout={(event) => onPhotoLayout?.(event.nativeEvent.layout.height)}
+        onLayout={(event) =>
+          measureLead("photo", event.nativeEvent.layout.height)
+        }
       >
         <PlacePhotos
           feature={feature}
@@ -99,12 +109,18 @@ export function PlacePanel({
         />
       </View>
       <View style={styles.section}>
-        <PillButton
-          label={t("map.details")}
-          icon="chevronRight"
-          kind="tonal"
-          onPress={details}
-        />
+        <View
+          onLayout={({ nativeEvent: { layout } }) =>
+            measureLead("details", layout.y + layout.height)
+          }
+        >
+          <PillButton
+            label={t("map.details")}
+            icon="chevronRight"
+            kind="tonal"
+            onPress={details}
+          />
+        </View>
         <SavedCopyNotice date={place?.savedCopyAt} />
         {detail.isPending ? (
           <View style={styles.body}>

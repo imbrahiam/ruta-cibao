@@ -43,6 +43,7 @@ import {
   trafficConfirmations,
   trafficReports,
   user,
+  weeklyReports,
 } from "@/db/schema";
 import { env } from "@/lib/env";
 import { streetAt } from "@/lib/map/roads";
@@ -1575,6 +1576,26 @@ async function main() {
     const neighbours = peopleOf(municipality);
 
     for (const [index, place] of published.entries()) {
+      // A few places went through the desk last week, so the weekly report's
+      // "Lugares" figures (counted from decisions, not from rows) have
+      // something to say beside the cases'.
+      const sender = neighbours[index % Math.max(neighbours.length, 1)];
+      if (index < 3 && sender) {
+        const week = previousWeekStart().getTime();
+        for (const [step, action] of [
+          "place.submitted",
+          "place.published",
+        ].entries()) {
+          await audit(`place:${place.id}:${action}`, {
+            action,
+            subjectType: "place",
+            subjectId: place.id,
+            municipalityId: municipality,
+            actorUserId: step === 0 ? idOf(sender) : adminId,
+            createdAt: new Date(week + (20 + index * 26 + step * 5) * HOUR),
+          });
+        }
+      }
       for (const [n, voter] of pick(
         neighbours,
         index,
@@ -1735,7 +1756,7 @@ async function main() {
 
   // ── Last week's reports ────────────────────────────────────────────────
   // What Monday's job builds (figures only; the PDF is prepared on request),
-  // so Gestión's report row has one to open. A report already built stays.
+  // so Gestión's report row has one to open.
   const week = previousWeekStart();
   // The catalogue was imported a moment ago, but in the province it tells of
   // it was on the map long before last week (as the cases and reports above
@@ -1748,6 +1769,14 @@ async function main() {
     .where(
       sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${week}`,
     );
+  // A report built by an earlier run (or by older code) is frozen at that
+  // run's figures and `buildWeeklyReport` leaves a ready one alone, so the
+  // demo's are put back to pending and rebuilt: they always match the data
+  // this run just wrote. The PDF is prepared again on request.
+  await db
+    .update(weeklyReports)
+    .set({ status: "pending", pdfStorageKey: null })
+    .where(eq(weeklyReports.periodStart, week));
   for (const municipality of MUNICIPALITY_IDS)
     await buildWeeklyReport(municipality, week);
   console.log(`weekly reports: ${MUNICIPALITY_IDS.length}`);

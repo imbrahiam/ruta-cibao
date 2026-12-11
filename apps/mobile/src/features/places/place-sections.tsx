@@ -182,14 +182,15 @@ export function PlaceHeader({
 }
 
 /**
- * One labelled action: its glyph over a word of up to two lines, in a tile
- * as wide as its neighbours. `prominent` is the row's one main action, filled
+ * One labelled action: its glyph over one word, in a tile as wide as its
+ * neighbours (four fit across the narrowest phone, so the words are short). `prominent` is the row's one main action, filled
  * like the main pill. Without `onPress` it is only the face under a native
  * control (the iOS directions menu), hidden from the screen reader.
  */
 function ActionTile({
   icon,
   label,
+  spoken,
   onPress,
   surface,
   prominent = false,
@@ -200,6 +201,8 @@ function ActionTile({
 }: {
   icon: IconName;
   label: string;
+  /** The full phrase for a screen reader, when the visible word is shorter. */
+  spoken?: string;
   onPress?: () => void;
   /** What a resting tile is filled with: the sheet's grey or the page's card. */
   surface?: string;
@@ -269,7 +272,7 @@ function ActionTile({
       onPress={onPress}
       haptic={haptic}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken ?? label}
       accessibilityState={{ selected }}
       containerStyle={styles.slot}
       style={[styles.tile, { backgroundColor: fill }]}
@@ -281,14 +284,14 @@ function ActionTile({
 
 const TILE_GLYPH = 22;
 
-/** A tile's word: centred, up to two lines, never cut, capped like every control. */
+/** A tile's word: centred, one line, capped like every control. */
 function TileLabel({ color, children }: { color: string; children: string }) {
   return (
     <Text
       variant="callout"
       weight="600"
       align="center"
-      numberOfLines={2}
+      numberOfLines={1}
       maxFontSizeMultiplier={CONTROL_CAP}
       style={{ color }}
     >
@@ -308,7 +311,7 @@ function DirectionsTile({ destination }: { destination: Destination }) {
   if (Platform.OS === "ios") {
     return (
       <View style={styles.slot}>
-        <ActionTile icon="navigation" label={t("directions")} prominent />
+        <ActionTile icon="navigation" label={t("directionsShort")} prominent />
         <DirectionsMenu
           destination={destination}
           label={t("directions")}
@@ -320,7 +323,8 @@ function DirectionsTile({ destination }: { destination: Destination }) {
   return (
     <ActionTile
       icon="navigation"
-      label={t("directions")}
+      label={t("directionsShort")}
+      spoken={t("directions")}
       onPress={open.geo}
       prominent
       testID="place-directions"
@@ -399,7 +403,8 @@ export function PlaceActions({
       {sheet ? null : (
         <ActionTile
           icon="map"
-          label={t("onMap")}
+          label={t("onMapShort")}
+          spoken={t("onMap")}
           onPress={() => openPlaceOnMap(item.slug)}
           surface={surface}
         />
@@ -441,7 +446,8 @@ export function RouteActions({
       {onMap ? (
         <ActionTile
           icon="map"
-          label={t("place.onMap")}
+          label={t("place.onMapShort")}
+          spoken={t("place.onMap")}
           onPress={onMap}
           surface={surface}
         />

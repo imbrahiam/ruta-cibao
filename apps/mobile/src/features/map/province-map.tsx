@@ -161,8 +161,10 @@ type ProvinceMapProps = {
   scheme: Scheme;
   showUserLocation: boolean;
   /**
-   * What always covers the map: the search row's bottom and the tab bar.
-   * Constant; it places the legal label and compass and bounds every reveal.
+   * What always covers the map: the search row's bottom, and the tab bar
+   * with the floating controls above it (the locate button, the offline
+   * offer while it shows). It places the legal label and compass and bounds
+   * every reveal.
    */
   chrome: { top: number; bottom: number };
   places: readonly PlaceFeature[];
@@ -178,12 +180,6 @@ type ProvinceMapProps = {
   onViewport: (bounds: Viewport) => void;
   /** Rutas: every route's line is drawn, and a tap on one selects it. */
   routeLines?: boolean;
-  /**
-   * Something sits on the map's legal label (the offline offer): lift the
-   * label this far. Both maps take it as bottom padding, which is where they
-   * draw their label and logo, so they stay seen.
-   */
-  legalLift?: number;
 };
 
 const TOWN_SPAN = 0.024;
@@ -212,6 +208,12 @@ const STANDING = { place: THUMB_STANDING, traffic: TRAFFIC_STANDING };
 /** A far reveal cuts under the basemap's ground colour: in, cut, out. */
 const VEIL_IN_MS = 160;
 const VEIL_OUT_MS = 220;
+/**
+ * A cut lands this many zoom levels wide of its target, on the same spot,
+ * and glides in as the veil lifts: it arrives with the same ease as a near
+ * reveal instead of snapping into place.
+ */
+const CUT_EASE_ZOOM = 1;
 /** Longest wait for the first photos, or for a move to report it settled. */
 const HOLD_MS = 600;
 /** Closing on an empty map brings back this many of the nearest places. */
@@ -273,7 +275,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       onPanDrag,
       onViewport,
       routeLines = false,
-      legalLift = 0,
     },
     ref,
   ) {
@@ -409,10 +410,15 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
 
     const veil = useSharedValue(0);
     const veilStyle = useAnimatedStyle(() => ({ opacity: veil.get() }));
+    /** A cut's glide in, started as its veil lifts. */
+    const easeIn = useRef<(() => void) | null>(null);
     const liftVeil = useCallback(() => {
       if (!after.current.veil) return;
       after.current.veil = false;
       veil.set(withTiming(0, { duration: VEIL_OUT_MS, easing: ease.out }));
+      const glide = easeIn.current;
+      easeIn.current = null;
+      glide?.();
     }, [veil]);
 
     const currentZoom = useCallback(
@@ -537,18 +543,18 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     centre ? aim : undefined,
                   );
                   if (move.kind === "none") return resolve("none");
-                  const go = (animated: boolean) => {
+                  const go = (animated: boolean, zoom = move.zoom) => {
                     after.current.check = {
                       id,
                       point: target.focus,
                       target: aim,
-                      zoom: move.zoom,
+                      zoom,
                       from: Date.now() + (animated ? INTERRUPTED_MS : 0),
                       until: null,
                       nudges: 0,
                       busy: false,
                     };
-                    return moveTo(target.focus, move.zoom, aim, animated);
+                    return moveTo(target.focus, zoom, aim, animated);
                   };
                   if (move.kind === "cut") {
                     // The person chose to be here: closing does not fly back.
@@ -558,7 +564,20 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                       remembered.current = null;
                       cutSince.current = true;
                     }
-                    resolve(cut(() => go(false)));
+                    if (reduced) {
+                      resolve(cut(() => go(false)));
+                      return;
+                    }
+                    // Wide of the target under the veil, then in as it lifts,
+                    // on the same spot, so only the zoom moves.
+                    easeIn.current = () => {
+                      if (id === moveId.current) void go(true);
+                    };
+                    resolve(
+                      cut(() =>
+                        go(false, Math.max(move.zoom - CUT_EASE_ZOOM, 0)),
+                      ),
+                    );
                   } else
                     void go(!reduced).then((moved) =>
                       resolve(moved ? "glide" : "none"),
@@ -830,27 +849,28 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     // MapKit adds the safe area to its margins, and the safe area changes
     // when the tab bar hides: pass only what lies beyond it, so the total
     // (and the camera, legal label and compass) stays put. Google takes the
-    // chrome as it is. Both take the legal lift: the label and logo sit on
-    // the bottom margin, and the camera shifts once. (MapKit's
-    // `legalLabelInsets` moves a label iOS 26 no longer has: its "Mapas /
-    // Aviso legal" stayed under the offer.)
+    // chrome as it is. The chrome's bottom includes the floating controls, so
+    // the label and logo, which sit on the bottom margin, stay clear of the
+    // offline offer and level with the locate button; when the offer comes
+    // or goes the camera shifts once. (MapKit's `legalLabelInsets` moves a
+    // label iOS 26 no longer has.)
     const insets = useSafeAreaInsets();
     const mapPadding = useMemo(
       () =>
         usesGoogleMaps()
           ? {
               top: chrome.top,
-              bottom: chrome.bottom + legalLift,
+              bottom: chrome.bottom,
               left: 0,
               right: 0,
             }
           : {
               top: Math.max(0, chrome.top - insets.top),
-              bottom: Math.max(0, chrome.bottom - insets.bottom) + legalLift,
+              bottom: Math.max(0, chrome.bottom - insets.bottom),
               left: 0,
               right: 0,
             },
-      [chrome.top, chrome.bottom, insets.top, insets.bottom, legalLift],
+      [chrome.top, chrome.bottom, insets.top, insets.bottom],
     );
     margins.current = {
       insetsBottom: insets.bottom,

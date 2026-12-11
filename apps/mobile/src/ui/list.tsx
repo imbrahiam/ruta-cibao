@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "./icon";
 import { haptic } from "./pressable";
 import { type BadgeTone, StatusTag } from "./tags";
@@ -232,6 +232,30 @@ export function GroupHeader({
   );
 }
 
+/**
+ * A feed row's title, two lines at most. Android measures a title that
+ * nearly fills the line (bold, negative letter spacing) as two lines before it
+ * lays it out as one, and the row keeps the blank second line's height. The
+ * drawn layout is the truth: once it says one line, the text is told so and
+ * measures again at one. Keyed by the title, so a new title starts at two.
+ */
+function RowTitle({ children }: { children: string }) {
+  const [single, setSingle] = useState(false);
+  return (
+    <Text
+      variant="bodyStrong"
+      numberOfLines={single ? 1 : 2}
+      onTextLayout={
+        Platform.OS === "android"
+          ? (event) => setSingle(event.nativeEvent.lines.length <= 1)
+          : undefined
+      }
+    >
+      {children}
+    </Text>
+  );
+}
+
 type ActivityRowProps = {
   title: string;
   /** Up to two lines of grey meta (place, author, when). */
@@ -273,11 +297,7 @@ export function ActivityRow({
     <View style={styles.activity}>
       {leading}
       <View style={styles.rowText}>
-        {/* "simple" breaks as it measures: Android's default strategy can measure
-            a title that nearly fills the line as two and leave a blank one. */}
-        <Text variant="bodyStrong" numberOfLines={2} textBreakStrategy="simple">
-          {title}
-        </Text>
+        <RowTitle key={title}>{title}</RowTitle>
         {meta ? (
           <Text variant="callout" tone="secondary" numberOfLines={2}>
             {meta}

@@ -15,8 +15,8 @@ const NATIVE_EDGE = Platform.OS === "ios" && isLiquidGlassAvailable();
 
 /**
  * Wraps a tab root's scroll view so the native tab controller finds it: the
- * glass tab bar gets its scroll edge effect, minimises on scroll and scrolls
- * the list to top on a tap of the active tab. The top edge stays hidden
+ * glass tab bar gets its scroll edge effect and scrolls the list to top on a
+ * tap of the active tab (the bar itself never minimises). The top edge stays hidden
  * because `BrandHeader` draws its own fade. On Android and before iOS 26 it
  * is a plain flex view.
  *
@@ -43,6 +43,36 @@ export function TabScrollMarker({
     <ScrollViewMarker
       style={[styles.fill, style]}
       scrollEdgeEffects={{ top: "hidden", bottom: "soft" }}
+    >
+      {children}
+    </ScrollViewMarker>
+  );
+}
+
+/**
+ * Wraps a scroll view that runs under a header drawing its own `ScrollEdge`
+ * (a sheet's bar, a page's hero) and turns iOS 26's own edge effect off on
+ * it. Left on, the soft effect spreads above the list's top edge over the
+ * header and cuts its round buttons flat. `bottom` keeps the bottom effect
+ * off too (a page with nothing pinned below). Elsewhere a plain flex view.
+ * Same rule as `TabScrollMarker`: its only child is the scroll view.
+ */
+export function HeaderScrollMarker({
+  children,
+  bottom = "automatic",
+  style,
+}: {
+  children: NonNullable<ReactNode>;
+  bottom?: "automatic" | "hidden";
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (!NATIVE_EDGE) {
+    return <View style={[styles.fill, style]}>{children}</View>;
+  }
+  return (
+    <ScrollViewMarker
+      style={[styles.fill, style]}
+      scrollEdgeEffects={{ top: "hidden", bottom }}
     >
       {children}
     </ScrollViewMarker>

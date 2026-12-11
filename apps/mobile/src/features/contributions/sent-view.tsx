@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import {
@@ -36,6 +37,8 @@ const MARK = 88;
 const THUMB = 48;
 /** The points start rolling this long after the mark lands. */
 const ROLL_DELAY = 250;
+/** The most the screen waits for the keyboard to finish leaving. */
+const KEYBOARD_WAIT = 450;
 
 export type SentSummary = {
   kind: "consultation" | "place" | "traffic";
@@ -53,6 +56,21 @@ export type SentSummary = {
 };
 
 type SentAction = { label: string; icon?: IconName; onPress: () => void };
+
+/**
+ * Drops the keyboard the form left up and says when it is gone, so the screen
+ * never fades in over a keyboard that is still sliding down.
+ */
+function useKeyboardGone(): boolean {
+  const open = useKeyboardState((state) => state.isVisible);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    Keyboard.dismiss();
+    const limit = setTimeout(() => setWaited(true), KEYBOARD_WAIT);
+    return () => clearTimeout(limit);
+  }, []);
+  return !open || waited;
+}
 
 /**
  * The points a send just earned: the total before it, read when the sent
@@ -190,6 +208,7 @@ export function SentView({
   const earned = useEarnedPoints();
   const push = usePushState();
   const [bar, setBar] = useState(0);
+  const keyboardGone = useKeyboardGone();
 
   useEffect(() => {
     if (queued) void haptic("light");
@@ -243,13 +262,19 @@ export function SentView({
       ? to("outboxStatusWaitingSignal")
       : to("outboxStatusWaiting");
 
+  // Until the keyboard is gone the page is only its own colour.
+  if (!keyboardGone) {
+    return <View style={[styles.screen, { backgroundColor: colors.page }]} />;
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <ScrollView
         contentContainerStyle={[
           styles.sent,
           {
-            paddingTop: insets.top + space.xl,
+            // A sheet on iOS already starts below the status bar.
+            paddingTop: (Platform.OS === "ios" ? 0 : insets.top) + space.xl,
             paddingBottom: bar + space.lg,
           },
         ]}

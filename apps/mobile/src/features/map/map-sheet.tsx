@@ -49,15 +49,23 @@ export function sheetItemKey(item: SheetItem): string {
 
 /** How much of a route's body shows at the resting detent. */
 const ROUTE_LEAD = 150;
-/** The resting detent never takes more than this share of the window (larger under large text). */
+/** The resting detent takes up to this share of the window (larger under large text)... */
 const MAX_PEEK = 0.55;
 const MAX_PEEK_LARGE = 0.75;
+/**
+ * ...or more when its content needs it (on a small screen it does: the photo
+ * pushed "Ver detalles" below the fold), as long as this much map stays
+ * under the search row for the pin.
+ */
+const PEEK_FREE_MAP = 160;
 /** The open detent stops here, well below the search row: the place page is the full view. */
 const MAX_MEDIUM = 0.62;
 /** The open detent always leaves at least this much map under the search row. */
 const MEDIUM_FREE_MAP = 200;
 /** The sheet's own spring; the camera follows it for as long. */
 export const SHEET_MS = 350;
+/** A close gorhom drops (it thought the sheet was down) is settled this long after. */
+const CLOSE_SETTLE_MS = SHEET_MS + 150;
 /** The system grabber. */
 const GRABBER = { width: 36, height: 5 } as const;
 const GRABBER_ROW = GRABBER.height + 2 * space.sm;
@@ -112,11 +120,11 @@ function SheetHeaderFor({
 function SheetBodyFor({
   item,
   onPlace,
-  onPhotoLayout,
-}: ContentProps & { onPhotoLayout: (height: number) => void }) {
+  onLeadLayout,
+}: ContentProps & { onLeadLayout: (height: number) => void }) {
   switch (item.kind) {
     case "place":
-      return <PlacePanel feature={item.place} onPhotoLayout={onPhotoLayout} />;
+      return <PlacePanel feature={item.place} onLeadLayout={onLeadLayout} />;
     case "route":
       return (
         <RouteContent
@@ -297,11 +305,16 @@ export function MapSheet({
     measured?.header !== undefined &&
     measured.body !== undefined &&
     lead !== undefined;
+  // The header, the photo and the way to the page, measured; that may pass
+  // the share, never the map the pin needs.
   const peek = Math.max(
     header + HOME_INSET,
     Math.min(
       header + (lead ?? 0) + HOME_INSET,
-      window.height * (large ? MAX_PEEK_LARGE : MAX_PEEK),
+      Math.max(
+        window.height * (large ? MAX_PEEK_LARGE : MAX_PEEK),
+        window.height - searchBottom - PEEK_FREE_MAP,
+      ),
     ),
   );
   const medium = Math.max(
@@ -333,29 +346,55 @@ export function MapSheet({
   // it drops (layout not ready, already there) never moves it.
   const closing = useRef(true);
   const at = useRef(-1);
-  /** The detent it is at or on its way to: a snap's target from its start. */
+  /**
+   * The detent it is at or on its way to: a snap's target from the moment it
+   * is asked for (gorhom reports the start a frame later).
+   */
   const toward = useRef(-1);
   const shown = useRef(presented);
   shown.current = presented;
+  const liveKey = useRef(key);
+  liveKey.current = key;
+  /** Down for good: what it held goes, and the screen hears it once. */
+  const finish = useCallback(() => {
+    at.current = -1;
+    toward.current = -1;
+    setHeld(null);
+    onClosed();
+  }, [onClosed]);
+  // The sheet is never up without an item. A selection that ends while it
+  // rises (its rise asked for, not yet under way) used to count as "down
+  // already": the rise went on and left a blank sheet over the map, the tab
+  // bar back under it. Now only a sheet that is down and going nowhere skips
+  // the slide; any other is closed, and a close gorhom drops (it saw nothing
+  // to close) is settled once the slide would have ended.
   useEffect(() => {
     if (key) {
       body.current?.scrollTo({ y: 0, animated: false });
       return;
     }
-    if (at.current === -1 && animatedIndex.get() <= -1) {
-      // Down already (let go before it rose, or its rise was dropped): there
-      // is no slide, so `onClose` would never come.
-      closing.current = true;
-      setHeld(null);
-      onClosed();
-    } else if (!closing.current) {
-      closing.current = true;
-      sheet.current?.close();
+    const wasClosing = closing.current;
+    closing.current = true;
+    if (
+      at.current === -1 &&
+      toward.current === -1 &&
+      animatedIndex.get() <= -1
+    ) {
+      finish();
+      return;
     }
-  }, [key, onClosed, animatedIndex]);
+    if (!wasClosing) sheet.current?.close();
+    const timer = setTimeout(() => {
+      if (liveKey.current) return;
+      if (animatedIndex.get() <= -1) finish();
+      else sheet.current?.close();
+    }, CLOSE_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [key, finish, animatedIndex]);
   useEffect(() => {
     if (!key || presented !== key) return;
     closing.current = false;
+    toward.current = 0;
     sheet.current?.snapToIndex(0);
   }, [key, presented]);
   // Fewer detents than the one it rests at (a road notice after a route, a
@@ -421,6 +460,12 @@ export function MapSheet({
         handleComponent={MapSheetHandle}
         onAnimate={(_from, to) => {
           toward.current = to;
+          // Nothing to show (a drag on the sheet sliding away): back down.
+          if (to >= 0 && !liveKey.current) {
+            closing.current = true;
+            sheet.current?.close();
+            return;
+          }
           // The camera starts with the sheet's spring, not after it.
           const height = snapPoints[to];
           if (key && presented === key && height !== undefined)
@@ -434,14 +479,14 @@ export function MapSheet({
         onChange={(index) => {
           at.current = index;
           toward.current = index;
+          if (index >= 0 && !liveKey.current) {
+            closing.current = true;
+            sheet.current?.close();
+            return;
+          }
           fit(index);
         }}
-        onClose={() => {
-          at.current = -1;
-          toward.current = -1;
-          setHeld(null);
-          onClosed();
-        }}
+        onClose={finish}
         style={
           scheme === "light"
             ? [styles.lip, { shadowColor: colors.shadow }]
@@ -476,7 +521,7 @@ export function MapSheet({
             >
               <SheetBodyFor
                 {...props}
-                onPhotoLayout={(height) => measure(itemKey, "lead", height)}
+                onLeadLayout={(height) => measure(itemKey, "lead", height)}
               />
             </Animated.View>
           ) : null}

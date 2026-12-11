@@ -27,9 +27,14 @@ function tabIcon(name: TabIconName, android: TabIconSource | null) {
 /**
  * Four peers, always labelled: Mapa, Descubrir, Consultas, Aportes. Your
  * account is not a tab; it is the avatar in each tab's header. The system tab
- * bar (Liquid Glass on iOS 26) owns the transitions and recedes on scroll;
- * tapping the current tab pops its stack to the root. It is silent, like the
- * system's, and steps aside while the map's place sheet is open.
+ * bar (Liquid Glass on iOS 26) owns the transitions; tapping the current tab
+ * pops its stack to the root. It is silent, like the system's, and steps
+ * aside while the map's place sheet is open.
+ *
+ * It never minimises: iOS 26 folds a minimised bar into one bubble that only
+ * expands on the first tap (so switching tabs fails silently), keeps it
+ * folded after a pushed page pops, and while folded the bottom of each tab's
+ * header buttons was cut off.
  */
 export default function TabsLayout() {
   const t = useTranslations("tabs");
@@ -55,7 +60,7 @@ export default function TabsLayout() {
     <NativeTabs
       hidden={sheetOpen}
       tintColor={tint}
-      minimizeBehavior="onScrollDown"
+      minimizeBehavior="never"
       {...(Platform.OS === "android" && {
         backgroundColor: colors.background,
         indicatorColor: colors.accentSoft,

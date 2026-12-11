@@ -6,7 +6,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
-import { useAgo } from "@/i18n/ago";
+import { useAgo, useShortAgo } from "@/i18n/ago";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
@@ -95,6 +95,7 @@ export function ReviewCard({
   const t = useTranslations("gestion");
   const tp = useTranslations("place");
   const ago = useAgo();
+  const shortAgo = useShortAgo();
   const tc = useTranslations("common");
   const { colors } = useTheme();
   const reduced = useReducedMotion();
@@ -103,6 +104,7 @@ export function ReviewCard({
   const line = requestLine(item);
   const meta = typeof line === "string" ? line : t("requestedBy", line);
   const when = ago(item.createdAt);
+  const whenShort = shortAgo(item.createdAt);
   const chevron = useAnimatedStyle(() => ({
     transform: [
       {
@@ -130,7 +132,9 @@ export function ReviewCard({
             kind={trafficSignKind(item.title, null)}
             size={AVATAR}
           />
-        ) : item.requester ? (
+        ) : item.queue === "claims" && item.requester ? (
+          // One treatment: a face only where the row is a person (the business
+          // owner); a case, a report or a place gets its glyph tile.
           <PersonAvatar
             name={item.requester}
             image={item.requesterImage}
@@ -145,11 +149,17 @@ export function ReviewCard({
         )}
         <View style={styles.text}>
           <View style={styles.titleLine}>
-            <Text variant="bodyStrong" numberOfLines={1} style={styles.title}>
+            <Text variant="bodyStrong" numberOfLines={2} style={styles.title}>
               {item.title}
             </Text>
-            <Text variant="callout" tone="tertiary" numberOfLines={1}>
-              {when}
+            <Text
+              variant="callout"
+              tone="tertiary"
+              numberOfLines={1}
+              tabular
+              accessibilityElementsHidden
+            >
+              {whenShort}
             </Text>
           </View>
           <Text variant="callout" tone="secondary" numberOfLines={1}>
@@ -274,7 +284,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.option,
   },
   text: { flex: 1, gap: 2 },
-  titleLine: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
+  titleLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
   title: { flex: 1 },
   /** In line with the title: the leading avatar and its gap. */
   indented: { paddingLeft: space.md + AVATAR + 14, paddingRight: space.md },

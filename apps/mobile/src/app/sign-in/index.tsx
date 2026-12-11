@@ -11,6 +11,7 @@ import {
 import type { SignInErrorKey } from "@/features/auth/errors";
 import { dropWantedAction } from "@/features/auth/session";
 import { ActionBar, PillButton } from "@/ui/button";
+import { useCompactKeyboard } from "@/ui/compact-keyboard";
 import {
   Field,
   FieldLabel,
@@ -35,6 +36,8 @@ export default function SignInScreen() {
   >(null);
   const [sending, setSending] = useState(false);
   const input = useRef<TextInputHandle>(null);
+  // The terms wait until the keyboard is down on a short window.
+  const compact = useCompactKeyboard();
 
   // The address the field currently holds, once it is complete.
   const address =
@@ -169,9 +172,11 @@ export default function SignInScreen() {
         />
       )}
 
-      <Text variant="callout" tone="secondary">
-        {t("terms")}
-      </Text>
+      {compact ? null : (
+        <Text variant="callout" tone="secondary">
+          {t("terms")}
+        </Text>
+      )}
     </FormStep>
   );
 }

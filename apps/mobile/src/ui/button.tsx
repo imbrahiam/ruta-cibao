@@ -19,6 +19,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { useCompactKeyboard } from "./compact-keyboard";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
@@ -341,6 +342,8 @@ export function ActionBar({
   const ground = onSheet ? colors.background : colors.page;
   const reportHeight = useContext(BarHeight);
   const missing = useContext(FormMissing);
+  // On a short window the keyboard leaves no room for the line; the pill is grey.
+  const compact = useCompactKeyboard();
   const [height, setHeight] = useState<number | null>(null);
   const keyboard = useKeyboardState((state) =>
     state.isVisible ? state.height : 0,
@@ -380,7 +383,7 @@ export function ActionBar({
           { backgroundColor: ground, paddingBottom: bottom },
         ]}
       >
-        {missing.length > 0 ? (
+        {missing.length > 0 && !compact ? (
           <View style={styles.missing} accessibilityLiveRegion="polite">
             <Icon name="info" size={18} color="textSecondary" />
             <Text variant="callout" tone="secondary" style={styles.missingText}>

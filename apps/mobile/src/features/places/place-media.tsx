@@ -45,7 +45,6 @@ const DARK_WASH = 0.16;
 /** The top scrim under the clock and the glass buttons, in three stops. */
 const SCRIM_BELOW_STATUS_BAR = 64;
 const SCRIM = `linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))`;
-const CREDIT_MAX_WIDTH = "62%";
 const CREDIT_INSET = 12;
 const STORY_HEIGHT = 3;
 const STORY_BOTTOM = 12;
@@ -251,70 +250,74 @@ function Hero({ place }: { place: Place }) {
   const credit = credits[page] ?? null;
   const several = stored.length > 1;
   return (
-    <View style={{ height }}>
-      <FlatList
-        data={stored}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        keyExtractor={(url) => url}
-        onMomentumScrollEnd={(event) => {
-          const next = Math.round(event.nativeEvent.contentOffset.x / width);
-          if (next === page) return;
-          setPage(next);
-          haptic("selection");
-        }}
-        renderItem={({ item, index }) => (
-          <PressableScale
-            onPress={() => gallery.open(stored, index, credits)}
-            scaleTo={1}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={t("photoOpen")}
-            style={{ width, height }}
-          >
-            {failed.has(item) ? (
-              <PhotoFallback
-                icon={categoryIcon(icon)}
-                color={color}
-                glyph={40}
-                style={{ paddingTop: insets.top + HEADER_ROW }}
-              />
-            ) : (
-              <Image
-                source={imageUri(item)}
-                recyclingKey={item}
-                contentFit="cover"
-                transition={reduced ? 0 : timing.image}
-                style={StyleSheet.absoluteFill}
-                onError={() =>
-                  setFailed((current) => new Set(current).add(item))
-                }
-                accessibilityIgnoresInvertColors
-              />
-            )}
-          </PressableScale>
-        )}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          styles.scrim,
-          {
-            height: insets.top + SCRIM_BELOW_STATUS_BAR,
-            experimental_backgroundImage: SCRIM,
-          },
-        ]}
-      />
-      {credit && !failed.has(stored[page] ?? "") ? (
-        <CreditTag
-          text={credit}
-          bottom={
-            several ? STORY_BOTTOM + STORY_HEIGHT + space.sm : CREDIT_INSET
-          }
+    <View>
+      <View style={{ height }}>
+        <FlatList
+          data={stored}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(url) => url}
+          onMomentumScrollEnd={(event) => {
+            const next = Math.round(event.nativeEvent.contentOffset.x / width);
+            if (next === page) return;
+            setPage(next);
+            haptic("selection");
+          }}
+          renderItem={({ item, index }) => (
+            <PressableScale
+              onPress={() => gallery.open(stored, index, credits)}
+              scaleTo={1}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={t("photoOpen")}
+              style={{ width, height }}
+            >
+              {failed.has(item) ? (
+                <PhotoFallback
+                  icon={categoryIcon(icon)}
+                  color={color}
+                  glyph={40}
+                  style={{ paddingTop: insets.top + HEADER_ROW }}
+                />
+              ) : (
+                <Image
+                  source={imageUri(item)}
+                  recyclingKey={item}
+                  contentFit="cover"
+                  transition={reduced ? 0 : timing.image}
+                  style={StyleSheet.absoluteFill}
+                  onError={() =>
+                    setFailed((current) => new Set(current).add(item))
+                  }
+                  accessibilityIgnoresInvertColors
+                />
+              )}
+            </PressableScale>
+          )}
         />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.scrim,
+            {
+              height: insets.top + SCRIM_BELOW_STATUS_BAR,
+              experimental_backgroundImage: SCRIM,
+            },
+          ]}
+        />
+        {several ? <StoryBars photos={stored} page={page} /> : null}
+        {gallery.viewer}
+      </View>
+      {credit && !failed.has(stored[page] ?? "") ? (
+        <Text
+          variant="callout"
+          tone="secondary"
+          numberOfLines={1}
+          style={styles.heroCredit}
+        >
+          {credit}
+        </Text>
       ) : null}
-      {several ? <StoryBars photos={stored} page={page} /> : null}
-      {gallery.viewer}
     </View>
   );
 }
@@ -419,7 +422,9 @@ const styles = StyleSheet.create({
     left: CREDIT_INSET,
     right: CREDIT_INSET,
   },
-  creditTag: { maxWidth: CREDIT_MAX_WIDTH },
+  creditTag: { maxWidth: "100%" },
+  /** Under the hero on the page, so no floating button ever passes over it. */
+  heroCredit: { paddingHorizontal: space.gutter, paddingTop: space.sm + 4 },
   stories: {
     position: "absolute",
     left: space.md,

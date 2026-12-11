@@ -16,7 +16,6 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Rect } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
 import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
 import { afterMove, MAP_DEBUG, moveCamera } from "@/features/map/camera";
@@ -49,9 +48,11 @@ import {
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-/** The pin's box: a 32 head on a needle whose tip is the box's bottom edge. */
-const PIN_WIDTH = 40;
-const PIN_HEIGHT = 52;
+/** The teardrop glyph's size, and how far down its drawn tip sits (22.9 of 24 view-box units, stroke included). */
+const PIN_SIZE = 52;
+const PIN_TIP = (PIN_SIZE * 22.9) / 24;
+/** The hole's centre, 10 of 24 units down; the dot (12 high) sits on it. */
+const PIN_HOLE_TOP = (PIN_SIZE * 10) / 24 - 6;
 /** A programmatic move farther than this many screens is a cut, not a glide. */
 const FAR_SCREENS = 1.5;
 /** Development check: the camera centre must be this close to the needle tip. */
@@ -361,24 +362,15 @@ export default function PickLocationScreen() {
         <Animated.View style={[styles.pin, pinStyle]}>
           {/* The needle's tip, not the head, is the point: the blue "you"
               dot stays readable beside it. */}
-          <Svg width={PIN_WIDTH} height={PIN_HEIGHT}>
-            <Rect
-              x={PIN_WIDTH / 2 - 1.5}
-              y={30}
-              width={3}
-              height={PIN_HEIGHT - 30}
-              rx={1.5}
-              fill={pinColor}
+          <View style={styles.pinGlyph}>
+            <Icon
+              name="teardropPin"
+              size={PIN_SIZE}
+              color={pinColor}
+              weight="regular"
+              filled
             />
-            <Circle
-              cx={PIN_WIDTH / 2}
-              cy={17}
-              r={15}
-              fill={pinColor}
-              stroke={palettes[scheme].background}
-              strokeWidth={3}
-            />
-          </Svg>
+          </View>
           <View
             style={[styles.pinDot, { backgroundColor: palettes[scheme].onPin }]}
           />
@@ -516,10 +508,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   /** As much room under the pin as it is tall: the needle's tip is the centre. */
-  pin: { marginBottom: PIN_HEIGHT, alignItems: "center" },
+  pin: { marginBottom: PIN_TIP, alignItems: "center" },
+  /** Ends at the tip; the glyph's box runs a little past it. */
+  pinGlyph: { width: PIN_SIZE, height: PIN_TIP },
   pinDot: {
     position: "absolute",
-    top: 11,
+    top: PIN_HOLE_TOP,
     width: 12,
     height: 12,
     borderRadius: 6,
