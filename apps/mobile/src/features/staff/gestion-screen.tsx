@@ -47,6 +47,8 @@ type Failed = ReviewFailure & { action: Decision; reason?: string };
 
 /** A decision waits this long, undoable, before it is sent. */
 const UNDO_MS = 5000;
+/** The latest report's week, "3 nov – 10 nov". */
+const PERIOD_DATE = { day: "numeric", month: "short" } as const;
 
 type Waiting = {
   key: string;
@@ -234,8 +236,6 @@ export function GestionScreen() {
   ) => {
     const key = reviewKey(item);
     if (!userId || active.current.has(key) || desk.isFetching) return;
-    // A decision already waiting goes out now; the new one owns the Undo.
-    for (const entry of [...waiting.current.values()]) void send(entry);
     active.current.add(key);
     sent.current.delete(key);
     setFailures((current) => {
@@ -255,6 +255,10 @@ export function GestionScreen() {
       await fail(key, action, reason, error);
       return;
     }
+    // A decision already waiting goes out now, once this one is sure to
+    // follow (a dismissed second factor leaves it its Undo); the new one
+    // owns the Undo.
+    for (const entry of [...waiting.current.values()]) void send(entry);
     const next = afterDecision(item, action.verdict);
     const attemptKey = JSON.stringify([userId, key, action.verdict, reason]);
     const id = attempts.current.get(attemptKey) ?? requestId();
@@ -304,12 +308,11 @@ export function GestionScreen() {
     return items.length ? [{ queue, items }] : [];
   });
   const report = data?.latestReport;
+  // Two dates and a dash: Hermes has no `Intl.DateTimeFormat#formatRange`.
   const period = report
-    ? format.dateTimeRange(
-        new Date(report.periodStart),
-        new Date(report.periodEnd),
-        { day: "numeric", month: "short" },
-      )
+    ? [report.periodStart, report.periodEnd]
+        .map((date) => format.dateTime(new Date(date), PERIOD_DATE))
+        .join(" – ")
     : "";
 
   return (

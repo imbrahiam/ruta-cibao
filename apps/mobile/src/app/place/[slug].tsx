@@ -27,7 +27,7 @@ import { PlaceVerification } from "@/features/places/place-verification";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { DetailChrome } from "@/ui/detail-chrome";
+import { DetailChrome, leaveDetail } from "@/ui/detail-chrome";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
@@ -49,7 +49,7 @@ export default function PlaceScreen() {
   const place = detail.data;
   const saved = usePlaceSave({ id: place?.id ?? "", slug });
   const owner = usePlaceBusiness(place?.id ?? "", place);
-  const close = () => router.back();
+  const close = () => leaveDetail("/");
   const hasPhoto = hasPlacePhoto(place);
   // A place with no photo opens on a shorter slot; the skeleton guesses a photo.
   const heroBelow =
@@ -186,7 +186,11 @@ export default function PlaceScreen() {
           </View>
         </ScrollView>
       )}
-      <DetailChrome title={place?.name ?? ""} scrolled={edge.scrolled} />
+      <DetailChrome
+        title={place?.name ?? ""}
+        scrolled={edge.scrolled}
+        fallback="/"
+      />
       {Platform.OS === "android" ? (
         <View
           pointerEvents="box-none"

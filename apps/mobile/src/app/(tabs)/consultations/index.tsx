@@ -31,7 +31,7 @@ import { GroupHeader, RowGroup } from "@/ui/list";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
-import { TabScrollMarker } from "@/ui/tab-scroll";
+import { TabScrollMarker, TabScrollView } from "@/ui/tab-scroll";
 import { Chip } from "@/ui/tags";
 import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 
@@ -173,77 +173,76 @@ export default function ConsultationsScreen() {
         </TabScrollMarker>
       ) : (
         <Reveal style={styles.fill}>
-          <TabScrollMarker>
-            <FlashList
-              data={groups}
-              onScroll={onScroll}
-              scrollEventThrottle={16}
-              keyExtractor={(group) => group.status}
-              ListHeaderComponent={
-                featured.length ? (
-                  <>
-                    <View style={gutters}>
-                      <GroupHeader title={te("highlights")} first />
-                    </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={[styles.carousel, gutters]}
-                      decelerationRate="fast"
-                      snapToInterval={featureWidth + space.md}
-                    >
-                      {featured.map((item) => (
-                        <FeatureCard
-                          key={item.id}
-                          item={item}
-                          width={featureWidth}
-                        />
-                      ))}
-                    </ScrollView>
-                  </>
-                ) : null
-              }
-              ListFooterComponent={
-                feed.isFetchingNextPage ? (
-                  <View style={[styles.footer, gutters]}>
-                    <RowGroup>
-                      <RowSkeleton />
-                    </RowGroup>
+          <FlashList
+            renderScrollComponent={TabScrollView}
+            data={groups}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            keyExtractor={(group) => group.status}
+            ListHeaderComponent={
+              featured.length ? (
+                <>
+                  <View style={gutters}>
+                    <GroupHeader title={te("highlights")} first />
                   </View>
-                ) : feed.isFetchNextPageError ? (
-                  <View style={[styles.footer, gutters]}>
-                    <ErrorStateView
-                      error={feed.error}
-                      layout="banner"
-                      onRetry={fetchMore}
-                    />
-                  </View>
-                ) : null
-              }
-              contentContainerStyle={{ paddingBottom: space.xl }}
-              refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-              onRefresh={() => void feed.refetch()}
-              onEndReachedThreshold={0.5}
-              onEndReached={fetchMore}
-              renderItem={({ item: group, index }) => (
-                <View style={gutters}>
-                  <GroupHeader
-                    title={t(`groups.${group.status}`)}
-                    first={index === 0 && featured.length === 0}
-                  />
-                  <RowGroup>
-                    {group.items.map((item) => (
-                      <FeedRow
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={[styles.carousel, gutters]}
+                    decelerationRate="fast"
+                    snapToInterval={featureWidth + space.md}
+                  >
+                    {featured.map((item) => (
+                      <FeatureCard
                         key={item.id}
                         item={item}
-                        onSupport={() => toggle(item)}
+                        width={featureWidth}
                       />
                     ))}
+                  </ScrollView>
+                </>
+              ) : null
+            }
+            ListFooterComponent={
+              feed.isFetchingNextPage ? (
+                <View style={[styles.footer, gutters]}>
+                  <RowGroup>
+                    <RowSkeleton />
                   </RowGroup>
                 </View>
-              )}
-            />
-          </TabScrollMarker>
+              ) : feed.isFetchNextPageError ? (
+                <View style={[styles.footer, gutters]}>
+                  <ErrorStateView
+                    error={feed.error}
+                    layout="banner"
+                    onRetry={fetchMore}
+                  />
+                </View>
+              ) : null
+            }
+            contentContainerStyle={{ paddingBottom: space.xl }}
+            refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+            onRefresh={() => void feed.refetch()}
+            onEndReachedThreshold={0.5}
+            onEndReached={fetchMore}
+            renderItem={({ item: group, index }) => (
+              <View style={gutters}>
+                <GroupHeader
+                  title={t(`groups.${group.status}`)}
+                  first={index === 0 && featured.length === 0}
+                />
+                <RowGroup>
+                  {group.items.map((item) => (
+                    <FeedRow
+                      key={item.id}
+                      item={item}
+                      onSupport={() => toggle(item)}
+                    />
+                  ))}
+                </RowGroup>
+              </View>
+            )}
+          />
         </Reveal>
       )}
     </View>

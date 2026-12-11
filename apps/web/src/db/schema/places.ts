@@ -137,6 +137,12 @@ export const places = pgTable(
     status: placeStatus().notNull().default("pending"),
     /** Null for a seeded place; set for anything a person submitted. */
     createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+    /**
+     * A person submitted it. Kept apart from `createdByUserId`, which empties
+     * when its author deletes their account, so the place still reads as a
+     * member's (and as new while it is).
+     */
+    submitted: boolean().notNull().default(false),
     reviewedByUserId: text().references(() => user.id, {
       onDelete: "set null",
     }),

@@ -14,6 +14,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { useDiscardGuard } from "@/features/contributions/form-screen";
 import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
@@ -183,12 +184,16 @@ export function ProfileForm({
     initialMunicipality,
   );
   const [error, setError] = useState<string | null>(null);
+  // Editing an existing profile saves only what changed, as the native app does.
+  const unchanged =
+    name === initialName && municipality === initialMunicipality;
 
   const save = useMutation(
     orpc.me.updateProfile.mutationOptions({
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: orpc.me.get.key() });
         toast.show({ title: t("saved") });
+        guard.release();
         onDone();
       },
       onError: async (caught) =>
@@ -196,11 +201,15 @@ export function ProfileForm({
     }),
   );
 
+  // Leaving with a changed name or town asks first; a save leaves freely.
+  const guard = useDiscardGuard(
+    !unchanged && !save.isPending,
+    () => undefined,
+    { kept: false },
+  );
+
   const displayName = name.trim();
   const tooShort = displayName.length < 2;
-  // Editing an existing profile saves only what changed, as the native app does.
-  const unchanged =
-    name === initialName && municipality === initialMunicipality;
 
   return (
     <View style={styles.page}>

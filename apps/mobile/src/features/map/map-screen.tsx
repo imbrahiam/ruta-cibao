@@ -128,6 +128,8 @@ export function MapScreen() {
   const linkedTrafficId = linked?.kind === "traffic" ? linked.id : null;
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [routesOnly, setRoutesOnly] = useState(false);
+  /** Rutas went off while a sheet was open: its close goes back to before Rutas. */
+  const modeReturn = useRef(false);
   /** A category just turned on: its places are revealed once they are known. */
   const revealCategory = useRef<string | null>(null);
   const granted = useLocationGrant();
@@ -244,6 +246,12 @@ export function MapScreen() {
   const returning = useRef(false);
   /** The item the sheet may rise for: set once the camera has started moving. */
   const [presented, setPresented] = useState<string | null>(null);
+  /** The open sheet's resting height and the detent it is at or heading for. */
+  const [sheetCover, setSheetCover] = useState<{
+    key: string;
+    peek: number;
+    detent: number | null;
+  } | null>(null);
   useEffect(() => {
     setMapSheetOpen(mapSelected && sheetUp);
   }, [mapSelected, sheetUp]);
@@ -271,6 +279,8 @@ export function MapScreen() {
     setSelection(null);
     setLinked(null);
     setPresented(null);
+    // The next opening, of this item too, measures its sheet afresh.
+    setSheetCover(null);
   }, []);
 
   const sheetClosed = useCallback(() => {
@@ -294,7 +304,10 @@ export function MapScreen() {
         // The person closed it: the map starts back with the sheet going down.
         returning.current = true;
         clearSelection();
-        map.current?.returnToRememberedCamera({ duration: SHEET_MS });
+        if (modeReturn.current) {
+          modeReturn.current = false;
+          map.current?.returnToModeCamera({ duration: SHEET_MS });
+        } else map.current?.returnToRememberedCamera({ duration: SHEET_MS });
       }
     },
     [show, clearSelection],
@@ -309,11 +322,6 @@ export function MapScreen() {
   // The camera moves once the sheet's header is measured, so the pin lands
   // in the map the sheet leaves uncovered, and follows the sheet from detent
   // to detent: a focus the new height would cover glides above it.
-  const [sheetCover, setSheetCover] = useState<{
-    key: string;
-    peek: number;
-    detent: number | null;
-  } | null>(null);
   const onPeek = useCallback(
     (key: string, peek: number) =>
       setSheetCover((now) =>
@@ -336,6 +344,9 @@ export function MapScreen() {
     sheetCover && sheetCover.key === sheetKey
       ? (sheetCover.detent ?? sheetCover.peek)
       : null;
+  // At its peek the selection is centred in the free map; at a taller detent
+  // it only moves if the sheet would cover it.
+  const centre = cover !== null && cover === sheetCover?.peek;
   const revealed = useRef<string | null>(null);
   const shownKey = useRef<string | null>(null);
   shownKey.current = sheetKey;
@@ -369,7 +380,7 @@ export function MapScreen() {
     const key = sheetKey;
     const move =
       sheetItem.kind === "place"
-        ? map.current?.reveal([placePoint(sheetItem.place)], { cover })
+        ? map.current?.reveal([placePoint(sheetItem.place)], { cover, centre })
         : sheetItem.kind === "route"
           ? map.current?.reveal(sheetItem.route.path, {
               cover,
@@ -378,13 +389,23 @@ export function MapScreen() {
             })
           : map.current?.reveal([sheetItem.report], {
               cover,
+              centre,
               kind: "traffic",
             });
     // The sheet rises once the camera is on its way: map, pin, then sheet.
     void Promise.resolve(move).then(() => {
       if (shownKey.current === key) setPresented(key);
     });
-  }, [focused, sheetItem, sheetKey, revealKey, cover, bottom, barWaited]);
+  }, [
+    focused,
+    sheetItem,
+    sheetKey,
+    revealKey,
+    cover,
+    centre,
+    bottom,
+    barWaited,
+  ]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -412,16 +433,22 @@ export function MapScreen() {
     });
   }, [focused, categoryIds, allPlaces]);
 
-  /** Rutas on: every route's line, fitted below the chips. */
+  /**
+   * Rutas on: every route's line, fitted below the chips. Where the person
+   * was is kept apart from a selection's return point, so opening and
+   * closing routes inside the mode never spends it.
+   */
   const showRoutes = useCallback(
     (items: readonly EcoRoute[]) => {
+      modeReturn.current = false;
+      map.current?.rememberModeCamera();
       if (!items.length) return;
-      map.current?.rememberCamera();
       void map.current?.reveal(routePaths(items), {
         cover: chrome.bottom,
         top: chips.current.top + chips.current.row + space.md,
         maxZoom: FILTER_MAX_ZOOM,
         kind: "route",
+        mode: true,
       });
     },
     [chrome.bottom],
@@ -438,6 +465,7 @@ export function MapScreen() {
     const isCurrent = () => version === requestVersion.current;
     setCategoryIds(request.kind === "category" ? [request.ref] : []);
     setRoutesOnly(request.kind === "routes");
+    modeReturn.current = false;
     revealCategory.current = request.kind === "category" ? request.ref : null;
 
     const open = async () => {
@@ -772,9 +800,11 @@ export function MapScreen() {
                   floating
                   selected={routesOnly}
                   onPress={() => {
-                    // Off goes back to where the person was before.
-                    if (routesOnly) map.current?.returnToRememberedCamera();
-                    else showRoutes(allRoutes);
+                    // Off goes back to where the person was before Rutas;
+                    // with a sheet open, once it closes, not from under it.
+                    if (!routesOnly) showRoutes(allRoutes);
+                    else if (current.current) modeReturn.current = true;
+                    else map.current?.returnToModeCamera();
                     changeFilter(
                       () => setRoutesOnly(!routesOnly),
                       routesOnly ? undefined : "routes",

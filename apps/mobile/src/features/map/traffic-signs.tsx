@@ -361,6 +361,12 @@ export function TrafficBadge({
 
 /** The marker's disc and its point, in points. */
 const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
+/**
+ * The point's two sides, drawn like the disc's shadow: a white point alone
+ * vanishes on the light basemap, and the eye then reads the disc's bottom,
+ * 4 to 6 pt above the road, as where the notice stands.
+ */
+const TIP_EDGE = "rgba(0, 0, 0, 0.28)";
 /** The marker view's whole frame, shadow room included. */
 export const TRAFFIC_MARKER_SIZE = {
   width: TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.pad * 2,
@@ -422,6 +428,13 @@ export function TrafficMarker({
       </View>
       <Svg width={8} height={tip} style={styles.tip}>
         <Polygon points={`0,0 8,0 4,${tip}`} fill={WHITE} />
+        <Path
+          d={`M0.5 0 L4 ${tip - 0.5} L7.5 0`}
+          stroke={TIP_EDGE}
+          strokeWidth={1}
+          strokeLinejoin="round"
+          fill="none"
+        />
       </Svg>
     </View>
   );

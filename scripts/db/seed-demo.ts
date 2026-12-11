@@ -47,6 +47,7 @@ import {
 import { env } from "@/lib/env";
 import { streetAt } from "@/lib/map/roads";
 import { CONFIRMATION_WEIGHT } from "@/modules/places/trust";
+import { buildWeeklyReport, previousWeekStart } from "@/modules/reports/weekly";
 
 /** Stable ids from names, so a second run updates rather than duplicates. */
 function idFor(kind: string, name: string): string {
@@ -1731,6 +1732,14 @@ async function main() {
       from traffic_reports parent
      where audit_events.subject_type = 'traffic' and audit_events.subject_id = parent.id::text
        and audit_events.created_at < parent.created_at`);
+
+  // ── Last week's reports ────────────────────────────────────────────────
+  // What Monday's job builds (figures only; the PDF is prepared on request),
+  // so Gestión's report row has one to open. A report already built stays.
+  const week = previousWeekStart();
+  for (const municipality of MUNICIPALITY_IDS)
+    await buildWeeklyReport(municipality, week);
+  console.log(`weekly reports: ${MUNICIPALITY_IDS.length}`);
 
   console.log(`notifications: ${notificationCount}`);
   console.log(

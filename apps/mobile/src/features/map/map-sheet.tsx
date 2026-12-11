@@ -241,7 +241,9 @@ export function MapSheet({
   onPeek: (key: string, peek: number) => void;
   /**
    * The height of the detent the sheet starts moving to (or, when its
-   * detents change, the one it rests at), so the camera can follow it.
+   * detents change, the one it is at or heading for), so the camera can
+   * follow it. Only for the presented item: before that the sheet still
+   * rests where the last item left it, and presenting snaps it to the peek.
    */
   onDetent: (key: string, height: number) => void;
   /** The person closed it (the X, a drag down, escape or Android back). */
@@ -331,6 +333,10 @@ export function MapSheet({
   // it drops (layout not ready, already there) never moves it.
   const closing = useRef(true);
   const at = useRef(-1);
+  /** The detent it is at or on its way to: a snap's target from its start. */
+  const toward = useRef(-1);
+  const shown = useRef(presented);
+  shown.current = presented;
   useEffect(() => {
     if (key) {
       body.current?.scrollTo({ y: 0, animated: false });
@@ -367,10 +373,18 @@ export function MapSheet({
     return () => cancelAnimationFrame(frame);
   }, [fit]);
   // A detent that changes height under a sheet resting on it (the photo
-  // measured, a body that grew) moves the sheet without a new snap.
+  // measured, a body that grew) moves the sheet without a new snap. Only the
+  // presented item's: the next item's detents arrive while the sheet still
+  // rests at the last one's, and it will rise to its peek, not there.
   useEffect(() => {
-    const height = snapPoints[at.current];
-    if (key && !closing.current && height !== undefined) onDetent(key, height);
+    const height = snapPoints[toward.current];
+    if (
+      key &&
+      shown.current === key &&
+      !closing.current &&
+      height !== undefined
+    )
+      onDetent(key, height);
   }, [key, snapPoints, onDetent]);
 
   const props = item
@@ -406,9 +420,11 @@ export function MapSheet({
         animationConfigs={reduced ? fade : spring}
         handleComponent={MapSheetHandle}
         onAnimate={(_from, to) => {
+          toward.current = to;
           // The camera starts with the sheet's spring, not after it.
           const height = snapPoints[to];
-          if (key && height !== undefined) onDetent(key, height);
+          if (key && presented === key && height !== undefined)
+            onDetent(key, height);
           // A drag that ends closed lets go of the selection as the sheet starts down.
           if (to === -1 && !closing.current) {
             closing.current = true;
@@ -417,10 +433,12 @@ export function MapSheet({
         }}
         onChange={(index) => {
           at.current = index;
+          toward.current = index;
           fit(index);
         }}
         onClose={() => {
           at.current = -1;
+          toward.current = -1;
           setHeld(null);
           onClosed();
         }}

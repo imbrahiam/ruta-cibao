@@ -9,7 +9,11 @@ import {
   type SignInMethod,
   useCodeState,
 } from "@/features/auth/code-requests";
-import { type SignInErrorKey, signInErrorKey } from "@/features/auth/errors";
+import {
+  refusesCode,
+  type SignInErrorKey,
+  signInErrorKey,
+} from "@/features/auth/errors";
 import { closeSignIn, needsName } from "@/features/auth/session";
 import { transportProblem } from "@/features/offline/transport";
 import { api } from "@/lib/api";
@@ -82,7 +86,7 @@ export default function VerifyScreen() {
           markCodeSpent(method, destination);
         }
         setError(reason);
-        setRejected(otp);
+        if (refusesCode(reason)) setRejected(otp);
         return;
       }
       markCodeSpent(method, destination);

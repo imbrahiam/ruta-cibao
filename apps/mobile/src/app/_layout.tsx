@@ -6,14 +6,16 @@ import {
   DarkTheme,
   DefaultTheme,
   type ErrorBoundaryProps,
+  router,
   Stack,
   ThemeProvider,
+  usePathname,
 } from "expo-router";
 import { getFocusedRouteNameFromRoute } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
@@ -24,7 +26,7 @@ import { WelcomeGate } from "@/features/onboarding/welcome-gate";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
-import { CrashView } from "@/ui/crash-view";
+import { CrashView, crashHomePending, settleCrashHome } from "@/ui/crash-view";
 import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
 import { largeTitleOptions } from "@/ui/navigation";
@@ -139,8 +141,41 @@ const settleListeners = {
   transitionEnd: () => setNavigationSettling(false),
 };
 
+/** Longest wait for the map after a crash's "Volver al inicio". */
+const CRASH_HOME_WAIT = 1500;
+
+/**
+ * After the root crash view's "Volver al inicio": no screen draws (the one
+ * that crashed would only crash again) until the stack is back at the map.
+ */
+function useLeaveCrash() {
+  const [leaving, setLeaving] = useState(crashHomePending);
+  const pathname = usePathname();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const done = () => {
+      settleCrashHome();
+      setLeaving(false);
+    };
+    if (pathname === "/") {
+      done();
+      return;
+    }
+    if (!asked.current) {
+      asked.current = true;
+      if (router.canDismiss()) router.dismissAll();
+      router.navigate("/");
+    }
+    const timer = setTimeout(done, CRASH_HOME_WAIT);
+    return () => clearTimeout(timer);
+  }, [leaving, pathname]);
+  return leaving;
+}
+
 function RootStack({ scheme }: { scheme: "light" | "dark" }) {
   const tabs = useTranslations("tabs");
+  const leavingCrash = useLeaveCrash();
   const reportSheet = formSheet([0.75, 1]);
   const detail = detailHeader(scheme);
   // The tabs keep no header, but their title is what a pushed page's back
@@ -161,6 +196,15 @@ function RootStack({ scheme }: { scheme: "light" | "dark" }) {
     <Stack
       screenOptions={{ headerBackButtonDisplayMode: "minimal" }}
       screenListeners={settleListeners}
+      screenLayout={
+        leavingCrash
+          ? () => (
+              <View
+                style={{ flex: 1, backgroundColor: palettes[scheme].page }}
+              />
+            )
+          : undefined
+      }
     >
       <Stack.Screen name="(tabs)" options={tabsOptions} />
       <Stack.Screen name="account" options={pageSheet} />

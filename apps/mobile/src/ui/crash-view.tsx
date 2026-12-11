@@ -24,6 +24,23 @@ function glyphReady() {
 }
 
 /**
+ * "Volver al inicio" from the root's crash view: the root navigator is gone,
+ * so it cannot navigate. The flag survives the retry; the remounted root
+ * layout draws no screen while it is set, goes to the map, then clears it.
+ */
+let homeAfterCrash = false;
+
+/** Whether the root layout remounts to leave a crash for the map. */
+export function crashHomePending(): boolean {
+  return homeAfterCrash;
+}
+
+/** The map is in front again (or the wait ran out): screens draw as usual. */
+export function settleCrashHome() {
+  homeAfterCrash = false;
+}
+
+/**
  * What a route's `ErrorBoundary` shows when a render fails: a danger tile, a
  * title and a body that never blame the phone (a crash is ours), "Volver al
  * inicio" first and a quiet "Reintentar". Follows the system scheme and puts
@@ -31,7 +48,9 @@ function glyphReady() {
  *
  * The root's boundary renders above the providers, so the copy comes straight
  * from the catalogue and nothing here may need a provider. `onClose` adds the
- * sheet's close (a modal stack's boundary).
+ * sheet's close (a modal stack's boundary). At the root, going home sets
+ * `crashHomePending` and retries; a nested boundary's navigator is alive, so
+ * it navigates first.
  */
 export function CrashView({
   error,
@@ -54,11 +73,8 @@ export function CrashView({
   }, [error, scope]);
 
   const goHome = () => {
-    try {
-      router.replace("/");
-    } catch {
-      // expected: with the root navigator gone, retrying alone starts at the map.
-    }
+    if (scope === "root") homeAfterCrash = true;
+    else router.replace("/");
     void retry();
   };
 

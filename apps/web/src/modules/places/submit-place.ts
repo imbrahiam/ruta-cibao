@@ -151,6 +151,7 @@ export async function submitPlace(
           locationSource: input.locationSource,
           status: "pending",
           createdByUserId: viewer.userId,
+          submitted: true,
           businessDetails: input.business ?? null,
         })
         .returning({ id: places.id, slug: places.slug });

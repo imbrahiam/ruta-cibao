@@ -125,6 +125,7 @@ export async function confirmPlace(
         municipalityId: places.municipalityId,
         publishedAt: places.publishedAt,
         createdByUserId: places.createdByUserId,
+        submitted: places.submitted,
       })
       .from(places)
       .where(and(eq(places.id, input.placeId), eq(places.status, "published")))
@@ -168,7 +169,7 @@ export async function confirmPlace(
       tx,
       place.id,
       place.publishedAt,
-      place.createdByUserId !== null,
+      place.submitted,
     );
 
     // Crossing into doubt hands the place to a moderator, once. The community

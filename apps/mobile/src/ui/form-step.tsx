@@ -1,12 +1,6 @@
 import { useNavigation } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  findNodeHandle,
-  Platform,
-  StyleSheet,
-  View,
-  type ViewInstance,
-} from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,21 +36,6 @@ const PULL_TO_DISMISS = 60;
 const NONE: readonly string[] = [];
 /** Room kept under the focused field for its helper line ("Te faltan 40 letras"). */
 const HELPER_LINE = 28;
-/** How long a tap on the way out still counts as the reason a question opens. */
-const EXIT_TAP_WINDOW = 1000;
-
-let exitTap: { handle: number; at: number } | null = null;
-
-/**
- * The way-out button of the step that was just tapped, so a question it
- * raises ("¿Salir?") opens anchored to it. Null when leaving came from a
- * swipe, a pull or Android back. Read once: the tap is forgotten after.
- */
-export function takeExitAnchor(): number | null {
-  const tap = exitTap;
-  exitTap = null;
-  return tap && Date.now() - tap.at < EXIT_TAP_WINDOW ? tap.handle : null;
-}
 
 /**
  * One step of a form or of signing in: a fixed row with a round close or back
@@ -116,7 +95,6 @@ export function FormStep({
   const edge = useScrollEdge();
   const barRest = useActionBarRest();
   const pulled = useRef(false);
-  const exitButton = useRef<ViewInstance>(null);
   const navigation = useNavigation();
   // A send in flight must finish where the person can see it: no swipe-away.
   useEffect(() => {
@@ -164,24 +142,13 @@ export function FormStep({
         ]}
       >
         {onExit ? (
-          <View ref={exitButton} collapsable={false}>
-            <NavButton
-              icon={exit === "close" ? "close" : "chevronLeft"}
-              label={exit === "close" ? tc("close") : tc("back")}
-              // While the step submits the way out holds: leaving would orphan
-              // the send (its result, its error, the draft it clears).
-              onPress={
-                busy
-                  ? () => void haptic("light")
-                  : () => {
-                      const handle = findNodeHandle(exitButton.current);
-                      exitTap =
-                        handle == null ? null : { handle, at: Date.now() };
-                      onExit();
-                    }
-              }
-            />
-          </View>
+          <NavButton
+            icon={exit === "close" ? "close" : "chevronLeft"}
+            label={exit === "close" ? tc("close") : tc("back")}
+            // While the step submits the way out holds: leaving would orphan
+            // the send (its result, its error, the draft it clears).
+            onPress={busy ? () => void haptic("light") : onExit}
+          />
         ) : null}
         {progress !== null && step !== undefined && total ? (
           <View

@@ -5,7 +5,7 @@ import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { ActionBar, PillButton } from "@/ui/button";
 import { askChoice } from "@/ui/confirm";
-import { FormStep, takeExitAnchor } from "@/ui/form-step";
+import { FormStep } from "@/ui/form-step";
 import { Icon, type IconName } from "@/ui/icon";
 import { Text } from "@/ui/text";
 import { timing, useTheme } from "@/ui/theme";
@@ -15,34 +15,50 @@ const NOTICE_TILE = 40;
 
 /**
  * Asks before a form with typed work closes (the close button, a swipe down
- * on the sheet or a pull on its body, Android back), as an action sheet
- * anchored to the close button when that asked: "Guardar y salir" leaves and
+ * on the sheet or a pull on its body, Android back), as an action sheet:
+ * "Guardar y salir" leaves and
  * keeps what was typed on the phone, a red "Borrar lo escrito" runs
  * `onDiscard` and leaves, and "Seguir escribiendo" stays. `askChoice` keeps it
  * to one question at a time: a pull and the sheet's own dismiss attempt can
  * both arrive. `release` lets a successful send leave without asking; `ask`
  * (only while there is work to protect) raises the same question from a pull.
+ * With `kept: false` (an edit that keeps no draft, like the profile) it asks
+ * "¿Descartar los cambios?": a red "Descartar cambios" or "Seguir editando".
  */
-export function useDiscardGuard(active: boolean, onDiscard: () => void) {
+export function useDiscardGuard(
+  active: boolean,
+  onDiscard: () => void,
+  { kept = true }: { kept?: boolean } = {},
+) {
   const t = useTranslations("contribute.discard");
   const release = usePreventRemove(active, ({ repeat }) => {
-    askChoice({
-      title: t("title"),
-      message: t("kept"),
-      anchor: takeExitAnchor(),
-      choices: [
-        { label: t("save"), preferred: true, onPress: repeat },
-        {
-          label: t("confirm"),
-          style: "destructive",
-          onPress: () => {
-            onDiscard();
-            repeat();
+    const discard = () => {
+      onDiscard();
+      repeat();
+    };
+    askChoice(
+      kept
+        ? {
+            title: t("title"),
+            message: t("kept"),
+            choices: [
+              { label: t("save"), preferred: true, onPress: repeat },
+              { label: t("confirm"), style: "destructive", onPress: discard },
+              { label: t("keep"), style: "cancel" },
+            ],
+          }
+        : {
+            title: t("changesTitle"),
+            choices: [
+              {
+                label: t("discardChanges"),
+                style: "destructive",
+                onPress: discard,
+              },
+              { label: t("keepEditing"), style: "cancel" },
+            ],
           },
-        },
-        { label: t("keep"), style: "cancel" },
-      ],
-    });
+    );
   });
   return {
     release,

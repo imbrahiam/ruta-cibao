@@ -33,7 +33,7 @@ import { useStaffRole } from "@/features/staff/step-up";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
-import { DetailChrome } from "@/ui/detail-chrome";
+import { DetailChrome, DetailClose, leaveDetail } from "@/ui/detail-chrome";
 import { Figure } from "@/ui/figure";
 import { categoryIcon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
@@ -48,6 +48,8 @@ import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { Timeline, type TimelineStep } from "@/ui/timeline";
 
 const MAP_HEIGHT = 180;
+/** Where a case with nothing beneath it (a cold link) closes to. */
+const CONSULTATIONS = "/consultations" as const;
 
 export default function ConsultationScreen() {
   const { slug, official } = useLocalSearchParams<{
@@ -76,10 +78,7 @@ export default function ConsultationScreen() {
   );
   const data = detail.data;
   const published = data?.publicationStatus === "published";
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/consultations");
-  };
+  const back = () => leaveDetail(CONSULTATIONS);
 
   const { scrolled: edgeVisible, onScroll } = useScrollEdge();
   const scroller = useRef<ScrollViewInstance>(null);
@@ -316,6 +315,7 @@ export default function ConsultationScreen() {
               title={data.title}
               scrolled={edgeVisible}
               height={headerHeight}
+              fallback={CONSULTATIONS}
             />
           ) : null}
         </Reveal>
@@ -341,7 +341,7 @@ export default function ConsultationScreen() {
               action={{
                 label: t("seeAll"),
                 icon: "messages",
-                onPress: () => router.replace("/consultations"),
+                onPress: () => router.replace(CONSULTATIONS),
               }}
             />
           ) : (
@@ -352,6 +352,8 @@ export default function ConsultationScreen() {
           )}
         </View>
       )}
+      {/* While it loads or failed, a cold link still has its way out. */}
+      {data ? null : <DetailClose fallback={CONSULTATIONS} />}
       {photos.viewer}
       {published && data ? (
         <ActionBar>

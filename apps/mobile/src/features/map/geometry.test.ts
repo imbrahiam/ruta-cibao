@@ -24,6 +24,7 @@ import {
   revealPoint,
   revealTarget,
   type ScreenPoint,
+  sameRegion,
   screenPoint,
   standingBand,
   unproject,
@@ -467,6 +468,34 @@ describe("revealMove", () => {
       "glide",
     );
   });
+
+  describe("centred, a selection resting at its peek", () => {
+    const aim = revealAim(band, true, "place", STANDING);
+
+    test("a place in the band but off its aim glides there, same zoom", () => {
+      const target = revealTarget([SABANETA], band);
+      if (!target) throw new Error("expected a target");
+      const inBand = { x: aim.x, y: aim.y - 15 };
+      expect(insideBand(inBand, standingBand(band))).toBe(true);
+      expect(revealMove(target, inBand, 16.4, band, SIZE, aim)).toEqual({
+        kind: "glide",
+        zoom: 16.4,
+      });
+      // Without `centre` the same place stays put.
+      expect(revealMove(target, inBand, 16.4, band, SIZE)).toEqual({
+        kind: "none",
+      });
+    });
+
+    test("a place within 8 pt of its aim stays put", () => {
+      const target = revealTarget([SABANETA], band);
+      if (!target) throw new Error("expected a target");
+      const near = { x: aim.x + 5, y: aim.y - 5 };
+      expect(revealMove(target, near, 16.4, band, SIZE, aim)).toEqual({
+        kind: "none",
+      });
+    });
+  });
 });
 
 describe("five selections in a row", () => {
@@ -624,5 +653,27 @@ describe("regionFromBounds", () => {
     close(region.longitude, -71.35);
     close(region.latitudeDelta, 0.1);
     close(region.longitudeDelta, 0.1);
+  });
+});
+
+describe("sameRegion", () => {
+  const region = {
+    latitude: 19.45,
+    longitude: -71.35,
+    latitudeDelta: 0.02,
+    longitudeDelta: 0.02,
+  };
+
+  test("two reads of a still camera agree", () => {
+    expect(
+      sameRegion(region, { ...region, latitude: region.latitude + 1e-6 }),
+    ).toBe(true);
+  });
+
+  test("a camera still gliding does not", () => {
+    expect(
+      sameRegion(region, { ...region, longitude: region.longitude + 0.001 }),
+    ).toBe(false);
+    expect(sameRegion(region, { ...region, latitudeDelta: 0.021 })).toBe(false);
   });
 });

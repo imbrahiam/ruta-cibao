@@ -106,7 +106,10 @@ export type ProvinceMapHandle = {
    * needed. `kind` says what stands on the point: a place's thumbnail or a
    * notice's sign is centred, not its tip; a route is fitted with room for
    * its end discs. Resolves when the move starts (a cut: once the veil has
-   * closed, so the sheet rises over it while the tiles load).
+   * closed, so the sheet rises over it while the tiles load). `centre`: a
+   * selection resting at its peek, so a place already in view still glides
+   * to the middle of the free map. `mode`: a mode's framing (Rutas), which
+   * leaves the selection's return point alone.
    */
   reveal: (
     points: readonly Point[],
@@ -117,6 +120,8 @@ export type ProvinceMapHandle = {
       minZoom?: number;
       maxZoom?: number;
       kind?: RevealKind;
+      centre?: boolean;
+      mode?: boolean;
     },
   ) => Promise<RevealMotion>;
   /**
@@ -137,6 +142,17 @@ export type ProvinceMapHandle = {
    * start with the sheet's own (Google; MapKit glides its own way).
    */
   returnToRememberedCamera: (options?: { duration?: number }) => void;
+  /**
+   * Keeps the camera as it is now for a mode (Rutas), apart from the
+   * selection's: opening and closing sheets inside the mode never spend it.
+   */
+  rememberModeCamera: () => void;
+  /**
+   * Leaving the mode: back to where the person was before it, unless they
+   * moved the map by hand (or went to their location) since. The selection's
+   * return point goes with it.
+   */
+  returnToModeCamera: (options?: { duration?: number }) => void;
   /** Glides to where the person is, close enough that no stack hides the dot. */
   locate: (point: Point, options?: { zoom?: number }) => void;
 };
@@ -322,6 +338,11 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const rememberId = useRef(0);
     /** A cut happened since the camera was remembered: closing stays here. */
     const cutSince = useRef(false);
+    /** Where the person was before a mode (Rutas) framed its lines. */
+    const modeCamera = useRef<{
+      camera: Camera | null;
+      panned: boolean;
+    } | null>(null);
     /** What the last reveal focused, to settle it when the sheet closes. */
     const lastFocus = useRef<{
       point: Point;
@@ -372,11 +393,13 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
      */
     const sync = useRef<ReturnType<typeof afterMove> | null>(null);
     const publishRegion = useRef<(region: Region) => void>(() => undefined);
-    const track = useCallback(() => {
+    const track = useCallback((duration?: number) => {
       const view = map.current;
       sync.current?.cancel();
       sync.current = view
-        ? afterMove(view, (region) => publishRegion.current(region))
+        ? afterMove(view, (region) => publishRegion.current(region), {
+            duration,
+          })
         : null;
     }, []);
     useEffect(
@@ -425,7 +448,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           duration,
           current: () => id === moveId.current && map.current === view,
         });
-        if (moved && animated) track();
+        if (moved && animated) track(duration);
         return moved;
       },
       [track],
@@ -474,7 +497,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     );
 
     const reveal = useCallback<ProvinceMapHandle["reveal"]>(
-      (points, { cover, top, kind = "place", ...options }) =>
+      (points, { cover, top, kind = "place", centre, mode, ...options }) =>
         new Promise((resolve) =>
           whenReady(
             () => {
@@ -515,6 +538,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     currentZoom(),
                     band,
                     view,
+                    centre ? aim : undefined,
                   );
                   if (move.kind === "none") return resolve("none");
                   const go = (animated: boolean) => {
@@ -532,9 +556,12 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                   };
                   if (move.kind === "cut") {
                     // The person chose to be here: closing does not fly back.
-                    rememberId.current += 1;
-                    remembered.current = null;
-                    cutSince.current = true;
+                    // A mode's framing keeps its own return point instead.
+                    if (!mode) {
+                      rememberId.current += 1;
+                      remembered.current = null;
+                      cutSince.current = true;
+                    }
                     resolve(cut(() => go(false)));
                   } else
                     void go(!reduced).then((moved) =>
@@ -731,13 +758,41 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           if (reduced) map.current?.setCamera(camera);
           else {
             map.current?.animateCamera(camera, { duration });
-            track();
+            track(duration);
           }
           later(() => {
             if (after.current.empty) fillIfEmpty();
           }, HOLD_MS);
         },
+        rememberModeCamera: () => {
+          const slot = { camera: null as Camera | null, panned: false };
+          modeCamera.current = slot;
+          void map.current
+            ?.getCamera()
+            .then((camera) => {
+              if (modeCamera.current === slot) slot.camera = camera;
+            })
+            .catch(() => undefined);
+        },
+        returnToModeCamera: ({ duration = CAMERA_MS } = {}) => {
+          const slot = modeCamera.current;
+          modeCamera.current = null;
+          remembered.current = null;
+          rememberId.current += 1;
+          cutSince.current = false;
+          const camera = slot?.camera;
+          if (!camera || slot.panned || !ready.current) return;
+          moveId.current += 1;
+          after.current.check = null;
+          if (reduced) map.current?.setCamera(camera);
+          else {
+            map.current?.animateCamera(camera, { duration });
+            track(duration);
+          }
+        },
         locate: (point, { zoom } = {}) => {
+          // Going to where you are is a move of your own, like a pan.
+          if (modeCamera.current) modeCamera.current.panned = true;
           // Asked for before the map could show it (the first fix at
           // launch): it opens there, with no flight over blank tiles.
           const live = ready.current && size.current !== null;
@@ -926,6 +981,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
 
     const handPan = () => {
       panned.current = true;
+      if (modeCamera.current) modeCamera.current.panned = true;
       after.current.check = null;
       onPanDrag();
     };

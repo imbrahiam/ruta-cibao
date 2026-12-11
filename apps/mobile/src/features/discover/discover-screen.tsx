@@ -259,14 +259,12 @@ export function DiscoverScreen() {
         })}
       </ScrollView>
     );
-    body = (
-      <TabScrollMarker>
-        {waited.current ? (
-          <Reveal style={styles.screen}>{content}</Reveal>
-        ) : (
-          content
-        )}
-      </TabScrollMarker>
+    // The marker's only child is the scroll view: the fade goes outside it.
+    const marked = <TabScrollMarker>{content}</TabScrollMarker>;
+    body = waited.current ? (
+      <Reveal style={styles.screen}>{marked}</Reveal>
+    ) : (
+      marked
     );
   }
 

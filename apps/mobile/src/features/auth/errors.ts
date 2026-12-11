@@ -22,3 +22,17 @@ export function signInErrorKey(
   if (code.includes("INVALID") || code.includes("OTP")) return "codeInvalid";
   return "sendFailed";
 }
+
+/**
+ * Whether the answer was about the code itself (wrong, expired or out of
+ * tries): only then is that code worth locking out of "Confirmar". A rate
+ * limit or a failed delivery says nothing about the code, which may still be
+ * good.
+ */
+export function refusesCode(reason: SignInErrorKey): boolean {
+  return (
+    reason === "codeInvalid" ||
+    reason === "codeExpired" ||
+    reason === "tooManyAttempts"
+  );
+}

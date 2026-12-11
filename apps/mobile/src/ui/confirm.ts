@@ -15,16 +15,29 @@ export type Choice = {
   preferred?: boolean;
 };
 
-/* A question is on screen: a second one (a pull and the sheet's own dismiss attempt) is dropped. */
-let asking = false;
+/**
+ * When the question on screen was asked: a second one within this window (a
+ * pull and the sheet's own dismiss attempt, both at once) is dropped. Past
+ * it a new question always goes through, so a question whose answer never
+ * came back (its screen dismissed from under it) cannot block leaving.
+ */
+let askedAt: number | null = null;
+const DUPLICATE_MS = 800;
+/**
+ * The sheet's tint in dark mode: iOS fills a highlighted answer with it under
+ * a white label, so the mint ink (1.7:1 under white) is too light. This green
+ * keeps 3.2:1 under the white label (17 pt semibold) and 4.4 to 5.4:1 as text
+ * on the dark sheet.
+ */
+const DARK_TINT = "#47A083";
 
 /**
  * Asks one question with several answers, the way the system does: on iOS an
- * action sheet in the app's accent, anchored to the control that asked (pass
- * its `findNodeHandle`), the destructive answer in red and cancel apart; on
- * Android an alert laid out destructive, cancel, then the preferred answer on
- * the confirming side. Cancel, a tap outside and Android back all end in the
- * cancel choice's `onPress`, then `onDismiss`. One question at a time.
+ * action sheet in the app's accent, the destructive answer in red and cancel
+ * apart; on Android an alert laid out destructive, cancel, then the preferred
+ * answer on the confirming side. Cancel, a tap outside and Android back all
+ * end in the cancel choice's `onPress`, then `onDismiss`. One question at a
+ * time. (The app is iPhone only; an anchor would only apply on iPad.)
  *
  * Two-button destructive confirmations (sign out, block, delete a download)
  * stay `Alert.alert`; this is for a choice between ways out (discarding typed
@@ -34,20 +47,19 @@ export function askChoice({
   title,
   message,
   choices,
-  anchor,
   onDismiss,
 }: {
   title: string;
   message?: string;
   choices: readonly Choice[];
-  anchor?: number | null;
   onDismiss?: () => void;
 }): void {
-  if (asking) return;
-  asking = true;
+  const now = Date.now();
+  if (askedAt !== null && now - askedAt < DUPLICATE_MS) return;
+  askedAt = now;
   const cancel = choices.find((choice) => choice.style === "cancel");
   const settle = (choice: Choice | undefined) => {
-    asking = false;
+    if (askedAt === now) askedAt = null;
     choice?.onPress?.();
     if (!choice || choice === cancel) onDismiss?.();
   };
@@ -66,8 +78,7 @@ export function askChoice({
         ...(destructive.length > 0
           ? { destructiveButtonIndex: destructive }
           : null),
-        anchor: anchor ?? undefined,
-        tintColor: palettes[scheme].accentInk,
+        tintColor: scheme === "dark" ? DARK_TINT : palettes.light.accentInk,
         userInterfaceStyle: scheme,
       },
       (index) => settle(choices[index]),

@@ -81,6 +81,11 @@ const FIT_MAX_ZOOM = 17;
 const NEAR_SCREENS = 1.5;
 /** A landed point farther than this from its target gets one correction. */
 export const SETTLE_SLACK = 6;
+/**
+ * A selection's resting reveal leaves a point this close to its aim where it
+ * is; farther, even inside the band, it glides to the aim.
+ */
+const CENTRE_SLACK = 8;
 
 const WORLD = 256;
 
@@ -294,8 +299,11 @@ export type RevealMove =
 /**
  * Moves only when needed. A single place already in the band, at a zoom it
  * may keep, stays put; near, it glides at the same zoom; far (search, a link,
- * Descubrir), it cuts. A zoom out of the single-place range goes to the
- * target. Several places always move, gliding when near.
+ * Descubrir), it cuts. With `centre` (the aim of a selection whose sheet
+ * rests at its peek) a place in the band stays put only within 8 pt of it,
+ * and otherwise glides there at the same zoom. A zoom out of the
+ * single-place range goes to the target. Several places always move,
+ * gliding when near.
  */
 export function revealMove(
   target: RevealTarget,
@@ -303,6 +311,7 @@ export function revealMove(
   currentZoom: number,
   band: Band,
   size: MapSize,
+  centre?: ScreenPoint,
 ): RevealMove {
   const distance = distanceClass(
     onScreen,
@@ -315,7 +324,12 @@ export function revealMove(
     Number.isFinite(currentZoom) &&
     currentZoom >= target.keep.min &&
     currentZoom <= target.keep.max;
-  if (keeps && distance === "inside") return { kind: "none" };
+  if (
+    keeps &&
+    distance === "inside" &&
+    !(centre && offTarget(onScreen, centre, CENTRE_SLACK))
+  )
+    return { kind: "none" };
   return { kind, zoom: keeps ? currentZoom : target.zoom };
 }
 
@@ -472,4 +486,20 @@ export function regionFromBounds(
     latitudeDelta: Math.abs(northEast.latitude - southWest.latitude),
     longitudeDelta: Math.abs(northEast.longitude - southWest.longitude),
   };
+}
+
+/**
+ * Whether two reads of the shown region are the same camera: the centre
+ * within a thousandth of the span and the span within a thousandth of
+ * itself. Two equal reads a moment apart mean the camera has stopped.
+ */
+export function sameRegion(a: Region, b: Region): boolean {
+  const near = (x: number, y: number, span: number) =>
+    Math.abs(x - y) <= Math.max(span, 1e-9) * 1e-3;
+  return (
+    near(a.latitude, b.latitude, a.latitudeDelta) &&
+    near(a.longitude, b.longitude, a.longitudeDelta) &&
+    near(a.latitudeDelta, b.latitudeDelta, a.latitudeDelta) &&
+    near(a.longitudeDelta, b.longitudeDelta, a.longitudeDelta)
+  );
 }

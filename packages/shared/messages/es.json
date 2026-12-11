@@ -1311,7 +1311,10 @@
       "keep": "Seguir escribiendo",
       "save": "Guardar y salir",
       "confirm": "Borrar lo escrito",
-      "kept": "Puedes guardarlo y seguir después."
+      "kept": "Puedes guardarlo y seguir después.",
+      "changesTitle": "¿Descartar los cambios?",
+      "discardChanges": "Descartar cambios",
+      "keepEditing": "Seguir editando"
     },
     "draft": {
       "title": "Recuperamos lo que escribiste",

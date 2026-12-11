@@ -12,6 +12,7 @@ import {
   regionFromBounds,
   revealTarget,
   type ScreenPoint,
+  sameRegion,
 } from "./geometry";
 
 /*
@@ -26,8 +27,16 @@ export const MAP_DEBUG = __DEV__ && process.env.EXPO_PUBLIC_MAP_DEBUG === "1";
 
 /** Google animates a move for this long; MapKit uses its own glide. */
 export const CAMERA_MS = 450;
-/** A move with no "region finished" after this long publishes its own. */
+/**
+ * A move with no "region finished" this long after it should have ended
+ * (Google's duration; MapKit's own glide is often longer) reads the region.
+ */
 const SYNC_MS = 700;
+const SYNC_AFTER_END_MS = 250;
+/** The region is read again this often until two reads agree: the camera stopped. */
+const SYNC_POLL_MS = 120;
+/** A camera still moving after this long is published as it is. */
+const SYNC_GIVE_UP_MS = 3000;
 
 const latLng = ({ lng, lat }: MapPoint): LatLng => ({
   latitude: lat,
@@ -120,25 +129,37 @@ export async function moveCamera(
 /**
  * MapKit can swallow the "region finished" event of an animated move, which
  * leaves a screen drawing the place it left. Call `arrived` from the map's
- * region event; if none came `ms` after the move, the region is read from
- * the map and published as if it had.
+ * region event; if none came by the move's end, the region is read from the
+ * map until two reads a moment apart agree, and published as if the event
+ * had come. A glide longer than asked (MapKit ignores the duration) is never
+ * published mid-flight.
  */
 export function afterMove(
   map: MapView,
   publish: (region: Region) => void,
-  ms = SYNC_MS,
+  { duration = CAMERA_MS }: { duration?: number } = {},
 ): { arrived: () => void; cancel: () => void } {
   let done = false;
-  const timer = setTimeout(() => {
+  let last: Region | null = null;
+  const started = Date.now();
+  const read = () => {
     void map
       .getMapBoundaries()
       .then(({ northEast, southWest }) => {
         if (done) return;
-        done = true;
-        publish(regionFromBounds(northEast, southWest));
+        const region = regionFromBounds(northEast, southWest);
+        const stopped = last !== null && sameRegion(last, region);
+        if (stopped || Date.now() - started > SYNC_GIVE_UP_MS) {
+          done = true;
+          publish(region);
+          return;
+        }
+        last = region;
+        timer = setTimeout(read, SYNC_POLL_MS);
       })
       .catch(() => undefined);
-  }, ms);
+  };
+  let timer = setTimeout(read, Math.max(SYNC_MS, duration + SYNC_AFTER_END_MS));
   const stop = () => {
     done = true;
     clearTimeout(timer);

@@ -36,6 +36,13 @@
       "when": 1796961641332,
       "tag": "0004_photo-attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796990605531,
+      "tag": "0005_place-submitted",
+      "breakpoints": true
     }
   ]
 }

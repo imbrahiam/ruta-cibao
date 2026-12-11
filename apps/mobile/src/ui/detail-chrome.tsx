@@ -1,4 +1,4 @@
-import { router, Stack } from "expo-router";
+import { type Href, router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform, StyleSheet } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
@@ -17,7 +17,8 @@ const BAND_FADE = 16;
  * adds once that has scrolled away: a solid page-coloured band under the
  * clock and the header buttons with a short fade below it, and the page's
  * title in the iOS header. A page that cannot go back (the root of a modal
- * stack, a cold link) gets the system close where the back chevron would be.
+ * stack, a cold link) gets the system close where the back chevron would be,
+ * which leaves for `fallback`.
  *
  * Only for screens whose native header is shown (`detailHeader()` in
  * `app/_layout.tsx`). The options it sets are memoised and never touch header
@@ -27,11 +28,14 @@ export function DetailChrome({
   title,
   scrolled,
   height,
+  fallback,
 }: {
   title: string;
   scrolled: boolean;
   /** The band's height; the status bar plus the header row by default. */
   height?: number;
+  /** Where the close leaves to when nothing is beneath the page. */
+  fallback: Href;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -43,9 +47,7 @@ export function DetailChrome({
       {Platform.OS === "ios" ? (
         <>
           <Stack.Screen options={options} />
-          {router.canGoBack() ? null : (
-            <HeaderClose onPress={() => router.dismiss()} />
-          )}
+          <DetailClose fallback={fallback} />
         </>
       ) : null}
       <Animated.View
@@ -66,6 +68,25 @@ export function DetailChrome({
       </Animated.View>
     </>
   );
+}
+
+/**
+ * Leaves a detail page: back when anything is beneath it, otherwise (a cold
+ * link with no anchor applied) to `fallback`, replacing the page.
+ */
+export function leaveDetail(fallback: Href) {
+  if (router.canGoBack()) router.back();
+  else router.replace(fallback);
+}
+
+/**
+ * The iOS header's close for a detail page that cannot go back, in every
+ * state of the page (loading and failed included). Nothing when it can: the
+ * system back chevron is there.
+ */
+export function DetailClose({ fallback }: { fallback: Href }) {
+  if (Platform.OS !== "ios" || router.canGoBack()) return null;
+  return <HeaderClose onPress={() => leaveDetail(fallback)} />;
 }
 
 /**

@@ -99,6 +99,7 @@ export const placesRouter = {
         municipalityName: municipalities.name,
         publishedAt: places.publishedAt,
         createdByUserId: places.createdByUserId,
+        submitted: places.submitted,
       })
       .from(places)
       .innerJoin(categories, eq(categories.id, places.categoryId))
@@ -121,12 +122,7 @@ export const placesRouter = {
 
     const [gallery, trust, mine] = await Promise.all([
       placePhotoUrls(context.db, viewer, row.id),
-      placeTrust(
-        context.db,
-        row.id,
-        row.publishedAt,
-        row.createdByUserId !== null,
-      ),
+      placeTrust(context.db, row.id, row.publishedAt, row.submitted),
       viewer.kind === "anonymous"
         ? Promise.resolve([])
         : context.db

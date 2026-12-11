@@ -24,7 +24,11 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { RouteActions } from "@/features/places/place-sections";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
-import { DETAIL_HEADER_ROW, DetailChrome } from "@/ui/detail-chrome";
+import {
+  DETAIL_HEADER_ROW,
+  DetailChrome,
+  leaveDetail,
+} from "@/ui/detail-chrome";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { NavButton } from "@/ui/surfaces";
@@ -78,7 +82,7 @@ export default function RouteScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       {Platform.OS === "ios" && target ? (
-        <ContentHeaderMenu target={target} onHidden={() => router.back()} />
+        <ContentHeaderMenu target={target} onHidden={() => leaveDetail("/")} />
       ) : null}
       {query.isPending ? (
         <View style={styles.screen}>
@@ -176,7 +180,11 @@ export default function RouteScreen() {
           </View>
         </ScrollView>
       )}
-      <DetailChrome title={route?.name ?? ""} scrolled={edge.scrolled} />
+      <DetailChrome
+        title={route?.name ?? ""}
+        scrolled={edge.scrolled}
+        fallback="/"
+      />
       {Platform.OS === "android" ? (
         <View
           pointerEvents="box-none"
@@ -192,12 +200,12 @@ export default function RouteScreen() {
           <NavButton
             icon="chevronLeft"
             label={t("common.back")}
-            onPress={() => router.back()}
+            onPress={() => leaveDetail("/")}
           />
           {target ? (
             <ContentMenu
               target={target}
-              onHidden={() => router.back()}
+              onHidden={() => leaveDetail("/")}
               variant="glass"
             />
           ) : null}

@@ -174,6 +174,8 @@ export default function PickLocationScreen() {
   const zoom = useRef(hasInitial ? 16.5 : 14);
   /** Publishes the camera's centre if MapKit swallows a move's region event. */
   const sync = useRef<ReturnType<typeof afterMove> | null>(null);
+  /** Bumped by every move and pan: a move measured after a newer one is dropped. */
+  const moveId = useRef(0);
   useEffect(() => () => sync.current?.cancel(), []);
 
   const where = whereIs(center, boundaries);
@@ -222,12 +224,14 @@ export default function PickLocationScreen() {
 
   /**
    * A programmatic move. The card follows the target at once; the real
-   * centre is published when the map reports the move, or 700 ms later if
-   * MapKit swallows the event. A far move is a cut, which always reports.
+   * centre is published when the map reports the move, or once the camera
+   * has stopped if MapKit swallows the event. A far move is a cut, which
+   * always reports. A newer move or a pan drops it if it is still measuring.
    */
   const moveTo = (focus: MapPoint, to: number, cut = false) => {
     const view = map.current;
     if (!view) return;
+    const id = ++moveId.current;
     const from = project({ lng: center[0], lat: center[1] });
     const there = project(focus);
     const far =
@@ -241,6 +245,7 @@ export default function PickLocationScreen() {
       zoom: to,
       target: needle,
       animated: !(cut || far || reduced),
+      current: () => id === moveId.current,
     });
   };
 
@@ -261,6 +266,7 @@ export default function PickLocationScreen() {
   }, [ready, location.granted, hasInitial]);
   const pan = () => {
     moved.current = true;
+    moveId.current += 1;
     if (dragging.current) return;
     dragging.current = true;
     if (!reduced) lift.set(withSpring(1, spring.snap));
