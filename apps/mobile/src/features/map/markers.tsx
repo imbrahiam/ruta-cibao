@@ -1,10 +1,15 @@
 import { Flag, Footprints, Goal } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Polyline } from "react-native-maps";
 import Svg, { Polygon } from "react-native-svg";
+import { useTranslations } from "use-intl";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { PIN_TONES, pinTone, TOUCH } from "@/ui/theme";
+import { lineCoordinates } from "./geometry";
+import type { LngLat } from "./trail-path";
 import type { TrailStop } from "./trail-stops";
+import { ViewMarker } from "./view-marker";
 
 /**
  * Marker bodies for the map. Plain views the native map snapshots
@@ -17,7 +22,7 @@ const TIP = { width: 8, height: 6 } as const;
 const PAD = 5;
 
 /** A pin's view height, for anchoring its point on the spot. */
-export function pinHeight(diameter: number): number {
+function pinHeight(diameter: number): number {
   return diameter + TIP.height - 1 + PAD * 2;
 }
 
@@ -100,7 +105,7 @@ export function RouteStartPin() {
   );
 }
 
-export const STOP_DISC = 26;
+const STOP_DISC = 26;
 
 /**
  * A stop on a route: a white disc ringed in the trail's green with its
@@ -149,17 +154,57 @@ export function StopDisc({
   );
 }
 
-export function StopMapPin({
-  index,
-  stop,
+export function RouteMapOverlay({
+  path,
+  stops,
+  onPlace,
+  provinceLook,
 }: {
-  index: number;
-  stop: TrailStop;
+  path: readonly LngLat[];
+  stops: readonly TrailStop[];
+  onPlace: (id: string) => void;
+  provinceLook?: string;
 }) {
+  const t = useTranslations("routes");
+  const province = provinceLook !== undefined;
   return (
-    <View collapsable={false} pointerEvents="none" style={styles.stopTarget}>
-      <StopDisc index={index} stop={stop} />
-    </View>
+    <>
+      <Polyline
+        coordinates={lineCoordinates(path)}
+        strokeColor={PIN_TONES.trail}
+        strokeWidth={province ? 6 : 5}
+        lineCap="round"
+        lineJoin="round"
+        zIndex={province ? 6 : undefined}
+      />
+      {stops.map((stop, index) => {
+        const placeId = stop.kind === "place" ? stop.placeId : null;
+        return (
+          <ViewMarker
+            key={province ? `${stop.id}-${provinceLook}` : stop.id}
+            coordinate={{ latitude: stop.lat, longitude: stop.lng }}
+            anchor={{ x: 0.5, y: 0.5 }}
+            accessibilityLabel={
+              stop.name ?? t(stop.kind === "start" ? "start" : "end")
+            }
+            tappable={province ? Boolean(placeId) : stop.kind === "place"}
+            stopPropagation={province || undefined}
+            zIndex={province ? 14 : undefined}
+            onPress={() => {
+              if (placeId) onPlace(placeId);
+            }}
+          >
+            <View
+              collapsable={false}
+              pointerEvents="none"
+              style={styles.stopTarget}
+            >
+              <StopDisc index={index} stop={stop} />
+            </View>
+          </ViewMarker>
+        );
+      })}
+    </>
   );
 }
 

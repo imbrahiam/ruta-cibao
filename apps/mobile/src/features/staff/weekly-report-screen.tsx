@@ -41,6 +41,7 @@ type ExportError = "offline" | "unavailable" | "failed";
 const PDF_MIME = "application/pdf";
 const REPORT_ID =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const WEEK_DATE = { day: "numeric", month: "long" } as const;
 
 export function WeeklyReportScreen() {
   const tg = useTranslations("gestion");
@@ -80,6 +81,8 @@ export function WeeklyReportScreen() {
     setExportError(null);
     try {
       const session = await authClient.getCookie();
+      const canExport = async () =>
+        navigation.isFocused() && session === (await authClient.getCookie());
       const detail = await staffCall(() =>
         api.reports.detail({ reportId: id }),
       );
@@ -87,12 +90,10 @@ export function WeeklyReportScreen() {
         setExportError("unavailable");
         return;
       }
-      if (!navigation.isFocused() || session !== (await authClient.getCookie()))
-        return;
+      if (!(await canExport())) return;
       const title = `${tg("weekly")} ${detail.municipalityName}`;
       const file = await downloadPdf(id, title, detail.pdfUrl);
-      if (!navigation.isFocused() || session !== (await authClient.getCookie()))
-        return;
+      if (!(await canExport())) return;
       if (mode === "preview") {
         try {
           await file.preview({ mimeType: PDF_MIME, title });
@@ -173,14 +174,8 @@ export function WeeklyReportScreen() {
             </Text>
             <Text tone="secondary">
               {t("week", {
-                start: format.dateTime(new Date(data.periodStart), {
-                  day: "numeric",
-                  month: "long",
-                }),
-                end: format.dateTime(new Date(data.periodEnd), {
-                  day: "numeric",
-                  month: "long",
-                }),
+                start: format.dateTime(new Date(data.periodStart), WEEK_DATE),
+                end: format.dateTime(new Date(data.periodEnd), WEEK_DATE),
               })}
             </Text>
           </View>
@@ -361,7 +356,11 @@ function ReportMetrics({ values }: { values: Metrics }) {
           </Text>
           <RowGroup>
             {rows.map(([label, value]) => (
-              <View style={styles.metric} key={label} accessible>
+              <View
+                style={[styles.figure, styles.metric]}
+                key={label}
+                accessible
+              >
                 <Text style={styles.metricLabel}>{t(`metrics.${label}`)}</Text>
                 <Text variant="bodyStrong">
                   {typeof value === "number" ? f.number(value) : value}
@@ -424,10 +423,6 @@ const styles = StyleSheet.create({
   },
   section: { gap: space.sm },
   metric: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.md,
     minHeight: 48,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,

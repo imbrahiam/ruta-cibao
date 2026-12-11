@@ -36,6 +36,15 @@ export function usePlaceDetail(slug: string) {
   return useQuery(placeDetailOptions(slug));
 }
 
+export type PlaceInfo = ReturnType<typeof usePlaceDetail>["data"];
+
+export function usePlaceBusiness(placeId: string, place: PlaceInfo) {
+  return useQuery({
+    ...orpc.businesses.claimState.queryOptions({ input: { placeId } }),
+    enabled: Boolean(place) && !place?.savedCopyAt,
+  }).data;
+}
+
 export function usePlaceSave({ id, slug }: { id: string; slug: string }) {
   const t = useTranslations();
   const { signedIn } = useMe();

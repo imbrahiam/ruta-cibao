@@ -1,5 +1,5 @@
 /** What thinning needs of a place: where it is and whether it has a picture. */
-export type Thinnable = {
+type Thinnable = {
   id: string;
   lng: number;
   lat: number;

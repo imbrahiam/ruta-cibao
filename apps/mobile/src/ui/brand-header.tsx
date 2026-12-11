@@ -24,7 +24,7 @@ const ACCOUNT_SIZE = 48;
  * with your rank's emblem on its edge, a person outline before that. Opens
  * the account stack.
  */
-export function AccountButton() {
+function AccountButton() {
   const t = useTranslations("reputation");
   const { me, signedIn } = useMe();
   const reputation = useQuery({
@@ -65,7 +65,7 @@ export function AccountButton() {
   );
 }
 
-export type BrandHeaderProps = {
+type BrandHeaderProps = {
   title: string;
   /** What you can do here (search, filters), before the account button. */
   trailing?: ReactNode;

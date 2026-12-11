@@ -36,7 +36,7 @@ export function haptic(kind: Haptic) {
   }
 }
 
-export type PressableScaleProps = Omit<PressableProps, "style" | "children"> & {
+type PressableScaleProps = Omit<PressableProps, "style" | "children"> & {
   style?: StyleProp<ViewStyle>;
   /** Applied to the outer touch area, e.g. flex sizing in a row. */
   containerStyle?: StyleProp<ViewStyle>;

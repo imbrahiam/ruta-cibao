@@ -1,6 +1,6 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { ArrowRight, ShieldCheck } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -31,15 +31,12 @@ import {
   saveProgress,
 } from "./store";
 
-const STEPS = 4;
-
-type Slide = {
-  stage: ReactNode;
-  eyebrow: string;
-  title: string;
-  body: string;
-  footnote?: string;
-};
+const SLIDES = [
+  { id: "welcome", Stage: HelloStage },
+  { id: "discover", Stage: DiscoverStage },
+  { id: "community", Stage: CommunityStage },
+  { id: "location", Stage: BeaconStage },
+] as const;
 
 function Pill({ current, past }: { current: boolean; past: boolean }) {
   const { colors } = useTheme();
@@ -78,7 +75,7 @@ export function WelcomeScreen() {
   const params = useLocalSearchParams<{ step?: string }>();
   const first = Math.min(
     Math.max(Number.parseInt(params.step ?? "0", 10) || 0, 0),
-    STEPS - 1,
+    SLIDES.length - 1,
   );
   const pager = useRef<ScrollViewInstance>(null);
   const [step, setStep] = useState(first);
@@ -139,36 +136,8 @@ export function WelcomeScreen() {
 
   const onSettle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const index = Math.round(event.nativeEvent.contentOffset.x / width);
-    setStep(Math.min(Math.max(index, 0), STEPS - 1));
+    setStep(Math.min(Math.max(index, 0), SLIDES.length - 1));
   };
-
-  const slides: Slide[] = [
-    {
-      stage: <HelloStage />,
-      eyebrow: t("welcomeEyebrow"),
-      title: t("welcomeTitle"),
-      body: t("exploreBody"),
-    },
-    {
-      stage: <DiscoverStage />,
-      eyebrow: t("discoverEyebrow"),
-      title: t("discoverTitle"),
-      body: t("discoverBody"),
-    },
-    {
-      stage: <CommunityStage />,
-      eyebrow: t("communityEyebrow"),
-      title: t("communityTitle"),
-      body: t("communityBody"),
-    },
-    {
-      stage: <BeaconStage />,
-      eyebrow: t("locationEyebrow"),
-      title: t("locationTitle"),
-      body: t("locationBody"),
-      footnote: t("locationPrivacy"),
-    },
-  ];
 
   const onLocation = step === LOCATION_STEP;
   return (
@@ -182,26 +151,14 @@ export function WelcomeScreen() {
         },
       ]}
     >
-      <Stack.Screen
-        options={{
-          headerShown: false,
-          presentation: "fullScreenModal",
-          gestureEnabled: false,
-          animation: "fade",
-        }}
-      />
       <View style={styles.top}>
         <View
           style={styles.pills}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {slides.map((slide, index) => (
-            <Pill
-              key={slide.title}
-              current={index === step}
-              past={index < step}
-            />
+          {SLIDES.map(({ id }, index) => (
+            <Pill key={id} current={index === step} past={index < step} />
           ))}
         </View>
         {onLocation ? null : (
@@ -225,9 +182,9 @@ export function WelcomeScreen() {
         onMomentumScrollEnd={onSettle}
         style={styles.pager}
       >
-        {slides.map((slide, index) => (
+        {SLIDES.map(({ id, Stage }, index) => (
           <View
-            key={slide.title}
+            key={id}
             style={{ width }}
             accessibilityElementsHidden={index !== step}
             importantForAccessibility={
@@ -240,25 +197,27 @@ export function WelcomeScreen() {
               contentContainerStyle={styles.slide}
             >
               <View style={styles.column}>
-                <View style={styles.stage}>{slide.stage}</View>
+                <View style={styles.stage}>
+                  <Stage />
+                </View>
                 <Text variant="label" tone="accent" weight="600">
-                  {slide.eyebrow}
+                  {t(`${id}Eyebrow`)}
                 </Text>
                 <Text
                   variant="display"
                   accessibilityRole="header"
                   style={styles.title}
                 >
-                  {slide.title}
+                  {t(`${id}Title`)}
                 </Text>
                 <Text tone="secondary" style={styles.body}>
-                  {slide.body}
+                  {t(id === "welcome" ? "exploreBody" : `${id}Body`)}
                 </Text>
-                {slide.footnote ? (
+                {id === "location" ? (
                   <View style={styles.footnote}>
                     <Icon as={ShieldCheck} size={16} color="brandDeep" />
                     <Text variant="callout" tone="tertiary" style={styles.note}>
-                      {slide.footnote}
+                      {t("locationPrivacy")}
                     </Text>
                   </View>
                 ) : null}

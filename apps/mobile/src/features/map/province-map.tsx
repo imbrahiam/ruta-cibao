@@ -9,10 +9,9 @@ import {
   useState,
 } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
-import MapView, { Polyline, type Region } from "react-native-maps";
+import MapView, { type Region } from "react-native-maps";
 import { useReducedMotion } from "react-native-reanimated";
-import { useTranslations } from "use-intl";
-import { PIN_TONES, palettes, type Scheme, useThemeId } from "@/ui/theme";
+import { palettes, type Scheme, useThemeId } from "@/ui/theme";
 import { basemapProps, usesGoogleMaps } from "./basemap";
 import {
   type EcoRoute,
@@ -22,18 +21,13 @@ import {
   type Viewport,
 } from "./data";
 import { declutter, spaced } from "./declutter";
-import {
-  lineCoordinates,
-  regionAt,
-  regionBounds,
-  zoomForRegion,
-} from "./geometry";
+import { regionAt, regionBounds, zoomForRegion } from "./geometry";
 import {
   PlacePin,
   pinAnchor,
   placePinSize,
+  RouteMapOverlay,
   RouteStartPin,
-  StopMapPin,
 } from "./markers";
 import { TrafficLayer, trafficMarkerPoints } from "./traffic-layer";
 import type { TrailStop } from "./trail-stops";
@@ -58,7 +52,7 @@ export type ProvinceMapHandle = {
   locate: (point: Point) => void;
 };
 
-export type ProvinceMapProps = {
+type ProvinceMapProps = {
   scheme: Scheme;
   /** Tilted, with buildings in relief. */
   threeD: boolean;
@@ -113,7 +107,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const reduced = useReducedMotion();
     const { width, height } = useWindowDimensions();
     const colors = palettes[scheme];
-    const t = useTranslations("routes");
     const look = `${scheme}-${useThemeId()}`;
     const [region, setRegion] = useState<Region>(() => ({
       longitude: SABANETA.lng,
@@ -358,36 +351,12 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         />
 
         {route ? (
-          <>
-            <Polyline
-              coordinates={lineCoordinates(route.path)}
-              strokeColor={PIN_TONES.trail}
-              strokeWidth={6}
-              lineCap="round"
-              lineJoin="round"
-              zIndex={6}
-            />
-            {stops.map((stop, index) => (
-              <ViewMarker
-                key={`${stop.id}-${look}`}
-                coordinate={{ latitude: stop.lat, longitude: stop.lng }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                zIndex={14}
-                accessibilityLabel={
-                  stop.name ?? (stop.kind === "start" ? t("start") : t("end"))
-                }
-                tappable={Boolean(stop.placeId && stop.kind === "place")}
-                stopPropagation
-                onPress={() => {
-                  if (stop.placeId && stop.kind === "place") {
-                    onSelect({ kind: "place", id: stop.placeId });
-                  }
-                }}
-              >
-                <StopMapPin index={index} stop={stop} />
-              </ViewMarker>
-            ))}
-          </>
+          <RouteMapOverlay
+            path={route.path}
+            stops={stops}
+            provinceLook={look}
+            onPlace={(id) => onSelect({ kind: "place", id })}
+          />
         ) : (
           <>
             {routes.map((item) => {

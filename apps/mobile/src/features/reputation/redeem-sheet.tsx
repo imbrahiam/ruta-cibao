@@ -17,6 +17,7 @@ import { haptic } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { radius, space, type, useTheme } from "@/ui/theme";
+import { sheetContent } from "./sheet-style";
 import { useReputation } from "./use-reputation";
 
 const CODE = /^[0-9A-F]{8}$/;
@@ -115,7 +116,7 @@ export function RedeemSheet() {
       bottomOffset={24}
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.grouped }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={sheetContent}
     >
       <SheetHeader title={t("haveCode")} />
       {inviter ? (
@@ -204,12 +205,6 @@ export function RedeemSheet() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: space.gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    gap: space.md,
-  },
   form: { gap: space.md - 2 },
   input: {
     ...type.title,

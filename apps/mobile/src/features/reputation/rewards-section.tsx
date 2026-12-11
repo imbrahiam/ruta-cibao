@@ -20,7 +20,7 @@ import { hostEarned } from "./use-reputation";
 const FACE_TONES = ["#D97345", "#D6AD4A", "#28594A", "#5473B8"] as const;
 
 /** The invite's illustration: four neighbours drawn in code, overlapping in a row. */
-export function FaceRow({ size = 52 }: { size?: number }) {
+export function FaceRow({ size }: { size: number }) {
   const { colors } = useTheme();
   return (
     <View
@@ -53,11 +53,32 @@ export function FaceRow({ size = 52 }: { size?: number }) {
   );
 }
 
-/**
- * The reward and its state together: what inviting earns, whether the badge is
- * already yours, who joined, the way to invite, and who invited you (or where
- * to enter their code).
- */
+export function JoinedPeople({
+  invite,
+  centered = false,
+}: {
+  invite: ReputationOutput["invite"];
+  centered?: boolean;
+}) {
+  const t = useTranslations("reputation");
+  const hasPeople = invite.joinedPeople.length > 0;
+  if (!centered && !hasPeople) return null;
+  return (
+    <View style={[styles.joined, centered && styles.joinedCentered]} accessible>
+      {hasPeople ? (
+        <FacePile people={invite.joinedPeople} size={centered ? 24 : 26} />
+      ) : null}
+      <Text
+        variant="callout"
+        tone={centered ? "tertiary" : "secondary"}
+        style={centered ? styles.joinedCenteredText : styles.joinedText}
+      >
+        {t("joined", { count: invite.joined })}
+      </Text>
+    </View>
+  );
+}
+
 export function RewardsSection({
   reputation,
 }: {
@@ -104,14 +125,7 @@ export function RewardsSection({
         </Text>
       </View>
 
-      {invite.joinedPeople.length > 0 ? (
-        <View style={styles.joined} accessible>
-          <FacePile people={invite.joinedPeople} />
-          <Text variant="callout" tone="secondary" style={styles.joinedText}>
-            {t("joined", { count: invite.joined })}
-          </Text>
-        </View>
-      ) : null}
+      <JoinedPeople invite={invite} />
 
       <PillButton
         label={t("inviteAction")}
@@ -170,6 +184,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   joined: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
+  joinedCentered: { justifyContent: "center", paddingTop: 4 },
+  joinedCenteredText: { flexShrink: 1 },
   joinedText: { flex: 1 },
   inviter: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
   inviterText: { flex: 1, gap: 1 },

@@ -17,7 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
-import { ease, radius, raised, space, useTheme } from "./theme";
+import { ease, radius, space, useTheme } from "./theme";
 
 export type SegmentedProps<T extends string> = {
   options: ReadonlyArray<{ value: T; label: string }>;
@@ -103,7 +103,7 @@ function DrawnSegmented<T extends string>({
   onChange,
   accessibilityLabel,
 }: SegmentedProps<T>) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const reduced = useReducedMotion();
   const [layouts, setLayouts] = useState<Partial<Record<T, LayoutRectangle>>>(
     {},
@@ -131,12 +131,7 @@ function DrawnSegmented<T extends string>({
       style={[styles.track, { backgroundColor: colors.fill }]}
     >
       <Animated.View
-        style={[
-          styles.thumb,
-          raised(scheme),
-          { backgroundColor: colors.surface },
-          thumb,
-        ]}
+        style={[styles.thumb, { backgroundColor: colors.surface }, thumb]}
       />
       {options.map((option) => {
         const selected = option.value === value;

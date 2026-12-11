@@ -7,9 +7,7 @@ import {
 import { cubicBezier, Easing } from "react-native-reanimated";
 
 /**
- * Design tokens: the Vínculo palette, one pine green for what you act on and
- * nothing else green. Values come from `apps/ios/Sources/Design/Theme.swift`
- * (and `Theme.kt`), not from `packages/shared/src/tokens.ts`.
+ * Design tokens for the Vínculo palette. Pine green marks interactive elements.
  *
  * The old token names (`background`, `surface`, `fill`, `accent`, ...) stay
  * and point at the Vínculo values, so screens keep working; the native names
@@ -204,11 +202,6 @@ export type Scheme = keyof typeof palettes;
 /* ------------------------------------------------------------------ */
 
 export type AppearanceChoice = "system" | "light" | "dark";
-export const APPEARANCE_CHOICES: readonly AppearanceChoice[] = [
-  "system",
-  "light",
-  "dark",
-];
 
 let appearance: AppearanceChoice = "system";
 const appearanceListeners = new Set<() => void>();
@@ -282,10 +275,10 @@ export const PIN_TONES = {
   trail: "#2F7D57",
 } as const;
 
-export type PinToneName = keyof typeof PIN_TONES;
+type PinToneName = keyof typeof PIN_TONES;
 
 /** Which of the seven hue tones an admin hex folds onto (`slate` when malformed or grey). */
-export function pinToneName(hex: string | null | undefined): PinToneName {
+function pinToneName(hex: string | null | undefined): PinToneName {
   const value = (hex ?? "").trim().replace(/^#/, "");
   if (!/^[0-9a-f]{6}$/i.test(value)) return "slate";
   const rgb = Number.parseInt(value, 16);
@@ -574,12 +567,4 @@ export function floating(scheme: Scheme) {
     shadowOffset: { width: 0, height: 3 },
     elevation: 6,
   } as const;
-}
-
-/**
- * Cards are flat: a tile on the page, no lift. Kept as a function so a
- * component that wants depth asks for it in one place.
- */
-export function raised(_scheme: Scheme) {
-  return {} as const;
 }

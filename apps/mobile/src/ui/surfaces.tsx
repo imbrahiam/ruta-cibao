@@ -10,13 +10,12 @@ import {
   motion,
   type Palette,
   radius,
-  raised,
   space,
   useTheme,
   withAlpha,
 } from "./theme";
 
-export type CardProps = {
+type CardProps = {
   children: ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -36,10 +35,9 @@ export function Card({
   accessibilityHint,
   testID,
 }: CardProps) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const surface = [
     styles.card,
-    raised(scheme),
     {
       backgroundColor: colors.surface,
       borderColor: colors.hairline,
@@ -73,7 +71,7 @@ export function Card({
 /** The smallest touch target of an icon button; a smaller disc keeps this reach. */
 const TARGET = 44;
 
-export type IconButtonVariant =
+type IconButtonVariant =
   /** A quiet slab in the content. */
   | "plain"
   /** A white disc with a shadow, for controls over the map. */

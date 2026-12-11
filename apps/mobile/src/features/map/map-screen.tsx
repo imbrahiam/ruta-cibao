@@ -1,5 +1,4 @@
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
-import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
 import { useIsFocused } from "expo-router";
@@ -49,10 +48,20 @@ import {
   ProvinceMap,
   type ProvinceMapHandle,
 } from "./province-map";
-import { RoutePanel, useTrailStops } from "./route-panel";
+import { RouteContent, useTrailStops } from "./route-panel";
 import { TrafficSummary } from "./traffic-summary";
+import { lastKnownProvincePoint } from "./use-location-permission";
 
 const EMPTY = [] as const;
+
+type LinkedTarget =
+  | { kind: "place"; place: PlaceFeature }
+  | { kind: "route"; route: EcoRoute }
+  | { kind: "traffic"; id: string };
+
+function routeStarts(routes: readonly EcoRoute[]) {
+  return routes.flatMap(({ path }) => path.slice(0, 1));
+}
 
 export function MapScreen() {
   const t = useTranslations();
@@ -70,9 +79,8 @@ export function MapScreen() {
   const [header, setHeader] = useState(0);
   const [height, setHeight] = useState(0);
   const [selection, setSelection] = useState<MapSelection | null>(null);
-  const [linkedPlace, setLinkedPlace] = useState<PlaceFeature | null>(null);
-  const [linkedRoute, setLinkedRoute] = useState<EcoRoute | null>(null);
-  const [linkedTrafficId, setLinkedTrafficId] = useState<string | null>(null);
+  const [linked, setLinked] = useState<LinkedTarget | null>(null);
+  const linkedTrafficId = linked?.kind === "traffic" ? linked.id : null;
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [routesOnly, setRoutesOnly] = useState(false);
   const [allowed, setAllowed] = useState(false);
@@ -103,16 +111,19 @@ export function MapScreen() {
   const place =
     selection?.kind === "place"
       ? (allPlaces.find((item) => item.properties.id === selection.id) ??
-        (linkedPlace?.properties.id === selection.id &&
-        !hidden.places.has(linkedPlace.properties.slug)
-          ? linkedPlace
+        (linked?.kind === "place" &&
+        linked.place.properties.id === selection.id &&
+        !hidden.places.has(linked.place.properties.slug)
+          ? linked.place
           : null))
       : null;
   const route =
     selection?.kind === "route"
       ? (allRoutes.find((item) => item.id === selection.id) ??
-        (linkedRoute?.id === selection.id && !hidden.routes.has(linkedRoute.id)
-          ? linkedRoute
+        (linked?.kind === "route" &&
+        linked.route.id === selection.id &&
+        !hidden.routes.has(linked.route.id)
+          ? linked.route
           : null))
       : null;
   const report =
@@ -169,26 +180,21 @@ export function MapScreen() {
   const clearSelection = useCallback(() => {
     requestVersion.current += 1;
     setSelection(null);
-    setLinkedPlace(null);
-    setLinkedRoute(null);
-    setLinkedTrafficId(null);
+    setLinked(null);
   }, []);
 
   const select = useCallback(
     (next: MapSelection | null) => {
       interacted.current = true;
       setFollowing(false);
-      requestVersion.current += 1;
-      if (!next) {
+      if (next) {
+        requestVersion.current += 1;
+        setSelection(next);
+      } else {
         clearSelection();
-        if (selection?.kind === "route" && routesOnly) {
-          map.current?.frame(
-            allRoutes.flatMap((item) => item.path.slice(0, 1)),
-          );
-        }
-        return;
+        if (selection?.kind === "route" && routesOnly)
+          map.current?.frame(routeStarts(allRoutes));
       }
-      setSelection(next);
     },
     [allRoutes, clearSelection, routesOnly, selection?.kind],
   );
@@ -229,66 +235,60 @@ export function MapScreen() {
     setRoutesOnly(request.kind === "routes");
 
     const open = async () => {
-      switch (request.kind) {
-        case "category":
-          return;
-        case "routes": {
-          const items = allRoutes.length
-            ? allRoutes
-            : ((await routes.refetch()).data ?? EMPTY);
-          if (isCurrent())
-            map.current?.frame(items.flatMap((item) => item.path.slice(0, 1)));
-          return;
-        }
+      if (request.kind === "category") return;
+      if (request.kind === "routes") {
+        const items = allRoutes.length
+          ? allRoutes
+          : ((await routes.refetch()).data ?? EMPTY);
+        if (isCurrent()) map.current?.frame(routeStarts(items));
+        return;
+      }
+
+      const { kind, ref } = request;
+      const knownId =
+        kind === "place"
+          ? allPlaces.find(
+              ({ properties }) =>
+                properties.slug === ref || properties.id === ref,
+            )?.properties.id
+          : (kind === "route" ? allRoutes : allTraffic).find(
+              (item) => item.id === ref,
+            )?.id;
+      if (knownId !== undefined) {
+        setSelection({ kind, id: knownId });
+        return;
+      }
+
+      switch (kind) {
         case "place": {
-          const known = allPlaces.find(
-            ({ properties }) =>
-              properties.slug === request.ref || properties.id === request.ref,
-          );
-          if (known) {
-            setSelection({ kind: "place", id: known.properties.id });
-            return;
-          }
-          if (hidden.places.has(request.ref)) throw new Error("Hidden place");
-          const detail = await client.fetchQuery(
-            placeDetailOptions(request.ref),
-          );
+          if (hidden.places.has(ref)) throw new Error("Hidden place");
+          const detail = await client.fetchQuery(placeDetailOptions(ref));
           if (!isCurrent()) return;
-          setLinkedPlace(placeFeatureFromDetail(detail));
-          setSelection({ kind: "place", id: detail.id });
+          setLinked({ kind, place: placeFeatureFromDetail(detail) });
+          setSelection({ kind, id: detail.id });
           return;
         }
         case "route": {
-          const known = allRoutes.find((item) => item.id === request.ref);
-          if (known) {
-            setSelection({ kind: "route", id: known.id });
-            return;
-          }
-          if (hidden.routes.has(request.ref)) throw new Error("Hidden route");
-          const item = await client.fetchQuery(routeDetailOptions(request.ref));
-          if (item.status !== "published" || item.path.length < 2)
+          if (hidden.routes.has(ref)) throw new Error("Hidden route");
+          const route = await client.fetchQuery(routeDetailOptions(ref));
+          if (route.status !== "published" || route.path.length < 2)
             throw new Error("Unavailable route");
           if (!isCurrent()) return;
-          setLinkedRoute(item);
-          setSelection({ kind: "route", id: item.id });
+          setLinked({ kind, route });
+          setSelection({ kind, id: route.id });
           return;
         }
         case "traffic": {
-          const known = allTraffic.find((item) => item.id === request.ref);
-          if (known) {
-            setSelection({ kind: "traffic", id: known.id });
-            return;
-          }
-          if (hidden.traffic.has(request.ref)) throw new Error("Hidden report");
+          if (hidden.traffic.has(ref)) throw new Error("Hidden report");
           const item = await client.fetchQuery({
-            ...orpc.traffic.detail.queryOptions({ input: { id: request.ref } }),
+            ...orpc.traffic.detail.queryOptions({ input: { id: ref } }),
             networkMode: "always",
             retry: false,
           });
           if (item?.state !== "active") throw new Error("Inactive report");
           if (!isCurrent()) return;
-          setLinkedTrafficId(item.id);
-          setSelection({ kind: "traffic", id: item.id });
+          setLinked({ kind, id: item.id });
+          setSelection({ kind, id: item.id });
         }
       }
     };
@@ -326,12 +326,9 @@ export function MapScreen() {
       const permission = await Location.getForegroundPermissionsAsync();
       if (!active || !permission.granted) return;
       setAllowed(true);
-      const position = await Location.getLastKnownPositionAsync();
-      if (!active || interacted.current || !position) return;
-      const { latitude: lat, longitude: lng } = position.coords;
-      const [west, south, east, north] = PROVINCE_BOUNDS;
-      if (west <= lng && lng <= east && south <= lat && lat <= north) {
-        map.current?.focus({ lat, lng }, { animated: false, zoom: 15 });
+      const point = await lastKnownProvincePoint();
+      if (active && !interacted.current && point) {
+        map.current?.focus(point, { animated: false, zoom: 15 });
       }
     }
     void start().catch(() => undefined);
@@ -400,8 +397,7 @@ export function MapScreen() {
   const toggleRoutes = () => {
     interacted.current = true;
     setRoutesOnly(!routesOnly);
-    if (!routesOnly)
-      map.current?.frame(allRoutes.flatMap((item) => item.path.slice(0, 1)));
+    if (!routesOnly) map.current?.frame(routeStarts(allRoutes));
   };
 
   return (
@@ -574,22 +570,24 @@ export function MapScreen() {
                 municipality={names.get(place.properties.municipality) ?? ""}
                 onClose={() => select(null)}
               />
-            ) : null}
-            {route ? (
-              <RoutePanel
+            ) : route ? (
+              <RouteContent
                 route={route}
                 stops={stops}
                 onClose={() => select(null)}
                 onPlace={(id) => select({ kind: "place", id })}
               />
-            ) : null}
-            {report ? (
+            ) : report ? (
               <TrafficSummary
                 report={report}
                 onClose={() => select(null)}
                 onConfirmed={(update) => {
                   if (update.state === "cleared") {
-                    setLinkedTrafficId((id) => (id === update.id ? null : id));
+                    setLinked((current) =>
+                      current?.kind === "traffic" && current.id === update.id
+                        ? null
+                        : current,
+                    );
                     setSelection((current) =>
                       current?.kind === "traffic" && current.id === update.id
                         ? null

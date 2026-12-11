@@ -1,8 +1,6 @@
-import { Image } from "expo-image";
-import { useState } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { API_ORIGIN } from "@/lib/config";
 import { CategoryBadge } from "./category-badge";
+import { useCoverPhoto } from "./cover-photo";
 import { categoryIcon, Icon } from "./icon";
 import { badgeColors, pinTone, useTheme } from "./theme";
 
@@ -27,12 +25,7 @@ export function PlaceThumb({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors, scheme } = useTheme();
-  const uri = thumbnailUrl
-    ? new URL(thumbnailUrl, `${API_ORIGIN}/`).href
-    : null;
-  // Key failure to the URL so recycled rows recover immediately for a new place.
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const missing = !uri || failedUri === uri;
+  const photo = useCoverPhoto(thumbnailUrl);
   const tile = size > 64;
   const look =
     color && /^#[0-9a-f]{6}$/i.test(color)
@@ -43,14 +36,14 @@ export function PlaceThumb({
       style={[
         styles.frame,
         { width: size, height: size, borderRadius: Math.min(16, size / 4) },
-        missing && tile
+        !photo && tile
           ? { backgroundColor: look?.wash ?? colors.paper3 }
           : null,
         style,
       ]}
     >
-      {missing ? (
-        tile ? (
+      {photo ??
+        (tile ? (
           <Icon
             as={categoryIcon(icon)}
             size={Math.round(size * 0.28)}
@@ -58,19 +51,7 @@ export function PlaceThumb({
           />
         ) : (
           <CategoryBadge icon={icon} color={color} size={size} />
-        )
-      ) : (
-        <Image
-          source={uri}
-          recyclingKey={uri}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={150}
-          onError={() => setFailedUri(uri)}
-          accessible={false}
-        />
-      )}
+        ))}
     </View>
   );
 }

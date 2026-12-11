@@ -11,9 +11,7 @@ Built for the FUNDESER **TechEmprende SR Conecta 2026** contest. MIT licensed.
 
 | Path | What it is |
 | --- | --- |
-| `apps/ios` | The citizen app for iPhone — SwiftUI |
-| `apps/android` | The citizen app for Android — Jetpack Compose |
-| `packages/kmp` | Kotlin Multiplatform core shared by both apps (API client, data, view models) |
+| `apps/mobile` | Expo app for iOS and Android |
 | `apps/web` | Next.js 16: the API, the admin panel, the landing and share pages |
 | `packages/contracts` | oRPC contracts shared by the API and the app |
 | `packages/shared` | Shared code and the Spanish text catalogue (`messages/es.json`) |
@@ -45,8 +43,9 @@ bun run dev                                       # landing + API + admin on :30
 
 With dependencies installed and `.env` configured, run `bun run dev` from the
 repository root. This starts only Next.js, not the background worker or
-Docker services. The public landing can be inspected without the native apps;
-database-backed requests still need Postgres.
+Docker services. The public landing can be inspected without the mobile app;
+database-backed requests still need Postgres. See the [mobile setup](docs/MOBILE.md)
+for running the Expo development client against this API.
 
 ### Which surface does what?
 
@@ -57,7 +56,7 @@ database-backed requests still need Postgres.
 | `/admin` | Municipal staff workspace; anonymous visitors see sign-in, and signing in does not grant a staff role |
 | `/s/[kind]/[ref]` | Public shared detail pages for places, routes, consultations and traffic notices |
 | `/privacy`, `/terms`, `/support`, `/account/delete` | Public privacy, terms, support and account-deletion pages |
-| `apps/ios`, `apps/android` | Citizen experience, including the interactive map and community participation |
+| `apps/mobile` | Citizen experience, including the interactive map and community participation |
 
 Public URLs and section anchors use English. Main calls to action navigate to
 `/experience`, `/territory` and `/download`; homepage section anchors remain
@@ -112,10 +111,9 @@ or report generation were performed.
 
 ### Identity
 
-Vínculo is the identity: two links of a chain on forest green (`#28594a`).
-`packages/shared/src/brand.ts` supplies its geometry and colors to the web logo;
-the iOS app draws the same paths in `MarkLinks`. The browser icon and the staff
-desk use `apps/web/public/brand/mark.svg`.
+Vínculo uses two links of a chain on forest green (`#28594a`).
+`packages/shared/src/brand.ts` supplies geometry and colours for the web and
+Expo app. The staff desk uses `apps/web/public/brand/mark.svg`.
 
 ## Scripts
 
@@ -132,7 +130,6 @@ desk use `apps/web/public/brand/mark.svg`.
 | `bun run db:generate` / `db:migrate` / `db:studio` | Write / apply / browse migrations and data |
 | `bun run db:seed` / `db:seed:demo` | Base catalogue / demo accounts and content |
 | `bun run db:boundaries` / `db:roads` | Municipal outlines / OSM road network |
-| `bun run gen:native` | Regenerate OpenAPI, Kotlin client, native strings and tokens |
 
 ## Repository layout
 
@@ -142,13 +139,10 @@ apps/
     src/          app routes, oRPC procedures, domain modules, db schema
     drizzle/      SQL migrations (forward-only)
     tests/        bun test suites
-  ios/            SwiftUI app (XcodeGen project)
-  android/        Jetpack Compose app
+  mobile/         Expo app for iOS and Android
 packages/
-  contracts/      API contract and the generated OpenAPI document
-  shared/         copy catalogue (es.json), brand and design tokens
-  kmp/            Kotlin Multiplatform core shared by both native apps
-native/           Gradle root for android + kmp: wrapper, version catalog, build-logic
+  contracts/      oRPC API contract and typed client
+  shared/         Spanish copy catalogue, brand and shared domain code
 scripts/
   db/             seed and import scripts; sources/ holds the pinned GeoJSON
   ops/            worker, staff grants, release, runtime preparation
@@ -156,7 +150,7 @@ scripts/
   brand/          icon generator and full-resolution illustrations
 infra/            Dockerfile, Compose, Caddy, Postgres image
   backup/         backup, off-site copy, restore and restore rehearsal
-docs/             architecture, deployment, operations, native, quality
+docs/             architecture, deployment, operations, mobile, quality
 ```
 
 ## Docs
@@ -164,7 +158,7 @@ docs/             architecture, deployment, operations, native, quality
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit together
 - [DEPLOYMENT.md](docs/DEPLOYMENT.md) — VPS with Docker Compose, and the contest demo
 - [OPERATIONS.md](docs/OPERATIONS.md) — runbook
-- [NATIVE.md](docs/NATIVE.md) — the native iOS and Android apps
+- [MOBILE.md](docs/MOBILE.md) — Expo setup, builds and device tests
 
 ## License and data
 

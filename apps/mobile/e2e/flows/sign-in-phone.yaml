@@ -1,4 +1,4 @@
-# Start with a signed-out Expo development build connected to the demo API.
+# Start with a signed-out Expo development build connected to a development API.
 # Sign in from the Account screen and complete the profile step if it appears.
 # Run with:
 #   maestro test -e PHONE=8095550106 -e CODE=<LOCAL_DEMO_OTP> apps/mobile/e2e/flows/sign-in-phone.yaml

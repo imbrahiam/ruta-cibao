@@ -12,7 +12,7 @@ import { flushOutbox } from "./outbox";
  * `defineTask` must run at startup, so this module is imported by the root
  * listeners rather than by a screen.
  */
-export const OFFLINE_SYNC_TASK = "do.rutacibao.offline-sync";
+const OFFLINE_SYNC_TASK = "do.rutacibao.offline-sync";
 
 TaskManager.defineTask(OFFLINE_SYNC_TASK, async () => {
   try {

@@ -10,7 +10,7 @@ import {
   Settings,
   TrafficCone,
 } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
@@ -206,11 +206,31 @@ export default function NotificationSettingsScreen() {
     });
   };
   const permissionLabel = {
-    granted: t("permissionGranted"),
-    denied: t("permissionDenied"),
-    undetermined: t("permissionUndetermined"),
-    unknown: t("permissionUnknown"),
-  }[permission];
+    granted: "permissionGranted",
+    denied: "permissionDenied",
+    undetermined: "permissionUndetermined",
+    unknown: "permissionUnknown",
+  } as const;
+  const filters = [
+    {
+      key: "municipalityIds",
+      id: "municipality",
+      title: "municipalities",
+      items: boundaries.data?.features.map(({ properties }) => properties),
+      pending: boundaries.isPending,
+      failed: boundaries.isError || !boundaries.data?.features.length,
+      retry: boundaries.refetch,
+    },
+    {
+      key: "categoryIds",
+      id: "category",
+      title: "categories",
+      items: categories.data,
+      pending: categories.isPending,
+      failed: categories.isError,
+      retry: categories.refetch,
+    },
+  ] as const;
 
   return (
     <ScrollView
@@ -277,69 +297,52 @@ export default function NotificationSettingsScreen() {
             />
             {data.trafficEnabled ? (
               <View style={styles.filters}>
-                <Text variant="subhead" weight="600" accessibilityRole="header">
-                  {t("municipalities")}
-                </Text>
-                {boundaries.isPending ? (
-                  <Skeleton width="100%" height={48} />
-                ) : boundaries.isError || !boundaries.data?.features.length ? (
-                  <Button
-                    label={t("retry")}
-                    variant="tertiary"
-                    onPress={() => void boundaries.refetch()}
-                    accessibilityHint={t("filtersFailed")}
-                  />
-                ) : (
-                  <View style={styles.chips}>
-                    {boundaries.data.features.map(({ properties }) => (
-                      <Chip
-                        key={properties.id}
-                        label={properties.name}
-                        selected={data.municipalityIds.includes(properties.id)}
-                        onPress={() =>
-                          toggleSelection("municipalityIds", properties.id)
-                        }
-                        testID={`notifications-municipality-${properties.id}`}
+                {filters.map((filter) => (
+                  <Fragment key={filter.key}>
+                    <Text
+                      variant="subhead"
+                      weight="600"
+                      accessibilityRole="header"
+                    >
+                      {t(filter.title)}
+                    </Text>
+                    {filter.key === "categoryIds" ? (
+                      <Text variant="footnote" tone="secondary">
+                        {t("categoriesHint")}
+                      </Text>
+                    ) : null}
+                    {filter.pending ? (
+                      <Skeleton width="100%" height={48} />
+                    ) : filter.failed ? (
+                      <Button
+                        label={t("retry")}
+                        variant="tertiary"
+                        onPress={() => void filter.retry()}
+                        accessibilityHint={t("filtersFailed")}
                       />
-                    ))}
-                  </View>
-                )}
-                <Text variant="subhead" weight="600" accessibilityRole="header">
-                  {t("categories")}
-                </Text>
-                <Text variant="footnote" tone="secondary">
-                  {t("categoriesHint")}
-                </Text>
-                {categories.isPending ? (
-                  <Skeleton width="100%" height={48} />
-                ) : categories.isError ? (
-                  <Button
-                    label={t("retry")}
-                    variant="tertiary"
-                    onPress={() => void categories.refetch()}
-                    accessibilityHint={t("filtersFailed")}
-                  />
-                ) : (
-                  <View style={styles.chips}>
-                    <Chip
-                      label={t("allCategories")}
-                      selected={data.categoryIds.length === 0}
-                      onPress={() => save({ ...data, categoryIds: [] })}
-                      testID="notifications-categories-all"
-                    />
-                    {categories.data?.map((category) => (
-                      <Chip
-                        key={category.id}
-                        label={category.name}
-                        selected={data.categoryIds.includes(category.id)}
-                        onPress={() =>
-                          toggleSelection("categoryIds", category.id)
-                        }
-                        testID={`notifications-category-${category.id}`}
-                      />
-                    ))}
-                  </View>
-                )}
+                    ) : (
+                      <View style={styles.chips}>
+                        {filter.key === "categoryIds" ? (
+                          <Chip
+                            label={t("allCategories")}
+                            selected={data.categoryIds.length === 0}
+                            onPress={() => save({ ...data, categoryIds: [] })}
+                            testID="notifications-categories-all"
+                          />
+                        ) : null}
+                        {filter.items?.map(({ id, name }) => (
+                          <Chip
+                            key={id}
+                            label={name}
+                            selected={data[filter.key].includes(id)}
+                            onPress={() => toggleSelection(filter.key, id)}
+                            testID={`notifications-${filter.id}-${id}`}
+                          />
+                        ))}
+                      </View>
+                    )}
+                  </Fragment>
+                ))}
               </View>
             ) : null}
           </ListSection>
@@ -357,7 +360,7 @@ export default function NotificationSettingsScreen() {
           <ListSection title={t("device")} footer={t("permissionHint")}>
             <ListRow
               title={t("permission")}
-              subtitle={permissionLabel}
+              subtitle={t(permissionLabel[permission])}
               icon={Settings}
               testID="notifications-permission"
             />

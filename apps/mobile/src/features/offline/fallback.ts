@@ -1,5 +1,4 @@
 import { ORPCError } from "@orpc/client";
-import type { ApiOutputs, OfflinePlace } from "@ruta/contracts";
 import { getOfflineMeta } from "./store";
 
 /**
@@ -38,23 +37,5 @@ export function withOfflineFallback<T, U, A extends unknown[]>(
         savedCopyAt: meta.generatedAt,
       });
     }
-  };
-}
-
-/** Offline snapshots deliberately omit private state and expiring photo URLs. */
-export function offlinePlaceListItem(
-  place: OfflinePlace,
-): ApiOutputs["places"]["browse"]["items"][number] {
-  return {
-    id: place.id,
-    slug: place.slug,
-    name: place.name,
-    description: place.description,
-    imageUrl: place.imageUrl,
-    categoryId: place.category.id,
-    categoryName: place.category.name,
-    categoryIcon: place.category.icon,
-    categoryColor: place.category.color,
-    municipalityName: place.municipality.name,
   };
 }

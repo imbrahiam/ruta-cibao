@@ -12,11 +12,9 @@ import {
 /**
  * One codebase, three installable variants that can live side by side on a
  * phone: a development client, the internal preview, and the store build.
- * Each has its own identifier and URL scheme so a session, a deep link or a
- * push token can never cross from one to another. The development and
- * production identifiers and schemes are the ones the native apps shipped
- * (`apps/ios/project.yml`, the Android Gradle `applicationId`), so an install
- * of this app updates the native one in place and keeps its signing key.
+ * Each has its own identifier and URL scheme. Development and production
+ * keep their existing identifiers and schemes so builds with matching
+ * signing credentials can update existing installs.
  */
 const VARIANTS = {
   development: {

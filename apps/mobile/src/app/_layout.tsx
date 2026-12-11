@@ -107,6 +107,18 @@ function navigationTheme(scheme: "light" | "dark") {
   };
 }
 
+const fullScreenModal = {
+  presentation: "fullScreenModal",
+  headerShown: false,
+} as const;
+const reportSheet = {
+  presentation: "formSheet" as const,
+  headerShown: false,
+  sheetAllowedDetents: [0.75, 1],
+  sheetGrabberVisible: true,
+  sheetCornerRadius: 24,
+};
+
 function RootStack() {
   return (
     <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
@@ -144,26 +156,8 @@ function RootStack() {
         }}
       />
       <Stack.Screen name="place/[slug]" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="place/report"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetAllowedDetents: [0.75, 1],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
-        }}
-      />
-      <Stack.Screen
-        name="safety/report"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetAllowedDetents: [0.75, 1],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
-        }}
-      />
+      <Stack.Screen name="place/report" options={reportSheet} />
+      <Stack.Screen name="safety/report" options={reportSheet} />
       <Stack.Screen name="place/claim" options={{ presentation: "modal" }} />
       <Stack.Screen name="route/[id]" options={{ headerShown: false }} />
       <Stack.Screen
@@ -194,24 +188,14 @@ function RootStack() {
           sheetCornerRadius: 24,
         }}
       />
-      <Stack.Screen
-        name="contribute/place"
-        options={{ presentation: "fullScreenModal", headerShown: false }}
-      />
-      <Stack.Screen
-        name="contribute/traffic"
-        options={{ presentation: "fullScreenModal", headerShown: false }}
-      />
+      <Stack.Screen name="contribute/place" options={fullScreenModal} />
+      <Stack.Screen name="contribute/traffic" options={fullScreenModal} />
       <Stack.Screen name="s/[kind]/[ref]" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="pick-location"
-        options={{ presentation: "fullScreenModal", headerShown: false }}
-      />
+      <Stack.Screen name="pick-location" options={fullScreenModal} />
       <Stack.Screen
         name="welcome"
         options={{
-          presentation: "fullScreenModal",
-          headerShown: false,
+          ...fullScreenModal,
           gestureEnabled: false,
           animation: "fade",
         }}

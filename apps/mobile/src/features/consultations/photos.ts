@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 
 /** A photo ready to go: compressed on the phone, with its reservation id. */
-export type CasePhoto = { uri: string; requestId: string };
+type CasePhoto = { uri: string; requestId: string };
 
 const UPLOAD_TIMEOUT_MS = 60_000;
 

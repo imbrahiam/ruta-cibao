@@ -2,12 +2,7 @@ import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import { useMe } from "@/features/auth/session";
-import {
-  hasAskedForPush,
-  markAskedForPush,
-  registerPush,
-  resyncPush,
-} from "./push";
+import { hasAskedForPush, markAskedForPush, registerPush } from "./push";
 
 /**
  * When native push is asked for and kept in step, at the moments native does:
@@ -46,7 +41,7 @@ export function PushLifecycle() {
   useEffect(() => {
     if (!signedIn) return;
     const state = AppState.addEventListener("change", (next) => {
-      if (next === "active") void resyncPush();
+      if (next === "active") void registerPush();
     });
     // Must not fetch a token inside this listener: it would fire it again.
     const token = Notifications.addPushTokenListener((rotated) => {

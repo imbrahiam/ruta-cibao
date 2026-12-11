@@ -1,5 +1,4 @@
 import { municipalityAt } from "@ruta/shared/boundaries";
-import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { LocateFixed, X } from "lucide-react-native";
@@ -19,7 +18,10 @@ import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
 import { SABANETA, useBoundaries } from "@/features/map/data";
 import { regionAt } from "@/features/map/geometry";
 import { setPickedLocation } from "@/features/map/picked-location";
-import { useLocationPermission } from "@/features/map/use-location-permission";
+import {
+  lastKnownProvincePoint,
+  useLocationPermission,
+} from "@/features/map/use-location-permission";
 import { Button } from "@/ui/button";
 import { haptic } from "@/ui/pressable";
 import { IconButton } from "@/ui/surfaces";
@@ -27,13 +29,6 @@ import { Text } from "@/ui/text";
 import { floating, palettes, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-const [WEST, SOUTH, EAST, NORTH] = PROVINCE_BOUNDS;
-
-/**
- * The map moves under a fixed pin: drag until the pin sits on the spot. The
- * pin lifts while the map moves and settles when it stops, and the card says
- * which municipality the point is in as you go.
- */
 export default function PickLocationScreen() {
   const params = useLocalSearchParams<{ lng?: string; lat?: string }>();
   const t = useTranslations("picker");
@@ -76,21 +71,14 @@ export default function PickLocationScreen() {
   useEffect(() => {
     if (!ready || !location.granted || hasInitial || moved.current) return;
     let active = true;
-    void Location.getLastKnownPositionAsync()
-      .then((position) => {
-        if (!active || moved.current || !position) return;
-        const { latitude, longitude } = position.coords;
-        if (
-          longitude < WEST ||
-          longitude > EAST ||
-          latitude < SOUTH ||
-          latitude > NORTH
-        )
-          return;
-        map.current?.animateToRegion(
-          regionAt([longitude, latitude], 15, width, height),
-          0,
-        );
+    void lastKnownProvincePoint()
+      .then((point) => {
+        if (active && !moved.current && point) {
+          map.current?.animateToRegion(
+            regionAt([point.lng, point.lat], 15, width, height),
+            0,
+          );
+        }
       })
       .catch(() => undefined);
     return () => {

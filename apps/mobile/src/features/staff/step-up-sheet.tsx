@@ -25,11 +25,6 @@ type Failure = "invalid" | "offline" | "rateLimited";
 
 const RECOVERY_MIN = 6;
 
-/**
- * The staff second factor: six digits from the authenticator app (checked as
- * soon as the sixth is typed) or, instead, a recovery code. Passing it releases
- * every staff action that was waiting; dismissing the sheet drops them.
- */
 export function StepUpSheet() {
   const t = useTranslations("gestion");
   const tc = useTranslations("common");
@@ -39,7 +34,6 @@ export function StepUpSheet() {
   const navigation = useNavigation();
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
-  const [recoveryCode, setRecoveryCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
@@ -98,7 +92,7 @@ export function StepUpSheet() {
             ? "rateLimited"
             : "invalid",
       );
-      setCode("");
+      if (!asRecovery) setCode("");
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -124,7 +118,7 @@ export function StepUpSheet() {
     >
       <SheetHeader title={t("stepUpTitle")} />
       {prompt.mode === "enroll" ? (
-        <View style={styles.enroll}>
+        <View style={styles.body}>
           <Icon as={ShieldCheck} size={32} strokeWidth={1.5} color="accent" />
           <Text tone="secondary">{t("enrollOnWeb")}</Text>
           <PillButton
@@ -141,9 +135,9 @@ export function StepUpSheet() {
               <>
                 <Field
                   label={t("recoveryCode")}
-                  value={recoveryCode}
+                  value={code}
                   onChangeText={(value) => {
-                    setRecoveryCode(value);
+                    setCode(value);
                     setFailure(null);
                   }}
                   autoCapitalize="none"
@@ -151,15 +145,15 @@ export function StepUpSheet() {
                   maxLength={32}
                   editable={!busy}
                   returnKeyType="done"
-                  onSubmitEditing={() => void verify(recoveryCode, true)}
+                  onSubmitEditing={() => void verify(code, true)}
                   testID="step-up-recovery"
                 />
                 <PillButton
                   label={tc("continue")}
                   icon={KeyRound}
                   loading={busy}
-                  disabled={recoveryCode.trim().length < RECOVERY_MIN}
-                  onPress={() => void verify(recoveryCode, true)}
+                  disabled={code.trim().length < RECOVERY_MIN}
+                  onPress={() => void verify(code, true)}
                 />
               </>
             ) : (
@@ -194,7 +188,6 @@ export function StepUpSheet() {
             disabled={busy}
             onPress={() => {
               setCode("");
-              setRecoveryCode("");
               setFailure(null);
               setRecovery(!recovery);
             }}
@@ -215,7 +208,6 @@ const styles = StyleSheet.create({
   body: { gap: space.md, alignItems: "flex-start" },
   entry: { alignSelf: "stretch", gap: space.md },
   busy: { opacity: 0.5 },
-  enroll: { gap: space.md, alignItems: "flex-start" },
   failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failureText: { flexShrink: 1 },
 });

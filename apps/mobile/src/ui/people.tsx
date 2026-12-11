@@ -1,7 +1,5 @@
-import { Image } from "expo-image";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { API_ORIGIN } from "@/lib/config";
+import { useCoverPhoto } from "./cover-photo";
 import { Text } from "./text";
 import { personTone, useTheme } from "./theme";
 
@@ -31,9 +29,7 @@ export function PersonAvatar({
   size?: number;
 }) {
   const { scheme } = useTheme();
-  const uri = image ? new URL(image, `${API_ORIGIN}/`).href : null;
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const showPhoto = !!uri && failedUri !== uri;
+  const photo = useCoverPhoto(image);
   const tone = personTone(name, scheme);
   return (
     <View
@@ -49,18 +45,7 @@ export function PersonAvatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {showPhoto ? (
-        <Image
-          source={uri}
-          recyclingKey={uri}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={150}
-          onError={() => setFailedUri(uri)}
-          accessible={false}
-        />
-      ) : (
+      {photo ?? (
         <Text
           weight="600"
           style={{
@@ -97,18 +82,13 @@ export function FacePile({
       {people.slice(0, max).map((person, index) => (
         <View
           key={`${person.name}-${person.image ?? index}`}
-          style={[
-            styles.ring,
-            {
-              // The ring sits outside the face, so the one behind reads as a
-              // separate person.
-              padding: 2,
-              borderRadius: (size + 4) / 2,
-              backgroundColor: colors.background,
-              marginLeft: index === 0 ? 0 : -size * 0.32,
-              zIndex: max - index,
-            },
-          ]}
+          style={{
+            padding: 2,
+            borderRadius: (size + 4) / 2,
+            backgroundColor: colors.background,
+            marginLeft: index === 0 ? 0 : -size * 0.32,
+            zIndex: max - index,
+          }}
         >
           <PersonAvatar name={person.name} image={person.image} size={size} />
         </View>
@@ -124,5 +104,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   pile: { flexDirection: "row", alignItems: "center" },
-  ring: {},
 });

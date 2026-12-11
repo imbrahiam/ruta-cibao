@@ -6,6 +6,7 @@ import { Icon } from "@/ui/icon";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
+import { sheetContent } from "./sheet-style";
 
 /** What the resident seal beside a name means, asked by tapping it. */
 export function ResidentSheet() {
@@ -14,7 +15,7 @@ export function ResidentSheet() {
   const ta = useTranslations("account");
   const place = useHomeTownName();
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.grouped }]}>
+    <View style={[sheetContent, { backgroundColor: colors.grouped }]}>
       <SheetHeader title={ta("residentVerified")} />
       <View style={styles.body}>
         <Icon as={BadgeCheck} size={56} strokeWidth={1.5} color="accent" />
@@ -27,12 +28,6 @@ export function ResidentSheet() {
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    padding: space.gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    gap: space.md,
-  },
   body: { alignItems: "center", gap: space.md },
   text: { paddingHorizontal: space.md },
 });

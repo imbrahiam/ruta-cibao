@@ -43,14 +43,7 @@ export async function welcomeStartStep(): Promise<number | null> {
   const progress = read();
   if (!progress.welcomed) return 0;
   if (progress.locationChoice) return null;
-  try {
-    const status = await Location.getForegroundPermissionsAsync();
-    return status.status === Location.PermissionStatus.UNDETERMINED
-      ? LOCATION_STEP
-      : null;
-  } catch {
-    return null;
-  }
+  return (await locationUndecided()) ? LOCATION_STEP : null;
 }
 
 /** Whether the system has not yet been asked for the location. */

@@ -8,8 +8,6 @@ export type InviteContact = {
   photo: string | null;
 };
 
-export type ContactsAccess = "granted" | "denied";
-
 /**
  * Phone numbers as people here write them: 809-555-0123 for any North American
  * number (Dominican ones included), anything else as it came.
@@ -31,16 +29,10 @@ export function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
-export async function checkContactsAccess(): Promise<ContactsAccess> {
-  return (await Contacts.getPermissionsAsync()).granted ? "granted" : "denied";
-}
-
-export async function askForContacts(): Promise<ContactsAccess> {
+export async function hasContactsAccess(ask: boolean): Promise<boolean> {
   const current = await Contacts.getPermissionsAsync();
-  if (current.granted) return "granted";
-  if (!current.canAskAgain) return "denied";
-  const asked = await Contacts.requestPermissionsAsync();
-  return asked.granted ? "granted" : "denied";
+  if (!ask || current.granted || !current.canAskAgain) return current.granted;
+  return (await Contacts.requestPermissionsAsync()).granted;
 }
 
 /**

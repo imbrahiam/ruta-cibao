@@ -1,6 +1,5 @@
-import { Image } from "expo-image";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useCoverPhoto } from "@/ui/cover-photo";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { badgeColors, pinTone, toward, useTheme, withAlpha } from "@/ui/theme";
 import type { DiscoverPlace } from "./data";
@@ -12,14 +11,6 @@ function darken(hex: string, black: number): string {
   return `rgb(${fade((value >> 16) & 0xff)}, ${fade((value >> 8) & 0xff)}, ${fade(value & 0xff)})`;
 }
 
-/**
- * A place's picture in the order of what exists: its photo, then a backdrop of
- * its kind's colour with its glyph. `framed` is the full-bleed card, whose
- * white caption needs a deep backdrop; unframed is the list row's tile.
- *
- * The labelled "reference image" per kind that the native apps try before the
- * backdrop is not here: the server serves no `/media/categories` files.
- */
 export function PlacePicture({
   place,
   framed = false,
@@ -30,9 +21,7 @@ export function PlacePicture({
   const { scheme } = useTheme();
   const tone = pinTone(place.categoryColor);
   const look = badgeColors(tone, scheme);
-  const uri = place.imageUrl;
-  const [failedUri, setFailedUri] = useState<string | null>(null);
-  const showImage = uri !== null && failedUri !== uri;
+  const photo = useCoverPhoto(place.imageUrl);
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -70,18 +59,7 @@ export function PlacePicture({
           />
         </View>
       )}
-      {showImage ? (
-        <Image
-          source={uri}
-          recyclingKey={uri}
-          style={styles.fill}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={150}
-          onError={() => setFailedUri(uri)}
-          accessible={false}
-        />
-      ) : null}
+      {photo}
     </View>
   );
 }

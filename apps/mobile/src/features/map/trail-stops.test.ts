@@ -23,8 +23,6 @@ function place(
     id,
     name: `Place ${id}`,
     categoryId,
-    icon: "utensils",
-    color: "#B5523B",
     ...at(along, offset),
   };
 }

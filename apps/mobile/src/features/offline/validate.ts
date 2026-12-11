@@ -4,9 +4,9 @@ import {
   offlineManifestOutput,
   offlineSnapshotSchema,
 } from "@ruta/contracts";
-import { sha256Hex } from "./sha256";
+import { CryptoDigestAlgorithm, digest } from "expo-crypto";
 
-export type DownloadStage =
+type DownloadStage =
   | "fetching_manifest"
   | "downloading"
   | "validating"
@@ -41,51 +41,18 @@ export class OfflineValidationError extends Error {
   }
 }
 
-/**
- * Validates raw snapshot bytes against the signed manifest (origin, byte size,
- * SHA-256 digest, JSON syntax, Zod schema v1, and version match) before any
- * local SQLite swap is attempted.
- */
-export function validateOfflineSnapshotBytes(
-  bytes: Uint8Array,
-  rawManifest: unknown,
-  expectedOrigin?: string,
-): { manifest: OfflineManifest; snapshot: OfflineSnapshot } {
-  const manifestResult = offlineManifestOutput.safeParse(rawManifest);
-  if (!manifestResult.success) {
-    throw new OfflineValidationError(
-      "invalid_manifest",
-      "Offline manifest failed schema validation.",
-    );
-  }
-  const manifest = manifestResult.data;
-
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(manifest.snapshotUrl);
-  } catch {
+async function validateOfflineSnapshotBytes(
+  bytes: Uint8Array<ArrayBuffer>,
+  manifest: OfflineManifest,
+  snapshotUrl: URL,
+  expectedOrigin: string,
+): Promise<OfflineSnapshot> {
+  const expected = new URL(expectedOrigin);
+  if (snapshotUrl.origin !== expected.origin) {
     throw new OfflineValidationError(
       "origin_mismatch",
-      "Offline snapshot URL is invalid.",
+      `Snapshot URL origin ${snapshotUrl.origin} does not match expected origin ${expected.origin}.`,
     );
-  }
-
-  const expectedPathPrefix = "/api/offline/snapshots/";
-  if (!parsedUrl.pathname.startsWith(expectedPathPrefix)) {
-    throw new OfflineValidationError(
-      "origin_mismatch",
-      `Unexpected offline snapshot path: ${parsedUrl.pathname}`,
-    );
-  }
-
-  if (expectedOrigin) {
-    const expected = new URL(expectedOrigin);
-    if (parsedUrl.origin !== expected.origin) {
-      throw new OfflineValidationError(
-        "origin_mismatch",
-        `Snapshot URL origin ${parsedUrl.origin} does not match expected origin ${expected.origin}.`,
-      );
-    }
   }
 
   if (bytes.byteLength !== manifest.snapshotBytes) {
@@ -95,7 +62,10 @@ export function validateOfflineSnapshotBytes(
     );
   }
 
-  const actualSha256 = sha256Hex(bytes);
+  const hash = await digest(CryptoDigestAlgorithm.SHA256, bytes);
+  const actualSha256 = Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
   if (actualSha256 !== manifest.snapshotSha256.toLowerCase()) {
     throw new OfflineValidationError(
       "checksum_mismatch",
@@ -130,72 +100,58 @@ export function validateOfflineSnapshotBytes(
     );
   }
 
-  return { manifest, snapshot };
+  return snapshot;
 }
 
 /**
  * Fetches the current manifest and snapshot bytes from the API origin,
  * streaming progress and running full checksum + schema validation.
  */
-export async function fetchAndValidateOfflineSnapshot(options: {
-  origin: string;
-  manifest?: OfflineManifest;
-  fetchImpl?: typeof globalThis.fetch;
-  onProgress?: (progress: DownloadProgress) => void;
-}): Promise<{
-  manifest: OfflineManifest;
-  snapshot: OfflineSnapshot;
-  bytes: Uint8Array;
-}> {
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
-  const cleanOrigin = options.origin.replace(/\/+$/, "");
+export async function fetchAndValidateOfflineSnapshot(
+  origin: string,
+  onProgress: (progress: DownloadProgress) => void,
+): Promise<{ manifest: OfflineManifest; snapshot: OfflineSnapshot }> {
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  onProgress({ stage: "fetching_manifest", fraction: 0.02 });
 
-  options.onProgress?.({ stage: "fetching_manifest", fraction: 0.02 });
-
-  let manifest = options.manifest;
-  if (!manifest) {
-    let manifestResponse: Response;
-    try {
-      manifestResponse = await fetchFn(
-        `${cleanOrigin}/api/rpc/offline/manifest`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "cache-control": "no-store",
-          },
-          body: JSON.stringify({ json: null }),
-        },
-      );
-    } catch {
-      throw new OfflineValidationError(
-        "network",
-        "Could not reach server to fetch offline manifest.",
-      );
-    }
-
-    if (!manifestResponse.ok) {
-      throw new OfflineValidationError(
-        manifestResponse.status === 410 ? "revoked" : "network",
-        `Manifest request failed with status ${manifestResponse.status}.`,
-      );
-    }
-
-    const body = (await manifestResponse.json()) as unknown;
-    const rawManifest =
-      body && typeof body === "object" && "json" in body ? body.json : body;
-    const parsed = offlineManifestOutput.safeParse(rawManifest);
-    if (!parsed.success) {
-      throw new OfflineValidationError(
-        "invalid_manifest",
-        "Server returned an invalid offline manifest.",
-      );
-    }
-    manifest = parsed.data;
+  let manifestResponse: Response;
+  try {
+    manifestResponse = await fetch(`${cleanOrigin}/api/rpc/offline/manifest`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+      },
+      body: JSON.stringify({ json: null }),
+    });
+  } catch {
+    throw new OfflineValidationError(
+      "network",
+      "Could not reach server to fetch offline manifest.",
+    );
   }
 
+  if (!manifestResponse.ok) {
+    throw new OfflineValidationError(
+      manifestResponse.status === 410 ? "revoked" : "network",
+      `Manifest request failed with status ${manifestResponse.status}.`,
+    );
+  }
+
+  const body: unknown = await manifestResponse.json();
+  const rawManifest =
+    body && typeof body === "object" && "json" in body ? body.json : body;
+  const parsed = offlineManifestOutput.safeParse(rawManifest);
+  if (!parsed.success) {
+    throw new OfflineValidationError(
+      "invalid_manifest",
+      "Server returned an invalid offline manifest.",
+    );
+  }
+  const manifest = parsed.data;
+
   const totalBytes = manifest.snapshotBytes;
-  options.onProgress?.({
+  onProgress({
     stage: "downloading",
     fraction: 0.08,
     loadedBytes: 0,
@@ -221,7 +177,7 @@ export async function fetchAndValidateOfflineSnapshot(options: {
 
   let snapshotResponse: Response;
   try {
-    snapshotResponse = await fetchFn(manifest.snapshotUrl, {
+    snapshotResponse = await fetch(manifest.snapshotUrl, {
       method: "GET",
       headers: { "cache-control": "no-store" },
     });
@@ -245,7 +201,7 @@ export async function fetchAndValidateOfflineSnapshot(options: {
     );
   }
 
-  let bytes: Uint8Array;
+  let bytes: Uint8Array<ArrayBuffer>;
   const reader = snapshotResponse.body?.getReader?.();
   if (reader) {
     const chunks: Uint8Array[] = [];
@@ -258,7 +214,7 @@ export async function fetchAndValidateOfflineSnapshot(options: {
         loaded += value.byteLength;
         const downloadRatio =
           totalBytes > 0 ? Math.min(1, loaded / totalBytes) : 0.5;
-        options.onProgress?.({
+        onProgress({
           stage: "downloading",
           fraction: 0.08 + downloadRatio * 0.62,
           loadedBytes: loaded,
@@ -275,7 +231,7 @@ export async function fetchAndValidateOfflineSnapshot(options: {
   } else {
     const buffer = await snapshotResponse.arrayBuffer();
     bytes = new Uint8Array(buffer);
-    options.onProgress?.({
+    onProgress({
       stage: "downloading",
       fraction: 0.7,
       loadedBytes: bytes.byteLength,
@@ -283,17 +239,18 @@ export async function fetchAndValidateOfflineSnapshot(options: {
     });
   }
 
-  options.onProgress?.({
+  onProgress({
     stage: "validating",
     fraction: 0.74,
     loadedBytes: bytes.byteLength,
     totalBytes,
   });
 
-  const validated = validateOfflineSnapshotBytes(bytes, manifest, cleanOrigin);
-  return {
-    manifest: validated.manifest,
-    snapshot: validated.snapshot,
+  const snapshot = await validateOfflineSnapshotBytes(
     bytes,
-  };
+    manifest,
+    manifestUrl,
+    cleanOrigin,
+  );
+  return { manifest, snapshot };
 }

@@ -1,5 +1,1 @@
-import { RankSheet } from "@/features/reputation/rank-sheet";
-
-export default function RankRoute() {
-  return <RankSheet />;
-}
+export { RankSheet as default } from "@/features/reputation/rank-sheet";

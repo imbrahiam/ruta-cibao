@@ -5,26 +5,28 @@ export type Queue = keyof ApiOutputs["moderation"]["counts"];
 type Publication = "pending" | "published" | "hidden";
 type Verdict = "approve" | "reject" | "remove";
 
-type ReviewCardFields = {
+type ReviewSource = {
   id: string;
   createdAt: string;
   municipalityName: string;
+};
+
+type ReviewDetails = {
   title: string;
   snippet?: string | null;
   photos?: string[];
-};
+} & (
+  | { queue: Exclude<Queue, "consultations" | "traffic"> }
+  | {
+      queue: "consultations";
+      publication: Publication;
+      slug: string;
+      awaitingAnswer: boolean;
+    }
+  | { queue: "traffic"; publication: Publication }
+);
 
-export type ReviewItem = ReviewCardFields &
-  (
-    | { queue: Exclude<Queue, "consultations" | "traffic"> }
-    | {
-        queue: "consultations";
-        publication: Publication;
-        slug: string;
-        awaitingAnswer: boolean;
-      }
-    | { queue: "traffic"; publication: Publication }
-  );
+export type ReviewItem = ReviewSource & ReviewDetails;
 
 export const MIN_NOTE_LENGTH = 10;
 export const QUEUE_LIMIT = 20;
@@ -115,91 +117,72 @@ export function sortNewest(items: ReviewItem[]): ReviewItem[] {
 }
 
 export function reviewItems(data: QueueOutput): ReviewItem[] {
-  const common = ({
-    id,
-    createdAt,
-    municipalityName,
-  }:
-    | ReviewCardFields
-    | Pick<ReviewCardFields, "id" | "createdAt" | "municipalityName">) => ({
-    id,
-    createdAt,
-    municipalityName,
-  });
+  function cards<T extends ReviewSource>(
+    items: readonly T[],
+    details: (item: T) => ReviewDetails,
+  ): ReviewItem[] {
+    return items.map((item) => ({
+      id: item.id,
+      createdAt: item.createdAt,
+      municipalityName: item.municipalityName,
+      ...details(item),
+    }));
+  }
+
   return [
-    ...data.places.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "places",
-        title: item.name,
-        snippet: item.description ?? item.address,
-      }),
-    ),
-    ...data.reports.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "reports",
-        title: item.placeName,
-        snippet: item.details,
-      }),
-    ),
-    ...data.photos.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "photos",
-        title: item.placeName,
-        photos: [item.url],
-      }),
-    ),
-    ...data.claims.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "claims",
-        title: item.placeName,
-        snippet: item.evidence,
-        photos: item.placeImage ? [item.placeImage] : [],
-      }),
-    ),
-    ...data.traffic.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "traffic",
-        title: item.categoryName,
-        snippet: item.description,
-        publication: item.descriptionModerationStatus,
-      }),
-    ),
-    ...data.contentReports.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "contentReports",
-        title: item.subjectTitle ?? item.subject.ref,
-        snippet: item.details,
-      }),
-    ),
-    ...data.consultations.map(
-      (item): ReviewItem => ({
-        ...common(item),
-        queue: "consultations",
-        title: item.title,
-        snippet: item.body,
-        photos: item.photos.map((photo) => photo.url),
-        slug: item.slug,
-        publication: item.publicationStatus,
-        awaitingAnswer: item.status === "open" || item.status === "in_review",
-      }),
-    ),
+    ...cards(data.places, (item) => ({
+      queue: "places",
+      title: item.name,
+      snippet: item.description ?? item.address,
+    })),
+    ...cards(data.reports, (item) => ({
+      queue: "reports",
+      title: item.placeName,
+      snippet: item.details,
+    })),
+    ...cards(data.photos, (item) => ({
+      queue: "photos",
+      title: item.placeName,
+      photos: [item.url],
+    })),
+    ...cards(data.claims, (item) => ({
+      queue: "claims",
+      title: item.placeName,
+      snippet: item.evidence,
+      photos: item.placeImage ? [item.placeImage] : [],
+    })),
+    ...cards(data.traffic, (item) => ({
+      queue: "traffic",
+      title: item.categoryName,
+      snippet: item.description,
+      publication: item.descriptionModerationStatus,
+    })),
+    ...cards(data.contentReports, (item) => ({
+      queue: "contentReports",
+      title: item.subjectTitle ?? item.subject.ref,
+      snippet: item.details,
+    })),
+    ...cards(data.consultations, (item) => ({
+      queue: "consultations",
+      title: item.title,
+      snippet: item.body,
+      photos: item.photos.map((photo) => photo.url),
+      slug: item.slug,
+      publication: item.publicationStatus,
+      awaitingAnswer: item.status === "open" || item.status === "in_review",
+    })),
   ];
 }
 
 export function reviewStatus(item: ReviewItem) {
   if (item.queue === "traffic" && item.snippet) {
-    const labels = {
-      pending: "textPending",
-      published: "textPublished",
-      hidden: "textHidden",
-    } as const;
-    return labels[item.publication];
+    return (
+      {
+        pending: "textPending",
+        published: "textPublished",
+        hidden: "textHidden",
+      } as const
+    )[item.publication];
   }
   if (item.queue === "consultations") {
     if (item.publication === "pending") return "casePending";
@@ -303,22 +286,20 @@ export function sendDecision(
         reason: note ?? "",
       });
     case "traffic":
-      if (verdict === "remove")
+    case "consultations":
+      if (queue === "traffic" && verdict === "remove") {
         return client.moderation.removeTraffic({
           requestId,
           reportId: id,
           note: note ?? "",
         });
+      }
       return client.moderation.decidePublication({
         requestId,
-        target: { kind: "traffic", ref: id },
-        status: approve ? "published" : "hidden",
-        reason: note,
-      });
-    case "consultations":
-      return client.moderation.decidePublication({
-        requestId,
-        target: { kind: "consultation", ref: id },
+        target: {
+          kind: queue === "traffic" ? "traffic" : "consultation",
+          ref: id,
+        },
         status: approve ? "published" : "hidden",
         reason: note,
       });

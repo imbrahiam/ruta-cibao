@@ -15,7 +15,7 @@ import {
   withAlpha,
 } from "./theme";
 
-export type ChipProps = {
+type ChipProps = {
   label: string;
   selected?: boolean;
   onPress: () => void;
@@ -174,7 +174,7 @@ const TONE_INK: Record<BadgeTone, keyof Palette> = {
   danger: "dangerInk",
 };
 
-export type StatusTagProps = {
+type StatusTagProps = {
   label: string;
   /** A named tone, or a colour of your own with `color`. */
   tone?: BadgeTone;
@@ -250,9 +250,7 @@ export function StatusTag({
 }
 
 /** The older name for `StatusTag`. */
-export function Badge(props: StatusTagProps) {
-  return <StatusTag {...props} />;
-}
+export const Badge = StatusTag;
 
 const styles = StyleSheet.create({
   chip: {

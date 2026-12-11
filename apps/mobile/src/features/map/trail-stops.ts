@@ -1,15 +1,15 @@
 import { type LngLat, TrailPath } from "./trail-path";
 
 /** How far off the path a place may stand and still count as a stop. */
-export const STOP_REACH = 160;
+const STOP_REACH = 160;
 /** Two stops closer than this along the path are one: the nearer to the path stays. */
-export const STOP_SPACING = 200;
+const STOP_SPACING = 200;
 /** A place this close to the start or the end along the path names that end. */
-export const STOP_ENDS = 150;
+const STOP_ENDS = 150;
 /** A place must lie at least this far along from either end to be a middle stop. */
 const END_CLEARANCE = 40;
 /** The kinds of place a walker stops at. Banks, offices and workshops are not stops. */
-export const STOP_KINDS: ReadonlySet<string> = new Set([
+const STOP_KINDS: ReadonlySet<string> = new Set([
   "comedor",
   "colmado",
   "cultura",
@@ -19,14 +19,12 @@ export const STOP_KINDS: ReadonlySet<string> = new Set([
   "salud",
 ]);
 
-export type TrailRoute = { id: string; path: readonly LngLat[] };
+type TrailRoute = { id: string; path: readonly LngLat[] };
 
 export type TrailPlace = {
   id: string;
   name: string;
   categoryId: string;
-  icon: string;
-  color: string;
   lng: number;
   lat: number;
 };
@@ -41,8 +39,6 @@ export type TrailStop = {
   /** Metres along the path from the start. */
   along: number;
   placeId: string | null;
-  icon: string | null;
-  color: string | null;
 };
 
 /**
@@ -82,15 +78,13 @@ export function trailStops(
         lat: place.lat,
         along,
         placeId: place.id,
-        icon: place.icon,
-        color: place.color,
       },
     });
   }
 
   // Nearest to the path first, then each keeps its stretch of the walk.
   const kept: TrailStop[] = [];
-  for (const candidate of [...near].sort((a, b) => a.offset - b.offset)) {
+  for (const candidate of near.sort((a, b) => a.offset - b.offset)) {
     const crowded = kept.some(
       (stop) => Math.abs(stop.along - candidate.stop.along) < STOP_SPACING,
     );
@@ -106,8 +100,6 @@ export function trailStops(
       lat: at.lat,
       along,
       placeId: null,
-      icon: null,
-      color: null,
     }) satisfies TrailStop;
 
   // A place right at either end is that end: the trail starts at the shop.

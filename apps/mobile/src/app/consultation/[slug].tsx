@@ -281,7 +281,6 @@ export default function ConsultationScreen() {
         <View style={styles.inset}>
           {published ? (
             <PostActions
-              id={data.id}
               slug={data.slug}
               supported={data.supported}
               supportCount={data.supportCount}

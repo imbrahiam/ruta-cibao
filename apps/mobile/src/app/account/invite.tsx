@@ -1,5 +1,1 @@
-import { InviteHome } from "@/features/reputation/invite-home";
-
-export default function InviteRoute() {
-  return <InviteHome />;
-}
+export { InviteHome as default } from "@/features/reputation/invite-home";

@@ -129,7 +129,6 @@ export function FeedRow({
           </PressableScale>
         ) : null}
         <PostActions
-          id={item.id}
           slug={item.slug}
           supported={item.supported}
           supportCount={item.supportCount}

@@ -69,7 +69,8 @@ never production.
 
 ## Photo uploads fail
 
-The phone uploads straight to storage, so the browser has to reach it:
+The mobile app uploads directly to storage, so the storage endpoint must be
+reachable from the phone.
 
 1. Option B (SeaweedFS): `S3_ENDPOINT` must be the public `https://storage.<domain>`
    from `STORAGE_ADDRESS`, not `http://storage:9000`. `STORAGE_CORS_ORIGIN` must be
@@ -100,14 +101,23 @@ a separate resolver process would not warm that server's cache, and each web
 process has its own cache.
 
 Google place IDs may remain in PostgreSQL; photo resource names and photo
-capabilities are never persisted there. Google attribution is shown in native
-place sheets and detail heroes; detail includes the author when already cached.
+capabilities are never persisted there. The Expo app shows Google attribution
+in place sheets and detail heroes. Detail includes the author when cached.
 Successful no-photo results expire after ten minutes; provider and validation
 errors never create a negative photo cache entry.
 A provider 429 pauses uncached Google calls in that process for 60 seconds;
 thumbnail requests then return HTTP 503 with `Retry-After: 60`, while valid
 cached photos remain usable. Wait for the quota window before another warm-up
 if its summary includes 503. Restarting the web process clears its photo cache.
+
+## Mobile builds and push
+
+See [Mobile](MOBILE.md) for the Expo build variants, API origins and Android
+download workflow. If Android push is missing, verify that the build included
+Firebase configuration for its package ID and that the server has the FCM
+credentials for that project. On iOS, check the signing entitlements, APNs
+environment and topic against the installed build. The in-app inbox remains
+available when device push is unavailable.
 
 ## Migrations
 

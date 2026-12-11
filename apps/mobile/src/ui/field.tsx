@@ -3,7 +3,6 @@ import {
   type ComponentRef,
   forwardRef,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -22,7 +21,7 @@ import { radius, space, type, useTheme } from "./theme";
 /** What a `ref` on a text input resolves to. */
 export type TextInputHandle = ComponentRef<typeof TextInput>;
 
-export type FieldProps = Omit<TextInputProps, "style"> & {
+type FieldProps = Omit<TextInputProps, "style"> & {
   label: string;
   helper?: string;
   error?: string;
@@ -162,7 +161,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   );
 });
 
-export type OtpInputProps = {
+type OtpInputProps = {
   value: string;
   onChange: (value: string) => void;
   length?: number;
@@ -188,10 +187,7 @@ export function OtpInput({
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputHandle>(null);
-  const cells = useMemo(
-    () => Array.from({ length }, (_, index) => `digit-${index + 1}`),
-    [length],
-  );
+  const cells = Array.from({ length }, (_, index) => `digit-${index + 1}`);
 
   return (
     <Pressable

@@ -7,12 +7,8 @@ import { SheetHeader } from "@/ui/sheet-header";
 import { Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import {
-  KIND_GLYPHS,
-  rankIndex,
-  useReputation,
-  useReputationLabels,
-} from "./use-reputation";
+import { sheetContent } from "./sheet-style";
+import { KIND_GLYPHS, rankIndex, useReputation } from "./use-reputation";
 
 /**
  * How the ranks work: each one with its emblem and where it starts, and what
@@ -21,14 +17,13 @@ import {
 export function RankSheet() {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const labels = useReputationLabels();
   const { data: reputation } = useReputation();
   const index = reputation ? rankIndex(reputation) : 0;
 
   return (
     <ScrollView
       style={{ backgroundColor: colors.grouped }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={sheetContent}
     >
       <SheetHeader title={t("rankSheetTitle")} />
       <Text tone="secondary">{t("rankSheetBody")}</Text>
@@ -40,7 +35,7 @@ export function RankSheet() {
                 key={step.id}
                 style={styles.row}
                 accessible
-                accessibilityLabel={`${labels.rank(step.id)}, ${labels.rankLine(step.id)}, ${t("rangeFrom", { min: step.min })}`}
+                accessibilityLabel={`${t(`rank.${step.id}`)}, ${t(`rankLine.${step.id}`)}, ${t("rangeFrom", { min: step.min })}`}
               >
                 <RankEmblem rank={step.id} size={34} reached={i <= index} />
                 <View style={styles.rowText}>
@@ -49,10 +44,10 @@ export function RankSheet() {
                       step.id === reputation.rank ? "bodyStrong" : "body"
                     }
                   >
-                    {labels.rank(step.id)}
+                    {t(`rank.${step.id}`)}
                   </Text>
                   <Text variant="callout" tone="tertiary">
-                    {labels.rankLine(step.id)}
+                    {t(`rankLine.${step.id}`)}
                   </Text>
                 </View>
                 <Text variant="callout" weight="500" tone="tertiary" tabular>
@@ -67,7 +62,7 @@ export function RankSheet() {
                 key={line.kind}
                 style={styles.row}
                 accessible
-                accessibilityLabel={`${labels.kind(line.kind)}, ${t("yours", { count: line.count })}, ${t("pointsEach", { points: line.each })}`}
+                accessibilityLabel={`${t(`kind.${line.kind}`)}, ${t("yours", { count: line.count })}, ${t("pointsEach", { points: line.each })}`}
               >
                 <View style={styles.glyph}>
                   <Icon
@@ -77,7 +72,7 @@ export function RankSheet() {
                   />
                 </View>
                 <View style={styles.rowText}>
-                  <Text>{labels.kind(line.kind)}</Text>
+                  <Text>{t(`kind.${line.kind}`)}</Text>
                   <Text variant="callout" tone="tertiary">
                     {t("yours", { count: line.count })}
                   </Text>
@@ -104,12 +99,6 @@ export function RankSheet() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: space.gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    gap: space.md,
-  },
   row: {
     flexDirection: "row",
     alignItems: "center",

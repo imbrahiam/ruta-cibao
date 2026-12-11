@@ -54,8 +54,6 @@ export function useTrailStops(
               id: feature.properties.id,
               name: feature.properties.name,
               categoryId: feature.properties.category,
-              icon: feature.properties.icon,
-              color: feature.properties.color,
             })),
           )
         : [],
@@ -63,55 +61,104 @@ export function useTrailStops(
   );
 }
 
-export function RoutePanel({
+export function RouteContent({
   route,
   stops,
-  onClose,
   onPlace,
+  onClose,
 }: {
   route: EcoRoute;
   stops: readonly TrailStop[];
-  onClose: () => void;
   onPlace: (id: string) => void;
+  onClose?: () => void;
 }) {
   const t = useTranslations("routes");
-  return (
-    <View style={styles.content}>
-      <SheetHeader
-        title={route.name}
-        onClose={onClose}
-        leading={
-          <GlyphDisc icon={Footprints} tint={PIN_TONES.trail} size={44} />
-        }
-      />
-      <Facts
-        facts={[{ text: route.categoryName }, townFact(route.municipalityName)]}
-      />
+  const preview = Boolean(onClose);
+  const facts = (
+    <Facts
+      facts={[{ text: route.categoryName }, townFact(route.municipalityName)]}
+    />
+  );
+  const start = route.path[0];
+  const placesCount = stops.length - 2;
+  const services = <RouteServices route={route} />;
+
+  const content = (
+    <>
+      {onClose ? (
+        <>
+          <SheetHeader
+            title={route.name}
+            onClose={onClose}
+            leading={
+              <GlyphDisc icon={Footprints} tint={PIN_TONES.trail} size={44} />
+            }
+          />
+          {facts}
+        </>
+      ) : (
+        <View style={styles.block}>
+          <Text variant="title1" accessibilityRole="header">
+            {route.name}
+          </Text>
+          {facts}
+        </View>
+      )}
       <RouteFacts route={route} />
-      {route.path[0] ? (
+      {start ? (
         <ExternalDirectionsButton
-          point={route.path[0]}
+          point={start}
           name={route.name}
           label={t("toStart")}
         />
       ) : null}
-      <RouteServices route={route} />
+      {preview ? services : null}
       {stops.length ? (
         <View style={styles.block}>
-          <StopHeading count={stops.length - 2} />
-          <StopTimeline stops={stops} preview onPlace={onPlace} />
-          <Button
-            label={t("seeRoute")}
-            icon={MapIcon}
-            variant="secondary"
-            block
-            onPress={() =>
-              router.push({ pathname: "/route/[id]", params: { id: route.id } })
-            }
-          />
+          <View style={styles.heading}>
+            <Text variant="title3" accessibilityRole="header">
+              {t("stops")}
+            </Text>
+            {placesCount > 0 ? (
+              <Text variant="callout" tone="secondary">
+                {t("stopsCount", { count: placesCount })}
+              </Text>
+            ) : null}
+          </View>
+          <StopTimeline stops={stops} preview={preview} onPlace={onPlace} />
+          {preview ? (
+            <Button
+              label={t("seeRoute")}
+              icon={MapIcon}
+              variant="secondary"
+              block
+              onPress={() =>
+                router.push({
+                  pathname: "/route/[id]",
+                  params: { id: route.id },
+                })
+              }
+            />
+          ) : null}
         </View>
       ) : null}
-      <RouteNotes route={route} />
+      {preview ? null : services}
+      {route.description ? (
+        <Text tone="secondary">{route.description}</Text>
+      ) : null}
+      <Card style={styles.block}>
+        <Facts
+          facts={[{ icon: ShieldAlert, text: t("safetyTitle") }]}
+          variant="headline"
+          tone="primary"
+        />
+        <Text tone="secondary">{t("safetyBody")}</Text>
+      </Card>
+    </>
+  );
+  return onClose ? (
+    <View style={styles.content}>
+      {content}
       <View style={styles.menu}>
         <ContentMenu
           target={{ kind: "route", ref: route.id }}
@@ -119,10 +166,12 @@ export function RoutePanel({
         />
       </View>
     </View>
+  ) : (
+    content
   );
 }
 
-export function RouteFacts({ route }: { route: EcoRoute }) {
+function RouteFacts({ route }: { route: EcoRoute }) {
   const t = useTranslations();
   const format = useFormatter();
   const hours = Math.floor(route.durationMinutes / 60);
@@ -171,7 +220,7 @@ export function RouteFacts({ route }: { route: EcoRoute }) {
   );
 }
 
-export function RouteServices({ route }: { route: EcoRoute }) {
+function RouteServices({ route }: { route: EcoRoute }) {
   const t = useTranslations("routes");
   const { colors } = useTheme();
   if (!route.services.length) return null;
@@ -197,48 +246,13 @@ export function RouteServices({ route }: { route: EcoRoute }) {
   );
 }
 
-export function RouteNotes({ route }: { route: EcoRoute }) {
-  const t = useTranslations("routes");
-  return (
-    <>
-      {route.description ? (
-        <Text tone="secondary">{route.description}</Text>
-      ) : null}
-      <Card style={styles.block}>
-        <Facts
-          facts={[{ icon: ShieldAlert, text: t("safetyTitle") }]}
-          variant="headline"
-          tone="primary"
-        />
-        <Text tone="secondary">{t("safetyBody")}</Text>
-      </Card>
-    </>
-  );
-}
-
-export function StopHeading({ count }: { count: number }) {
-  const t = useTranslations("routes");
-  return (
-    <View style={styles.heading}>
-      <Text variant="title3" accessibilityRole="header">
-        {t("stops")}
-      </Text>
-      {count > 0 ? (
-        <Text variant="callout" tone="secondary">
-          {t("stopsCount", { count })}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-export function StopTimeline({
+function StopTimeline({
   stops,
-  preview = false,
+  preview,
   onPlace,
 }: {
   stops: readonly TrailStop[];
-  preview?: boolean;
+  preview: boolean;
   onPlace: (id: string) => void;
 }) {
   const t = useTranslations();

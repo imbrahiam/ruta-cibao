@@ -7,6 +7,7 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
+import { errorReason } from "@/features/contributions/error-reason";
 import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
@@ -87,11 +88,12 @@ export default function ReplyScreen() {
       try {
         await respond();
       } catch (error) {
-        const reason =
-          error instanceof ORPCError
-            ? (error.data as { reason?: unknown } | undefined)?.reason
-            : null;
-        if (reason !== "staff_step_up_required") throw error;
+        if (
+          !(error instanceof ORPCError) ||
+          errorReason(error) !== "staff_step_up_required"
+        ) {
+          throw error;
+        }
         // The fresh window lapsed between the check and the call: once more.
         if (!(await requireStepUp())) throw new Cancelled();
         await respond();

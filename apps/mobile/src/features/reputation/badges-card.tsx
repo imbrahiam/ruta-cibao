@@ -9,13 +9,11 @@ import { BadgeSeal } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { earnedBadges, useReputationLabels } from "./use-reputation";
 
 /** Seven seals in a grid; each opens its own sheet. */
 export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const labels = useReputationLabels();
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -26,7 +24,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
           <Icon as={BadgeCheck} size={16} color="accent" />
           <Text variant="callout" weight="600" tone="accent">
             {t("badgesCount", {
-              earned: earnedBadges(reputation),
+              earned: reputation.badges.filter((badge) => badge.earned).length,
               total: reputation.badges.length,
             })}
           </Text>
@@ -44,7 +42,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
                 })
               }
               accessibilityRole="button"
-              accessibilityLabel={labels.badgeTitle(badge.id)}
+              accessibilityLabel={t(`badge.${badge.id}.title`)}
               accessibilityValue={{
                 text: badge.earned
                   ? t("badgeEarned")
@@ -63,7 +61,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
                 align="center"
                 numberOfLines={2}
               >
-                {labels.badgeTitle(badge.id)}
+                {t(`badge.${badge.id}.title`)}
               </Text>
               {badge.earned ? null : (
                 <Text variant="callout" tone="tertiary" tabular>

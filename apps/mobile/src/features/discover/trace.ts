@@ -1,5 +1,5 @@
 export type Point = { x: number; y: number };
-export type Frame = { x: number; y: number; width: number; height: number };
+type Frame = { x: number; y: number; width: number; height: number };
 
 /**
  * A route's path (longitude as x, latitude as y) scaled to fill the frame,

@@ -14,13 +14,13 @@ import { type BadgeId, BadgeSeal } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { useReputation, useReputationLabels } from "./use-reputation";
+import { sheetContent } from "./sheet-style";
+import { useReputation } from "./use-reputation";
 
 /** One badge: its seal settling into place, how to earn it, and how far along you are. */
 export function BadgeSheet({ id }: { id: BadgeId }) {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const labels = useReputationLabels();
   const reduced = useReducedMotion();
   const { data: reputation } = useReputation();
   const badge = reputation?.badges.find((entry) => entry.id === id);
@@ -47,19 +47,22 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
 
   const fraction =
     badge && badge.target > 0 ? Math.min(1, badge.current / badge.target) : 0;
+  const progressLabel = badge
+    ? t("badgeProgress", { current: badge.current, target: badge.target })
+    : undefined;
 
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.grouped }]}>
+    <View style={[sheetContent, { backgroundColor: colors.grouped }]}>
       <SheetHeader title={t("badgesTitle")} />
       <View style={styles.body}>
         <Animated.View style={seal}>
           <BadgeSeal id={id} earned={earned} size={108} />
         </Animated.View>
         <Text variant="title" align="center">
-          {labels.badgeTitle(id)}
+          {t(`badge.${id}.title`)}
         </Text>
         <Text tone="secondary" align="center" style={styles.how}>
-          {labels.badgeHow(id)}
+          {t(`badge.${id}.how`)}
         </Text>
         {earned ? (
           <View style={[styles.chip, { backgroundColor: colors.brandSoft }]}>
@@ -72,10 +75,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
           <View
             style={styles.progress}
             accessible
-            accessibilityLabel={t("badgeProgress", {
-              current: badge.current,
-              target: badge.target,
-            })}
+            accessibilityLabel={progressLabel}
           >
             <View style={[styles.track, { backgroundColor: colors.paper3 }]}>
               <View
@@ -89,10 +89,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
               />
             </View>
             <Text variant="callout" weight="500" tone="secondary" tabular>
-              {t("badgeProgress", {
-                current: badge.current,
-                target: badge.target,
-              })}
+              {progressLabel}
             </Text>
           </View>
         ) : null}
@@ -102,12 +99,6 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    padding: space.gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    gap: space.md,
-  },
   body: { alignItems: "center", gap: space.md - 2 },
   how: { paddingHorizontal: space.md },
   chip: {

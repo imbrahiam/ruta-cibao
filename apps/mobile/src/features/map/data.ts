@@ -153,7 +153,7 @@ export function useMunicipalityNames(): ReadonlyMap<string, string> {
 }
 
 /** A published place as the map layer receives it. */
-export type PlaceFeatureProperties = {
+type PlaceFeatureProperties = {
   id: string;
   slug: string;
   name: string;
@@ -176,7 +176,7 @@ export type PlaceCollection = GeoJSON.FeatureCollection<
   PlaceFeatureProperties
 >;
 
-export type Boundaries = MunicipalBoundaries & {
+type Boundaries = MunicipalBoundaries & {
   features: Array<
     MunicipalBoundaries["features"][number] & { type: "Feature" }
   >;
@@ -238,7 +238,7 @@ export function useBoundaries() {
   });
 }
 
-export type CategorySummary = {
+type CategorySummary = {
   id: string;
   name: string;
   icon: string;

@@ -76,6 +76,10 @@ const appFiles = [
   ...(await Array.fromAsync(
     new Bun.Glob("scripts/**/*.{ts,sh}").scan({ cwd: root }),
   )),
+  ...(await Array.fromAsync(
+    new Bun.Glob("apps/mobile/src/**/*.{ts,tsx}").scan({ cwd: root }),
+  )),
+  "apps/mobile/app.config.ts",
   "apps/web/next.config.ts",
 ];
 const appSource = (
@@ -94,7 +98,18 @@ const infraSource = (
   )
 ).join("\n");
 
+const workflows = (
+  await Promise.all(
+    (
+      await readdir(path.join(root, ".github/workflows"))
+    )
+      .filter((file) => /\.ya?ml$/.test(file))
+      .map((file) => read(`.github/workflows/${file}`)),
+  )
+).join("\n");
+
 const codeSource = `${appSource}\n${infraSource}`;
+const documentedConfigSource = `${codeSource}\n${workflows}`;
 
 const docs = [
   "README.md",
@@ -159,7 +174,7 @@ for (const file of docs) {
     for (const match of line.matchAll(ENV_TOKEN)) {
       const name = match[1];
       if (!name || envKeys.has(name)) continue;
-      if (codeSource.includes(name)) continue;
+      if (documentedConfigSource.includes(name)) continue;
       report(
         file,
         lineNumber,

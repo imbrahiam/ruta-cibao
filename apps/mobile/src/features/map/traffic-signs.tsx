@@ -18,7 +18,7 @@ import Svg, {
  * slow traffic, and the rest of the set ready for new categories. Ported from
  * the native `TrafficSign.swift`, on the same 100 × 100 grid.
  */
-export type TrafficSignKind =
+type TrafficSignKind =
   | "barricade"
   | "cone"
   | "pothole"
@@ -45,36 +45,21 @@ export function trafficSignKind(
   return "hazard";
 }
 
-/** The colour the notice's stretch of road is drawn in. */
-export function signLineColor(kind: TrafficSignKind): string {
-  switch (kind) {
-    case "barricade":
-    case "cone":
-    case "crash":
-      return "#D7352B";
-    case "flood":
-      return "#2F6C96";
-    case "police":
-      return "#3B5BA8";
-    default:
-      return "#E39A0C";
-  }
-}
+const RED_SIGN = { line: "#D7352B", wash: "#F9C3B6" };
+const YELLOW_SIGN = { line: "#E39A0C", wash: "#F9E0A6" };
+const SIGN_COLORS = {
+  barricade: RED_SIGN,
+  cone: RED_SIGN,
+  crash: RED_SIGN,
+  flood: { line: "#2F6C96", wash: "#C7DDEE" },
+  police: { line: "#3B5BA8", wash: "#CFD9F2" },
+  pothole: YELLOW_SIGN,
+  hazard: YELLOW_SIGN,
+  cars: YELLOW_SIGN,
+} satisfies Record<TrafficSignKind, { line: string; wash: string }>;
 
-/** The soft disc behind the sign, on the map's marker and the sheet's badge. */
-export function signWash(kind: TrafficSignKind): string {
-  switch (kind) {
-    case "barricade":
-    case "cone":
-    case "crash":
-      return "#F9C3B6";
-    case "flood":
-      return "#C7DDEE";
-    case "police":
-      return "#CFD9F2";
-    default:
-      return "#F9E0A6";
-  }
+export function signLineColor(kind: TrafficSignKind): string {
+  return SIGN_COLORS[kind].line;
 }
 
 /** A closed road's stretch is drawn as a barrier, with a marker at either end. */
@@ -365,7 +350,7 @@ export function TrafficBadge({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: signWash(kind),
+          backgroundColor: SIGN_COLORS[kind].wash,
         },
       ]}
     >
@@ -375,9 +360,9 @@ export function TrafficBadge({
 }
 
 /** The marker's disc and its point, in points. */
-export const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
+const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
 /** The marker view's whole height, shadow room included. */
-export const TRAFFIC_MARKER_HEIGHT =
+const TRAFFIC_MARKER_HEIGHT =
   TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.tip - 1 + TRAFFIC_MARKER.pad * 2;
 /** Where the point touches the road, as a `Marker` anchor. */
 export const TRAFFIC_MARKER_ANCHOR = {
@@ -419,7 +404,10 @@ export function TrafficMarker({
           style={[
             StyleSheet.absoluteFill,
             styles.markerWash,
-            { borderRadius: diameter / 2, backgroundColor: signWash(kind) },
+            {
+              borderRadius: diameter / 2,
+              backgroundColor: SIGN_COLORS[kind].wash,
+            },
           ]}
         />
         <View style={pothole ? styles.potholeLift : null}>

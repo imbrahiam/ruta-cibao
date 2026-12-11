@@ -6,7 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 
-export const TIME_ZONE = "America/Santo_Domingo";
+const TIME_ZONE = "America/Santo_Domingo";
 
 declare module "use-intl" {
   interface AppConfig {

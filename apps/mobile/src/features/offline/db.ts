@@ -3,8 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { reportError } from "@/lib/report-error";
 
-export const OFFLINE_DB_NAME = "ruta-cibao-offline.db";
-export const OFFLINE_DB_KEY_STORAGE = "ruta-cibao.offline.db-key";
+const OFFLINE_DB_NAME = "ruta-cibao-offline.db";
+const OFFLINE_DB_KEY_STORAGE = "ruta-cibao.offline.db-key";
 
 const HEX_KEY_PATTERN = /^[0-9a-f]{64}$/;
 

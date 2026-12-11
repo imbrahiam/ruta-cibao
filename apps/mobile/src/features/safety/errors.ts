@@ -8,7 +8,7 @@ const REASONS = [
   "rate_limited",
 ] as const;
 
-export type SafetyErrorKey = (typeof REASONS)[number] | "generic";
+type SafetyErrorKey = (typeof REASONS)[number] | "generic";
 
 /**
  * Which `safety.errors.*` sentence explains a failed safety request. The server

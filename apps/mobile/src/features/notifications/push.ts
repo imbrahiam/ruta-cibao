@@ -13,7 +13,7 @@ import { requestId } from "@/lib/ids";
  */
 
 /** Matches `channel_id` in the server's FCM payload. */
-export const ANDROID_CHANNEL = "notifications";
+const ANDROID_CHANNEL = "notifications";
 
 const INSTALLATION_KEY = "notifications.installation-id";
 const TOKEN_KEY = "notifications.token";
@@ -54,7 +54,7 @@ const platform = (): "ios" | "android" | null =>
   Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
 
 /** Registers the Android channel the server's payloads name. Idempotent. */
-export async function ensureAndroidChannel(): Promise<void> {
+async function ensureAndroidChannel(): Promise<void> {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
     name: es.notifications.title,
@@ -162,14 +162,6 @@ async function unbind(): Promise<void> {
   await forgetPushRegistration();
 }
 
-/**
- * Re-binds on every signed-in launch and foreground, so a failed bind is
- * retried and a token the system rotated reaches the server. Never asks.
- */
-export function resyncPush(): Promise<boolean> {
-  return registerPush(false);
-}
-
 /** Drops what is stored locally about the binding (not the installation id). */
 export async function forgetPushRegistration(): Promise<void> {
   await Promise.all([
@@ -208,12 +200,4 @@ export async function unregisterPush(): Promise<void> {
     );
     await Notifications.dismissAllNotificationsAsync().catch(() => undefined); // expected: nothing to dismiss.
   }
-}
-
-/**
- * Kept so contribution forms that still call it compile. Native asks for
- * permission after sign-in, never after a contribution; this only resyncs.
- */
-export async function askForPushAfterContribution(): Promise<void> {
-  await resyncPush();
 }

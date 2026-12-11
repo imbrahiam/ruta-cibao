@@ -56,20 +56,7 @@ skills-lock.json
 # locally downloaded dev binaries and generated datasets, not committed
 /.tooling/
 
-# maestro end-to-end artefacts
-
-# native (Gradle / Kotlin / Xcode)
-.gradle/
-.kotlin/
+# generated build outputs
 **/build/
-local.properties
-apps/ios/*.xcodeproj
-apps/ios/DerivedData/
-apps/ios/DerivedData-device/
-apps/ios/DerivedDataDevice/
-xcuserdata/
-
-# editor language servers (machine-specific paths)
-apps/ios/buildServer.json
 .compile
 .ui-council/

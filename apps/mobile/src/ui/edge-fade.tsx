@@ -19,7 +19,6 @@ export function EdgeFadeRow({
   inset?: number;
   gap?: number;
 }) {
-  const clear = withAlpha(color, 0);
   return (
     <View>
       <ScrollView
@@ -31,29 +30,52 @@ export function EdgeFadeRow({
       >
         {children}
       </ScrollView>
-      <View
-        pointerEvents="none"
-        style={[
-          styles.fade,
-          styles.start,
-          {
-            width: inset,
-            experimental_backgroundImage: `linear-gradient(90deg, ${color}, ${clear})`,
-          },
-        ]}
-      />
-      <View
-        pointerEvents="none"
-        style={[
-          styles.fade,
-          styles.end,
-          {
-            width: inset,
-            experimental_backgroundImage: `linear-gradient(270deg, ${color}, ${clear})`,
-          },
-        ]}
-      />
+      <EdgeFades color={color} width={inset} />
     </View>
+  );
+}
+
+export function EdgeFades({
+  color,
+  width,
+  start = true,
+  end = true,
+}: {
+  color: string;
+  width: number;
+  start?: boolean;
+  end?: boolean;
+}) {
+  const clear = withAlpha(color, 0);
+  return (
+    <>
+      {start && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.fade,
+            styles.start,
+            {
+              width,
+              experimental_backgroundImage: `linear-gradient(90deg, ${color}, ${clear})`,
+            },
+          ]}
+        />
+      )}
+      {end && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.fade,
+            styles.end,
+            {
+              width,
+              experimental_backgroundImage: `linear-gradient(270deg, ${color}, ${clear})`,
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }
 

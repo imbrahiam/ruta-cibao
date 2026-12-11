@@ -1,11 +1,10 @@
-import { useCallback } from "react";
 import { useMe } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { StepUpDismissed, staffCall } from "./staff-call";
 import { stepUpIsFresh } from "./step-up-store";
 
-export type StaffRole = "moderator" | "admin";
+type StaffRole = "moderator" | "admin";
 
 export function useStaffRole(): StaffRole | null {
   const { me } = useMe();
@@ -13,7 +12,7 @@ export function useStaffRole(): StaffRole | null {
   return me.staffRole === "none" ? null : me.staffRole;
 }
 
-export async function requireStepUp(): Promise<boolean> {
+async function requireStepUp(): Promise<boolean> {
   const session = await authClient.getCookie();
   if (!session) return false;
   if (stepUpIsFresh(session)) return true;
@@ -27,5 +26,5 @@ export async function requireStepUp(): Promise<boolean> {
 }
 
 export function useRequireStepUp(): () => Promise<boolean> {
-  return useCallback(requireStepUp, []);
+  return requireStepUp;
 }

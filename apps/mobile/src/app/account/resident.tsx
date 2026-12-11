@@ -1,5 +1,1 @@
-import { ResidentSheet } from "@/features/reputation/resident-sheet";
-
-export default function ResidentRoute() {
-  return <ResidentSheet />;
-}
+export { ResidentSheet as default } from "@/features/reputation/resident-sheet";

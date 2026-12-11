@@ -18,7 +18,7 @@ function emit() {
  * rules as the native `AppTarget.parse`: a bare path, `<scheme>://s/...`, or an
  * https/http URL on one of this build's own hosts. Anything else is not ours.
  */
-export function parseIncomingLink(href: string): AppTarget | null {
+function parseIncomingLink(href: string): AppTarget | null {
   const schemePrefix = `${APP_SCHEME}://`;
   if (href.startsWith(schemePrefix)) {
     if (/[?#\\\s]/.test(href)) return null;

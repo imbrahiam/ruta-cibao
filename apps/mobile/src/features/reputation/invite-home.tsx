@@ -6,35 +6,19 @@ import { Share, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { FacePile } from "@/ui/people";
 import { haptic, PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { FaceRow } from "./rewards-section";
-import { hostEarned, useReputation } from "./use-reputation";
+import { FaceRow, JoinedPeople } from "./rewards-section";
+import { hostEarned, useInvite } from "./use-reputation";
 
-/** The message sent with the link, in the catalogue's words. */
-export function useInviteMessage(): string | null {
-  const t = useTranslations("reputation");
-  const { data } = useReputation();
-  return data
-    ? t("message", { code: data.invite.code, url: data.invite.url })
-    : null;
-}
-
-/**
- * Inviting: the faces and the ask on top, sharing the link first (it opens
- * WhatsApp or whatever the person already uses), contacts as the second way,
- * and the code in one quiet row.
- */
 export function InviteHome() {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
   const tc = useTranslations("common");
-  const { data: reputation } = useReputation();
-  const message = useInviteMessage();
+  const { reputation, message } = useInvite();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -118,14 +102,7 @@ export function InviteHome() {
               </Text>
             </PressableScale>
           </View>
-          <View style={styles.joined} accessible>
-            {reputation.invite.joinedPeople.length > 0 ? (
-              <FacePile people={reputation.invite.joinedPeople} size={24} />
-            ) : null}
-            <Text variant="callout" tone="tertiary" style={styles.joinedText}>
-              {t("joined", { count: reputation.invite.joined })}
-            </Text>
-          </View>
+          <JoinedPeople invite={reputation.invite} centered />
         </View>
       ) : (
         <View style={styles.actions}>
@@ -171,12 +148,4 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 12,
   },
-  joined: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingTop: 4,
-  },
-  joinedText: { flexShrink: 1 },
 });

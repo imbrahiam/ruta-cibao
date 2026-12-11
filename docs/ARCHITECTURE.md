@@ -46,6 +46,19 @@ Validation is concentrated at the edges — oRPC inputs, env parsing, provider
 responses — so everything inside works with types that are already known to be
 good.
 
+## Mobile app
+
+The Expo app lives in `apps/mobile`. Expo Router owns screen navigation,
+`@ruta/contracts` supplies the oRPC types and client, and TanStack Query
+manages server state. Better Auth session cookies live in Expo SecureStore.
+Session requests send the variant's scheme as the `Origin` header.
+
+The app stores downloaded offline data and its contribution outbox in
+`expo-sqlite` with SQLCipher. It retries queued writes with the original
+request ID. The server delivers push directly to APNs and FCM using device
+tokens registered with the notifications API. See [Mobile](MOBILE.md) for
+variant and build configuration.
+
 ## Configuration
 
 `apps/web/src/lib/env.ts` parses `process.env` with Zod and caches the result.
@@ -70,10 +83,9 @@ the client controls is a log-injection vector.
 The logger redacts fields whose names look personal and truncates long values.
 It keeps stacks, because a log without a stack is a report nobody can act on.
 
-The native app has no console a maintainer can read. It reports a survived
-crash to `/api/client-errors`, which validates a small bounded body, rate-limits
-it per client, and writes one `client.error` line. Nothing is stored, and the
-report carries no identity, coordinates or screen content.
+The Expo app reports handled errors to `/api/client-errors`, which validates
+the body, rate-limits requests per client and writes one `client.error` log
+line. The report carries no identity, coordinates or screen content.
 
 ## In-app directions
 
@@ -81,10 +93,7 @@ The public `directions.compute` procedure (`POST /api/directions`) accepts
 `{ origin: { lat, lng }, destination: { lat, lng }, mode: "drive" | "walk" }`
 within the Dominican Republic bounding box. It returns distance in metres,
 duration in seconds, a decoded path, and Spanish maneuver instructions.
-The native full-screen `directions` screen accepts `{ lat, lng, name }`, requests
-foreground location, and previews that route with driving/walking selection.
-An optional Maps link hands off to an installed navigation app; the preview
-does not provide voice navigation or background location tracking.
+The mobile app hands off place and route directions to an installed maps app.
 
 The server calls Google Routes with the optional, server-only
 `GOOGLE_MAPS_SERVER_API_KEY` (Routes API and billing must be enabled). Requests
@@ -102,7 +111,7 @@ Published app photos (including seeded imagery) always win. Place browse,
 detail, nearby, search and saved outputs expose optional `thumbnailUrl` and
 `thumbnailSource: "app" | "google" | null`; the public GeoJSON also exposes `thumb`.
 For a cached Google match without app imagery the URL is
-`/api/places/{id}/thumbnail`. Native list thumbnails fall back to category
+`/api/places/{id}/thumbnail`. Mobile list thumbnails fall back to category
 badges on missing images or errors.
 
 The staff desk lays each reported traffic stretch on Google's road with the
@@ -363,11 +372,10 @@ is a convenience that can be regenerated at any time.
 
 ## The phone map
 
-The public map lives in the native app. It is `react-native-maps`,
-with Google Maps on both platforms by default and Apple Maps as an iOS-only
-alternative (`EXPO_PUBLIC_MAP_PROVIDER=apple`). The app draws places, routes and
-traffic from first-party GeoJSON and vector tiles served by this API, so the
-basemap provider is replaceable without touching the data layer.
+The Expo app uses `react-native-maps` with Google Maps on both platforms by
+default and Apple Maps as an iOS-only option. The app draws its own view
+markers for places and uses first-party API data for routes and traffic. The
+basemap provider can change independently of those overlays.
 
 `/api/tiles/*` renders Mapbox Vector Tiles with `ST_AsMVT` in Postgres. The
 offline snapshot job publishes a versioned artifact the app downloads on

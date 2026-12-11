@@ -1,3 +1,4 @@
+import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { useCallback, useEffect, useState } from "react";
 
@@ -27,4 +28,15 @@ export function useLocationPermission() {
   }, []);
 
   return { granted, request };
+}
+
+export async function lastKnownProvincePoint() {
+  const position = await Location.getLastKnownPositionAsync();
+  if (!position) return null;
+
+  const { latitude: lat, longitude: lng } = position.coords;
+  const [west, south, east, north] = PROVINCE_BOUNDS;
+  return west <= lng && lng <= east && south <= lat && lat <= north
+    ? { lat, lng }
+    : null;
 }

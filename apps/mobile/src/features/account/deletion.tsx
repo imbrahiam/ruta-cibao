@@ -31,21 +31,21 @@ import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 
 /** Maximum session age accepted by `me.requestDeletion` on the server. */
-export const FRESH_SESSION_MS = 5 * 60_000;
+const FRESH_SESSION_MS = 5 * 60_000;
 
 /**
  * Keychain slot where the deletion receipt UUID is written BEFORE sending
  * `me.requestDeletion`, so a lost acknowledgement or revoked session never
  * loses the receipt needed to poll `me.deletionStatus`.
  */
-export const DELETION_RECEIPT_KEY = "account.deletion-receipt";
+const DELETION_RECEIPT_KEY = "account.deletion-receipt";
 
 /**
  * Private device storage keys written by Better Auth and native push.
  * Public offline database keys are intentionally excluded so downloaded
  * provincial snapshots remain usable when signed out.
  */
-export const PRIVATE_SECURE_STORE_KEYS = [
+const PRIVATE_SECURE_STORE_KEYS = [
   "rutacibao_cookie",
   "rutacibao_session_data",
   "rutacibao_last_login_method",
@@ -63,9 +63,24 @@ const REASONS = [
   "not_found",
 ] as const;
 
-export type DeletionErrorKey = (typeof REASONS)[number] | "generic";
+const DELETION_DETAILS = [
+  {
+    title: "deletedTitle",
+    icon: Trash2,
+    color: "danger",
+    bullets: ["deletedAccount", "deletedContributions", "deletedDevice"],
+  },
+  {
+    title: "keptTitle",
+    icon: Building2,
+    color: "textSecondary",
+    bullets: ["keptResponses", "keptDirectory", "keptAudit"],
+  },
+] as const;
 
-export function deletionErrorKey(error: unknown): DeletionErrorKey {
+type DeletionErrorKey = (typeof REASONS)[number] | "generic";
+
+function deletionErrorKey(error: unknown): DeletionErrorKey {
   if (!(error instanceof ORPCError)) return "generic";
   const reason = (error.data as { reason?: unknown } | undefined)?.reason;
   const matched = REASONS.find((known) => known === reason);
@@ -75,10 +90,8 @@ export function deletionErrorKey(error: unknown): DeletionErrorKey {
   return "generic";
 }
 
-export function isSessionFresh(
-  createdAt: Date | string | null | undefined,
-  now = Date.now(),
-): boolean {
+function isSessionFresh(createdAt: Date | string | null | undefined): boolean {
+  const now = Date.now();
   if (!createdAt) return false;
   const timestamp =
     createdAt instanceof Date
@@ -87,34 +100,16 @@ export function isSessionFresh(
   return Number.isFinite(timestamp) && now - timestamp <= FRESH_SESSION_MS;
 }
 
-export function matchesConfirmationWord(
-  typed: string,
-  expected: string,
-): boolean {
+function matchesConfirmationWord(typed: string, expected: string): boolean {
   const cleanExpected = expected.trim().toLocaleUpperCase("es-DO");
   if (!cleanExpected) return false;
   return typed.trim().toLocaleUpperCase("es-DO") === cleanExpected;
 }
 
-export async function saveDeletionReceipt(receiptId: string): Promise<void> {
-  await SecureStore.setItemAsync(DELETION_RECEIPT_KEY, receiptId);
-}
-
-export async function readDeletionReceipt(): Promise<string | null> {
-  try {
-    return await SecureStore.getItemAsync(DELETION_RECEIPT_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export async function clearDeletionReceipt(): Promise<void> {
-  try {
-    await SecureStore.deleteItemAsync(DELETION_RECEIPT_KEY);
-  } catch {
-    // expected: keychain cleanup is best effort.
-  }
-}
+const saveDeletionReceipt = (id: string) =>
+  SecureStore.setItemAsync(DELETION_RECEIPT_KEY, id);
+const clearDeletionReceipt = () =>
+  SecureStore.deleteItemAsync(DELETION_RECEIPT_KEY).catch(() => undefined);
 
 async function deleteSecureStoreKeyAndChunks(key: string): Promise<void> {
   try {
@@ -142,9 +137,7 @@ async function deleteSecureStoreKeyAndChunks(key: string): Promise<void> {
  */
 export async function clearPrivateStorage(): Promise<void> {
   await Promise.all([
-    ...PRIVATE_SECURE_STORE_KEYS.map((key) =>
-      deleteSecureStoreKeyAndChunks(key),
-    ),
+    ...PRIVATE_SECURE_STORE_KEYS.map(deleteSecureStoreKeyAndChunks),
     clearOutboxForUser(),
   ]);
 }
@@ -178,11 +171,22 @@ export function DeleteAccountScreen() {
   const confirmed = matchesConfirmationWord(confirmText, confirmWord);
   const sessionFresh = isSessionFresh(session.data?.session.createdAt);
 
+  const acceptReceipt = useCallback(
+    async (next: ActiveReceipt) => {
+      setReceipt(next);
+      await signOutLocally(queryClient);
+      await clearPrivateStorage();
+    },
+    [queryClient],
+  );
+
   // Restore an in-flight receipt if the previous request lost its acknowledgement.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const savedId = await readDeletionReceipt();
+      const savedId = await SecureStore.getItemAsync(
+        DELETION_RECEIPT_KEY,
+      ).catch(() => null);
       if (!savedId) {
         if (!cancelled) setCheckingReceipt(false);
         return;
@@ -190,9 +194,7 @@ export function DeleteAccountScreen() {
       try {
         const res = await api.me.deletionStatus({ deletionId: savedId });
         if (cancelled) return;
-        setReceipt({ deletionId: savedId, status: res.status });
-        await signOutLocally(queryClient);
-        await clearPrivateStorage();
+        await acceptReceipt({ deletionId: savedId, status: res.status });
         if (res.status === "completed") {
           await clearDeletionReceipt();
         }
@@ -207,7 +209,7 @@ export function DeleteAccountScreen() {
     return () => {
       cancelled = true;
     };
-  }, [queryClient]);
+  }, [acceptReceipt]);
 
   const statusQuery = useQuery({
     ...orpc.me.deletionStatus.queryOptions({
@@ -223,12 +225,13 @@ export function DeleteAccountScreen() {
 
   const currentStatus =
     statusQuery.data?.status ?? receipt?.status ?? "pending";
+  const completed = currentStatus === "completed";
 
   useEffect(() => {
-    if (receipt && currentStatus === "completed") {
+    if (receipt && completed) {
       void clearDeletionReceipt();
     }
-  }, [receipt, currentStatus]);
+  }, [receipt, completed]);
 
   const executeDeletion = useCallback(async () => {
     if (runningRef.current) return;
@@ -245,9 +248,7 @@ export function DeleteAccountScreen() {
       await saveDeletionReceipt(id);
       const out = await api.me.requestDeletion({ requestId: id });
       await saveDeletionReceipt(out.deletionId).catch(() => undefined); // expected: the receipt is already in memory for this session.
-      setReceipt({ deletionId: out.deletionId, status: out.status });
-      await signOutLocally(queryClient);
-      await clearPrivateStorage();
+      await acceptReceipt({ deletionId: out.deletionId, status: out.status });
       haptic("success");
     } catch (error) {
       const key = deletionErrorKey(error);
@@ -267,9 +268,7 @@ export function DeleteAccountScreen() {
           .deletionStatus({ deletionId: id })
           .catch(() => null);
         if (recovered) {
-          setReceipt({ deletionId: id, status: recovered.status });
-          await signOutLocally(queryClient);
-          await clearPrivateStorage();
+          await acceptReceipt({ deletionId: id, status: recovered.status });
           if (recovered.status === "completed") {
             await clearDeletionReceipt();
           }
@@ -282,7 +281,7 @@ export function DeleteAccountScreen() {
       runningRef.current = false;
       setSubmitting(false);
     }
-  }, [me?.userId, queryClient, session.data?.user.id]);
+  }, [acceptReceipt, me?.userId, session.data?.user.id]);
 
   // Resume deletion automatically once `/sign-in` re-verifies the same account.
   const checkReauthAndResume = useCallback(async () => {
@@ -333,139 +332,119 @@ export function DeleteAccountScreen() {
   };
 
   const errorMessage =
-    errorKey === "recent_authentication_required"
-      ? delErrors("recent_authentication_required")
-      : errorKey === "last_administrator"
-        ? delErrors("last_administrator")
-        : errorKey === "rate_limited"
-          ? delErrors("rate_limited")
-          : errorKey === "not_found"
-            ? delErrors("not_found")
-            : errorKey === "generic"
-              ? tc("errorBody")
-              : null;
+    errorKey === "generic" ? tc("errorBody") : errorKey && delErrors(errorKey);
 
   return (
     <>
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
-      {receipt ? (
+      {receipt || checkingReceipt || mePending || !signedIn ? (
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           style={{ backgroundColor: colors.grouped }}
           contentContainerStyle={styles.content}
         >
-          <View
-            style={styles.completionHeader}
-            accessible
-            accessibilityRole="summary"
-            testID="delete-account-completion"
-          >
-            <View
-              style={[
-                styles.statusIconWrap,
-                {
-                  backgroundColor:
-                    currentStatus === "completed"
-                      ? colors.successSoft
-                      : colors.accentSoft,
-                },
-              ]}
-            >
-              <Icon
-                as={currentStatus === "completed" ? CheckCircle2 : Clock}
-                size={28}
-                color={currentStatus === "completed" ? "successInk" : "accent"}
-              />
-            </View>
-            <Text variant="title2" align="center">
-              {currentStatus === "completed"
-                ? t("receiptTitleCompleted")
-                : t("receiptTitlePending")}
-            </Text>
-            <Text tone="secondary" align="center" style={styles.body}>
-              {currentStatus === "completed"
-                ? t("receiptBodyCompleted")
-                : t("receiptBodyPending")}
-            </Text>
-          </View>
+          {receipt ? (
+            <>
+              <View
+                style={styles.completionHeader}
+                accessible
+                accessibilityRole="summary"
+                testID="delete-account-completion"
+              >
+                <View
+                  style={[
+                    styles.statusIconWrap,
+                    {
+                      backgroundColor: completed
+                        ? colors.successSoft
+                        : colors.accentSoft,
+                    },
+                  ]}
+                >
+                  <Icon
+                    as={completed ? CheckCircle2 : Clock}
+                    size={28}
+                    color={completed ? "successInk" : "accent"}
+                  />
+                </View>
+                <Text variant="title2" align="center">
+                  {t(
+                    completed ? "receiptTitleCompleted" : "receiptTitlePending",
+                  )}
+                </Text>
+                <Text tone="secondary" align="center" style={styles.body}>
+                  {t(completed ? "receiptBodyCompleted" : "receiptBodyPending")}
+                </Text>
+              </View>
 
-          <Card
-            style={[styles.receiptCard, { backgroundColor: colors.groupedRow }]}
-            testID="delete-account-receipt-card"
-          >
-            <View style={styles.receiptRow}>
-              <Text variant="subhead" weight="600" tone="secondary">
-                {t("receiptLabel")}
-              </Text>
-              <Badge
-                label={
-                  currentStatus === "completed"
-                    ? t("statusCompleted")
-                    : t("statusPending")
-                }
-                tone={currentStatus === "completed" ? "success" : "neutral"}
-                icon={currentStatus === "completed" ? CheckCircle2 : Clock}
-              />
-            </View>
-            <Text
-              variant="footnote"
-              tone="secondary"
-              tabular
-              selectable
-              testID="delete-account-receipt-id"
-            >
-              {receipt.deletionId}
-            </Text>
-          </Card>
+              <Card
+                style={[
+                  styles.receiptCard,
+                  { backgroundColor: colors.groupedRow },
+                ]}
+                testID="delete-account-receipt-card"
+              >
+                <View style={styles.receiptRow}>
+                  <Text variant="subhead" weight="600" tone="secondary">
+                    {t("receiptLabel")}
+                  </Text>
+                  <Badge
+                    label={t(completed ? "statusCompleted" : "statusPending")}
+                    tone={completed ? "success" : "neutral"}
+                    icon={completed ? CheckCircle2 : Clock}
+                  />
+                </View>
+                <Text
+                  variant="footnote"
+                  tone="secondary"
+                  tabular
+                  selectable
+                  testID="delete-account-receipt-id"
+                >
+                  {receipt.deletionId}
+                </Text>
+              </Card>
 
-          <View style={styles.actions}>
-            {currentStatus !== "completed" ? (
-              <Button
-                label={t("checkStatusAction")}
-                variant="secondary"
-                size="md"
-                loading={statusQuery.isFetching}
-                onPress={() => void statusQuery.refetch()}
-                testID="delete-account-refresh-status"
-                block
-              />
-            ) : null}
-            <Button
-              label={t("backToAccountAction")}
-              variant="primary"
-              onPress={() => router.replace("/account")}
-              testID="delete-account-done"
-              block
+              <View style={styles.actions}>
+                {!completed ? (
+                  <Button
+                    label={t("checkStatusAction")}
+                    variant="secondary"
+                    size="md"
+                    loading={statusQuery.isFetching}
+                    onPress={() => void statusQuery.refetch()}
+                    testID="delete-account-refresh-status"
+                    block
+                  />
+                ) : null}
+                <Button
+                  label={t("backToAccountAction")}
+                  variant="primary"
+                  onPress={() => router.replace("/account")}
+                  testID="delete-account-done"
+                  block
+                />
+              </View>
+            </>
+          ) : checkingReceipt || mePending ? (
+            <>
+              <Skeleton height={88} rounded={radius.card} />
+              <Skeleton height={160} rounded={radius.card} />
+              <Skeleton height={160} rounded={radius.card} />
+            </>
+          ) : (
+            <EmptyState
+              icon={UserRoundX}
+              title={t("signedOutTitle")}
+              body={t("signedOutBody")}
+              action={{
+                label: ta("signIn"),
+                onPress: () => router.push("/sign-in"),
+              }}
             />
-          </View>
-        </ScrollView>
-      ) : checkingReceipt || mePending ? (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          style={{ backgroundColor: colors.grouped }}
-          contentContainerStyle={styles.content}
-        >
-          <Skeleton height={88} rounded={radius.card} />
-          <Skeleton height={160} rounded={radius.card} />
-          <Skeleton height={160} rounded={radius.card} />
-        </ScrollView>
-      ) : !signedIn ? (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          style={{ backgroundColor: colors.grouped }}
-          contentContainerStyle={styles.content}
-        >
-          <EmptyState
-            icon={UserRoundX}
-            title={t("signedOutTitle")}
-            body={t("signedOutBody")}
-            action={{
-              label: ta("signIn"),
-              onPress: () => router.push("/sign-in"),
-            }}
-          />
+          )}
         </ScrollView>
       ) : (
         <KeyboardAwareScrollView
@@ -479,40 +458,32 @@ export function DeleteAccountScreen() {
             {t("lede")}
           </Text>
 
-          <Card style={[styles.card, { backgroundColor: colors.groupedRow }]}>
-            <View style={styles.cardHeader}>
-              <Icon as={Trash2} size={18} color="danger" />
-              <Text variant="headline">{t("deletedTitle")}</Text>
-            </View>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("deletedAccount")}
-            </Text>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("deletedContributions")}
-            </Text>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("deletedDevice")}
-            </Text>
-          </Card>
-
-          <Card style={[styles.card, { backgroundColor: colors.groupedRow }]}>
-            <View style={styles.cardHeader}>
-              <Icon as={Building2} size={18} color="textSecondary" />
-              <Text variant="headline">{t("keptTitle")}</Text>
-            </View>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("keptResponses")}
-            </Text>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("keptDirectory")}
-            </Text>
-            <Text variant="subhead" tone="secondary" style={styles.body}>
-              • {t("keptAudit")}
-            </Text>
-            <Text variant="footnote" tone="tertiary" style={styles.body}>
-              {t("offlineNote")}
-            </Text>
-          </Card>
+          {DELETION_DETAILS.map(({ title, icon, color, bullets }) => (
+            <Card
+              key={title}
+              style={[styles.card, { backgroundColor: colors.groupedRow }]}
+            >
+              <View style={styles.cardHeader}>
+                <Icon as={icon} size={18} color={color} />
+                <Text variant="headline">{t(title)}</Text>
+              </View>
+              {bullets.map((bullet) => (
+                <Text
+                  key={bullet}
+                  variant="subhead"
+                  tone="secondary"
+                  style={styles.body}
+                >
+                  • {t(bullet)}
+                </Text>
+              ))}
+              {title === "keptTitle" ? (
+                <Text variant="footnote" tone="tertiary" style={styles.body}>
+                  {t("offlineNote")}
+                </Text>
+              ) : null}
+            </Card>
+          ))}
 
           {!sessionFresh ? (
             <Card

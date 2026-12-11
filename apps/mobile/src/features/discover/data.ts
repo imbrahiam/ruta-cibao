@@ -21,7 +21,7 @@ export type DiscoverPlace = {
 
 export type ShelfId = "todo" | "eat" | "shop" | "stay" | "services";
 
-export type Shelf = { id: ShelfId; places: DiscoverPlace[] };
+type Shelf = { id: ShelfId; places: DiscoverPlace[] };
 
 /** Which kinds of place fill each shelf. Kinds with nothing published add nothing. */
 const SHELF_KINDS: ReadonlyArray<readonly [ShelfId, readonly string[]]> = [
@@ -52,7 +52,7 @@ function toPlace(item: BrowsedPlace): DiscoverPlace {
 }
 
 /** One of each kind in turn, so a shelf is not ten of the same. */
-export function interleave<T>(lists: readonly (readonly T[])[]): T[] {
+function interleave<T>(lists: readonly (readonly T[])[]): T[] {
   const out: T[] = [];
   for (let index = 0; lists.some((list) => index < list.length); index++) {
     for (const list of lists) {
@@ -64,7 +64,7 @@ export function interleave<T>(lists: readonly (readonly T[])[]): T[] {
 }
 
 /** Pictures lead: a card with a photo invites a visit more than a glyph does. */
-export function picturesFirst(places: DiscoverPlace[]): DiscoverPlace[] {
+function picturesFirst(places: DiscoverPlace[]): DiscoverPlace[] {
   return [
     ...places.filter((place) => place.imageUrl),
     ...places.filter((place) => !place.imageUrl),

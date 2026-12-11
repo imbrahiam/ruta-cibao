@@ -29,7 +29,6 @@ export function FormScreen({
   sending = false,
   enabled = true,
   onSend,
-  onClose = () => router.back(),
   children,
 }: {
   title: string;
@@ -37,7 +36,6 @@ export function FormScreen({
   sending?: boolean;
   enabled?: boolean;
   onSend: () => void;
-  onClose?: () => void;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -46,11 +44,11 @@ export function FormScreen({
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={{ paddingTop: insets.top }}>
-        <SheetBar title={title} onClose={onClose} />
+        <SheetBar title={title} />
       </View>
       <KeyboardAwareScrollView
         bottomOffset={24}
-        style={styles.flex}
+        style={styles.screen}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -82,11 +80,9 @@ export function FormScreen({
 export function SentView({
   title,
   message,
-  onDone = () => router.back(),
 }: {
   title: string;
-  message?: string;
-  onDone?: () => void;
+  message: string;
 }) {
   const tc = useTranslations("common");
   const { colors } = useTheme();
@@ -140,7 +136,11 @@ export function SentView({
         </Rise>
       </View>
       <Rise order={2} style={styles.footer}>
-        <PillButton label={tc("done")} onPress={onDone} testID="sent-done" />
+        <PillButton
+          label={tc("done")}
+          onPress={() => router.back()}
+          testID="sent-done"
+        />
       </Rise>
     </View>
   );
@@ -148,7 +148,6 @@ export function SentView({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  flex: { flex: 1 },
   content: {
     gap: 14,
     paddingHorizontal: space.gutter,

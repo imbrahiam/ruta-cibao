@@ -187,7 +187,7 @@ function Zoomable({
   );
 }
 
-export type PhotoViewerProps = {
+type PhotoViewerProps = {
   /** Photo URLs, absolute or relative to the API origin. */
   urls: ReadonlyArray<string>;
   /** The photo to start on. */
@@ -201,7 +201,7 @@ export type PhotoViewerProps = {
  * past 110 pt at 1x to leave. Page dots when there is more than one; a round
  * close button in the safe area. Mount it when open; `usePhotoViewer` does.
  */
-export function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
+function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
   const t = useTranslations("common");
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();

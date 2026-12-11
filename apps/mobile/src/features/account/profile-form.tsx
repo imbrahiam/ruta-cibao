@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, ImagePlus } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActionSheetIOS,
   Alert,
@@ -119,7 +119,7 @@ export function ProfileForm({
   const tc = useTranslations("common");
   const toast = useToast();
   const queryClient = useQueryClient();
-  const id = useMemo(() => requestId(), []);
+  const [id] = useState(requestId);
   const municipalities = useQuery(orpc.municipalities.list.queryOptions());
   const [name, setName] = useState(initialName);
   const [municipality, setMunicipality] = useState<string | null>(
@@ -138,7 +138,8 @@ export function ProfileForm({
     }),
   );
 
-  const tooShort = name.trim().length < 2;
+  const displayName = name.trim();
+  const tooShort = displayName.length < 2;
   // Editing an existing profile saves only what changed, as the native app does.
   const unchanged =
     name === initialName && municipality === initialMunicipality;
@@ -149,7 +150,7 @@ export function ProfileForm({
       <Field
         label={t("name")}
         helper={t("nameHelper")}
-        error={error && name.trim().length < 2 ? t("nameError") : undefined}
+        error={error && tooShort ? t("nameError") : undefined}
         value={name}
         onChangeText={setName}
         maxLength={80}
@@ -180,9 +181,7 @@ export function ProfileForm({
           {t("municipalityHelper")}
         </Text>
       </View>
-      {error && name.trim().length >= 2 ? (
-        <Text tone="danger">{error}</Text>
-      ) : null}
+      {error && !tooShort ? <Text tone="danger">{error}</Text> : null}
       <Button
         label={tc("save")}
         loading={save.isPending}
@@ -190,13 +189,13 @@ export function ProfileForm({
         block
         testID="profile-save"
         onPress={() => {
-          if (name.trim().length < 2) {
+          if (tooShort) {
             setError(t("nameError"));
             return;
           }
           save.mutate({
             requestId: id,
-            displayName: name.trim(),
+            displayName,
             municipalityId: municipality,
           });
         }}

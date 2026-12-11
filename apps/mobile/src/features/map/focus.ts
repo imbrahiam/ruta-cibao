@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { consumeLink, usePendingLink } from "@/lib/deep-links";
 
-export type MapRequest =
+type MapRequest =
   | { kind: "place" | "route" | "traffic"; ref: string }
   | { kind: "category"; ref: string }
   | { kind: "routes" };

@@ -32,8 +32,7 @@
     "db:seed": "bun run scripts/db/seed.ts",
     "db:seed:demo": "bun run scripts/db/seed-demo.ts",
     "db:boundaries": "bun run scripts/db/import-boundaries.ts",
-    "db:roads": "bun run scripts/db/import-roads.ts",
-    "gen:native": "bun run packages/contracts/scripts/openapi.ts && biome format --write packages/contracts/generated/openapi.json && bun run packages/contracts/scripts/kotlin.ts && bun run packages/shared/scripts/native-strings.ts && bun run packages/shared/scripts/native-tokens.ts"
+    "db:roads": "bun run scripts/db/import-roads.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",

@@ -6,7 +6,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { space, useTheme, withAlpha } from "@/ui/theme";
+import { EdgeFades } from "@/ui/edge-fade";
+import { space, useTheme } from "@/ui/theme";
 
 /**
  * A row of cards that snaps card by card. Its edges fade into the page only
@@ -35,8 +36,6 @@ export function ShelfRow({
     );
   };
 
-  const solid = colors.background;
-  const clear = withAlpha(solid, 0);
   return (
     <View style={styles.frame}>
       <ScrollView
@@ -52,30 +51,7 @@ export function ShelfRow({
       >
         {children}
       </ScrollView>
-      {edges.start ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.fade,
-            styles.startFade,
-            {
-              experimental_backgroundImage: `linear-gradient(90deg, ${solid}, ${clear})`,
-            },
-          ]}
-        />
-      ) : null}
-      {edges.end ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.fade,
-            styles.endFade,
-            {
-              experimental_backgroundImage: `linear-gradient(270deg, ${solid}, ${clear})`,
-            },
-          ]}
-        />
-      ) : null}
+      <EdgeFades color={colors.background} width={space.gutter} {...edges} />
     </View>
   );
 }
@@ -87,7 +63,4 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 18,
   },
-  fade: { position: "absolute", top: 0, bottom: 0, width: space.gutter },
-  startFade: { left: 0 },
-  endFade: { right: 0 },
 });

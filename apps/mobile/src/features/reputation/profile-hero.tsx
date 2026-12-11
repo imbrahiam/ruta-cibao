@@ -8,7 +8,6 @@ import { PressableScale } from "@/ui/pressable";
 import { RankEmblem } from "@/ui/reputation";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { useReputationLabels } from "./use-reputation";
 
 const BAND = 84;
 const AVATAR = 92;
@@ -54,7 +53,6 @@ export function ProfileHero({
   const t = useTranslations("reputation");
   const ta = useTranslations("account");
   const format = useFormatter();
-  const labels = useReputationLabels();
   return (
     <View>
       <View style={[styles.band, { backgroundColor: colors.brand }]} />
@@ -69,7 +67,7 @@ export function ProfileHero({
           <View
             style={styles.emblem}
             accessible
-            accessibilityLabel={labels.rank(reputation.rank)}
+            accessibilityLabel={t(`rank.${reputation.rank}`)}
           >
             <RankEmblem rank={reputation.rank} size={32} ring />
           </View>

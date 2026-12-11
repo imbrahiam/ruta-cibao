@@ -1,5 +1,1 @@
-import { RedeemSheet } from "@/features/reputation/redeem-sheet";
-
-export default function RedeemRoute() {
-  return <RedeemSheet />;
-}
+export { RedeemSheet as default } from "@/features/reputation/redeem-sheet";

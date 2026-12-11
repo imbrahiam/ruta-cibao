@@ -92,7 +92,7 @@ export function categoryIcon(name: string | null | undefined): LucideIcon {
   return (name && CATEGORY_ICONS[name]) || MapPin;
 }
 
-export type IconProps = {
+type IconProps = {
   as: LucideIcon;
   size?: number;
   color?: keyof Palette | (string & {});

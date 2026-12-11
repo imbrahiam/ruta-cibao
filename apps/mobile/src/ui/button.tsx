@@ -10,9 +10,9 @@ import { radius, space, type, useTheme } from "./theme";
  * the thing it acts on), `tonal` a softer pine, `quiet` a plain slab,
  * `outline` a hairline, `danger` a slab with danger ink.
  */
-export type PillKind = "ink" | "tonal" | "outline" | "quiet" | "danger";
+type PillKind = "ink" | "tonal" | "outline" | "quiet" | "danger";
 
-export type PillButtonProps = {
+type PillButtonProps = {
   label: string;
   onPress?: () => void;
   kind?: PillKind;
@@ -127,21 +127,15 @@ export type ButtonVariant =
   | "destructive"
   | "inverse";
 
-export type ButtonSize = "lg" | "md" | "sm";
+type ButtonSize = "lg" | "md" | "sm";
 
-export type ButtonProps = {
-  label: string;
-  onPress?: () => void;
+type ButtonProps = Omit<
+  PillButtonProps,
+  "kind" | "compact" | "fill" | "tint"
+> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  icon?: LucideIcon;
-  loading?: boolean;
-  disabled?: boolean;
-  /** Stretches to the container width. */
   block?: boolean;
-  haptic?: Haptic;
-  accessibilityHint?: string;
-  testID?: string;
 };
 
 const KIND: Record<ButtonVariant, PillKind> = {

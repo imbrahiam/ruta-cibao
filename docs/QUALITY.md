@@ -57,7 +57,7 @@ the build on anything unmarked, so "we handled it" has to say why. The marker is
 not a waiver for logging every expected condition; it is a prompt to decide
 whether the reader should see it.
 
-The mobile app reports a crash it survived to `/api/client-errors`, which
+The Expo app reports handled client errors to `/api/client-errors`, which
 validates an 8 KB body, rate-limits it, and writes one sanitized log line with
 no identity, coordinates or screen content. A field failure therefore reaches
 the same log stream as a server failure.
@@ -172,6 +172,12 @@ here fails the quality gate.
 Administrative navigation boundary regressions live in
 `apps/web/tests/admin-navigation.test.ts`: empty municipality filters, locked and
 multi-municipality scopes, section aliases and segment-aware record navigation.
+
+## Mobile device checks
+
+The shared API guarantees are covered by the integration matrix above.
+[Mobile](MOBILE.md#maestro) documents the Maestro flows for phone sign-in
+and submitting a place with a photo.
 
 ## Running the gates
 

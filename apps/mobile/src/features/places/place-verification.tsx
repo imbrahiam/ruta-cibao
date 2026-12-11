@@ -19,7 +19,7 @@ import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space, TOUCH } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
-import { placeDetailOptions } from "./place-data";
+import { type PlaceInfo, placeDetailOptions } from "./place-data";
 import { PlaceReportForm } from "./place-report-form";
 
 type Place = Pick<
@@ -31,9 +31,16 @@ export function PlaceVerification({
   place,
   report = false,
 }: {
-  place: Place;
+  place: PlaceInfo;
   report?: boolean;
 }) {
+  if (!place?.trust || place.isMine || place.savedCopyAt) return null;
+  return (
+    <Verification place={{ ...place, trust: place.trust }} report={report} />
+  );
+}
+
+function Verification({ place, report }: { place: Place; report: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [reporting, setReporting] = useState(false);
   const t = useTranslations();

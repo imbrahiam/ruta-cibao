@@ -10,7 +10,7 @@ import {
 } from "lucide-react-native";
 import type { BadgeTone } from "@/ui/tags";
 
-export type ContributionStatus =
+type ContributionStatus =
   | "draft"
   | "pending"
   | "published"

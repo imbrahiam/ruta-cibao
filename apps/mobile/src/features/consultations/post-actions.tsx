@@ -9,7 +9,6 @@ import { useTheme } from "@/ui/theme";
 import { shareConsultation } from "./share";
 
 type PostActionsProps = {
-  id: string;
   slug: string;
   supported: boolean;
   supportCount: number;

@@ -104,9 +104,3 @@ export const authClient = createAuthClient({
     emailOTPClient(),
   ],
 });
-
-/** The `Cookie` header to send with an API request, or nothing when signed out. */
-export async function sessionHeaders(): Promise<Record<string, string>> {
-  const cookie = await authClient.getCookie();
-  return cookie ? { cookie } : {};
-}

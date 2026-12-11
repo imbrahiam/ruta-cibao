@@ -29,8 +29,19 @@ import { useToast } from "@/ui/toast";
 import { safetyErrorKey } from "./errors";
 import { refreshHiddenTargets } from "./hidden-targets";
 
-/** Report and hide-author actions for content someone else wrote. */
-function useContentActions(target: ContentTarget, onHidden?: () => void) {
+type MenuAction = {
+  id: "share" | "report" | "block";
+  label: string;
+  icon: "square.and.arrow.up" | "flag" | "person.crop.circle.badge.minus";
+  onPress: () => void;
+  destructive?: boolean;
+};
+
+function useContentActions(
+  target: ContentTarget,
+  onHidden?: () => void,
+  onShare?: () => void,
+) {
   const t = useTranslations("safety");
   const tc = useTranslations("common");
   const toast = useToast();
@@ -83,7 +94,25 @@ function useContentActions(target: ContentTarget, onHidden?: () => void) {
       ]),
     );
 
-  return { report, confirmBlock, pending: block.isPending };
+  const actions: MenuAction[] = [
+    { id: "report", label: t("report.action"), icon: "flag", onPress: report },
+    {
+      id: "block",
+      label: t("block.action"),
+      icon: "person.crop.circle.badge.minus",
+      destructive: true,
+      onPress: confirmBlock,
+    },
+  ];
+  if (onShare) {
+    actions.unshift({
+      id: "share",
+      label: tc("share"),
+      icon: "square.and.arrow.up",
+      onPress: onShare,
+    });
+  }
+  return { actions, pending: block.isPending };
 }
 
 /**
@@ -107,10 +136,8 @@ function NativeContentHeaderMenu({
   onHidden,
   onShare,
 }: Parameters<typeof ContentHeaderMenu>[0]) {
-  const t = useTranslations("safety");
-  const tc = useTranslations("common");
   const tu = useTranslations("safetyUi");
-  const { report, confirmBlock } = useContentActions(target, onHidden);
+  const { actions } = useContentActions(target, onHidden, onShare);
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Menu
@@ -118,24 +145,16 @@ function NativeContentHeaderMenu({
         accessibilityLabel={tu("menuLabel")}
         title={tu("menuLabel")}
       >
-        {onShare ? (
+        {actions.map((action) => (
           <Stack.Toolbar.MenuAction
-            icon="square.and.arrow.up"
-            onPress={onShare}
+            key={action.id}
+            icon={action.icon}
+            destructive={action.destructive}
+            onPress={action.onPress}
           >
-            {tc("share")}
+            {action.label}
           </Stack.Toolbar.MenuAction>
-        ) : null}
-        <Stack.Toolbar.MenuAction icon="flag" onPress={report}>
-          {t("report.action")}
-        </Stack.Toolbar.MenuAction>
-        <Stack.Toolbar.MenuAction
-          icon="person.crop.circle.badge.minus"
-          destructive
-          onPress={confirmBlock}
-        >
-          {t("block.action")}
-        </Stack.Toolbar.MenuAction>
+        ))}
       </Stack.Toolbar.Menu>
     </Stack.Toolbar>
   );
@@ -161,11 +180,9 @@ export function ContentMenu({
   variant?: IconButtonProps["variant"];
   size?: number;
 }) {
-  const t = useTranslations("safety");
   const tu = useTranslations("safetyUi");
-  const tc = useTranslations("common");
   const { colors, scheme } = useTheme();
-  const { report, confirmBlock, pending } = useContentActions(target, onHidden);
+  const { actions, pending } = useContentActions(target, onHidden, onShare);
   const controlSize = Math.max(size ?? 44, Platform.OS === "android" ? 48 : 44);
   if (Platform.OS === "ios") {
     return (
@@ -187,25 +204,15 @@ export function ContentMenu({
             disabled(pending),
           ]}
         >
-          {onShare ? (
+          {actions.map((action) => (
             <NativeButton
-              label={tc("share")}
-              systemImage="square.and.arrow.up"
-              onPress={onShare}
+              key={action.id}
+              label={action.label}
+              systemImage={action.icon}
+              role={action.destructive ? "destructive" : undefined}
+              onPress={action.onPress}
             />
-          ) : null}
-          <NativeButton
-            label={t("report.action")}
-            systemImage="flag"
-            onPress={report}
-          />
-          {/* biome-ignore lint/a11y/useValidAriaRole: SwiftUI ButtonRole, not a DOM ARIA role. */}
-          <NativeButton
-            label={t("block.action")}
-            systemImage="person.crop.circle.badge.minus"
-            role="destructive"
-            onPress={confirmBlock}
-          />
+          ))}
         </Menu>
       </Host>
     );
@@ -238,27 +245,20 @@ export function ContentMenu({
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
-          {onShare ? (
-            <DropdownMenuItem onClick={onShare}>
+          {actions.map((action) => (
+            <DropdownMenuItem
+              key={action.id}
+              enabled={action.id === "share" || !pending}
+              elementColors={
+                action.destructive ? { textColor: colors.danger } : undefined
+              }
+              onClick={action.onPress}
+            >
               <DropdownMenuItem.Text>
-                <ComposeText>{tc("share")}</ComposeText>
+                <ComposeText>{action.label}</ComposeText>
               </DropdownMenuItem.Text>
             </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem enabled={!pending} onClick={report}>
-            <DropdownMenuItem.Text>
-              <ComposeText>{t("report.action")}</ComposeText>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            enabled={!pending}
-            elementColors={{ textColor: colors.danger }}
-            onClick={confirmBlock}
-          >
-            <DropdownMenuItem.Text>
-              <ComposeText>{t("block.action")}</ComposeText>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
+          ))}
         </DropdownMenu.Items>
       </DropdownMenu>
     </ComposeHost>

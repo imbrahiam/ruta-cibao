@@ -36,7 +36,7 @@ import { Icon } from "./icon";
 import { Text } from "./text";
 import { radius, space, useTheme } from "./theme";
 
-export type NativePickerProps = {
+type NativePickerProps = {
   label: string;
   value: string | null;
   options: ReadonlyArray<{ value: string; label: string }>;

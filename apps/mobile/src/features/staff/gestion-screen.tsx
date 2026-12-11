@@ -122,21 +122,29 @@ export function GestionScreen() {
     const id = attempts.current.get(attemptKey) ?? requestId();
     attempts.current.set(attemptKey, id);
 
-    queryClient.setQueryData<Desk>(
-      queryKey,
-      (previous) =>
-        previous && {
+    const updateDesk = (
+      updateItems: (items: ReviewItem[]) => ReviewItem[],
+      countChange: -1 | 1,
+    ) => {
+      queryClient.setQueryData<Desk>(queryKey, (previous) => {
+        if (!previous) return;
+        const { counts } = previous;
+        const pending = counts[item.queue];
+        return {
           ...previous,
-          items: previous.items.flatMap((card) =>
-            reviewKey(card) === key ? (next ? [next] : []) : [card],
-          ),
+          items: updateItems(previous.items),
           counts: next
-            ? previous.counts
-            : {
-                ...previous.counts,
-                [item.queue]: Math.max(0, previous.counts[item.queue] - 1),
-              },
-        },
+            ? counts
+            : { ...counts, [item.queue]: Math.max(0, pending + countChange) },
+        };
+      });
+    };
+    updateDesk(
+      (items) =>
+        items.flatMap((card) =>
+          reviewKey(card) === key ? (next ? [next] : []) : [card],
+        ),
+      -1,
     );
 
     try {
@@ -151,22 +159,13 @@ export function GestionScreen() {
         current.counts[item.queue] > 0 &&
         !current.items.some((card) => card.queue === item.queue);
     } catch (error) {
-      queryClient.setQueryData<Desk>(
-        queryKey,
-        (previous) =>
-          previous && {
-            ...previous,
-            items: sortNewest([
-              ...previous.items.filter((card) => reviewKey(card) !== key),
-              item,
-            ]),
-            counts: next
-              ? previous.counts
-              : {
-                  ...previous.counts,
-                  [item.queue]: previous.counts[item.queue] + 1,
-                },
-          },
+      updateDesk(
+        (items) =>
+          sortNewest([
+            ...items.filter((card) => reviewKey(card) !== key),
+            item,
+          ]),
+        1,
       );
       if (!(error instanceof StepUpDismissed)) {
         const offline = isNetworkError(error);

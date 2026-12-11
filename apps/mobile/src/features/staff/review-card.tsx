@@ -87,7 +87,7 @@ export function ReviewCard({
 
   return (
     <Card padded={false} style={styles.card}>
-      <View style={styles.copy}>
+      <View style={styles.details}>
         <View style={styles.metadata}>
           <Facts
             facts={[
@@ -127,7 +127,7 @@ export function ReviewCard({
           ))}
         </ScrollView>
       ) : null}
-      <View style={styles.footer}>
+      <View style={styles.details}>
         <Facts facts={[townFact(item.municipalityName)]} />
         <View style={styles.actions}>
           {reviewActions(item).map((action) => (
@@ -172,7 +172,7 @@ export function ReviewSkeleton() {
 const styles = StyleSheet.create({
   card: { paddingVertical: space.md, gap: space.sm, overflow: "hidden" },
   skeleton: { gap: space.sm },
-  copy: { paddingHorizontal: space.md, gap: space.xs },
+  details: { paddingHorizontal: space.md, gap: space.xs },
   metadata: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -182,7 +182,6 @@ const styles = StyleSheet.create({
   },
   photos: { paddingHorizontal: space.md, gap: space.sm },
   photo: { width: 168, height: 132 },
-  footer: { paddingHorizontal: space.md, gap: space.xs },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -8,20 +8,11 @@ import {
 import { MAP_PROVIDER } from "@/lib/config";
 import { mapPalettes, type Scheme } from "@/ui/theme";
 
-/**
- * Everything a `MapView` needs to draw the basemap, for every map in the app.
- *
- * Google Maps is the basemap, styled from `mapPalettes`. Apple Maps is the
- * iOS alternative (`EXPO_PUBLIC_MAP_PROVIDER=apple`) for a build whose Google
- * key cannot serve tiles: MapKit takes no style JSON, so it gets its muted
- * variant with the scheme's appearance and no points of interest. Android has
- * only Google.
- */
-/** Whether this build draws its maps with Google (else Apple Maps on iOS). */
 export function usesGoogleMaps(): boolean {
   return !(MAP_PROVIDER === "apple" && Platform.OS === "ios");
 }
 
+/** MapKit uses its muted system style in place of the Google style JSON. */
 export function basemapProps(scheme: Scheme): Partial<MapViewProps> {
   if (!usesGoogleMaps()) {
     return {
@@ -33,35 +24,30 @@ export function basemapProps(scheme: Scheme): Partial<MapViewProps> {
   }
   return {
     provider: PROVIDER_GOOGLE,
-    // Built per call from the live `mapPalettes`, so a theme switch restyles it.
     customMapStyle: cachedStyle(scheme),
     mapType: "standard",
   };
 }
 
-/*
- * Google's own points of interest and transit are switched off: the places on
- * this map are the ones the province curates, drawn by the app on top, and two
- * competing sets of pins would contradict each other. Roads stay legible
- * because reporting traffic and finding a street are what the map is for.
- */
+function paint(color: string, selector: Omit<MapStyleElement, "stylers">) {
+  return { ...selector, stylers: [{ color }] };
+}
+
 function styleFor(scheme: Scheme): MapStyleElement[] {
   const m = mapPalettes[scheme];
   return [
-    { elementType: "geometry", stylers: [{ color: m.ground }] },
+    paint(m.ground, { elementType: "geometry" }),
     { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-    { elementType: "labels.text.fill", stylers: [{ color: m.label }] },
-    { elementType: "labels.text.stroke", stylers: [{ color: m.labelHalo }] },
-    {
+    paint(m.label, { elementType: "labels.text.fill" }),
+    paint(m.labelHalo, { elementType: "labels.text.stroke" }),
+    paint(m.adminLine, {
       featureType: "administrative",
       elementType: "geometry.stroke",
-      stylers: [{ color: m.adminLine }],
-    },
-    {
+    }),
+    paint(m.labelStrong, {
       featureType: "administrative.locality",
       elementType: "labels.text.fill",
-      stylers: [{ color: m.labelStrong }],
-    },
+    }),
     {
       featureType: "administrative.land_parcel",
       stylers: [{ visibility: "off" }],
@@ -73,41 +59,19 @@ function styleFor(scheme: Scheme): MapStyleElement[] {
       stylers: [{ visibility: "on" }, { color: m.park }],
     },
     { featureType: "transit", stylers: [{ visibility: "off" }] },
-    {
-      featureType: "road",
-      elementType: "geometry",
-      stylers: [{ color: m.road }],
-    },
-    {
-      featureType: "road",
-      elementType: "geometry.stroke",
-      stylers: [{ color: m.roadEdge }],
-    },
-    {
-      featureType: "road.highway",
-      elementType: "geometry",
-      stylers: [{ color: m.highway }],
-    },
-    {
+    paint(m.road, { featureType: "road", elementType: "geometry" }),
+    paint(m.roadEdge, { featureType: "road", elementType: "geometry.stroke" }),
+    paint(m.highway, { featureType: "road.highway" }),
+    paint(m.label, {
       featureType: "road.arterial",
       elementType: "labels.text.fill",
-      stylers: [{ color: m.label }],
-    },
-    {
-      featureType: "road.local",
-      elementType: "labels.text.fill",
-      stylers: [{ color: m.labelMuted }],
-    },
-    {
-      featureType: "water",
-      elementType: "geometry",
-      stylers: [{ color: m.water }],
-    },
-    {
+    }),
+    paint(m.labelMuted, { featureType: "road.local" }),
+    paint(m.water, { featureType: "water", elementType: "geometry" }),
+    paint(m.waterLabel, {
       featureType: "water",
       elementType: "labels.text.fill",
-      stylers: [{ color: m.waterLabel }],
-    },
+    }),
   ];
 }
 

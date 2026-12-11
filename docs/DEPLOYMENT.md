@@ -9,7 +9,7 @@ one.
 Companion documents:
 
 - `docs/OPERATIONS.md` — what to do when something breaks.
-- `docs/NATIVE.md` — the native iOS and Android apps.
+- `docs/MOBILE.md` — Expo builds for iOS and Android.
 - `docs/ARCHITECTURE.md` — how the system is put together, for developers.
 
 ---
@@ -57,9 +57,10 @@ real service. Differences from section 6:
 checkout in a one-off container with `NODE_ENV=development` against the demo database. Its road
 reports expire like real ones: run it again shortly before a presentation.
 
-The demo phones run the native apps (`docs/NATIVE.md`) built against
-`https://demo.rutacibao.app`: the Android workflow with `target: demo` publishes
-`ruta-cibao-demo.apk`, and the iPhone app is built with `RUTA_API_ORIGIN=https://demo.rutacibao.app`.
+Demo builds of the Expo app use `https://demo.rutacibao.app`. Select the
+Android workflow's **demo** target to publish `ruta-cibao-demo.apk`. For iOS,
+use the EAS `demo` profile. See [Mobile](MOBILE.md) for signing and install
+details.
 
 What the code already guarantees, so you do not have to:
 
@@ -102,7 +103,7 @@ What the code already guarantees, so you do not have to:
 Seven containers, defined in `infra/docker-compose.yml`: `caddy`, `app`,
 `worker`, `postgres`, `storage`, a one-shot `storage-init`, and a one-shot
 `migrate`. They run on one server. The phone app is built separately and is not
-served by this stack; see `docs/NATIVE.md`.
+served by this stack; see `docs/MOBILE.md`.
 
 **The worker is not optional.** Without it, weekly reports are never produced,
 traffic reports never expire, and account deletions and notification deliveries
@@ -139,9 +140,8 @@ These are hard to change later. Decide them before you install anything.
      up yourself and it needs its own subdomain (`storage.<domain>`).
 3. **The phone map.** The app draws its map with Google Maps or, on iOS only,
    Apple Maps.
-   - **Google (default, recommended for Android):** one key, billing enabled,
-     restricted to the app bundle identifiers. No server key is needed for the
-     map itself.
+   - **Google (default and required on Android):** use a Maps SDK key for each
+     platform build with billing enabled and application restrictions.
    - **Apple Maps on iOS:** no key and no bill, but it is iOS-only, so an
      Android build still needs Google.
 
@@ -158,12 +158,12 @@ platform.
 | **Resend** | Sign-in links and notifications by email | **Yes** |
 | Object storage provider | Photos (option A only) | Option A |
 | Google Cloud | Maps SDK key for the phone app | Yes for Android |
-| Google Play Console | Android app listing (`docs/NATIVE.md`) | Optional |
-| Apple Developer Program | iOS app listing (`docs/NATIVE.md`) | Optional |
+| Google Play Console | Android app listing (`docs/MOBILE.md`) | Optional |
+| Apple Developer Program | iOS app listing (`docs/MOBILE.md`) | Optional |
 
 Google Routes and Places are optional server features. Without
-`GOOGLE_MAPS_SERVER_API_KEY`, in-app directions and Google photo fallback are
-unavailable; the rest of the app still works.
+`GOOGLE_MAPS_SERVER_API_KEY`, the server cannot compute routes or fetch Google
+place photos. The Expo app can still hand off directions to a maps app.
 
 ### 2.4 DNS records
 
@@ -354,10 +354,10 @@ JOBS_ENABLED=1
 ```
 
 Leave `GOOGLE_MAPS_SERVER_API_KEY` and `IMGPROXY_*` empty unless you have set
-those services up. `DEV_ORIGINS` is for development only. The native apps'
-build settings live in their projects (`docs/NATIVE.md`), not on this server.
+those services up. `DEV_ORIGINS` is for development only. Expo build
+configuration is documented in [Mobile](MOBILE.md).
 
-`NEXT_PUBLIC_*` values are built into the app. **Changing one requires a
+`NEXT_PUBLIC_*` values are built into the web app. **Changing one requires a
 rebuild** (`rc up -d --build`). For every other value, a restart is enough.
 
 ## 7. First start
@@ -459,9 +459,10 @@ authority.
 
 ### 9.2 Third-party restrictions
 
-- Google Maps mobile key: restrict it to the Android package
-  `do.rutacibao.app` and the iOS bundle id `do.rutacibao.app`, and enable only
-  the Maps SDKs. Set a monthly budget alert.
+- Google Maps mobile keys: restrict each to its Maps SDK and app identity.
+  Use the Android package and signing certificate fingerprint for Android,
+  and the bundle ID for iOS. See [Mobile](MOBILE.md#variants) for the app IDs.
+  Set a monthly budget alert.
 - Google server key (if used): restrict it to Routes API and Places API (New)
   and to the server's outbound IPs. Never ship it in the app.
 - Twilio: set a spending limit, and enable geographic permissions only for the

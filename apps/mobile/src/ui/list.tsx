@@ -156,7 +156,7 @@ export function RowGroup({ children }: { children: ReactNode }) {
   );
 }
 
-export type ListSectionProps = {
+type ListSectionProps = {
   title?: string;
   footer?: string;
   children: ReactNode;

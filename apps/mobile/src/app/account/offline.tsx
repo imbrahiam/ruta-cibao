@@ -24,10 +24,7 @@ import {
   type OutboxProcedure,
   useOutbox,
 } from "@/features/offline/outbox";
-import {
-  type OfflineValidationErrorCode,
-  useOfflineStatus,
-} from "@/features/offline/store";
+import { useOfflineStatus } from "@/features/offline/store";
 import { api } from "@/lib/api";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
@@ -54,6 +51,14 @@ const PROCEDURE_KEY: Record<
   "routes.submit": "routes_submit",
 };
 
+const BLOCKED_REASONS = [
+  "stale_report",
+  "duplicate",
+  "municipality_mismatch",
+  "outside_province",
+  "invalid_street",
+] as const;
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -76,9 +81,7 @@ export default function OfflineScreen() {
   const outbox = useOutbox();
 
   const [checkingNetwork, setCheckingNetwork] = useState(false);
-  const [localError, setLocalError] = useState<
-    OfflineValidationErrorCode | "offline" | null
-  >(null);
+  const [localError, setLocalError] = useState<"offline" | null>(null);
 
   const runDownload = async () => {
     setLocalError(null);
@@ -107,13 +110,9 @@ export default function OfflineScreen() {
         net.type === Network.NetworkStateType.ETHERNET;
 
       if (!isUnmetered) {
-        let estimatedBytes = offline.snapshot?.sizeBytes ?? 3_100_000;
-        try {
-          const manifest = await api.offline.manifest();
-          estimatedBytes = manifest.snapshotBytes;
-        } catch {
-          // expected: a failed manifest preflight keeps the fallback estimate.
-        }
+        const manifest = await api.offline.manifest().catch(() => null);
+        const estimatedBytes =
+          manifest?.snapshotBytes ?? offline.snapshot?.sizeBytes ?? 3_100_000;
         Alert.alert(
           t("meteredTitle"),
           t("meteredBody", { size: formatBytes(estimatedBytes) }),
@@ -363,20 +362,11 @@ function OutboxRowItem({
   const t = useTranslations("offline");
   const procedureLabel = t(`outboxProcedure.${PROCEDURE_KEY[item.procedure]}`);
 
-  const errorExplanation = item.blocked
-    ? item.errorReason === "stale_report"
-      ? t("outboxErrors.stale_report")
-      : item.errorReason === "duplicate"
-        ? t("outboxErrors.duplicate")
-        : item.errorReason === "municipality_mismatch"
-          ? t("outboxErrors.municipality_mismatch")
-          : item.errorReason === "outside_province"
-            ? t("outboxErrors.outside_province")
-            : item.errorReason === "invalid_street"
-              ? t("outboxErrors.invalid_street")
-              : t("outboxErrors.generic")
+  const reason = item.blocked
+    ? (BLOCKED_REASONS.find((reason) => reason === item.errorReason) ??
+      "generic")
     : item.errorReason === "unauthenticated"
-      ? t("outboxErrors.unauthenticated")
+      ? item.errorReason
       : null;
 
   return (
@@ -399,9 +389,9 @@ function OutboxRowItem({
         />
       </View>
 
-      {errorExplanation ? (
+      {reason ? (
         <Text variant="footnote" tone="danger">
-          {errorExplanation}
+          {t(`outboxErrors.${reason}`)}
         </Text>
       ) : null}
 

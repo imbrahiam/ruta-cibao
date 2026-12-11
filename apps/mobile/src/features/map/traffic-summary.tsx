@@ -5,20 +5,18 @@ import {
   CircleCheck,
   Clock,
   Ruler,
-  Share2,
   ShieldCheck,
   ThumbsDown,
   ThumbsUp,
   UserRound,
 } from "lucide-react-native";
 import { useRef } from "react";
-import { Share, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
-import { shareUrl } from "@/lib/share";
 import { Button } from "@/ui/button";
 import { Facts, timeFact, townFact } from "@/ui/facts";
 import { haptic } from "@/ui/pressable";
@@ -30,6 +28,7 @@ import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { TrafficReport } from "./data";
 import { TrafficBadge, trafficSignKind } from "./traffic-signs";
+import { useShareTarget } from "./use-share-target";
 
 type Verdict = NonNullable<TrafficReport["myVerdict"]>;
 
@@ -65,6 +64,7 @@ export function TrafficSummary({
   const t = useTranslations();
   const format = useFormatter();
   const ago = useAgo();
+  const shareTarget = useShareTarget();
   const toast = useToast();
   const client = useQueryClient();
   const asMember = useMemberAction();
@@ -267,16 +267,10 @@ export function TrafficSummary({
       />
       <View style={styles.tools}>
         <IconButton
-          icon={Share2}
-          label={t("common.share")}
-          onPress={() => {
-            void Share.share({
-              title: report.categoryName,
-              message: `${report.categoryName}\n${shareUrl({ kind: "traffic", ref: report.id })}`,
-            }).catch(() =>
-              toast.show({ title: t("common.errorTitle"), tone: "error" }),
-            );
-          }}
+          {...shareTarget(report.categoryName, {
+            kind: "traffic",
+            ref: report.id,
+          })}
         />
         {report.isMine ? null : (
           <ContentMenu

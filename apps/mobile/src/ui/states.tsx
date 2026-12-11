@@ -8,7 +8,7 @@ import { Icon } from "./icon";
 import { Text } from "./text";
 import { radius, space, useTheme } from "./theme";
 
-export type StateViewProps = {
+type StateViewProps = {
   /** The state's thin glyph. Without one the brand mark stands in. */
   icon?: LucideIcon;
   title: string;
@@ -103,7 +103,7 @@ export function ErrorStateView({
   );
 }
 
-export type SkeletonProps = {
+type SkeletonProps = {
   width?: DimensionValue;
   height?: number;
   rounded?: number;

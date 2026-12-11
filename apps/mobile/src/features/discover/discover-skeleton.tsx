@@ -8,6 +8,15 @@ import { ROUTE_CARD } from "./route-card";
 import { SectionTitle } from "./section-title";
 
 const SLOTS = ["a", "b", "c", "d", "e", "f"] as const;
+const CARDS = [
+  {
+    title: "routes",
+    subtitle: "routesBody",
+    size: ROUTE_CARD,
+    lines: [164, 142, 96],
+  },
+  { title: "todo", size: PLACE_CARD, lines: [160, 94, 82] },
+] as const;
 
 /** What the feed looks like while it loads: tiles, two route cards, two place cards. */
 export function DiscoverSkeleton() {
@@ -15,6 +24,7 @@ export function DiscoverSkeleton() {
   const { colors } = useTheme();
   const bar = (width: number, height: number) => (
     <View
+      key={width}
       style={{
         width,
         height,
@@ -33,7 +43,7 @@ export function DiscoverSkeleton() {
       <View style={styles.section}>
         <SectionTitle title={t("categories")} />
         <View style={styles.row}>
-          {SLOTS.slice(0, 6).map((slot) => (
+          {SLOTS.map((slot) => (
             <View key={slot} style={styles.tile}>
               <Skeleton
                 width={CATEGORY_TILE.badge}
@@ -45,44 +55,30 @@ export function DiscoverSkeleton() {
           ))}
         </View>
       </View>
-      <View style={styles.section}>
-        <SectionTitle title={t("routes")} subtitle={t("routesBody")} />
-        <View style={styles.row}>
-          {SLOTS.slice(0, 2).map((slot) => (
-            <View key={slot} style={styles.slab}>
-              <Skeleton
-                width={ROUTE_CARD.width}
-                height={ROUTE_CARD.height}
-                rounded={ROUTE_CARD.radius}
-              />
-              <View style={styles.overlay}>
-                {bar(164, 13)}
-                {bar(142, 10)}
-                {bar(96, 10)}
+      {CARDS.map((card) => (
+        <View key={card.title} style={styles.section}>
+          <SectionTitle
+            title={t(card.title)}
+            subtitle={"subtitle" in card ? t(card.subtitle) : undefined}
+          />
+          <View style={styles.row}>
+            {SLOTS.slice(0, 2).map((slot) => (
+              <View key={slot} style={styles.slab}>
+                <Skeleton
+                  width={card.size.width}
+                  height={card.size.height}
+                  rounded={card.size.radius}
+                />
+                <View style={styles.overlay}>
+                  {card.lines.map((width, index) =>
+                    bar(width, index === 0 ? 13 : 10),
+                  )}
+                </View>
               </View>
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
-      </View>
-      <View style={styles.section}>
-        <SectionTitle title={t("todo")} />
-        <View style={styles.row}>
-          {SLOTS.slice(0, 2).map((slot) => (
-            <View key={slot} style={styles.slab}>
-              <Skeleton
-                width={PLACE_CARD.width}
-                height={PLACE_CARD.height}
-                rounded={PLACE_CARD.radius}
-              />
-              <View style={styles.overlay}>
-                {bar(160, 13)}
-                {bar(94, 10)}
-                {bar(82, 10)}
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
+      ))}
     </ScrollView>
   );
 }

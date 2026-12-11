@@ -1,41 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, Footprints, Share2 } from "lucide-react-native";
+import { ChevronLeft, Footprints } from "lucide-react-native";
 import { useRef } from "react";
 import {
   ScrollView,
-  Share,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import MapView, { Polyline } from "react-native-maps";
+import MapView from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { basemapProps } from "@/features/map/basemap";
 import { routeDetailOptions, usePlaceCollection } from "@/features/map/data";
-import { ExternalDirectionsButton } from "@/features/map/external-directions";
 import { focusOnMap } from "@/features/map/focus";
 import { lineCoordinates, regionAt } from "@/features/map/geometry";
-import { StopMapPin } from "@/features/map/markers";
-import {
-  RouteFacts,
-  RouteNotes,
-  RouteServices,
-  StopHeading,
-  StopTimeline,
-  useTrailStops,
-} from "@/features/map/route-panel";
-import { ViewMarker } from "@/features/map/view-marker";
+import { RouteMapOverlay } from "@/features/map/markers";
+import { RouteContent, useTrailStops } from "@/features/map/route-panel";
+import { useShareTarget } from "@/features/map/use-share-target";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { ContentMenu } from "@/features/safety/content-menu";
-import { shareUrl } from "@/lib/share";
-import { Facts, townFact } from "@/ui/facts";
 import { EmptyState, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { PIN_TONES, radius, space, useTheme } from "@/ui/theme";
-import { useToast } from "@/ui/toast";
+import { radius, space, useTheme } from "@/ui/theme";
 
 const MAP_HEIGHT = 260;
 const NO_PLACES = [] as const;
@@ -43,7 +31,7 @@ const NO_PLACES = [] as const;
 export default function RouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useTranslations();
-  const toast = useToast();
+  const shareTarget = useShareTarget();
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -77,16 +65,7 @@ export default function RouteScreen() {
         {route?.status === "published" ? (
           <>
             <IconButton
-              icon={Share2}
-              label={t("common.share")}
-              onPress={() => {
-                void Share.share({
-                  title: route.name,
-                  message: `${route.name}\n${shareUrl({ kind: "route", ref: route.id })}`,
-                }).catch(() =>
-                  toast.show({ title: t("common.errorTitle"), tone: "error" }),
-                );
-              }}
+              {...shareTarget(route.name, { kind: "route", ref: route.id })}
             />
             <ContentMenu
               target={{ kind: "route", ref: route.id }}
@@ -147,59 +126,15 @@ export default function RouteScreen() {
                 })
               }
             >
-              <Polyline
-                coordinates={lineCoordinates(route.path)}
-                strokeColor={PIN_TONES.trail}
-                strokeWidth={5}
-                lineCap="round"
-                lineJoin="round"
+              <RouteMapOverlay
+                path={route.path}
+                stops={stops}
+                onPlace={onPlace}
               />
-              {stops.map((stop, index) => (
-                <ViewMarker
-                  key={stop.id}
-                  coordinate={{ latitude: stop.lat, longitude: stop.lng }}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  tappable={stop.kind === "place"}
-                  accessibilityLabel={
-                    stop.name ??
-                    t(stop.kind === "start" ? "routes.start" : "routes.end")
-                  }
-                  onPress={() => {
-                    if (stop.kind === "place" && stop.placeId)
-                      onPlace(stop.placeId);
-                  }}
-                >
-                  <StopMapPin stop={stop} index={index} />
-                </ViewMarker>
-              ))}
             </MapView>
           </View>
           <SavedCopyNotice date={route.savedCopyAt} />
-          <View style={styles.name}>
-            <Text variant="title1" accessibilityRole="header">
-              {route.name}
-            </Text>
-            <Facts
-              facts={[
-                { text: route.categoryName },
-                townFact(route.municipalityName),
-              ]}
-            />
-          </View>
-          <RouteFacts route={route} />
-          <ExternalDirectionsButton
-            point={start}
-            name={route.name}
-            label={t("routes.toStart")}
-          />
-          {stops.length ? (
-            <View style={styles.name}>
-              <StopHeading count={stops.length - 2} />
-              <StopTimeline stops={stops} onPlace={onPlace} />
-            </View>
-          ) : null}
-          <RouteServices route={route} />
-          <RouteNotes route={route} />
+          <RouteContent route={route} stops={stops} onPlace={onPlace} />
         </ScrollView>
       )}
     </View>
@@ -219,5 +154,4 @@ const styles = StyleSheet.create({
   empty: { flex: 1, justifyContent: "center" },
   content: { paddingHorizontal: space.md, gap: space.md },
   map: { height: MAP_HEIGHT, borderRadius: radius.card, overflow: "hidden" },
-  name: { gap: space.sm },
 });

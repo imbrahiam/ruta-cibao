@@ -15,29 +15,22 @@ import { RankEmblem } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import {
-  RANK_TINT,
-  rankIndex,
-  rankProgress,
-  useReputationLabels,
-} from "./use-reputation";
+import { RANK_TINT, rankIndex, rankProgress } from "./use-reputation";
 
-/**
- * The four ranks as a ladder: each one's emblem in its own colour once
- * reached, and the points it starts at. Used by the rank card and the rank
- * sheet's header.
- */
-export function RankLadder({ reputation }: { reputation: ReputationOutput }) {
+function RankLadder({
+  reputation,
+  index,
+}: {
+  reputation: ReputationOutput;
+  index: number;
+}) {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const labels = useReputationLabels();
-  const index = rankIndex(reputation);
   const count = reputation.ranks.length;
   const edge = `${50 / count}%` as const;
   const walked = count > 1 ? (index / (count - 1)) * 100 : 0;
   return (
     <View>
-      {/* The rail between stops, behind the emblems: walked in ink, still to walk in grey. */}
       <View
         style={[
           styles.rail,
@@ -59,7 +52,7 @@ export function RankLadder({ reputation }: { reputation: ReputationOutput }) {
             key={step.id}
             style={styles.stop}
             accessible
-            accessibilityLabel={`${labels.rank(step.id)}, ${t("rangeFrom", { min: step.min })}`}
+            accessibilityLabel={`${t(`rank.${step.id}`)}, ${t("rangeFrom", { min: step.min })}`}
           >
             <View style={styles.emblemSlot}>
               <RankEmblem
@@ -75,7 +68,7 @@ export function RankLadder({ reputation }: { reputation: ReputationOutput }) {
               tone={i === index ? "primary" : "secondary"}
               numberOfLines={1}
             >
-              {labels.rank(step.id)}
+              {t(`rank.${step.id}`)}
             </Text>
             <Text variant="callout" tone="tertiary" tabular numberOfLines={1}>
               {t("rangeFrom", { min: step.min })}
@@ -87,10 +80,6 @@ export function RankLadder({ reputation }: { reputation: ReputationOutput }) {
   );
 }
 
-/**
- * Where you stand: your rank with its emblem and its line, your points as the
- * one big number, the way to the next rank, and the ladder.
- */
 export function RankCard({
   reputation,
   onKnowMore,
@@ -100,14 +89,14 @@ export function RankCard({
 }) {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const labels = useReputationLabels();
   const reduced = useReducedMotion();
   const tint = RANK_TINT[reputation.rank];
   const next = reputation.next;
-  const step = reputation.ranks[rankIndex(reputation)];
+  const index = rankIndex(reputation);
+  const step = reputation.ranks[index];
 
-  const progress = useSharedValue(reduced ? rankProgress(reputation) : 0);
   const target = rankProgress(reputation);
+  const progress = useSharedValue(reduced ? target : 0);
   useEffect(() => {
     progress.value = reduced
       ? target
@@ -123,7 +112,7 @@ export function RankCard({
       ? t("progressTo", {
           current: reputation.points - step.min,
           target: step.max - step.min,
-          rank: labels.rank(next.id),
+          rank: t(`rank.${next.id}`),
         })
       : t("progressTop");
 
@@ -133,10 +122,10 @@ export function RankCard({
         <RankEmblem rank={reputation.rank} size={44} />
         <View style={styles.headText}>
           <Text variant="title">
-            {t("youAre", { rank: labels.rank(reputation.rank) })}
+            {t("youAre", { rank: t(`rank.${reputation.rank}`) })}
           </Text>
           <Text variant="callout" tone="secondary">
-            {labels.rankLine(reputation.rank)}
+            {t(`rankLine.${reputation.rank}`)}
           </Text>
         </View>
       </View>
@@ -159,7 +148,7 @@ export function RankCard({
             >
               {t("toNext", {
                 points: next.pointsToGo,
-                rank: labels.rank(next.id),
+                rank: t(`rank.${next.id}`),
               })}
             </Text>
           </View>
@@ -181,7 +170,7 @@ export function RankCard({
         </Text>
       </View>
 
-      <RankLadder reputation={reputation} />
+      <RankLadder reputation={reputation} index={index} />
 
       <PillButton
         label={t("knowMore")}

@@ -22,10 +22,7 @@ import { useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
 import { signOutLocally, useMe } from "@/features/auth/session";
 import { useOfflineStatus } from "@/features/offline/store";
-import {
-  useReputation,
-  useReputationLabels,
-} from "@/features/reputation/use-reputation";
+import { useReputation } from "@/features/reputation/use-reputation";
 import { useStaffPending } from "@/features/staff/gestion-data";
 import { useStaffRole } from "@/features/staff/step-up";
 import { orpc } from "@/lib/api";
@@ -58,7 +55,6 @@ export default function AccountScreen() {
   const { me, signedIn, isPending } = useMe();
   const staffRole = useStaffRole();
   const town = useHomeTownName();
-  const labels = useReputationLabels();
   const reputation = useReputation();
   const saved = useQuery({
     ...orpc.places.saved.queryOptions(),
@@ -136,7 +132,7 @@ export default function AccountScreen() {
             {reputation.data ? (
               <View style={styles.facts}>
                 <Text variant="callout" weight="600" tone="accent">
-                  {labels.rank(reputation.data.rank)}
+                  {tr(`rank.${reputation.data.rank}`)}
                 </Text>
                 <View style={styles.fact}>
                   <Icon as={Star} size={14} color="accent" />

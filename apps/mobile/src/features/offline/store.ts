@@ -3,14 +3,13 @@ import {
   type OfflineBoundaries,
   type OfflineCategory,
   type OfflinePlace,
-  type OfflineRoad,
   offlineBoundariesSchema,
   offlineBoundsSchema,
   offlineCategorySchema,
   offlinePlaceSchema,
-  offlineRoadSchema,
   routeOutput,
 } from "@ruta/contracts";
+import { OFFLINE_PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Network from "expo-network";
 import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
@@ -19,24 +18,22 @@ import { API_ORIGIN } from "@/lib/config";
 import { getOfflineDb, withOfflineWrite } from "./db";
 import {
   type DownloadProgress,
-  type DownloadStage,
   fetchAndValidateOfflineSnapshot,
   OfflineValidationError,
   type OfflineValidationErrorCode,
-  validateOfflineSnapshotBytes,
 } from "./validate";
 
-export { sha256Hex } from "./sha256";
-export {
-  type DownloadProgress,
-  type DownloadStage,
-  fetchAndValidateOfflineSnapshot,
-  OfflineValidationError,
-  type OfflineValidationErrorCode,
-  validateOfflineSnapshotBytes,
-};
+export type { OfflineValidationErrorCode } from "./validate";
 
-export type OfflineSnapshotMeta = {
+const CLEAR_SNAPSHOT = `
+  DELETE FROM offline_fts;
+  DELETE FROM offline_places;
+  DELETE FROM offline_routes;
+  DELETE FROM offline_roads;
+  DELETE FROM offline_meta;
+`;
+
+type OfflineSnapshotMeta = {
   version: string;
   generatedAt: string;
   downloadedAt: string;
@@ -97,9 +94,7 @@ function rowToMeta(row: MetaRow): OfflineSnapshotMeta {
     downloadedAt: row.downloaded_at,
     sha256: row.sha256,
     sizeBytes: row.size_bytes,
-    bounds: parsedBounds.success
-      ? parsedBounds.data
-      : [-71.54, 19.15, -71.05, 19.59],
+    bounds: parsedBounds.success ? parsedBounds.data : OFFLINE_PROVINCE_BOUNDS,
     placeCount: row.place_count,
     routeCount: row.route_count,
     roadCount: row.road_count,
@@ -135,17 +130,10 @@ function ensureInitialized(): Promise<OfflineSnapshotMeta | null> {
  * Any failure before or during the transaction leaves the previous valid
  * snapshot untouched.
  */
-export function downloadOfflineSnapshot(options?: {
-  origin?: string;
-  onProgress?: (progress: DownloadProgress) => void;
-}): Promise<OfflineSnapshotMeta> {
+function downloadOfflineSnapshot(): Promise<OfflineSnapshotMeta> {
   if (activeDownload) return activeDownload;
 
-  const origin = options?.origin ?? API_ORIGIN;
-  const reportProgress = (progress: DownloadProgress) => {
-    setState({ progress });
-    options?.onProgress?.(progress);
-  };
+  const reportProgress = (progress: DownloadProgress) => setState({ progress });
 
   setState({
     downloading: true,
@@ -155,10 +143,10 @@ export function downloadOfflineSnapshot(options?: {
 
   activeDownload = (async () => {
     try {
-      const { manifest, snapshot } = await fetchAndValidateOfflineSnapshot({
-        origin,
-        onProgress: reportProgress,
-      });
+      const { manifest, snapshot } = await fetchAndValidateOfflineSnapshot(
+        API_ORIGIN,
+        reportProgress,
+      );
 
       reportProgress({
         stage: "indexing",
@@ -171,13 +159,7 @@ export function downloadOfflineSnapshot(options?: {
 
       await withOfflineWrite(async (db) => {
         await db.withTransactionAsync(async () => {
-          await db.execAsync(`
-            DELETE FROM offline_fts;
-            DELETE FROM offline_places;
-            DELETE FROM offline_routes;
-            DELETE FROM offline_roads;
-            DELETE FROM offline_meta;
-          `);
+          await db.execAsync(CLEAR_SNAPSHOT);
 
           const insertPlace = await db.prepareAsync(
             `INSERT INTO offline_places (
@@ -355,16 +337,10 @@ export function downloadOfflineSnapshot(options?: {
  * Removes the downloaded public snapshot and FTS5 index from SQLite while
  * preserving any queued outbox contributions.
  */
-export async function removeOfflineSnapshot(): Promise<void> {
+async function removeOfflineSnapshot(): Promise<void> {
   await withOfflineWrite(async (db) => {
     await db.withTransactionAsync(async () => {
-      await db.execAsync(`
-        DELETE FROM offline_fts;
-        DELETE FROM offline_places;
-        DELETE FROM offline_routes;
-        DELETE FROM offline_roads;
-        DELETE FROM offline_meta;
-      `);
+      await db.execAsync(CLEAR_SNAPSHOT);
     });
   });
   setState({
@@ -377,101 +353,42 @@ export async function removeOfflineSnapshot(): Promise<void> {
 
 function buildFtsMatchQuery(rawQuery: string): string | null {
   const tokens = rawQuery.trim().match(/[\p{L}\p{N}]+/gu);
-  if (!tokens || tokens.length === 0) return null;
-  return tokens.map((token) => `"${token.replace(/"/g, "")}"*`).join(" AND ");
+  return tokens?.map((token) => `"${token}"*`).join(" AND ") ?? null;
 }
 
-/**
- * Searches offline places over FTS5 (place names, categories, municipalities,
- * and street addresses). Returns all downloaded places when `query` is blank.
- */
-export async function offlineSearch(
-  query: string,
-  options?: { limit?: number },
-): Promise<OfflinePlace[]> {
+type PayloadRow = { payload_json: string };
+
+function parsePayloads<T>(rows: PayloadRow[], schema: z.ZodType<T>): T[] {
+  return rows.flatMap((row) => {
+    const parsed = schema.safeParse(JSON.parse(row.payload_json));
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+/** Matches place names, categories, municipalities and street addresses. */
+export async function offlineSearch(query: string): Promise<OfflinePlace[]> {
   const matchExpr = buildFtsMatchQuery(query);
-  if (!matchExpr) {
-    return offlinePlaces();
-  }
+  if (!matchExpr) return offlinePlaces();
+
   const db = await getOfflineDb();
-  const limit = options?.limit ?? 100;
-  const rows = await db.getAllAsync<{ payload_json: string }>(
+  const rows = await db.getAllAsync<PayloadRow>(
     `SELECT p.payload_json
      FROM offline_fts f
      INNER JOIN offline_places p ON p.id = f.entity_id
      WHERE f.entity_kind = 'place' AND offline_fts MATCH ?
      ORDER BY bm25(offline_fts), p.name ASC
      LIMIT ?`,
-    [matchExpr, limit],
+    [matchExpr, 100],
   );
-  const out: OfflinePlace[] = [];
-  for (const row of rows) {
-    const parsed = offlinePlaceSchema.safeParse(JSON.parse(row.payload_json));
-    if (parsed.success) out.push(parsed.data);
-  }
-  return out;
+  return parsePayloads(rows, offlinePlaceSchema);
 }
 
-/**
- * Searches offline OSM road segments by road name via the FTS5 index.
- */
-export async function offlineSearchRoads(
-  query: string,
-  options?: { limit?: number },
-): Promise<OfflineRoad[]> {
-  const matchExpr = buildFtsMatchQuery(query);
-  if (!matchExpr) return [];
+async function offlinePlaces(): Promise<OfflinePlace[]> {
   const db = await getOfflineDb();
-  const limit = options?.limit ?? 50;
-  const rows = await db.getAllAsync<{ payload_json: string }>(
-    `SELECT r.payload_json
-     FROM offline_fts f
-     INNER JOIN offline_roads r ON r.id = f.entity_id
-     WHERE f.entity_kind = 'road' AND offline_fts MATCH ?
-     ORDER BY bm25(offline_fts), r.name ASC
-     LIMIT ?`,
-    [matchExpr, limit],
+  const rows = await db.getAllAsync<PayloadRow>(
+    "SELECT payload_json FROM offline_places ORDER BY name ASC",
   );
-  const out: OfflineRoad[] = [];
-  for (const row of rows) {
-    const parsed = offlineRoadSchema.safeParse(JSON.parse(row.payload_json));
-    if (parsed.success) out.push(parsed.data);
-  }
-  return out;
-}
-
-/**
- * Reads all downloaded published places and businesses from SQLite, with
- * optional municipality or category filtering.
- */
-export async function offlinePlaces(options?: {
-  municipalityId?: string;
-  categoryId?: string;
-}): Promise<OfflinePlace[]> {
-  const db = await getOfflineDb();
-  const clauses: string[] = [];
-  const params: string[] = [];
-
-  if (options?.municipalityId) {
-    clauses.push("municipality_id = ?");
-    params.push(options.municipalityId);
-  }
-  if (options?.categoryId) {
-    clauses.push("category_id = ?");
-    params.push(options.categoryId);
-  }
-
-  const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await db.getAllAsync<{ payload_json: string }>(
-    `SELECT payload_json FROM offline_places ${whereSql} ORDER BY name ASC`,
-    params,
-  );
-  const out: OfflinePlace[] = [];
-  for (const row of rows) {
-    const parsed = offlinePlaceSchema.safeParse(JSON.parse(row.payload_json));
-    if (parsed.success) out.push(parsed.data);
-  }
-  return out;
+  return parsePayloads(rows, offlinePlaceSchema);
 }
 
 /** Reads a single downloaded place or business by slug. */
@@ -479,7 +396,7 @@ export async function offlinePlaceBySlug(
   slug: string,
 ): Promise<OfflinePlace | null> {
   const db = await getOfflineDb();
-  const row = await db.getFirstAsync<{ payload_json: string }>(
+  const row = await db.getFirstAsync<PayloadRow>(
     "SELECT payload_json FROM offline_places WHERE slug = ?",
     [slug],
   );
@@ -530,44 +447,18 @@ export async function offlineCategories(): Promise<OfflineCategory[]> {
   return parsed.success ? parsed.data : [];
 }
 
-/**
- * Reads all downloaded published ecotourism routes from SQLite, with optional
- * municipality or difficulty filtering.
- */
-export async function offlineRoutes(options?: {
-  municipalityId?: string;
-  difficulty?: EcoRoute["difficulty"];
-}): Promise<EcoRoute[]> {
+export async function offlineRoutes(): Promise<EcoRoute[]> {
   const db = await getOfflineDb();
-  const clauses: string[] = [];
-  const params: string[] = [];
-
-  if (options?.municipalityId) {
-    clauses.push("municipality_id = ?");
-    params.push(options.municipalityId);
-  }
-  if (options?.difficulty) {
-    clauses.push("difficulty = ?");
-    params.push(options.difficulty);
-  }
-
-  const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await db.getAllAsync<{ payload_json: string }>(
-    `SELECT payload_json FROM offline_routes ${whereSql} ORDER BY name ASC`,
-    params,
+  const rows = await db.getAllAsync<PayloadRow>(
+    "SELECT payload_json FROM offline_routes ORDER BY name ASC",
   );
-  const out: EcoRoute[] = [];
-  for (const row of rows) {
-    const parsed = routeOutput.safeParse(JSON.parse(row.payload_json));
-    if (parsed.success) out.push(parsed.data);
-  }
-  return out;
+  return parsePayloads(rows, routeOutput);
 }
 
 /** Reads a single downloaded ecotourism route by ID. */
 export async function offlineRouteById(id: string): Promise<EcoRoute | null> {
   const db = await getOfflineDb();
-  const row = await db.getFirstAsync<{ payload_json: string }>(
+  const row = await db.getFirstAsync<PayloadRow>(
     "SELECT payload_json FROM offline_routes WHERE id = ?",
     [id],
   );
@@ -590,34 +481,6 @@ export async function offlineBoundaries(): Promise<OfflineBoundaries | null> {
     JSON.parse(row.boundaries_json),
   );
   return parsed.success ? parsed.data : null;
-}
-
-/**
- * Reads downloaded OSM road geometries, optionally filtered by a bounding box.
- */
-export async function offlineRoads(bbox?: {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-}): Promise<OfflineRoad[]> {
-  const db = await getOfflineDb();
-  const rows = bbox
-    ? await db.getAllAsync<{ payload_json: string }>(
-        `SELECT payload_json
-         FROM offline_roads
-         WHERE max_lng >= ? AND min_lng <= ? AND max_lat >= ? AND min_lat <= ?`,
-        [bbox.west, bbox.east, bbox.south, bbox.north],
-      )
-    : await db.getAllAsync<{ payload_json: string }>(
-        "SELECT payload_json FROM offline_roads",
-      );
-  const out: OfflineRoad[] = [];
-  for (const row of rows) {
-    const parsed = offlineRoadSchema.safeParse(JSON.parse(row.payload_json));
-    if (parsed.success) out.push(parsed.data);
-  }
-  return out;
 }
 
 /**
@@ -652,12 +515,9 @@ export function useOfflineStatus() {
     downloading: store.downloading,
     progress: store.progress,
     error: store.error,
-    isOnline,
     isOffline: !isOnline,
     isMetered,
-    networkType: network.type,
     download: downloadOfflineSnapshot,
     remove: removeOfflineSnapshot,
-    refresh: getOfflineMeta,
   };
 }

@@ -14,7 +14,7 @@ const QUALITIES = [0.8, 0.6, 0.4] as const;
 
 export type PhotoSource = "camera" | "library";
 
-export type ProfilePhotoResult =
+type ProfilePhotoResult =
   | "saved"
   | "cancelled"
   | "denied"

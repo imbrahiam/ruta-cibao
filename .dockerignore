@@ -32,8 +32,5 @@ coverage
 scripts/checks/verify-*.ts
 *.pmtiles
 
-# native apps never enter the server image
-native
-apps/ios
-apps/android
-packages/kmp
+# Expo builds are separate from the server.
+apps/mobile

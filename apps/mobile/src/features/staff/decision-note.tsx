@@ -34,6 +34,8 @@ export function DecisionNote({
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const trimmed = note.trim();
+  const ready = trimmed.length >= MIN_NOTE_LENGTH;
+  const noteTitle = t("noteTitle");
 
   return (
     <Modal transparent onRequestClose={onClose}>
@@ -52,10 +54,10 @@ export function DecisionNote({
               { paddingBottom: Math.max(space.lg, bottom) },
             ]}
           >
-            <SheetHeader title={t("noteTitle")} onClose={onClose} />
+            <SheetHeader title={noteTitle} onClose={onClose} />
             <Text tone="secondary">{title}</Text>
             <Field
-              label={t("noteTitle")}
+              label={noteTitle}
               placeholder={t("noteHint")}
               value={note}
               onChangeText={setNote}
@@ -63,18 +65,14 @@ export function DecisionNote({
               numberOfLines={3}
               maxLength={500}
               textAlignVertical="top"
-              error={
-                submitted && trimmed.length < MIN_NOTE_LENGTH
-                  ? t("noteTooShort")
-                  : undefined
-              }
+              error={submitted && !ready ? t("noteTooShort") : undefined}
             />
             <PillButton
               label={t(`action.${action.label}`)}
               icon={Check}
               onPress={() => {
                 setSubmitted(true);
-                if (trimmed.length >= MIN_NOTE_LENGTH) onSubmit(trimmed);
+                if (ready) onSubmit(trimmed);
               }}
             />
           </ScrollView>

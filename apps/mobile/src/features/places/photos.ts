@@ -20,7 +20,7 @@ export type LocalPhoto = {
   requestId: string;
 };
 
-export type PickResult =
+type PickResult =
   | { status: "picked"; photo: LocalPhoto }
   | { status: "cancelled" }
   | { status: "denied" };

@@ -29,9 +29,7 @@ function update(key: string, patch: Partial<AddressState>) {
   for (const listener of listeners) listener();
 }
 
-export type RequestResult =
-  | { ok: true }
-  | { ok: false; error: SignInErrorKey; retryAfter?: number };
+type RequestResult = { ok: true } | { ok: false; error: SignInErrorKey };
 
 /**
  * Asks for a code. A refusal for rate limiting reads the wait the server puts
@@ -67,7 +65,6 @@ export async function requestCode(
         ? Math.ceil(error.retryAfter)
         : DEFAULT_WAIT_SECONDS;
     update(key, { waitUntil: now + seconds * 1_000 });
-    return { ok: false, error: reason, retryAfter: seconds };
   }
   return { ok: false, error: reason };
 }
