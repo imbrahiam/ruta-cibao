@@ -6,6 +6,7 @@ import {
   forgetPushRegistration,
   unregisterPush,
 } from "@/features/notifications/push";
+import { clearDrafts } from "@/features/offline/drafts";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api, orpc } from "@/lib/api";
 import { authClient, clearStoredSession, onSessionExpired } from "@/lib/auth";
@@ -108,8 +109,9 @@ onSessionExpired(() => {
 
 /**
  * Unbinds native push while the session cookie is still valid, signs out of
- * Better Auth, clears the local session whatever the server said, and resets
- * TanStack Query observers so no private data lingers.
+ * Better Auth, clears the local session whatever the server said, forgets
+ * half-typed forms, and resets TanStack Query observers so no private data
+ * lingers.
  */
 export async function signOutLocally(
   client: QueryClient = defaultQueryClient,
@@ -120,6 +122,7 @@ export async function signOutLocally(
     await clearStoredSession();
     await SecureStore.deleteItemAsync(LAST_VIEWER_KEY).catch(() => undefined); // expected: the key may already be absent.
   } finally {
+    clearDrafts();
     await client.resetQueries();
   }
 }

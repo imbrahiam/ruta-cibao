@@ -45,6 +45,12 @@ type TrafficDraft = {
 
 const BLANK: TrafficDraft = { category: null, description: "", location: null };
 
+/** A point marked hours ago is not where the road is now: keep the words only. */
+const STALE_POINT = {
+  after: 2 * 60 * 60 * 1000,
+  keep: (value: TrafficDraft) => ({ ...value, location: null }),
+};
+
 /**
  * Report what is happening on a road: pick the sign, mark where, add a line if
  * it helps. Where you are standing fills in by itself when location is allowed.
@@ -55,7 +61,9 @@ export default function ReportTrafficScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const queryClient = useQueryClient();
-  const draft = useFormDraft<TrafficDraft>("traffic", BLANK);
+  const draft = useFormDraft<TrafficDraft>("traffic", BLANK, {
+    stale: STALE_POINT,
+  });
   const { set } = draft;
   const { category, description } = draft.value;
   const point = useFormLocation(draft.value.location);

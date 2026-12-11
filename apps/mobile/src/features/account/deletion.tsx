@@ -8,6 +8,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { signOutLocally, useMe } from "@/features/auth/session";
+import { clearDrafts } from "@/features/offline/drafts";
 import { clearOutboxForUser } from "@/features/offline/outbox";
 import { api, orpc } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -124,10 +125,11 @@ async function deleteSecureStoreKeyAndChunks(key: string): Promise<void> {
 
 /**
  * Removes what belongs to the account: session and push keys from the keychain,
- * and queued contribution payloads from the encrypted outbox. The public
- * offline snapshot is not private and stays.
+ * queued contribution payloads from the encrypted outbox, and form drafts. The
+ * public offline snapshot is not private and stays.
  */
 export async function clearPrivateStorage(): Promise<void> {
+  clearDrafts();
   await Promise.all([
     ...PRIVATE_SECURE_STORE_KEYS.map(deleteSecureStoreKeyAndChunks),
     clearOutboxForUser(),

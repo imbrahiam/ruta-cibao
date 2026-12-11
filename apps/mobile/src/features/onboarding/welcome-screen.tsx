@@ -263,7 +263,10 @@ export function WelcomeScreen() {
       const subscription = BackHandler.addEventListener(
         "hardwareBackPress",
         () => {
+          // The location page steps back to the first. The first page hands
+          // back to the system (leaving the app), never skipping the welcome.
           if (latest.current === LOCATION_STEP) goTo(0);
+          else BackHandler.exitApp();
           return true;
         },
       );

@@ -102,10 +102,17 @@ export function registerPush(
   knownToken?: string,
 ): Promise<boolean> {
   if (!platform()) return Promise.resolve(false);
-  working ??= bind(askPermission, knownToken).finally(() => {
-    working = undefined;
-  });
-  return working;
+  // A quiet bind already running is shared; asking waits for it to end, so
+  // the system prompt still shows.
+  if (working && !askPermission) return working;
+  const run = (working ?? Promise.resolve(false))
+    .catch(() => false) // expected: an earlier failure does not stop this bind.
+    .then(() => bind(askPermission, knownToken))
+    .finally(() => {
+      if (working === run) working = undefined;
+    });
+  working = run;
+  return run;
 }
 
 async function bind(

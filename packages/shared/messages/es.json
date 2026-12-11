@@ -1302,9 +1302,10 @@
     "locationPrompt": "Elegir en el mapa",
     "locationChosen": "Punto marcado en el mapa",
     "discard": {
-      "title": "¿Descartar?",
-      "body": "Se borrará lo que escribiste en este formulario.",
+      "title": "¿Salir del formulario?",
+      "body": "Guarda lo que escribiste como borrador para seguir después, o descártalo.",
       "keep": "Seguir editando",
+      "save": "Guardar borrador",
       "confirm": "Descartar"
     },
     "draft": {

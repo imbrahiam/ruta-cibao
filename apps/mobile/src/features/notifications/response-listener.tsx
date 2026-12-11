@@ -33,7 +33,7 @@ function hrefOf(notification: Notifications.Notification): string | null {
 /**
  * Taps and foreground arrivals. A tap, cold start included, goes through the
  * same link parser as every other link; a missing or unreadable `href` opens
- * Notificaciones (the `/contributions` target). A push that arrives while the
+ * "Mis aportes" (the `/contributions` target). A push that arrives while the
  * app is open refreshes the inbox.
  */
 export function NotificationResponseListener() {

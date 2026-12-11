@@ -5,7 +5,6 @@ import {
   DropdownMenu,
   DropdownMenuItem,
 } from "@expo/ui/jetpack-compose";
-import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Host,
   Menu,
@@ -26,6 +25,7 @@ import {
   AppState,
   Linking,
   Platform,
+  Pressable,
   Share,
   StyleSheet,
   View,
@@ -113,6 +113,7 @@ function NumberMenu({
     label: [entry.label, displayPhone(entry.value)].filter(Boolean).join(", "),
   }));
   const label = t("inviteAction");
+  const [open, setOpen] = useState(false);
   if (Platform.OS === "ios") {
     return (
       <Host matchContents colorScheme={scheme} seedColor={colors.text}>
@@ -141,17 +142,19 @@ function NumberMenu({
       </Host>
     );
   }
+  // Compose's menu is controlled: the pill opens it, a pick or a tap outside closes it.
   return (
     <ComposeHost matchContents colorScheme={scheme} seedColor={colors.text}>
-      <DropdownMenu>
+      <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
         <DropdownMenu.Trigger>
-          <ComposeRNHostView
-            matchContents
-            modifiers={[
-              semantics({ contentDescription: `${label}, ${contact.name}` }),
-            ]}
-          >
-            <MenuPill label={label} />
+          <ComposeRNHostView matchContents>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${label}, ${contact.name}`}
+              onPress={() => setOpen(true)}
+            >
+              <MenuPill label={label} />
+            </Pressable>
           </ComposeRNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
@@ -159,7 +162,10 @@ function NumberMenu({
             <DropdownMenuItem
               key={entry.value}
               enabled={!disabled}
-              onClick={() => onPick(entry.value)}
+              onClick={() => {
+                setOpen(false);
+                onPick(entry.value);
+              }}
             >
               <DropdownMenuItem.Text>
                 <ComposeText>{entry.label}</ComposeText>

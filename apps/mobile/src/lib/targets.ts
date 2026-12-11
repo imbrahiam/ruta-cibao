@@ -2,8 +2,8 @@ import { parseAppTarget } from "@ruta/shared/app-target";
 import { type Href, router } from "expo-router";
 import { focusOnMap } from "@/features/map/focus";
 
-/** Declared by `app/notifications.tsx`. */
-const NOTIFICATIONS = "/notifications" as Href;
+/** "Mis aportes", on the Aportes tab. */
+const CONTRIBUTIONS = "/contributions" as Href;
 
 /** Whether the app has a screen for a canonical link (`/s/place/…`). */
 export function canOpenTarget(href: string | null | undefined): boolean {
@@ -35,9 +35,11 @@ export function openTarget(
       // From a link screen on the root stack: drop it and reveal the tabs
       // underneath (or the tabs alone, if the link opened the app cold and
       // nothing is beneath). From inside the tabs: switch to the map tab.
-      if (!replace) router.navigate("/");
-      else if (router.canDismiss()) router.dismissTo("/");
-      else router.replace("/");
+      // A pushed screen (Notificaciones, a link screen) is popped rather
+      // than stacking a second copy of the tabs on top of it.
+      if (router.canDismiss()) router.dismissTo("/");
+      else if (replace) router.replace("/");
+      else router.navigate("/");
       return true;
     case "report":
       route = { pathname: "/staff/report/[id]", params: { id: target.ref } };
@@ -46,9 +48,12 @@ export function openTarget(
       route = `/consultation/${target.ref}`;
       break;
     case "contributions":
-      // The inbox: Notificaciones, pushed over the tabs.
-      route = NOTIFICATIONS;
-      break;
+      // "Mis aportes" on the Aportes tab, where a review's outcome lives.
+      // Pop back to the tabs (from Notificaciones or a link screen) rather
+      // than stacking another copy; a cold link has nothing beneath it.
+      if (replace && !router.canDismiss()) router.replace(CONTRIBUTIONS);
+      else router.dismissTo(CONTRIBUTIONS);
+      return true;
   }
   if (replace) router.replace(route);
   else router.push(route);

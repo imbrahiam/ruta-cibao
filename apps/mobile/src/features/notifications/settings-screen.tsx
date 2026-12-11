@@ -68,7 +68,6 @@ function ToggleRow({
           disabled={disabled}
           onValueChange={onChange}
           trackColor={{ true: colors.accent }}
-          ios_backgroundColor={colors.accent}
         />
       </View>
     </View>

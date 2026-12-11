@@ -272,24 +272,28 @@ export function MapScreen() {
     null,
   );
   const revealed = useRef<string | null>(null);
+  // Android's tab bar leaves as the sheet opens and the screen grows by its
+  // height: the band moves, so the pin is revealed again in the new frame.
+  const revealKey =
+    sheetKey && Platform.OS === "android" ? `${sheetKey}@${height}` : sheetKey;
   useEffect(() => {
-    if (!sheetKey) revealed.current = null;
+    if (!revealKey) revealed.current = null;
     if (
       !focused ||
       !sheetItem ||
       !peek ||
       peek.key !== sheetKey ||
-      revealed.current === sheetKey
+      revealed.current === revealKey
     )
       return;
-    revealed.current = sheetKey;
+    revealed.current = revealKey;
     const cover = peek.height;
     if (sheetItem.kind === "place")
       map.current?.reveal([placePoint(sheetItem.place)], { cover });
     else if (sheetItem.kind === "route")
       map.current?.reveal(sheetItem.route.path, { cover, maxZoom: 16 });
     else map.current?.reveal([sheetItem.report], { cover });
-  }, [focused, sheetItem, sheetKey, peek]);
+  }, [focused, sheetItem, sheetKey, revealKey, peek]);
 
   useEffect(() => {
     if (!focused || !selection) return;

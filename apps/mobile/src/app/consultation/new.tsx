@@ -94,7 +94,10 @@ export default function NewConsultationScreen() {
   const municipalities = useQuery(orpc.municipalities.list.queryOptions());
 
   const [blank] = useState(blankDraft);
-  const draft = useFormDraft<Draft>("consultation", blank);
+  // The request id is not typed work: a cleared form keeps no draft.
+  const draft = useFormDraft<Draft>("consultation", blank, {
+    ignore: ["requestId"],
+  });
   const { value, set } = draft;
   const [kept, setKept] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);

@@ -1,5 +1,4 @@
-import { type Href, router, useLocalSearchParams } from "expo-router";
-import { useEffect } from "react";
+import { type Href, router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -19,14 +18,11 @@ import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
-/** Declared by `app/notifications.tsx`. */
-const NOTIFICATIONS = "/notifications" as Href;
-
 /**
  * Aportes: your standing, then "Mis aportes" (what you sent and where it
  * stands), then the three ways to contribute in the contribute sheet's order.
  * Notifications live behind the bell; an old link to the inbox
- * (`?section=inbox`) opens them.
+ * (`?section=inbox`) opens them through `redirectSystemLink`.
  */
 export default function ContributionsScreen() {
   const t = useTranslations("contributions");
@@ -35,14 +31,6 @@ export default function ContributionsScreen() {
   const contentMargins = { marginLeft: left, marginRight: right };
   const { signedIn, isPending } = useMe();
   const asMember = useMemberAction();
-  const { section } = useLocalSearchParams<{ section?: string }>();
-
-  useEffect(() => {
-    if (section !== "inbox") return;
-    router.setParams({ section: undefined });
-    router.push(NOTIFICATIONS);
-  }, [section]);
-
   if (!isPending && !signedIn) {
     // What you can do here, shown before asking you to sign in: each row is
     // a real action, and signing in is the one way to start any of them.

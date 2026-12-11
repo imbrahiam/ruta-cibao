@@ -26,14 +26,16 @@ const SECOND_PILL = 52 + space.sm;
 
 /**
  * Asks before a form with typed work closes (the close button, a swipe down
- * on the sheet, Android back): "¿Descartar?" with a destructive "Descartar"
- * that runs `onDiscard` and leaves. Returns the release to call before
- * leaving on purpose (after a successful send).
+ * on the sheet, Android back): "Guardar borrador" leaves and keeps the draft
+ * for next time, a destructive "Descartar" runs `onDiscard` and leaves, and
+ * "Seguir editando" stays. Returns the release to call before leaving on
+ * purpose (after a successful send).
  */
 export function useDiscardGuard(active: boolean, onDiscard: () => void) {
   const t = useTranslations("contribute.discard");
   return usePreventRemove(active, ({ repeat }) => {
     Alert.alert(t("title"), t("body"), [
+      { text: t("save"), onPress: () => repeat() },
       { text: t("keep"), style: "cancel" },
       {
         text: t("confirm"),

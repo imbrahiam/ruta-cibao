@@ -5,7 +5,6 @@ import {
   DropdownMenuItem,
   RNHostView,
 } from "@expo/ui/jetpack-compose";
-import { semantics, testID } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Host,
   Image,
@@ -37,6 +36,7 @@ import { useState } from "react";
 import {
   Alert,
   Platform,
+  Pressable,
   type StyleProp,
   StyleSheet,
   View,
@@ -218,6 +218,7 @@ export function ContentMenu({
   const tu = useTranslations("safetyUi");
   const { colors, scheme } = useTheme();
   const { actions, pending } = useContentActions(target, onHidden, onShare);
+  const [open, setOpen] = useState(false);
   if (tile) {
     return <ContentMenuTile {...tile} actions={actions} pending={pending} />;
   }
@@ -282,19 +283,17 @@ export function ContentMenu({
       </View>
     );
   }
+  // Compose's menu is controlled: the circle opens it, a pick or a tap outside closes it.
   return (
     <ComposeHost matchContents colorScheme={scheme} seedColor={colors.text}>
-      <DropdownMenu>
+      <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
         <DropdownMenu.Trigger>
-          <RNHostView
-            matchContents
-            modifiers={[
-              semantics({ contentDescription: tu("menuLabel") }),
-              testID("content-menu"),
-            ]}
-          >
-            <View
-              pointerEvents="none"
+          <RNHostView matchContents>
+            <Pressable
+              testID="content-menu"
+              accessibilityRole="button"
+              accessibilityLabel={tu("menuLabel")}
+              onPress={() => setOpen(true)}
               style={[
                 circle,
                 variant === "glass" || variant === "floating"
@@ -303,11 +302,15 @@ export function ContentMenu({
               ]}
             >
               <Icon name="ellipsis" size={22} color="text" />
-            </View>
+            </Pressable>
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
-          <DropdownItems actions={actions} pending={pending} />
+          <DropdownItems
+            actions={actions}
+            pending={pending}
+            onClose={() => setOpen(false)}
+          />
         </DropdownMenu.Items>
       </DropdownMenu>
     </ComposeHost>
@@ -317,9 +320,11 @@ export function ContentMenu({
 function DropdownItems({
   actions,
   pending,
+  onClose,
 }: {
   actions: MenuAction[];
   pending: boolean;
+  onClose: () => void;
 }) {
   const { colors } = useTheme();
   return actions.map((action) => (
@@ -329,7 +334,10 @@ function DropdownItems({
       elementColors={
         action.destructive ? { textColor: colors.danger } : undefined
       }
-      onClick={action.onPress}
+      onClick={() => {
+        onClose();
+        action.onPress();
+      }}
     >
       <DropdownMenuItem.Text>
         <ComposeText>{action.label}</ComposeText>
@@ -357,6 +365,7 @@ function ContentMenuTile({
   const { colors, scheme } = useTheme();
   // Android's menu anchors to a hosted view of a known size: the tile's own.
   const [box, setBox] = useState<{ width: number; height: number }>();
+  const [open, setOpen] = useState(false);
   const face = (
     <View
       pointerEvents="none"
@@ -448,20 +457,25 @@ function ContentMenuTile({
           seedColor={colors.text}
           style={styles.tileHost}
         >
-          <DropdownMenu>
+          <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
             <DropdownMenu.Trigger>
-              <RNHostView
-                matchContents
-                modifiers={[
-                  semantics({ contentDescription: tu("menuLabel") }),
-                  testID("content-menu"),
-                ]}
-              >
-                {face}
+              <RNHostView matchContents>
+                <Pressable
+                  testID="content-menu"
+                  accessibilityRole="button"
+                  accessibilityLabel={tu("menuLabel")}
+                  onPress={() => setOpen(true)}
+                >
+                  {face}
+                </Pressable>
               </RNHostView>
             </DropdownMenu.Trigger>
             <DropdownMenu.Items>
-              <DropdownItems actions={actions} pending={pending} />
+              <DropdownItems
+                actions={actions}
+                pending={pending}
+                onClose={() => setOpen(false)}
+              />
             </DropdownMenu.Items>
           </DropdownMenu>
         </ComposeHost>

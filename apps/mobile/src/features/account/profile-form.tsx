@@ -5,7 +5,6 @@ import {
   DropdownMenuItem,
   RNHostView,
 } from "@expo/ui/jetpack-compose";
-import { semantics, testID } from "@expo/ui/jetpack-compose/modifiers";
 import { Host, Label, Menu, Button as NativeButton } from "@expo/ui/swift-ui";
 import { buttonStyle, controlSize } from "@expo/ui/swift-ui/modifiers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,6 +44,12 @@ function PhotoMenu({
   onPick: (source: PhotoSource) => void;
 }) {
   const { colors, scheme } = useTheme();
+  // Compose's menu is controlled: the button opens it, a pick or a tap outside closes it.
+  const [open, setOpen] = useState(false);
+  const pick = (source: PhotoSource) => {
+    setOpen(false);
+    onPick(source);
+  };
   if (Platform.OS === "ios") {
     return (
       <Host matchContents colorScheme={scheme} seedColor={colors.accentInk}>
@@ -73,34 +78,28 @@ function PhotoMenu({
       colorScheme={scheme}
       seedColor={colors.accentInk}
     >
-      <DropdownMenu>
+      <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
         <DropdownMenu.Trigger>
-          <RNHostView
-            matchContents
-            modifiers={[
-              semantics({ contentDescription: label }),
-              testID("profile-photo"),
-            ]}
-          >
-            <View pointerEvents="none">
-              <PillButton
-                label={label}
-                icon="camera"
-                kind="tonal"
-                compact
-                fill={false}
-                loading={saving}
-              />
-            </View>
+          <RNHostView matchContents>
+            <PillButton
+              testID="profile-photo"
+              label={label}
+              icon="camera"
+              kind="tonal"
+              compact
+              fill={false}
+              loading={saving}
+              onPress={() => setOpen(true)}
+            />
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
-          <DropdownMenuItem onClick={() => onPick("camera")}>
+          <DropdownMenuItem onClick={() => pick("camera")}>
             <DropdownMenuItem.Text>
               <ComposeText>{camera}</ComposeText>
             </DropdownMenuItem.Text>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onPick("library")}>
+          <DropdownMenuItem onClick={() => pick("library")}>
             <DropdownMenuItem.Text>
               <ComposeText>{library}</ComposeText>
             </DropdownMenuItem.Text>

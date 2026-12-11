@@ -24,6 +24,7 @@ import { useToast } from "@/ui/toast";
 
 export default function VerifyScreen() {
   const t = useTranslations("signIn");
+  const tc = useTranslations("common");
   const toast = useToast();
   const { method, destination } = useLocalSearchParams<{
     method: SignInMethod;
@@ -44,14 +45,25 @@ export default function VerifyScreen() {
     async (otp: string) => {
       setVerifying(true);
       setError(null);
-      const result =
+      const check = () =>
         method === "phone"
-          ? await authClient.phoneNumber.verify({
+          ? authClient.phoneNumber.verify({
               phoneNumber: destination,
               code: otp,
             })
-          : await authClient.signIn.emailOtp({ email: destination, otp });
-      setVerifying(false);
+          : authClient.signIn.emailOtp({ email: destination, otp });
+      let result: Awaited<ReturnType<typeof check>>;
+      try {
+        result = await check();
+      } catch {
+        // expected: no network. The code is still good; let them try again.
+        void haptic("error");
+        toast.show({ title: tc("offline"), tone: "error" });
+        return;
+      } finally {
+        // Always release the screen: a stuck check must never trap the person.
+        setVerifying(false);
+      }
       if (result.error) {
         void haptic("error");
         setCode("");
@@ -75,7 +87,7 @@ export default function VerifyScreen() {
       }
       closeSignIn();
     },
-    [destination, method, t, toast],
+    [destination, method, t, tc, toast],
   );
 
   const resend = async () => {
@@ -112,7 +124,7 @@ export default function VerifyScreen() {
           <PillButton
             testID="sign-in-verify"
             label={t("verify")}
-            onPress={() => verify(code)}
+            onPress={() => void verify(code)}
             disabled={code.length !== 6}
           />
         </ActionBar>

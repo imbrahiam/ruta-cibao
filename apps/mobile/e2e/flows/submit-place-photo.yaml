@@ -10,6 +10,17 @@ appId: do.rutacibao.app.dev
 - tapOn:
     id: "contribute-place"
 - waitForAnimationToEnd
+# The photo comes first: its tile is the form's first field.
+- tapOn: "Añadir una foto"
+- tapOn: "Elegir de la galería"
+- waitForAnimationToEnd
+# TODO: Inspect the system photo picker on-device and replace this iOS
+# coordinate with a selector for the seeded photo on each supported platform.
+- tapOn:
+    point: "17%,22%"
+- extendedWaitUntil:
+    visible: "Quitar la foto 1"
+    timeout: 10000
 - tapOn:
     id: "place-name"
 - inputText: ${NAME}
@@ -34,19 +45,6 @@ appId: do.rutacibao.app.dev
 - tapOn:
     id: "pick-confirm"
 - waitForAnimationToEnd
-- scrollUntilVisible:
-    element: "Añadir una foto"
-    direction: DOWN
-- tapOn: "Añadir una foto"
-- tapOn: "Elegir de la galería"
-- waitForAnimationToEnd
-# TODO: Inspect the system photo picker on-device and replace this iOS
-# coordinate with a selector for the seeded photo on each supported platform.
-- tapOn:
-    point: "17%,22%"
-- extendedWaitUntil:
-    visible: "Quitar la foto 1"
-    timeout: 10000
 - tapOn:
     id: "form-submit"
 - extendedWaitUntil:

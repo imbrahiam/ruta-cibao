@@ -71,5 +71,21 @@ export function usePendingLink(): PendingLink | null {
  * expo-router does not also navigate to it.
  */
 export function redirectSystemLink(path: string): string {
+  if (isLegacyInbox(path)) return NOTIFICATIONS;
   return acceptLink(path) ? "/" : path;
+}
+
+/** Declared by `app/notifications.tsx`. */
+const NOTIFICATIONS = "/notifications";
+
+/**
+ * The old inbox link, `/contributions?section=inbox`, now Notificaciones.
+ * Navigating to it (not pushing) keeps one copy if it is already open.
+ */
+function isLegacyInbox(link: string): boolean {
+  const schemePrefix = `${APP_SCHEME}://`;
+  const path = link.startsWith(schemePrefix)
+    ? `/${link.slice(schemePrefix.length)}`
+    : link.replace(/^https?:\/\/[^/?#]+/i, "");
+  return /^\/contributions\/?\?(?:[^#]*&)?section=inbox(?:[&#]|$)/.test(path);
 }
