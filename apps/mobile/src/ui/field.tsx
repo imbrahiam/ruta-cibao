@@ -342,7 +342,13 @@ export function SegmentedField({
         testID={testID}
         value={value}
         onChangeText={(text) => {
-          const digits = text.replace(/\D/g, "").slice(0, length);
+          const typed = text.replace(/\D/g, "");
+          // A pasted or autofilled number may carry the country code (+1 809...).
+          const digits = (
+            prefix && typed.length === length + 1 && typed.startsWith("1")
+              ? typed.slice(1)
+              : typed
+          ).slice(0, length);
           onChange(digits);
           if (digits.length === length && value.length < length) {
             haptic("success");
@@ -353,7 +359,6 @@ export function SegmentedField({
         inputMode="numeric"
         textContentType={oneTimeCode ? "oneTimeCode" : "telephoneNumber"}
         autoComplete={oneTimeCode ? "one-time-code" : "tel-national"}
-        maxLength={length}
         autoFocus={autoFocus}
         selectionColor={colors.fieldFocus}
         accessibilityLabel={label}

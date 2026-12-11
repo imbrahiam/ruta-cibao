@@ -350,24 +350,16 @@ export default function ConsultationScreen() {
             />
           }
         >
-          <View
-            style={[
-              styles.supportButton,
-              {
-                borderColor: data.supported ? colors.accentInk : "transparent",
-              },
-            ]}
-          >
-            <PillButton
-              icon={Heart}
-              label={data.supported ? t("supported") : t("support")}
-              kind={data.supported ? "tonal" : "ink"}
-              accessibilityHint={t("supports", { count: data.supportCount })}
-              disabled={pending}
-              onPress={() => toggle(data)}
-              testID="post-support"
-            />
-          </View>
+          <PillButton
+            icon={Heart}
+            label={data.supported ? t("supported") : t("support")}
+            kind={data.supported ? "tonal" : "ink"}
+            selected={data.supported}
+            accessibilityHint={t("supports", { count: data.supportCount })}
+            disabled={pending}
+            onPress={() => toggle(data)}
+            testID="post-support"
+          />
         </ActionBar>
       ) : null}
     </View>
@@ -474,6 +466,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   notice: { marginTop: space.md },
-  supportButton: { borderRadius: radius.pill, borderWidth: 2 },
   discussion: { gap: space.md, alignItems: "flex-start" },
 });

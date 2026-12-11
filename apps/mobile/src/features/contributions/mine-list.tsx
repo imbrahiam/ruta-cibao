@@ -8,6 +8,7 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
 import { isNetworkError } from "@/features/offline/fallback";
+import { useOutbox } from "@/features/offline/outbox";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { canOpenTarget, openTarget } from "@/lib/targets";
@@ -17,7 +18,7 @@ import { ActivityRow, GroupHeader } from "@/ui/list";
 import { Skeleton, SkeletonLine, StateView } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 import { QueuedContributions } from "./queued-list";
 import { STATUS } from "./status";
 
@@ -45,6 +46,7 @@ export function MineList({ header }: { header: ReactElement }) {
   const { colors } = useTheme();
   const ago = useAgo();
   const list = useQuery(orpc.places.contributions.queryOptions());
+  const queued = useOutbox().items.length > 0;
 
   const entries = useMemo(() => {
     const items = list.data ?? [];
@@ -121,7 +123,7 @@ export function MineList({ header }: { header: ReactElement }) {
               }}
             />
           )
-        ) : (
+        ) : queued ? null : (
           <StateView
             icon={Sparkles}
             title={t("empty")}
@@ -158,66 +160,58 @@ export function MineList({ header }: { header: ReactElement }) {
             : null;
         const openable = canOpenTarget(item.href);
         return (
-          <View>
-            <ActivityRow
-              title={item.name}
-              meta={t(`kind.${item.kind}`)}
-              onPress={openable ? () => openTarget(item.href) : undefined}
-              accessibilityLabel={`${t(`kind.${item.kind}`)}: ${item.name}. ${label}`}
-              leading={
-                item.kind === "traffic" ? (
-                  <TrafficBadge
-                    kind={trafficSignKind(item.name, item.categoryIcon)}
-                    size={BADGE}
-                  />
-                ) : (
-                  <CategoryBadge
-                    icon={item.categoryIcon}
-                    color={item.categoryColor}
-                    size={BADGE}
-                  />
-                )
-              }
-              trailing={
+          <ActivityRow
+            title={item.name}
+            meta={t(`kind.${item.kind}`)}
+            onPress={openable ? () => openTarget(item.href) : undefined}
+            accessibilityLabel={`${t(`kind.${item.kind}`)}: ${item.name}. ${label}`}
+            leading={
+              item.kind === "traffic" ? (
+                <TrafficBadge
+                  kind={trafficSignKind(item.name, item.categoryIcon)}
+                  size={BADGE}
+                />
+              ) : (
+                <CategoryBadge
+                  icon={item.categoryIcon}
+                  color={item.categoryColor}
+                  size={BADGE}
+                />
+              )
+            }
+            trailing={
+              <>
+                <StatusTag
+                  label={label}
+                  tone={status.tone}
+                  icon={status.icon}
+                />
+                <Text variant="callout" tone="tertiary">
+                  {ago(item.createdAt)}
+                </Text>
+              </>
+            }
+            noteWarning={!!withheld}
+            note={
+              withheld || item.note ? (
                 <>
-                  <StatusTag
-                    label={label}
-                    tone={status.tone}
-                    icon={status.icon}
-                  />
-                  <Text variant="callout" tone="tertiary">
-                    {ago(item.createdAt)}
-                  </Text>
-                </>
-              }
-            />
-            {withheld || item.note ? (
-              <View
-                style={[
-                  styles.aside,
-                  {
-                    backgroundColor: withheld
-                      ? colors.warningSoft
-                      : colors.paper3,
-                  },
-                ]}
-              >
-                {withheld ? (
-                  <View style={styles.withheld}>
-                    <Icon as={Eye} size={18} color="warningInk" />
-                    <Text variant="callout" style={styles.flex}>
-                      {withheld}
+                  {withheld ? (
+                    <View style={styles.withheld}>
+                      <Icon as={Eye} size={18} color="warningInk" />
+                      <Text variant="callout" style={styles.flex}>
+                        {withheld}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {item.note ? (
+                    <Text variant="callout" tone="secondary" numberOfLines={4}>
+                      {item.note}
                     </Text>
-                  </View>
-                ) : null}
-                {item.note ? (
-                  <Text variant="callout" tone="secondary" numberOfLines={4}>
-                    {item.note}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
+                  ) : null}
+                </>
+              ) : undefined
+            }
+          />
         );
       }}
     />
@@ -236,14 +230,5 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   flex: { flex: 1, gap: 2 },
-  /** Under a row's text, in line with it: badge 48 plus the 14 gap. */
-  aside: {
-    gap: space.sm,
-    marginLeft: BADGE + 14,
-    marginBottom: space.sm,
-    padding: space.md - 4,
-    borderRadius: radius.option,
-    borderCurve: "continuous",
-  },
   withheld: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

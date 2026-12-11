@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import {
   ArrowRight,
-  ChevronLeft,
   CircleCheck,
   CloudOff,
   MapPin,
@@ -12,7 +11,6 @@ import {
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -29,11 +27,11 @@ import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { FormStep } from "@/ui/form-step";
 import { NativePicker } from "@/ui/native-picker";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { metrics, radius, space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const MAX_PHOTOS = 4;
@@ -239,184 +237,142 @@ export default function NewConsultationScreen() {
           </ActionBar>
         </>
       ) : (
-        <>
-          <View
-            style={[
-              styles.top,
-              {
-                paddingTop: insets.top + space.sm,
-                paddingLeft: insets.left + space.gutter,
-                paddingRight: insets.right + space.gutter,
-              },
-            ]}
-          >
-            <View style={[styles.progress, { backgroundColor: colors.paper3 }]}>
-              <View
-                style={{
-                  width: `${((step + 1) / STEPS.length) * 100}%`,
-                  height: "100%",
-                  backgroundColor: colors.accentInk,
-                }}
+        <FormStep
+          title={t(`steps.${current}`)}
+          lead={current === "category" ? t("newLede") : undefined}
+          exit="back"
+          onExit={() => {
+            if (!goBack()) router.back();
+          }}
+          trailing={
+            <Text
+              variant="callout"
+              tone="secondary"
+              accessibilityLiveRegion="polite"
+            >
+              {t("step", { current: step + 1, total: STEPS.length })}
+            </Text>
+          }
+          busy={open.isPending}
+          actions={
+            <ActionBar>
+              <PillButton
+                icon={last ? Send : ArrowRight}
+                label={
+                  last
+                    ? serverError
+                      ? tc("retry")
+                      : t("submit")
+                    : tc("continue")
+                }
+                disabled={!ready}
+                loading={open.isPending}
+                onPress={next}
+                testID={last ? "consultation-submit" : "consultation-next"}
+              />
+            </ActionBar>
+          }
+        >
+          {selection ? (
+            options.isPending ? (
+              <Skeleton height={52} rounded={radius.field} />
+            ) : options.isError && !options.data ? (
+              <ErrorStateView
+                offline={isNetworkError(options.error)}
+                onRetry={() => void options.refetch()}
+              />
+            ) : (
+              <NativePicker
+                label={t(current)}
+                placeholder={tc("choose")}
+                value={current === "category" ? category : municipality}
+                options={(options.data ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                }))}
+                onChange={
+                  current === "category" ? setCategory : setMunicipality
+                }
+                testID={`consultation-${current}`}
+              />
+            )
+          ) : null}
+          {current === "municipality" ? (
+            <View style={styles.location}>
+              <Text variant="callout" tone="secondary">
+                {picked
+                  ? t("locationSet", {
+                      place: picked.municipalityName ?? t("pinned"),
+                    })
+                  : t("locationOptional")}
+              </Text>
+              <PillButton
+                icon={MapPin}
+                label={picked ? t("changeLocation") : t("addLocation")}
+                kind="tonal"
+                fill={false}
+                onPress={() =>
+                  router.push({
+                    pathname: "/pick-location",
+                    params: picked
+                      ? { lng: String(picked.lng), lat: String(picked.lat) }
+                      : {},
+                  })
+                }
               />
             </View>
-            <View style={styles.nav}>
-              <IconButton
-                icon={ChevronLeft}
-                label={tc("back")}
-                variant="glass"
-                disabled={open.isPending}
-                onPress={() => {
-                  if (!goBack()) router.back();
-                }}
-              />
-              <Text
-                variant="callout"
-                tone="secondary"
-                accessibilityLiveRegion="polite"
-              >
-                {t("step", { current: step + 1, total: STEPS.length })}
-              </Text>
-            </View>
-          </View>
-          <KeyboardAwareScrollView
-            key={current}
-            bottomOffset={ACTION_BAR_SPACE}
-            contentContainerStyle={[
-              styles.content,
-              {
-                paddingBottom: ACTION_BAR_SPACE + insets.bottom,
-                paddingLeft: insets.left + space.gutter,
-                paddingRight: insets.right + space.gutter,
-              },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-          >
-            <View style={styles.form}>
-              <Text variant="headline" accessibilityRole="header">
-                {t(`steps.${current}`)}
-              </Text>
-              {current === "category" ? (
-                <Text variant="lead">{t("newLede")}</Text>
-              ) : null}
-              {selection ? (
-                options.isPending ? (
-                  <Skeleton height={52} rounded={radius.field} />
-                ) : options.isError && !options.data ? (
-                  <ErrorStateView
-                    offline={isNetworkError(options.error)}
-                    onRetry={() => void options.refetch()}
-                  />
-                ) : (
-                  <NativePicker
-                    label={t(current)}
-                    placeholder={tc("choose")}
-                    value={current === "category" ? category : municipality}
-                    options={(options.data ?? []).map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                    }))}
-                    onChange={
-                      current === "category" ? setCategory : setMunicipality
-                    }
-                    testID={`consultation-${current}`}
-                  />
-                )
-              ) : null}
-              {current === "municipality" ? (
-                <View style={styles.location}>
-                  <Text variant="callout" tone="secondary">
-                    {picked
-                      ? t("locationSet", {
-                          place: picked.municipalityName ?? t("pinned"),
-                        })
-                      : t("locationOptional")}
-                  </Text>
-                  <PillButton
-                    icon={MapPin}
-                    label={picked ? t("changeLocation") : t("addLocation")}
-                    kind="tonal"
-                    fill={false}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/pick-location",
-                        params: picked
-                          ? { lng: String(picked.lng), lat: String(picked.lat) }
-                          : {},
-                      })
-                    }
-                  />
-                </View>
-              ) : null}
-              {current === "title" ? (
-                <Field
-                  label={t("titleLabel")}
-                  helper={t("errors.title")}
-                  value={title}
-                  onChangeText={setTitle}
-                  autoFocus
-                  maxLength={120}
-                  returnKeyType="next"
-                  onSubmitEditing={next}
-                  testID="consultation-title"
-                />
-              ) : null}
-              {current === "body" ? (
-                <Field
-                  label={t("bodyLabel")}
-                  helper={t("bodyHelper", { count: body.trim().length })}
-                  value={body}
-                  onChangeText={setBody}
-                  autoFocus
-                  multiline
-                  maxLength={2000}
-                  testID="consultation-body"
-                />
-              ) : null}
-              {last ? (
-                <>
-                  <PhotoStrip
-                    photos={photos}
-                    max={MAX_PHOTOS}
-                    onAdd={(source) => void addPhoto(source)}
-                    onRemove={(photo) =>
-                      setPhotos((current) =>
-                        current.filter(
-                          (item) => item.requestId !== photo.requestId,
-                        ),
-                      )
-                    }
-                    disabled={open.isPending}
-                  />
-                  <Text variant="callout" tone="secondary">
-                    {t("publicNote")}
-                  </Text>
-                </>
-              ) : null}
-              {serverError ? (
-                <Text tone="danger" accessibilityLiveRegion="assertive">
-                  {serverError}
-                </Text>
-              ) : null}
-            </View>
-          </KeyboardAwareScrollView>
-          <ActionBar>
-            <PillButton
-              icon={last ? Send : ArrowRight}
-              label={
-                last
-                  ? serverError
-                    ? tc("retry")
-                    : t("submit")
-                  : tc("continue")
-              }
-              disabled={!ready}
-              loading={open.isPending}
-              onPress={next}
-              testID={last ? "consultation-submit" : "consultation-next"}
+          ) : null}
+          {current === "title" ? (
+            <Field
+              label={t("titleLabel")}
+              helper={t("errors.title")}
+              value={title}
+              onChangeText={setTitle}
+              autoFocus
+              maxLength={120}
+              returnKeyType="next"
+              onSubmitEditing={next}
+              testID="consultation-title"
             />
-          </ActionBar>
-        </>
+          ) : null}
+          {current === "body" ? (
+            <Field
+              label={t("bodyLabel")}
+              helper={t("bodyHelper", { count: body.trim().length })}
+              value={body}
+              onChangeText={setBody}
+              autoFocus
+              multiline
+              maxLength={2000}
+              testID="consultation-body"
+            />
+          ) : null}
+          {last ? (
+            <>
+              <PhotoStrip
+                photos={photos}
+                max={MAX_PHOTOS}
+                onAdd={(source) => void addPhoto(source)}
+                onRemove={(photo) =>
+                  setPhotos((current) =>
+                    current.filter(
+                      (item) => item.requestId !== photo.requestId,
+                    ),
+                  )
+                }
+                disabled={open.isPending}
+              />
+              <Text variant="callout" tone="secondary">
+                {t("publicNote")}
+              </Text>
+            </>
+          ) : null}
+          {serverError ? (
+            <Text tone="danger" accessibilityLiveRegion="assertive">
+              {serverError}
+            </Text>
+          ) : null}
+        </FormStep>
       )}
     </View>
   );
@@ -424,16 +380,6 @@ export default function NewConsultationScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  top: { gap: space.sm },
-  progress: { height: space.xs, borderRadius: radius.pill, overflow: "hidden" },
-  nav: { flexDirection: "row", alignItems: "center", gap: space.md },
-  content: { paddingTop: space.xxl },
-  form: {
-    width: "100%",
-    maxWidth: metrics.form,
-    alignSelf: "center",
-    gap: space.lg,
-  },
   sent: { flex: 1, justifyContent: "center" },
   location: { alignItems: "flex-start", gap: space.sm },
 });

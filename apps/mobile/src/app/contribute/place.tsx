@@ -8,11 +8,7 @@ import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { errorReason } from "@/features/contributions/error-reason";
-import {
-  CloseBar,
-  FormScreen,
-  SentView,
-} from "@/features/contributions/form-screen";
+import { FormScreen, SentView } from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
@@ -27,14 +23,14 @@ import {
 } from "@/features/places/photos";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { PillButton } from "@/ui/button";
+import { ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
-import { StateView } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 /** The server keeps at most three photos in review per person and place. */
@@ -46,7 +42,6 @@ export default function SubmitPlaceScreen() {
   const tc = useTranslations("common");
   const to = useTranslations("offline");
   const { me } = useMe();
-  const { colors } = useTheme();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [id] = useState(requestId);
@@ -166,16 +161,19 @@ export default function SubmitPlaceScreen() {
 
   if (hasPending || limited) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <>
         <Stack.Screen options={{ headerShown: false }} />
-        <CloseBar />
-        <StateView
-          icon={Clock}
+        <FormStep
           title={t("place.pendingTitle")}
-          body={t("place.pendingBody")}
-          action={{ label: tc("done"), onPress: () => router.back() }}
+          lead={t("place.pendingBody")}
+          onExit={() => router.back()}
+          actions={
+            <ActionBar>
+              <PillButton label={tc("done")} onPress={() => router.back()} />
+            </ActionBar>
+          }
         />
-      </View>
+      </>
     );
   }
 
@@ -361,7 +359,6 @@ export default function SubmitPlaceScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   flex: { flex: 1 },
   group: { gap: space.md },
   line: { flexDirection: "row", alignItems: "center", gap: space.sm },

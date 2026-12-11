@@ -1,10 +1,9 @@
 import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
-import { Clock, X } from "lucide-react-native";
+import { Clock } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { AuthStep } from "@/features/auth/auth-step";
 import {
   requestCode,
   type SignInMethod,
@@ -14,9 +13,9 @@ import type { SignInErrorKey } from "@/features/auth/errors";
 import { dropWantedAction } from "@/features/auth/session";
 import { ActionBar, PillButton } from "@/ui/button";
 import { Field, SegmentedField, type TextInputHandle } from "@/ui/field";
+import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { Segmented } from "@/ui/segmented";
-import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 
@@ -75,22 +74,14 @@ export default function SignInScreen() {
   const errorText = error ? t(error) : undefined;
 
   return (
-    <AuthStep
+    <FormStep
       title={t("title")}
       lead={t("lede")}
       busy={sending}
-      corner={
-        <IconButton
-          icon={X}
-          label={t("close")}
-          variant="glass"
-          onPress={() => {
-            dropWantedAction();
-            router.back();
-          }}
-          haptic="none"
-        />
-      }
+      onExit={() => {
+        dropWantedAction();
+        router.back();
+      }}
       actions={
         <ActionBar
           secondary={
@@ -176,7 +167,7 @@ export default function SignInScreen() {
       <Text variant="callout" tone="secondary">
         {t("terms")}
       </Text>
-    </AuthStep>
+    </FormStep>
   );
 }
 

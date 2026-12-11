@@ -209,6 +209,12 @@ type ActivityRowProps = {
   leading: ReactNode;
   /** The right edge: a figure (`Text strike` when superseded), or a `StatusTag` and a time. */
   trailing?: ReactNode;
+  /** A soft box under the row, in line with its text (the team's note, a notice). */
+  note?: ReactNode;
+  /** The box in the warning tint instead of grey. */
+  noteWarning?: boolean;
+  /** Rests on a soft pine fill that reaches past the gutter (an unread entry). */
+  highlighted?: boolean;
   onPress?: () => void;
   accessibilityLabel?: string;
   testID?: string;
@@ -224,6 +230,9 @@ export function ActivityRow({
   meta,
   leading,
   trailing,
+  note,
+  noteWarning,
+  highlighted,
   onPress,
   accessibilityLabel,
   testID,
@@ -245,18 +254,7 @@ export function ActivityRow({
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   );
-  if (!onPress) {
-    return (
-      <View
-        accessible={!!accessibilityLabel}
-        accessibilityLabel={accessibilityLabel}
-        testID={testID}
-      >
-        {body}
-      </View>
-    );
-  }
-  return (
+  const row = onPress ? (
     <Pressable
       testID={testID}
       onPress={onPress}
@@ -271,6 +269,38 @@ export function ActivityRow({
     >
       {body}
     </Pressable>
+  ) : (
+    <View
+      accessible={!!accessibilityLabel}
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+    >
+      {body}
+    </View>
+  );
+  if (!note && !highlighted) return row;
+  return (
+    <View
+      style={
+        highlighted
+          ? [styles.highlighted, { backgroundColor: colors.brandSoft }]
+          : null
+      }
+    >
+      {row}
+      {note ? (
+        <View
+          style={[
+            styles.note,
+            {
+              backgroundColor: noteWarning ? colors.warningSoft : colors.paper3,
+            },
+          ]}
+        >
+          {note}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -318,4 +348,19 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   trailing: { alignItems: "flex-end", gap: space.xs },
+  highlighted: {
+    marginHorizontal: -(space.sm + 4),
+    paddingHorizontal: space.sm + 4,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+  },
+  /** Under the row's text: the 48 pt leading plus the 14 gap. */
+  note: {
+    gap: space.sm,
+    marginLeft: 48 + 14,
+    marginBottom: space.sm,
+    padding: space.md - 4,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+  },
 });

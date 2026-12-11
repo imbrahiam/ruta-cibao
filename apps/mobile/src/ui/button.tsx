@@ -30,6 +30,8 @@ type PillButtonProps = {
   /** Shows a spinner, keeps the width, and blocks a second press. */
   loading?: boolean;
   disabled?: boolean;
+  /** The chosen option: a pine outline, never black. */
+  selected?: boolean;
   haptic?: Haptic;
   accessibilityHint?: string;
   testID?: string;
@@ -50,6 +52,7 @@ export function PillButton({
   icon,
   loading = false,
   disabled = false,
+  selected = false,
   haptic = "light",
   accessibilityHint,
   testID,
@@ -90,7 +93,7 @@ export function PillButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={{ disabled: inactive, busy: loading, selected }}
       hitSlop={compact ? 2 : 0}
       containerStyle={fill ? styles.fill : null}
       style={[
@@ -102,6 +105,7 @@ export function PillButton({
           opacity: disabled && !off ? 0.4 : 1,
         },
         kind === "outline" && { borderWidth: 1.5, borderColor: colors.line },
+        selected && { borderWidth: 2, borderColor: colors.accentInk },
       ]}
     >
       <View style={[styles.content, loading && styles.hidden]}>

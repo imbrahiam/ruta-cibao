@@ -1,8 +1,7 @@
 import { router, Stack } from "expo-router";
-import { Check, CloudOff, X } from "lucide-react-native";
+import { Check, CloudOff } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -11,30 +10,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { ActionBar, PillButton } from "@/ui/button";
+import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { Rise } from "@/ui/rise";
-import { IconButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { metrics, space, useTheme } from "@/ui/theme";
-
-/** The way out of a full-screen form: a round close button on the page's top edge. */
-export function CloseBar() {
-  const tc = useTranslations("common");
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
-      <IconButton
-        icon={X}
-        label={tc("close")}
-        variant="glass"
-        onPress={() => router.back()}
-      />
-    </View>
-  );
-}
+import { space, useTheme } from "@/ui/theme";
 
 /**
  * A form as one step: a close button, the question as a headline, one
@@ -58,46 +41,28 @@ export function FormScreen({
   onSend: () => void;
   children: ReactNode;
 }) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+    <>
       <Stack.Screen options={{ headerShown: false }} />
-      <CloseBar />
-      <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
-        style={styles.screen}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
+      <FormStep
+        title={title}
+        lead={lead}
+        onExit={() => router.back()}
+        busy={sending}
+        actions={
+          <ActionBar>
+            <PillButton
+              label={submit}
+              disabled={!enabled}
+              onPress={onSend}
+              testID="form-submit"
+            />
+          </ActionBar>
+        }
       >
-        <View style={styles.intro}>
-          <Text
-            variant="headline"
-            accessibilityRole="header"
-            numberOfLines={2}
-            adjustsFontSizeToFit
-            minimumFontScale={0.8}
-          >
-            {title}
-          </Text>
-          {lead ? <Text variant="lead">{lead}</Text> : null}
-        </View>
         {children}
-      </KeyboardAwareScrollView>
-      <ActionBar>
-        <PillButton
-          label={submit}
-          loading={sending}
-          disabled={!enabled}
-          onPress={onSend}
-          testID="form-submit"
-        />
-      </ActionBar>
-    </View>
+      </FormStep>
+    </>
   );
 }
 
@@ -194,16 +159,6 @@ export function SentView({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  top: { paddingHorizontal: space.md, paddingBottom: space.sm },
-  content: {
-    gap: space.md,
-    paddingHorizontal: space.gutter,
-    paddingTop: space.sm,
-    width: "100%",
-    maxWidth: metrics.form,
-    alignSelf: "center",
-  },
-  intro: { gap: space.sm + 4, paddingBottom: space.sm },
   sent: {
     flex: 1,
     gap: space.lg,

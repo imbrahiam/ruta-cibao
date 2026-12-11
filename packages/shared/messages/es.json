@@ -1742,6 +1742,8 @@
   },
   "signIn": {
     "nameTitle": "¿Cómo te llamas?",
+    "municipalityTitle": "¿De qué municipio eres?",
+    "municipalityLede": "Lo usamos para mostrarte lo que pasa cerca y para abrir consultas de tu municipio.",
     "title": "Entra a Ruta Cibao",
     "lede": "Te enviamos un código para confirmar que eres tú. Sin contraseñas.",
     "methodLabel": "Cómo quieres entrar",

@@ -1,10 +1,9 @@
 import { formatPhone } from "@ruta/shared/phone";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, RotateCw } from "lucide-react-native";
+import { RotateCw } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { AuthStep } from "@/features/auth/auth-step";
 import {
   markCodeSpent,
   requestCode,
@@ -18,15 +17,14 @@ import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
 import { SegmentedField } from "@/ui/field";
+import { FormStep } from "@/ui/form-step";
 import { haptic } from "@/ui/pressable";
-import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 export default function VerifyScreen() {
   const t = useTranslations("signIn");
-  const tc = useTranslations("common");
   const toast = useToast();
   const { method, destination } = useLocalSearchParams<{
     method: SignInMethod;
@@ -85,19 +83,12 @@ export default function VerifyScreen() {
   };
 
   return (
-    <AuthStep
+    <FormStep
       title={t("verifyTitle")}
       lead={t("verifyLede", { destination: shown })}
       busy={verifying}
-      corner={
-        <IconButton
-          icon={ChevronLeft}
-          label={tc("back")}
-          variant="glass"
-          onPress={() => router.back()}
-          haptic="none"
-        />
-      }
+      exit="back"
+      onExit={() => router.back()}
       actions={
         <ActionBar
           secondary={
@@ -152,7 +143,7 @@ export default function VerifyScreen() {
           </Text>
         ) : null}
       </View>
-    </AuthStep>
+    </FormStep>
   );
 }
 

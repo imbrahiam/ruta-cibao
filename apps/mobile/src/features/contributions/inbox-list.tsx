@@ -17,7 +17,7 @@ import { PersonAvatar } from "@/ui/people";
 import { Skeleton, SkeletonLine, StateView } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 import { useMarkRead, useNotices } from "./notices";
 
 const LEAD = 48;
@@ -140,64 +140,57 @@ export function InboxList({ header }: { header: ReactElement }) {
           ? new URL(item.previewImage, `${API_ORIGIN}/`).href
           : null;
         return (
-          <View
-            style={
-              unread
-                ? [styles.unread, { backgroundColor: colors.brandSoft }]
-                : null
+          <ActivityRow
+            highlighted={unread}
+            title={heading}
+            meta={reply ? title : undefined}
+            onPress={() => open(item)}
+            accessibilityLabel={[
+              unread ? tn("unread") : null,
+              heading,
+              reply ? title : null,
+              ago(item.createdAt),
+            ]
+              .filter(Boolean)
+              .join(". ")}
+            leading={
+              item.actorName ? (
+                <PersonAvatar
+                  name={item.actorName}
+                  image={item.actorImage}
+                  size={LEAD}
+                />
+              ) : item.messageKey === ANSWERED ? (
+                <GlyphDisc icon={Landmark} size={LEAD} tint="brand" />
+              ) : item.categoryIcon ? (
+                <CategoryBadge
+                  icon={item.categoryIcon}
+                  color={item.categoryColor}
+                  size={LEAD}
+                />
+              ) : (
+                <GlyphDisc icon={Bell} size={LEAD} />
+              )
             }
-          >
-            <ActivityRow
-              title={heading}
-              meta={reply ? title : undefined}
-              onPress={() => open(item)}
-              accessibilityLabel={[
-                unread ? tn("unread") : null,
-                heading,
-                reply ? title : null,
-                ago(item.createdAt),
-              ]
-                .filter(Boolean)
-                .join(". ")}
-              leading={
-                item.actorName ? (
-                  <PersonAvatar
-                    name={item.actorName}
-                    image={item.actorImage}
-                    size={LEAD}
+            trailing={
+              <>
+                {preview ? (
+                  <Image
+                    source={preview}
+                    style={[styles.preview, { backgroundColor: colors.fill }]}
+                    contentFit="cover"
+                    accessible={false}
                   />
-                ) : item.messageKey === ANSWERED ? (
-                  <GlyphDisc icon={Landmark} size={LEAD} tint="brand" />
-                ) : item.categoryIcon ? (
-                  <CategoryBadge
-                    icon={item.categoryIcon}
-                    color={item.categoryColor}
-                    size={LEAD}
-                  />
-                ) : (
-                  <GlyphDisc icon={Bell} size={LEAD} />
-                )
-              }
-              trailing={
-                <>
-                  {preview ? (
-                    <Image
-                      source={preview}
-                      style={[styles.preview, { backgroundColor: colors.fill }]}
-                      contentFit="cover"
-                      accessible={false}
-                    />
-                  ) : null}
-                  {unread ? (
-                    <StatusTag label={tn("unread")} tone="accent" icon={Mail} />
-                  ) : null}
-                  <Text variant="callout" tone="tertiary">
-                    {ago(item.createdAt)}
-                  </Text>
-                </>
-              }
-            />
-          </View>
+                ) : null}
+                {unread ? (
+                  <StatusTag label={tn("unread")} tone="accent" icon={Mail} />
+                ) : null}
+                <Text variant="callout" tone="tertiary">
+                  {ago(item.createdAt)}
+                </Text>
+              </>
+            }
+          />
         );
       }}
     />
@@ -208,13 +201,6 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: space.gutter,
     paddingBottom: space.xxl + space.xl,
-  },
-  /** An unread notice rests on a soft fill that reaches past the gutter's text edge. */
-  unread: {
-    marginHorizontal: -space.sm - 4,
-    paddingHorizontal: space.sm + 4,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
   },
   row: {
     flexDirection: "row",
