@@ -13,17 +13,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { openRouteOnMap } from "@/features/discover/open-on-map";
 import { basemapProps } from "@/features/map/basemap";
+import { fitPath } from "@/features/map/camera";
 import { routeDetailOptions, usePlaceCollection } from "@/features/map/data";
 import { focusOnMap } from "@/features/map/focus";
-import { lineCoordinates, regionAt } from "@/features/map/geometry";
+import { regionAt } from "@/features/map/geometry";
 import { RouteMapOverlay } from "@/features/map/markers";
 import { RouteContent, useTrailStops } from "@/features/map/route-panel";
 import { useShareTarget } from "@/features/map/use-share-target";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
-import { HEADER_ROW } from "@/features/places/place-media";
-import { DetailChrome, RouteActions } from "@/features/places/place-sections";
+import { RouteActions } from "@/features/places/place-sections";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
+import { DETAIL_HEADER_ROW, DetailChrome } from "@/ui/detail-chrome";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { NavButton } from "@/ui/surfaces";
@@ -31,7 +32,10 @@ import { radius, space, useTheme } from "@/ui/theme";
 
 /** The map's height below the status bar; it also runs up under it. */
 const MAP_HEIGHT = 260;
-const TRACE_PADDING = 48;
+/** Air around the route in the strip: under the header row, at the sides and the bottom. */
+const TRACE_TOP = 16;
+const TRACE_SIDE = 48;
+const TRACE_BOTTOM = 24;
 const NO_PLACES = [] as const;
 
 export default function RouteScreen() {
@@ -56,11 +60,12 @@ export default function RouteScreen() {
   };
 
   // The band takes the status bar once the map has scrolled away.
-  const edge = useScrollEdge(MAP_HEIGHT - HEADER_ROW);
+  const edge = useScrollEdge(MAP_HEIGHT - DETAIL_HEADER_ROW);
   const published =
     route?.status === "published" && start && route.path.length > 1;
 
   const mapHeight = MAP_HEIGHT + insets.top;
+  const mapWidth = width - insets.left - insets.right;
   const share =
     route?.status === "published"
       ? shareTarget(route.name, { kind: "route", ref: route.id })
@@ -118,7 +123,7 @@ export default function RouteScreen() {
               initialRegion={regionAt(
                 [start.lng, start.lat],
                 13,
-                width - insets.left - insets.right,
+                mapWidth,
                 mapHeight,
               )}
               showsCompass={false}
@@ -128,18 +133,21 @@ export default function RouteScreen() {
               pitchEnabled={false}
               rotateEnabled={false}
               moveOnMarkerPress={false}
-              onMapReady={() =>
-                map.current?.fitToCoordinates(lineCoordinates(route.path), {
-                  // Clear of the status bar and the floating back button.
-                  edgePadding: {
-                    top: insets.top + HEADER_ROW + space.md,
-                    bottom: TRACE_PADDING,
-                    left: TRACE_PADDING,
-                    right: TRACE_PADDING,
+              onMapReady={() => {
+                if (!map.current) return;
+                // The same band maths as the main map, aimed with the
+                // measured anchor: clear of the status bar and the header.
+                void fitPath(map.current, {
+                  path: route.path,
+                  size: { width: mapWidth, height: mapHeight },
+                  edges: {
+                    top: insets.top + DETAIL_HEADER_ROW + TRACE_TOP,
+                    bottom: TRACE_BOTTOM,
+                    left: TRACE_SIDE,
+                    right: TRACE_SIDE,
                   },
-                  animated: false,
-                })
-              }
+                });
+              }}
             >
               <RouteMapOverlay
                 path={route.path}

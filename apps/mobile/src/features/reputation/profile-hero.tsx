@@ -42,7 +42,7 @@ export function ProfileHero({
         ) : null}
       </View>
       <View style={styles.tags}>
-        {place ? <StatusTag icon="pin" label={place} /> : null}
+        {place ? <StatusTag icon="building" label={place} /> : null}
         {reputation ? (
           <StatusTag
             icon="calendar"

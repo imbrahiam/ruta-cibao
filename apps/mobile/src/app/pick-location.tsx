@@ -1,10 +1,14 @@
-import { municipalityAt } from "@ruta/shared/boundaries";
+import {
+  type MunicipalBoundaries,
+  type MunicipalFeature,
+  municipalityAt,
+} from "@ruta/shared/boundaries";
 import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import MapView from "react-native-maps";
+import MapView, { type LatLng, Polygon } from "react-native-maps";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -13,11 +17,18 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Rect } from "react-native-svg";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
+import { afterMove, MAP_DEBUG, moveCamera } from "@/features/map/camera";
 import { SABANETA, useBoundaries } from "@/features/map/data";
-import { regionAt } from "@/features/map/geometry";
+import {
+  type MapPoint,
+  project,
+  regionAt,
+  zoomForRegion,
+} from "@/features/map/geometry";
 import { setPickedLocation } from "@/features/map/picked-location";
+import { metres } from "@/features/map/trail-path";
 import {
   lastKnownProvincePoint,
   useLocationPermission,
@@ -34,12 +45,17 @@ import {
   space,
   spring,
   useTheme,
+  withAlpha,
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 /** The pin's box: a 32 head on a needle whose tip is the box's bottom edge. */
 const PIN_WIDTH = 40;
 const PIN_HEIGHT = 52;
+/** A programmatic move farther than this many screens is a cut, not a glide. */
+const FAR_SCREENS = 1.5;
+/** Development check: the camera centre must be this close to the needle tip. */
+const TIP_SLACK = 2;
 
 type Where =
   | { state: "loading" }
@@ -50,6 +66,45 @@ type Where =
 function inProvinceBounds([lng, lat]: [number, number]): boolean {
   const [west, south, east, north] = PROVINCE_BOUNDS;
   return west <= lng && lng <= east && south <= lat && lat <= north;
+}
+
+type Outline = { coordinates: LatLng[]; holes: LatLng[][] };
+
+const latLng = ([longitude, latitude]: number[]): LatLng => ({
+  latitude: latitude ?? 0,
+  longitude: longitude ?? 0,
+});
+
+/**
+ * The province to draw: its union when the API sends one (only the real
+ * outer edge), otherwise each town's polygons.
+ */
+function provinceOutline(
+  boundaries: MunicipalBoundaries | undefined,
+): Outline[] {
+  if (!boundaries) return [];
+  const shapes: MunicipalFeature["geometry"][] = boundaries.province
+    ? [boundaries.province]
+    : boundaries.features.map((feature) => feature.geometry);
+  return shapes.flatMap((shape) =>
+    (shape.type === "MultiPolygon" ? shape.coordinates : [shape.coordinates])
+      .filter((rings) => rings[0])
+      .map(([outer = [], ...holes]) => ({
+        coordinates: outer.map(latLng),
+        holes: holes.map((ring) => ring.map(latLng)),
+      })),
+  );
+}
+
+/** Metres from `point` to the outline's nearest vertex, or null with none. */
+function metresToProvince(point: MapPoint, outline: Outline[]): number | null {
+  let nearest: number | null = null;
+  for (const { coordinates } of outline)
+    for (const { latitude, longitude } of coordinates) {
+      const away = metres(point, { lng: longitude, lat: latitude });
+      if (nearest === null || away < nearest) nearest = away;
+    }
+  return nearest;
 }
 
 /**
@@ -79,6 +134,9 @@ export default function PickLocationScreen() {
   const params = useLocalSearchParams<{ lng?: string; lat?: string }>();
   const t = useTranslations("picker");
   const tc = useTranslations("common");
+  const tm = useTranslations("map");
+  const td = useTranslations("directions");
+  const format = useFormatter();
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
@@ -99,11 +157,36 @@ export default function PickLocationScreen() {
   const [summaryHeight, setSummaryHeight] = useState(100);
   const actionHeight = 52 + Math.max(insets.bottom, space.md);
   const cardHeight = summaryHeight + actionHeight;
+  /*
+   * The crosshair's box and the camera's centre must agree. MapKit adds the
+   * safe area to its margins, Google does not: on MapKit the box starts under
+   * the status bar and the bottom margin leaves out the home inset it adds.
+   */
+  const google = usesGoogleMaps();
+  const boxTop = google ? 0 : insets.top;
+  const mapPadding = {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: google ? cardHeight : Math.max(cardHeight - insets.bottom, 0),
+  };
+  const needle = { x: width / 2, y: (boxTop + height - cardHeight) / 2 };
+  const zoom = useRef(hasInitial ? 16.5 : 14);
+  /** Publishes the camera's centre if MapKit swallows a move's region event. */
+  const sync = useRef<ReturnType<typeof afterMove> | null>(null);
+  useEffect(() => () => sync.current?.cancel(), []);
 
   const where = whereIs(center, boundaries);
   const outside = where.state === "outside";
+  const outline = useMemo(
+    () => provinceOutline(boundaries.data),
+    [boundaries.data],
+  );
+  const away = outside
+    ? metresToProvince({ lng: center[0], lat: center[1] }, outline)
+    : null;
   // Outside the province the pin greys out and wears a slash.
-  const pinColor = outside ? colors.textTertiary : palettes[scheme].pin;
+  const pinColor = outside ? colors.textSecondary : palettes[scheme].pin;
   const pinStyle = useAnimatedStyle(() => ({
     transform: [
       { translateY: -lift.get() * 10 },
@@ -115,24 +198,67 @@ export default function PickLocationScreen() {
     transform: [{ scale: 1 - lift.get() * 0.3 }],
   }));
 
+  /**
+   * The point under the needle is the camera's centre: read it from the map.
+   * In development, say when the two drift apart.
+   */
+  const readCenter = async () => {
+    const view = map.current;
+    const camera = await view?.getCamera().catch(() => null);
+    if (!view || !camera) return;
+    setCenter([camera.center.longitude, camera.center.latitude]);
+    if (!MAP_DEBUG) return;
+    const drawn = await view
+      .pointForCoordinate(camera.center)
+      .catch(() => null);
+    const off = drawn ? Math.hypot(drawn.x - needle.x, drawn.y - needle.y) : 0;
+    if (off > TIP_SLACK)
+      console.warn("PickLocation: the camera centre is off the needle", {
+        drawn,
+        needle,
+        off,
+      });
+  };
+
+  /**
+   * A programmatic move. The card follows the target at once; the real
+   * centre is published when the map reports the move, or 700 ms later if
+   * MapKit swallows the event. A far move is a cut, which always reports.
+   */
+  const moveTo = (focus: MapPoint, to: number, cut = false) => {
+    const view = map.current;
+    if (!view) return;
+    const from = project({ lng: center[0], lat: center[1] });
+    const there = project(focus);
+    const far =
+      Math.hypot(there.x - from.x, there.y - from.y) * 2 ** zoom.current >
+      FAR_SCREENS * Math.max(width, height);
+    setCenter([focus.lng, focus.lat]);
+    sync.current?.cancel();
+    sync.current = afterMove(view, () => void readCenter());
+    void moveCamera(view, {
+      focus,
+      zoom: to,
+      target: needle,
+      animated: !(cut || far || reduced),
+    });
+  };
+
   const location = useLocationPermission();
+  // Once, when the map is ready: a later layout must not move it again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: moveTo reads the latest layout
   useEffect(() => {
     if (!ready || !location.granted || hasInitial || moved.current) return;
     let active = true;
     void lastKnownProvincePoint()
       .then((point) => {
-        if (active && !moved.current && point) {
-          map.current?.animateToRegion(
-            regionAt([point.lng, point.lat], 15, width, height),
-            0,
-          );
-        }
+        if (active && !moved.current && point) moveTo(point, 15, true);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [ready, location.granted, hasInitial, width, height]);
+  }, [ready, location.granted, hasInitial]);
   const pan = () => {
     moved.current = true;
     if (dragging.current) return;
@@ -143,10 +269,7 @@ export default function PickLocationScreen() {
   /** Back over the capital, so the pin lands inside the province. */
   const backToProvince = () => {
     moved.current = true;
-    map.current?.animateToRegion(
-      regionAt([SABANETA.lng, SABANETA.lat], 14, width, height),
-      reduced ? 0 : 600,
-    );
+    moveTo(SABANETA, 14);
   };
 
   const locate = async () => {
@@ -159,19 +282,14 @@ export default function PickLocationScreen() {
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
-      map.current?.animateToRegion(
-        regionAt(
-          [position.coords.longitude, position.coords.latitude],
-          16.5,
-          width,
-          height,
-        ),
-        reduced ? 0 : 600,
+      moveTo(
+        { lng: position.coords.longitude, lat: position.coords.latitude },
+        16.5,
       );
     } catch {
       toast.show({
-        title: tc("errorTitle"),
-        body: tc("errorBody"),
+        title: tm("locationFailed"),
+        body: t("locationFailedBody"),
         tone: "error",
       });
     }
@@ -184,7 +302,7 @@ export default function PickLocationScreen() {
         style={StyleSheet.absoluteFill}
         {...basemapProps(scheme)}
         initialRegion={regionAt(center, hasInitial ? 16.5 : 14, width, height)}
-        mapPadding={{ top: 0, bottom: cardHeight, left: 0, right: 0 }}
+        mapPadding={mapPadding}
         showsUserLocation={location.granted}
         showsMyLocationButton={false}
         showsCompass={false}
@@ -193,27 +311,45 @@ export default function PickLocationScreen() {
         toolbarEnabled={false}
         pitchEnabled={false}
         rotateEnabled={false}
-        onMapReady={() => setReady(true)}
+        onMapReady={() => {
+          // The initial region centres the whole view: put its point under
+          // the needle, which sits in the padded area.
+          moveTo({ lng: center[0], lat: center[1] }, zoom.current, true);
+          setReady(true);
+        }}
         onPanDrag={pan}
         onTouchMove={usesGoogleMaps() ? undefined : pan}
         onRegionChangeStart={(_region, details) => {
           if (details?.isGesture) pan();
         }}
-        onRegionChangeComplete={async () => {
+        onRegionChangeComplete={(region) => {
+          sync.current?.arrived();
+          zoom.current = zoomForRegion(region, width);
           if (dragging.current) void haptic("light");
           dragging.current = false;
           if (!reduced) lift.set(withSpring(0, spring.snap));
           // The camera target is the centre of the padded area, which is
           // where the crosshair sits; the region's centre is the whole view's.
-          const camera = await map.current?.getCamera();
-          if (camera)
-            setCenter([camera.center.longitude, camera.center.latitude]);
+          void readCenter();
         }}
-      />
+      >
+        {/* The province, always: outside, it shows which way to go. */}
+        {outline.map((shape, index) => (
+          <Polygon
+            // biome-ignore lint/suspicious/noArrayIndexKey: the outline is fixed per load
+            key={index}
+            coordinates={shape.coordinates}
+            holes={shape.holes}
+            strokeColor={palettes[scheme].pin}
+            strokeWidth={2}
+            fillColor={withAlpha(palettes[scheme].pin, 0.06)}
+          />
+        ))}
+      </MapView>
 
       <View
         pointerEvents="none"
-        style={[styles.crosshair, { bottom: cardHeight }]}
+        style={[styles.crosshair, { top: boxTop, bottom: cardHeight }]}
       >
         <Animated.View style={[styles.groundShadow, shadowStyle]} />
         <Animated.View style={[styles.pin, pinStyle]}>
@@ -311,6 +447,20 @@ export default function PickLocationScreen() {
         <Text variant="body" tone="secondary">
           {where.state === "outside" ? t("outsideMove") : t("hint")}
         </Text>
+        {away !== null ? (
+          <View style={styles.away}>
+            <Icon name="distance" size={18} color="textSecondary" />
+            <Text variant="body" tone="secondary" style={styles.awayText}>
+              {t("distance", {
+                distance: td("distanceKilometers", {
+                  distance: format.number(away / 1000, {
+                    maximumFractionDigits: away < 10_000 ? 1 : 0,
+                  }),
+                }),
+              })}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <ActionBar>
         {where.state === "outside" ? (
@@ -334,6 +484,7 @@ export default function PickLocationScreen() {
                 lat: center[1],
                 municipalityId: where.municipality?.id ?? null,
                 municipalityName: where.municipality?.name ?? null,
+                source: "picked",
               });
               router.back();
             }}
@@ -353,7 +504,6 @@ const styles = StyleSheet.create({
   },
   crosshair: {
     position: "absolute",
-    top: 0,
     left: 0,
     right: 0,
     alignItems: "center",
@@ -370,11 +520,11 @@ const styles = StyleSheet.create({
   },
   outsideBadge: {
     position: "absolute",
-    top: -4,
-    right: -2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    top: -3,
+    right: -1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -385,6 +535,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: "#000",
   },
+  away: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  awayText: { flex: 1 },
   card: {
     position: "absolute",
     left: 0,

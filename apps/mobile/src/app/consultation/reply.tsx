@@ -10,11 +10,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
 import { errorReason } from "@/features/contributions/error-reason";
+import { useDiscardGuard } from "@/features/contributions/form-screen";
+import { useFormDraft } from "@/features/offline/drafts";
+import { describeProblem } from "@/features/offline/transport";
 import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { Field, FieldLabel } from "@/ui/field";
+import { Icon } from "@/ui/icon";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
 import { Chip } from "@/ui/tags";
@@ -31,6 +35,10 @@ const OFFICIAL_STATUSES = [
   "in_review",
 ] as const;
 type OfficialStatus = (typeof OFFICIAL_STATUSES)[number];
+type ReplyDraft = { body: string; status: OfficialStatus };
+const BLANK: ReplyDraft = { body: "", status: "answered" };
+/** A pull past this, from the top, asks to leave (as a form step does). */
+const PULL_TO_DISMISS = 60;
 
 /**
  * Answering a case, as a neighbour (a public comment) or, for staff, as the
@@ -40,8 +48,10 @@ type OfficialStatus = (typeof OFFICIAL_STATUSES)[number];
  * Laid out like the system's compose sheets: close on the leading edge, "Enviar"
  * on the trailing one, the text below, taking all the room down to the
  * keyboard so the line being typed stays in view. Staff pick the status the
- * reply leaves the case in from one row of chips above the text. Opened with
- * no case (a stale link), it shows its bar and closes at once.
+ * reply leaves the case in from one row of chips above the text. A neighbour
+ * is told the comment is public and signed. What is typed is kept as a draft
+ * per case, and closing with text asks first, as a form does. Opened with no
+ * case (a stale link), it shows its bar and closes at once.
  */
 export default function ReplyScreen() {
   const { id, slug, title, official } = useLocalSearchParams<{
@@ -60,10 +70,19 @@ export default function ReplyScreen() {
   const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
   const queryClient = useQueryClient();
   const requireStepUp = useRequireStepUp();
-  const [body, setBody] = useState("");
-  const [statusAfter, setStatusAfter] = useState<OfficialStatus>("answered");
-  const [failed, setFailed] = useState(false);
-  const draft = useRef({ key: "", id: requestId() });
+  const draft = useFormDraft<ReplyDraft>(
+    `reply:${slug}:${isOfficial ? "official" : "member"}`,
+    BLANK,
+    { ignore: ["status"] },
+  );
+  const { body, status: statusAfter } = draft.value;
+  /** Why the last send failed: a transport title over its line, or the line alone. */
+  const [failure, setFailure] = useState<{
+    title?: string;
+    body: string;
+  } | null>(null);
+  const reservation = useRef({ key: "", id: requestId() });
+  const pulled = useRef(false);
 
   const max = isOfficial ? OFFICIAL_MAX : MAX_COMMENT_LENGTH;
   const trimmed = body.trim();
@@ -82,16 +101,18 @@ export default function ReplyScreen() {
 
   const idFor = () => {
     const key = `${trimmed}|${isOfficial ? statusAfter : ""}`;
-    if (draft.current.key !== key) draft.current = { key, id: requestId() };
-    return draft.current.id;
+    if (reservation.current.key !== key) {
+      reservation.current = { key, id: requestId() };
+    }
+    return reservation.current.id;
   };
 
   const send = useMutation({
     mutationFn: async () => {
-      const reservation = idFor();
+      const request = idFor();
       if (!isOfficial) {
         await api.comments.create({
-          requestId: reservation,
+          requestId: request,
           kind: "consultation",
           ref: slug,
           body: trimmed,
@@ -100,7 +121,7 @@ export default function ReplyScreen() {
       }
       const respond = () =>
         api.consultations.respond({
-          requestId: reservation,
+          requestId: request,
           consultationId: id,
           body: trimmed,
           statusAfter,
@@ -125,22 +146,35 @@ export default function ReplyScreen() {
       void queryClient.invalidateQueries({
         queryKey: orpc.consultations.key(),
       });
+      draft.clear();
+      guard.release();
       router.back();
     },
-    onError: (error) => {
-      if (!(error instanceof Cancelled)) setFailed(true);
+    onError: async (error) => {
+      if (error instanceof Cancelled) return;
+      const copy = await describeProblem(error);
+      setFailure(
+        copy.title === "errorTitle"
+          ? { body: isOfficial ? t("officialReplyFailed") : t("sendFailed") }
+          : { title: tc(copy.title), body: tc(copy.body) },
+      );
     },
   });
 
+  const guard = useDiscardGuard(
+    trimmed.length > 0 && !send.isPending,
+    draft.discard,
+  );
+
   const submit = () => {
-    setFailed(false);
+    setFailure(null);
     send.mutate();
   };
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <SheetBar
-        title={isOfficial ? t("officialReply") : t("replyTitle")}
+        title={isOfficial ? t("officialReply") : t("participantMode")}
         scrolled={edge.scrolled}
         action={
           <PillButton
@@ -164,11 +198,41 @@ export default function ReplyScreen() {
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
+            onScrollBeginDrag={() => {
+              pulled.current = false;
+            }}
+            onScrollEndDrag={(event) => {
+              if (
+                !guard.ask ||
+                pulled.current ||
+                event.nativeEvent.contentOffset.y >= -PULL_TO_DISMISS
+              ) {
+                return;
+              }
+              pulled.current = true;
+              guard.ask();
+            }}
           >
-            {title ? (
-              <Text variant="callout" tone="secondary" numberOfLines={2}>
-                {`${t("replyContext")} ${title}`}
-              </Text>
+            {title || !isOfficial ? (
+              <View style={styles.context}>
+                {title ? (
+                  <Text variant="callout" tone="secondary" numberOfLines={2}>
+                    {`${t("replyContext")} ${title}`}
+                  </Text>
+                ) : null}
+                {isOfficial ? null : (
+                  <View style={styles.public}>
+                    <Icon name="globe" size={18} color="textSecondary" />
+                    <Text
+                      variant="callout"
+                      tone="secondary"
+                      style={styles.publicText}
+                    >
+                      {t("publicNote")}
+                    </Text>
+                  </View>
+                )}
+              </View>
             ) : null}
             {isOfficial ? (
               <View style={styles.statuses}>
@@ -188,7 +252,9 @@ export default function ReplyScreen() {
                       icon={STATUS_STYLE[item].icon}
                       label={tn(`statusLabel.${item}`)}
                       selected={statusAfter === item}
-                      onPress={() => setStatusAfter(item)}
+                      onPress={() =>
+                        draft.set((value) => ({ ...value, status: item }))
+                      }
                       testID={`reply-status-${item}`}
                     />
                   ))}
@@ -196,11 +262,12 @@ export default function ReplyScreen() {
               </View>
             ) : null}
             <Field
-              label={t("replyPlaceholder")}
+              label={isOfficial ? t("replyPlaceholder") : t("fieldLabel")}
+              labelHidden={!isOfficial}
               value={body}
               onChangeText={(text) => {
-                setBody(text);
-                setFailed(false);
+                draft.set((value) => ({ ...value, body: text }));
+                setFailure(null);
               }}
               multiline
               fill
@@ -216,10 +283,15 @@ export default function ReplyScreen() {
               error={long ? t("tooLong", { count: max }) : undefined}
               testID="reply-body"
             />
-            {failed ? (
-              <Text tone="danger" accessibilityLiveRegion="assertive">
-                {isOfficial ? t("officialReplyFailed") : t("sendFailed")}
-              </Text>
+            {failure ? (
+              <View accessibilityLiveRegion="assertive">
+                {failure.title ? (
+                  <Text variant="bodyStrong" tone="danger">
+                    {failure.title}
+                  </Text>
+                ) : null}
+                <Text tone="danger">{failure.body}</Text>
+              </View>
             ) : null}
           </ScrollView>
         </Animated.View>
@@ -238,6 +310,9 @@ const styles = StyleSheet.create({
     paddingTop: space.xs,
     gap: space.lg,
   },
+  context: { gap: space.sm },
+  public: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  publicText: { flex: 1 },
   statuses: { gap: space.sm },
   /** The chips run to the sheet's edges and scroll under them. */
   chipRow: { marginHorizontal: -space.gutter },

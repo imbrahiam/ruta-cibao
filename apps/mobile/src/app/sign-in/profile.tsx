@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Keyboard } from "react-native";
 import { useTranslations } from "use-intl";
 import { closeSignIn, useMe } from "@/features/auth/session";
+import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ActionBar, PillButton } from "@/ui/button";
@@ -33,6 +34,14 @@ export default function ProfileStep() {
   const [town, setTown] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [problemBody, setProblemBody] = useState<
+    "errorBody" | "offlineBody" | "serverDownBody"
+  >("errorBody");
+  const townsError = municipalities.error;
+  useEffect(() => {
+    if (!townsError) return;
+    void describeProblem(townsError).then((copy) => setProblemBody(copy.body));
+  }, [townsError]);
 
   const save = useMutation(
     orpc.me.updateProfile.mutationOptions({
@@ -41,7 +50,8 @@ export default function ProfileStep() {
         toast.show({ title: t("welcome") });
         setSaved(true);
       },
-      onError: () => setError(tc("errorBody")),
+      onError: async (caught) =>
+        setError(tc((await describeProblem(caught)).body)),
     }),
   );
 
@@ -105,7 +115,7 @@ export default function ProfileStep() {
             testID="profile-municipality"
           />
           {municipalities.isError ? (
-            <Text tone="danger">{tc("errorBody")}</Text>
+            <Text tone="danger">{tc(problemBody)}</Text>
           ) : null}
         </>
       ) : (

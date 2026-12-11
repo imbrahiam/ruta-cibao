@@ -11,7 +11,8 @@ type Category = { id: string; name: string; icon?: string | null };
 
 /**
  * What is on the road, as a grid of the same signs the map draws: three across,
- * the pick outlined in pine with a check, so it reads without colour too.
+ * the pick outlined in pine with a check, so it reads without colour too. In
+ * light the other tiles keep a 1 pt line, so a white card still has an edge.
  */
 export function SignGrid({
   categories,
@@ -46,8 +47,14 @@ export function SignGrid({
                 raised(scheme),
                 {
                   backgroundColor: colors.card,
-                  borderColor: picked ? colors.accentInk : "transparent",
+                  borderColor: picked
+                    ? colors.accentInk
+                    : scheme === "light"
+                      ? colors.line
+                      : "transparent",
                 },
+                // The ring grows inward by 1 pt; the sign stays where it was.
+                picked ? styles.ring : styles.edge,
               ]}
             >
               <TrafficSign
@@ -96,12 +103,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 14,
     borderRadius: radius.option,
     borderCurve: "continuous",
-    borderWidth: 2,
   },
+  edge: { borderWidth: 1, paddingHorizontal: 7, paddingVertical: 15 },
+  ring: { borderWidth: 2, paddingHorizontal: 6, paddingVertical: 14 },
   check: {
     position: "absolute",
     top: 6,

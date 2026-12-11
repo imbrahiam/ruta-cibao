@@ -1,11 +1,12 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import MapView from "react-native-maps";
 import Svg, { Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
-import { regionAt } from "@/features/map/geometry";
+import { MAP_DEBUG, moveCamera } from "@/features/map/camera";
+import { type MapSize, regionAt } from "@/features/map/geometry";
 import {
   type PickedLocation,
   setPickedLocation,
@@ -15,7 +16,7 @@ import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { metrics, palettes, radius, space, useTheme } from "@/ui/theme";
+import { palettes, radius, space, useTheme } from "@/ui/theme";
 
 /** The box of an empty field, as `Field` and `NativePicker`. */
 const BOX = 52;
@@ -28,6 +29,10 @@ const PREVIEW_ZOOM = 15.5;
  * crop while the point stays centred.
  */
 const LEGAL_CROP = usesGoogleMaps() ? 0 : 32;
+/** The drawn pin: 42 high, its tip 58 of the 60 view-box units down. */
+const PIN_HEIGHT = 42;
+/** Where the needle's tip sits in the preview, from its top. */
+const PIN_TIP = PREVIEW_HEIGHT / 2 - PIN_HEIGHT / 30;
 
 /**
  * The point a form is about: on open it is the form's saved point (a draft)
@@ -68,18 +73,18 @@ export function LocationField({
   const t = useTranslations("contribute");
   const tc = useTranslations("common");
   const { colors, scheme } = useTheme();
-  const { width } = useWindowDimensions();
   const open = () =>
     router.push({
       pathname: "/pick-location",
       params: point ? { lng: String(point.lng), lat: String(point.lat) } : {},
     });
-  const where = point
-    ? point.municipalityName
-      ? t("place.locationSet", { place: point.municipalityName })
-      : t("locationChosen")
-    : t("locationPrompt");
-  const frame = Math.min(width, metrics.form) - space.gutter * 2;
+  const where = !point
+    ? t("locationPrompt")
+    : point.municipalityName
+      ? point.source === "gps"
+        ? t("locationHere", { town: point.municipalityName })
+        : t("place.locationSet", { place: point.municipalityName })
+      : t("locationChosen");
 
   return (
     <View style={styles.wrap}>
@@ -102,26 +107,9 @@ export function LocationField({
       >
         {point ? (
           <View style={styles.preview} pointerEvents="none">
-            <MapView
-              style={styles.map}
-              {...basemapProps(scheme)}
-              region={regionAt(
-                [point.lng, point.lat],
-                PREVIEW_ZOOM,
-                frame,
-                PREVIEW_HEIGHT + LEGAL_CROP * 2,
-              )}
-              scrollEnabled={false}
-              zoomEnabled={false}
-              rotateEnabled={false}
-              pitchEnabled={false}
-              showsCompass={false}
-              showsBuildings={false}
-              showsIndoors={false}
-              toolbarEnabled={false}
-            />
+            <PointPreview point={point} />
             <View style={styles.pinSlot}>
-              <Svg width={32} height={42} viewBox="0 0 48 60">
+              <Svg width={32} height={PIN_HEIGHT} viewBox="0 0 48 60">
                 <Path
                   d="M24 58 C24 58 4 37.5 4 24 A20 20 0 1 1 44 24 C44 37.5 24 58 24 58 Z"
                   fill={palettes[scheme].pin}
@@ -180,6 +168,80 @@ export function LocationField({
   );
 }
 
+/**
+ * The still map of a point, about 700 m across. It mounts once the frame has
+ * a size and is keyed on the point, so a new pick is a fresh map; once the
+ * map is ready the camera puts the point under the pin's tip. A region set
+ * before the view has a size is dropped by MapKit, which then shows the
+ * whole country, so nothing here is a controlled region.
+ */
+function PointPreview({ point }: { point: PickedLocation }) {
+  const { scheme } = useTheme();
+  const map = useRef<MapView>(null);
+  const [size, setSize] = useState<MapSize | null>(null);
+  const tip = (width: number) => ({ x: width / 2, y: PIN_TIP + LEGAL_CROP });
+
+  return (
+    <View
+      style={styles.map}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        if (width > 0 && height > 0) setSize({ width, height });
+      }}
+    >
+      {size ? (
+        <MapView
+          key={`${point.lng},${point.lat}`}
+          ref={map}
+          style={StyleSheet.absoluteFill}
+          {...basemapProps(scheme)}
+          initialRegion={regionAt(
+            [point.lng, point.lat],
+            PREVIEW_ZOOM,
+            size.width,
+            size.height,
+          )}
+          liteMode={Platform.OS === "android"}
+          scrollEnabled={false}
+          zoomEnabled={false}
+          rotateEnabled={false}
+          pitchEnabled={false}
+          showsCompass={false}
+          showsBuildings={false}
+          showsIndoors={false}
+          toolbarEnabled={false}
+          onMapReady={() => {
+            const view = map.current;
+            if (!view) return;
+            void moveCamera(view, {
+              focus: point,
+              zoom: PREVIEW_ZOOM,
+              target: tip(size.width),
+              animated: false,
+            });
+          }}
+          onRegionChangeComplete={() => {
+            if (!MAP_DEBUG || !map.current) return;
+            const target = tip(size.width);
+            void map.current
+              .pointForCoordinate({ latitude: point.lat, longitude: point.lng })
+              .then((drawn) => {
+                const off = Math.hypot(drawn.x - target.x, drawn.y - target.y);
+                if (off > 4)
+                  console.warn("LocationField: the point is off the pin", {
+                    drawn,
+                    target,
+                    off,
+                  });
+              })
+              .catch(() => undefined);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { gap: space.xs + 2 },
   box: {
@@ -200,11 +262,11 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
-    paddingBottom: 42,
+    paddingBottom: PIN_HEIGHT,
   },
   pinDot: {
     position: "absolute",
-    top: PREVIEW_HEIGHT / 2 - 42 + 13,
+    top: PREVIEW_HEIGHT / 2 - PIN_HEIGHT + 13,
     width: 8,
     height: 8,
     borderRadius: 4,

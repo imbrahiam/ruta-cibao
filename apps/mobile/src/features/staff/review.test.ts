@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   afterDecision,
+  doneKeys,
   preview,
   type ReviewItem,
   reviewActions,
@@ -74,4 +75,38 @@ test("a preview cuts a long text on a word and keeps a short one whole", () => {
   expect(long.length).toBeLessThanOrEqual(61);
   expect(long.endsWith("…")).toBe(true);
   expect(long.endsWith(" …")).toBe(false);
+});
+
+test("every action a card can offer has a toast key", () => {
+  const items: ReviewItem[] = [
+    ...(
+      ["places", "reports", "photos", "claims", "contentReports"] as const
+    ).map((queue): ReviewItem => ({ ...card, queue })),
+    {
+      ...card,
+      queue: "traffic",
+      publication: "pending",
+      snippet: "Texto",
+    },
+    {
+      ...card,
+      queue: "consultations",
+      publication: "pending",
+      slug: "caso",
+      awaitingAnswer: true,
+    },
+    {
+      ...card,
+      queue: "consultations",
+      publication: "published",
+      slug: "caso",
+      awaitingAnswer: false,
+    },
+  ];
+  for (const item of items) {
+    for (const action of reviewActions(item)) {
+      if (action.label === "respond") continue;
+      expect(doneKeys[action.label]).toBe(`done.${action.label}`);
+    }
+  }
 });

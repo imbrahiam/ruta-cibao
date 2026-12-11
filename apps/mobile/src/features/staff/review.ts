@@ -104,6 +104,21 @@ type ActionLabel =
   | "hideText"
   | "hideCase";
 
+/** The toast names the button pressed: one `gestion.done.*` key per label. */
+export const doneKeys = {
+  publish: "done.publish",
+  reject: "done.reject",
+  approve: "done.approve",
+  resolve: "done.resolve",
+  dismiss: "done.dismiss",
+  hide: "done.hide",
+  remove: "done.remove",
+  removeTraffic: "done.removeTraffic",
+  publishText: "done.publishText",
+  hideText: "done.hideText",
+  hideCase: "done.hideCase",
+} as const satisfies Record<ActionLabel, `done.${ActionLabel}`>;
+
 export type Decision = {
   verdict: Verdict;
   label: ActionLabel;

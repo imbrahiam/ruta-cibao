@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
   Pressable,
@@ -12,33 +12,39 @@ import {
 } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { CategoryTile } from "@/features/discover/category-tile";
 import {
   categoriesOf,
   type EcoRoute,
   type PlaceFeature,
   placeFeatureFromDetail,
+  placePoint,
   useMapRoutes,
   useMunicipalityNames,
   usePlaceCollection,
 } from "@/features/map/data";
 import { filterMap, focusOnMap } from "@/features/map/focus";
+import {
+  lastKnownProvincePoint,
+  useLocationGrant,
+} from "@/features/map/use-location-permission";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { offlineSearch } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { PillButton } from "@/ui/button";
-import { GlyphDisc } from "@/ui/category-badge";
+import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
+import { PressableScale } from "@/ui/pressable";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { IconButton, NavButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import {
+  CONTROL_CAP,
   floating,
   PIN_TONES,
   radius,
@@ -87,7 +93,66 @@ const RESULT_IMAGE = 40;
 /** The map's search capsule, which this field takes the place of. */
 const FIELD_HEIGHT = 48;
 const CLEAR_SIZE = 32;
+/** A suggestion cell: a 40 badge beside two lines, 60 high at every size. */
+const CELL_HEIGHT = 60;
+const CELL_BADGE = 40;
 let recents: string[] = [];
+
+/** Metres between two points, for the "a 300 m" on look-alike results. */
+function metersBetween(
+  a: { lng: number; lat: number },
+  b: { lng: number; lat: number },
+) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+function SuggestionCell({
+  name,
+  count,
+  badge,
+  onPress,
+}: {
+  name: string;
+  count: string;
+  badge: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic="selection"
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${count}`}
+      style={styles.cellRow}
+    >
+      {badge}
+      <View style={styles.resultText}>
+        <Text
+          variant="body"
+          weight="600"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONTROL_CAP}
+        >
+          {name}
+        </Text>
+        <Text
+          variant="callout"
+          tone="secondary"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONTROL_CAP}
+        >
+          {count}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
 
 function ResultRow({
   title,
@@ -127,6 +192,7 @@ function ResultRow({
 
 export default function SearchScreen() {
   const t = useTranslations();
+  const format = useFormatter();
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const asMember = useMemberAction();
@@ -141,6 +207,14 @@ export default function SearchScreen() {
   const towns = useMunicipalityNames();
   const hidden = useHiddenTargets();
   const needle = fold(query.trim());
+  const located = useLocationGrant();
+  const [here, setHere] = useState<{ lng: number; lat: number } | null>(null);
+  useEffect(() => {
+    if (!located) return;
+    void lastKnownProvincePoint()
+      .then(setHere)
+      .catch(() => undefined); // expected: no fix yet; rows keep their kind and town.
+  }, [located]);
   const savedSearch = useQuery({
     queryKey: ["offline", "search", query.trim()],
     networkMode: "always",
@@ -186,6 +260,21 @@ export default function SearchScreen() {
       );
     return items;
   }, [needle, places.data, savedSearch.data, allRoutes, towns, hidden.places]);
+
+  // Two results with one name say how far each is instead of the same line.
+  const sameName = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const row of rows) {
+      const name =
+        "place" in row
+          ? row.place.properties.name
+          : "route" in row
+            ? row.route.name
+            : null;
+      if (name) seen.set(fold(name), (seen.get(fold(name)) ?? 0) + 1);
+    }
+    return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
+  }, [rows]);
 
   // The keyboard leaves with the screen's fade, not before it.
   const close = () => router.back();
@@ -316,20 +405,18 @@ export default function SearchScreen() {
                       <View style={styles.grid}>
                         {allRoutes.length ? (
                           <View style={large ? styles.cellFull : styles.cell}>
-                            <CategoryTile
-                              layout="row"
-                              category={{
-                                name: t("map.routes"),
-                                icon: "trail",
-                              }}
+                            <SuggestionCell
+                              name={t("map.routes")}
+                              count={t("map.routesCount", {
+                                count: allRoutes.length,
+                              })}
                               badge={
                                 <GlyphDisc
                                   icon="trail"
                                   tone={PIN_TONES.trail}
-                                  size={36}
+                                  size={CELL_BADGE}
                                 />
                               }
-                              count={allRoutes.length}
                               onPress={() => {
                                 filterMap({ kind: "routes" });
                                 close();
@@ -342,10 +429,18 @@ export default function SearchScreen() {
                             key={category.id}
                             style={large ? styles.cellFull : styles.cell}
                           >
-                            <CategoryTile
-                              layout="row"
-                              category={category}
-                              count={category.count}
+                            <SuggestionCell
+                              name={category.name}
+                              count={t("discover.count", {
+                                count: category.count,
+                              })}
+                              badge={
+                                <CategoryBadge
+                                  icon={category.icon}
+                                  color={category.color}
+                                  size={CELL_BADGE}
+                                />
+                              }
                               onPress={() => {
                                 filterMap({
                                   kind: "category",
@@ -414,13 +509,24 @@ export default function SearchScreen() {
               ? towns.get(place.municipality)
               : route?.municipalityName;
             const category = place?.categoryName ?? route?.categoryName;
-            const meta = [
+            let meta = [
               category && town
                 ? t("discover.placeMeta", { category, town })
                 : (category ?? town),
             ]
               .filter(Boolean)
               .join("");
+            if ("place" in item && here && sameName.has(fold(name))) {
+              const meters = metersBetween(here, placePoint(item.place));
+              meta =
+                meters < 1000
+                  ? t("place.meters", { value: Math.round(meters / 10) * 10 })
+                  : t("place.kilometers", {
+                      value: format.number(meters / 1000, {
+                        maximumFractionDigits: 1,
+                      }),
+                    });
+            }
             return (
               <ResultRow
                 title={name}
@@ -485,6 +591,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   cell: { width: "48%" },
+  cellRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md - 4,
+    minHeight: CELL_HEIGHT,
+  },
   cellFull: { width: "100%" },
   result: {
     flexDirection: "row",

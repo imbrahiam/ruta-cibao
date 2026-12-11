@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { usesGoogleMaps } from "@/features/map/basemap";
 import { PillButton } from "@/ui/button";
 import type { IconName } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
@@ -65,7 +66,9 @@ export default function PrivacyScreen() {
               <View key={section} style={styles.entry}>
                 <Text variant="bodyStrong">{t(`${section}.title`)}</Text>
                 <Text variant="callout" tone="secondary">
-                  {t(`${section}.body`)}
+                  {section === "providers" && !usesGoogleMaps()
+                    ? t("providers.bodyNative")
+                    : t(`${section}.body`)}
                 </Text>
               </View>
             ))}

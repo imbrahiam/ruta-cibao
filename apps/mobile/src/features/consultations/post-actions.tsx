@@ -1,6 +1,12 @@
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
@@ -8,7 +14,6 @@ import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
 import { ICONS } from "@/ui/icon-names";
 import { PressableScale } from "@/ui/pressable";
-import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, TOUCH, useTheme } from "@/ui/theme";
 import { shareConsultation } from "./share";
@@ -32,6 +37,8 @@ export function PostActions({
   onSupport,
 }: PostActionsProps) {
   const tc = useTranslations("common");
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const share = () => void shareConsultation(slug);
   return (
     <View style={styles.row}>
@@ -41,7 +48,14 @@ export function PostActions({
         count={supportCount}
         onPress={onSupport}
       />
-      <IconButton icon="share" label={tc("share")} onPress={share} size={40} />
+      <PressableScale
+        onPress={share}
+        accessibilityRole="button"
+        accessibilityLabel={tc("share")}
+        style={[styles.disc, { backgroundColor: colors.paper3 }]}
+      >
+        <Icon name="share" size={glyphSize(fontScale)} color="text" />
+      </PressableScale>
       <View style={styles.spacer} />
       <ContentMenu target={{ kind: "consultation", ref: slug }} />
     </View>
@@ -120,6 +134,8 @@ function SupportPill({
 function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
+  const { fontScale } = useWindowDimensions();
+  const glyph = glyphSize(fontScale);
   const [seen, setSeen] = useState({ id, supported, bounce: false });
   if (seen.id !== id || seen.supported !== supported) {
     setSeen({
@@ -133,7 +149,7 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
     return (
       <Icon
         name="heart"
-        size={18}
+        size={glyph}
         color={tint}
         weight="semibold"
         filled={supported}
@@ -144,7 +160,7 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
   return (
     <SymbolView
       name={supported ? symbol.iosFilled : symbol.ios}
-      size={18}
+      size={glyph}
       weight="semibold"
       tintColor={tint}
       type="monochrome"
@@ -158,6 +174,10 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
     />
   );
 }
+
+/** Glyphs in the row's discs grow with the text, to the same ceiling. */
+const glyphSize = (fontScale: number) =>
+  Math.round(18 * Math.min(fontScale, 1.6));
 
 /** The avatar column (16 + 44 + 12): title, meta and actions share one edge. */
 const ACTIONS_INSET = space.md + 44 + 12;
@@ -185,6 +205,13 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: 2,
     borderColor: "transparent",
+  },
+  disc: {
+    width: TOUCH,
+    height: TOUCH,
+    borderRadius: TOUCH / 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
   spacer: { flexGrow: 1 },
 });

@@ -29,12 +29,10 @@ import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
+import { Timeline } from "@/ui/timeline";
 
 /** The sent screen's mark. */
 const MARK = 88;
-/** A step's tile, and the connector's weight. */
-const STEP = 44;
-const LINE = 2;
 const THUMB = 48;
 /** The points start rolling this long after the mark lands. */
 const ROLL_DELAY = 250;
@@ -97,6 +95,7 @@ function EarnedPoints({ before, after }: { before: number; after: number }) {
       <StatusTag
         label={t("pointsGained", { count: after - before })}
         tone="accent"
+        style={styles.gained}
       />
     </View>
   );
@@ -131,63 +130,26 @@ function usePushState(): "due" | "granted" | "off" | null {
   return state;
 }
 
-/** One line of what happens next: a row of icon tiles joined by a connector. */
+/** What happens next, as the shared timeline: the first step is where this stands now. */
 function NextSteps({
   steps,
 }: {
   steps: ReadonlyArray<{ icon: IconName; label: string }>;
 }) {
   const t = useTranslations("sent");
-  const { colors } = useTheme();
   return (
     <View style={styles.next}>
       <Text variant="title" accessibilityRole="header">
         {t("next")}
       </Text>
-      <View style={styles.steps}>
-        {steps.map((step, index) => (
-          <View
-            key={step.label}
-            style={styles.step}
-            accessible
-            accessibilityLabel={step.label}
-          >
-            {index > 0 ? (
-              <View
-                style={[
-                  styles.connector,
-                  {
-                    backgroundColor: colors.line,
-                    top: STEP / 2 - LINE / 2,
-                  },
-                ]}
-              />
-            ) : null}
-            <View
-              style={[
-                styles.tile,
-                index === 0
-                  ? { backgroundColor: colors.primary }
-                  : {
-                      backgroundColor: colors.page,
-                      borderWidth: LINE,
-                      borderColor: colors.line,
-                    },
-              ]}
-            >
-              <Icon
-                name={step.icon}
-                size={22}
-                color={index === 0 ? "onPrimary" : "textSecondary"}
-                weight="semibold"
-              />
-            </View>
-            <Text variant="label" align="center">
-              {step.label}
-            </Text>
-          </View>
-        ))}
-      </View>
+      <Timeline
+        steps={steps.map((step, index) => ({
+          key: step.label,
+          icon: step.icon,
+          label: step.label,
+          state: index === 0 ? "current" : "upcoming",
+        }))}
+      />
     </View>
   );
 }
@@ -415,26 +377,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   copy: { gap: space.sm + 4, alignItems: "flex-start" },
-  summary: { overflow: "hidden" },
+  summary: { overflow: "hidden", paddingHorizontal: space.md },
   thumb: { width: THUMB, height: THUMB, borderRadius: 14 },
   next: { gap: space.md },
-  steps: { flexDirection: "row" },
-  step: { flex: 1, alignItems: "center", gap: space.sm },
-  /** From the middle of the step before to the middle of this one, behind the tiles. */
-  connector: {
-    position: "absolute",
-    left: "-50%",
-    width: "100%",
-    height: LINE,
-  },
-  tile: {
-    width: STEP,
-    height: STEP,
-    borderRadius: STEP / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  points: { flexDirection: "row", alignItems: "baseline", gap: space.md },
+  points: { flexDirection: "row", alignItems: "flex-end", gap: space.md },
+  /** The chip's bottom sits on the figure's baseline. */
+  gained: { marginBottom: 8 },
   told: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
   toldText: { flex: 1 },
 });

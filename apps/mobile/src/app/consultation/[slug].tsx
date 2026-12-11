@@ -33,17 +33,19 @@ import { useStaffRole } from "@/features/staff/step-up";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { DetailChrome } from "@/ui/detail-chrome";
 import { Figure } from "@/ui/figure";
-import { categoryIcon, Icon } from "@/ui/icon";
+import { categoryIcon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { usePhotoViewer } from "@/ui/photo-viewer";
-import { ScrollEdge, useScrollEdge } from "@/ui/scroll-edge";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
+import { Timeline, type TimelineStep } from "@/ui/timeline";
 
 const MAP_HEIGHT = 180;
 
@@ -125,16 +127,6 @@ export default function ConsultationScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      {ios && !router.canGoBack() ? (
-        // A case opened at the root of a modal stack has no back: it closes.
-        <Stack.Screen
-          options={{
-            headerLeft: () => (
-              <NavButton icon="close" label={tc("close")} onPress={back} />
-            ),
-          }}
-        />
-      ) : null}
       {ios && published && data ? (
         data.isMine ? (
           <Stack.Toolbar placement="right">
@@ -311,7 +303,7 @@ export default function ConsultationScreen() {
                   <PillButton
                     icon="penLine"
                     kind="tonal"
-                    label={isStaff ? tg("replyTitle") : tm("replyTitle")}
+                    label={isStaff ? tg("replyTitle") : tm("participantMode")}
                     onPress={reply}
                     testID="consultation-reply"
                   />
@@ -320,12 +312,10 @@ export default function ConsultationScreen() {
             ) : null}
           </ScrollView>
           {ios ? (
-            // The system's own edge effect is off on detail pages (it would
-            // stack with the hero's), so the page draws the band itself.
-            <ScrollEdge
-              visible={edgeVisible}
-              color={colors.page}
-              style={{ top: headerHeight }}
+            <DetailChrome
+              title={data.title}
+              scrolled={edgeVisible}
+              height={headerHeight}
             />
           ) : null}
         </Reveal>
@@ -393,9 +383,9 @@ export default function ConsultationScreen() {
 
 /**
  * Where the case stands, as four steps on a line: Recibida, En revisión,
- * Respondida and Resuelta (or No procede). Steps behind it are ticked on the
- * soft pine, the current one is filled pine, the ones ahead (and a reply that
- * never came) stay grey, and the line is pine as far as the case has come.
+ * Respondida and Resuelta (or No procede). Steps behind it are ticked, the
+ * current one is filled, the ones ahead (and a reply that never came) stay
+ * quiet.
  */
 function StatusTimeline({
   status,
@@ -405,90 +395,27 @@ function StatusTimeline({
   answered: boolean;
 }) {
   const t = useTranslations("consultations");
-  const { colors } = useTheme();
-  const steps: ConsultationStatus[] = [
+  const order: ConsultationStatus[] = [
     "open",
     "in_review",
     "answered",
     status === "rejected" ? "rejected" : "resolved",
   ];
-  const current = steps.indexOf(status);
-  /** The line runs pine up to the current step. */
-  const reached = (index: number) => index <= current;
-
-  return (
-    <Card style={styles.timeline}>
-      {steps.map((step, index) => {
-        // A case can close without a reply: then Respondida stays grey.
-        const done = index < current && (step !== "answered" || answered);
-        const active = index === current;
-        const label = t(`statusLabel.${step}`);
-        const line = (on: boolean) => ({
-          backgroundColor: on ? colors.accentInk : colors.paper3,
-        });
-        return (
-          <View
-            key={step}
-            style={styles.step}
-            accessible
-            accessibilityLabel={
-              active ? t("currentStatus", { status: label }) : label
-            }
-          >
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.segment,
-                  index === 0 ? styles.hidden : line(reached(index)),
-                ]}
-              />
-              <View
-                style={[
-                  styles.disc,
-                  {
-                    backgroundColor: active
-                      ? colors.accent
-                      : done
-                        ? colors.brandSoft
-                        : colors.paper3,
-                  },
-                ]}
-              >
-                <Icon
-                  name={done ? "check" : STATUS_STYLE[step].icon}
-                  size={16}
-                  color={
-                    active ? "onAccent" : done ? "accentInk" : "textTertiary"
-                  }
-                  weight="semibold"
-                />
-              </View>
-              <View
-                style={[
-                  styles.segment,
-                  index === steps.length - 1
-                    ? styles.hidden
-                    : line(reached(index + 1)),
-                ]}
-              />
-            </View>
-            <Text
-              variant="callout"
-              weight={active ? "700" : "500"}
-              tone={active ? "primary" : "secondary"}
-              align="center"
-              numberOfLines={2}
-            >
-              {label}
-            </Text>
-          </View>
-        );
-      })}
-    </Card>
-  );
+  const current = order.indexOf(status);
+  const steps: TimelineStep[] = order.map((step, index) => ({
+    key: step,
+    icon: STATUS_STYLE[step].icon,
+    label: t(`statusLabel.${step}`),
+    // A case can close without a reply: then Respondida stays upcoming.
+    state:
+      index === current
+        ? "current"
+        : index < current && (step !== "answered" || answered)
+          ? "done"
+          : "upcoming",
+  }));
+  return <Timeline steps={steps} />;
 }
-
-const DISC = 32;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -507,22 +434,6 @@ const styles = StyleSheet.create({
   bylineText: { flex: 1, gap: 2 },
   category: { alignSelf: "center", maxWidth: "45%" },
   loading: { flex: 1 },
-  timeline: {
-    flexDirection: "row",
-    paddingHorizontal: space.xs,
-    paddingVertical: space.md,
-  },
-  step: { flex: 1, alignItems: "center", gap: space.sm },
-  track: { flexDirection: "row", alignItems: "center", alignSelf: "stretch" },
-  segment: { flex: 1, height: 2 },
-  hidden: { opacity: 0 },
-  disc: {
-    width: DISC,
-    height: DISC,
-    borderRadius: DISC / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   map: {
     height: MAP_HEIGHT,
     borderRadius: radius.card,

@@ -3,8 +3,8 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { Icon } from "@/ui/icon";
 import { curve, useTheme, withAlpha } from "@/ui/theme";
 
-/** The art is drawn at 1.6 times its first sketch, centred in a 240 pt stage. */
-const SCALE = 1.6;
+/** The art is drawn at 1.4 times its first sketch, centred in a 240 pt stage. */
+const SCALE = 1.4;
 const STAGE_HEIGHT = 240;
 
 /**
@@ -31,7 +31,7 @@ export function BeaconStage() {
               height: (20 + ring * 15) * SCALE,
               borderColor: withAlpha(
                 colors.accentInk,
-                scheme === "dark" ? 0.6 : 0.3,
+                scheme === "dark" ? 0.8 : 0.3,
               ),
               bottom: (2 - ring * 7) * SCALE,
               opacity: reduced ? 0.5 : undefined,

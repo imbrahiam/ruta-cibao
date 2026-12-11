@@ -21,9 +21,10 @@ type PanelProps = {
 };
 
 /**
- * The fixed top of a place's map sheet: its name and the way out, its
- * category and town, then the action row with directions first. It stays in
- * view at every detent while the rest scrolls under it.
+ * The fixed top of a place's map sheet: its name, the "…" menu (not on one's
+ * own place) and the way out, its category and town, then the action row with
+ * directions first. It stays in view at every detent while the rest scrolls
+ * under it.
  */
 export function PlaceSheetHeader({
   feature,
@@ -45,12 +46,16 @@ export function PlaceSheetHeader({
         municipality={place?.municipality.name ?? municipality}
         trust={place?.trust}
         onClose={onClose}
+        menu={
+          place?.isMine
+            ? null
+            : { target: { kind: "place", ref: item.slug }, onHidden: onClose }
+        }
       />
       <PlaceActions
         item={item}
         saved={saved}
-        isMine={place?.isMine}
-        onClose={onClose}
+        sheet
         directions={{
           point: place?.location ?? placePoint(feature),
           name: item.name,

@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
+import { usesGoogleMaps } from "@/features/map/basemap";
 import { BrandMark } from "@/ui/brand";
 import { Icon } from "@/ui/icon";
 import { ListRow, ListSection } from "@/ui/list";
@@ -20,6 +21,7 @@ import { radius, space, spring, useTheme } from "@/ui/theme";
 
 const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL;
 const SITE = "https://rutacibao.app";
+const PLACE_DATA_SOURCE = "https://www.openstreetmap.org/copyright";
 const TOWNS = ["sabaneta", "moncion", "almacigos"] as const;
 /** The welcome's photo on Wikimedia Commons (see `assets/images/CREDITS.md`). */
 const WELCOME_PHOTO_SOURCE =
@@ -87,7 +89,7 @@ export default function AboutScreen() {
               accessible
               accessibilityLabel={t(`town.${town}`)}
             >
-              <Icon name="pin" size={22} color="accent" />
+              <Icon name="building" size={22} color="accent" />
               <Text
                 variant="callout"
                 weight="600"
@@ -113,7 +115,19 @@ export default function AboutScreen() {
             icon="shieldCheck"
             onPress={() => void Linking.openURL(`${SITE}/privacy`)}
           />
-          <ListRow title={t("maps")} subtitle={t("mapsCredit")} icon="map" />
+          <ListRow
+            title={t("maps")}
+            subtitle={
+              usesGoogleMaps() ? t("mapsCredit") : t("mapsCreditNative")
+            }
+            icon="map"
+          />
+          <ListRow
+            title={t("placeData")}
+            subtitle={t("placeDataCredit")}
+            icon="fileText"
+            onPress={() => void Linking.openURL(PLACE_DATA_SOURCE)}
+          />
           <ListRow
             title={t("welcomePhoto")}
             subtitle={t("welcomePhotoCredit")}

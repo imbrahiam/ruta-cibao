@@ -2,26 +2,33 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
+import { describeProblem } from "@/features/offline/transport";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
-import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { Facts } from "@/ui/facts";
-import { haptic } from "@/ui/pressable";
+import { Figure } from "@/ui/figure";
+import { Icon } from "@/ui/icon";
+import { haptic, PressableScale } from "@/ui/pressable";
 import { Card, IconButton, NavButton } from "@/ui/surfaces";
 import { Badge } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useLargeText, useTheme } from "@/ui/theme";
+import { radius, space, type, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { TrafficReport } from "./data";
 import { TrafficBadge, trafficSignKind } from "./traffic-signs";
 import { useShareTarget } from "./use-share-target";
 
 type Verdict = NonNullable<TrafficReport["myVerdict"]>;
+
+/** Below this width the two answers take a row each, so neither is cut. */
+const ANSWERS_SIDE_BY_SIDE = 390;
+/** The answers' glyphs: the report's own sign, or the check. */
+const ANSWER_GLYPH = 18;
 
 function vote(report: TrafficReport, verdict: Verdict): TrafficReport {
   if (report.myVerdict === verdict) return report;
@@ -44,8 +51,9 @@ function vote(report: TrafficReport, verdict: Verdict): TrafficReport {
 }
 
 /**
- * The fixed top of a road notice's map sheet: what and where, how fresh, how
- * serious, and the two answers that keep it current (its actions).
+ * The fixed top of a road notice's map sheet: the sign and what it is, who
+ * reported it, where, how fresh and until when, and the two answers that keep
+ * it current (its actions).
  */
 export function TrafficSheetHeader({
   report,
@@ -61,6 +69,9 @@ export function TrafficSheetHeader({
   const format = useFormatter();
   const { colors } = useTheme();
   const large = useLargeText();
+  const { width } = useWindowDimensions();
+  // Side by side they share the width equally; narrow or large, a row each.
+  const stacked = large || width < ANSWERS_SIDE_BY_SIDE;
   const ago = useAgo();
   const toast = useToast();
   const shareTarget = useShareTarget();
@@ -99,11 +110,9 @@ export function TrafficSheetHeader({
           router.push("/sign-in");
           return;
         }
-        toast.show({
-          title: t("common.errorTitle"),
-          body: t("common.errorBody"),
-          tone: "error",
-        });
+        void describeProblem(error).then(({ title, body }) =>
+          toast.show({ title: tc(title), body: tc(body), tone: "error" }),
+        );
       },
       onSettled: () => {
         submitting.current = false;
@@ -116,20 +125,22 @@ export function TrafficSheetHeader({
       ? vote(report, confirm.variables.verdict)
       : report;
   const blocking = report.severity === "blocking";
+  const sign = trafficSignKind(report.categoryName, report.categoryIcon);
   const answers = [
     {
       verdict: "still",
       label: t(blocking ? "traffic.stillBlocked" : "traffic.still"),
       count: shown.stillCount,
-      icon: "thumbsUp",
     },
     {
       verdict: "cleared",
       label: t(blocking ? "traffic.goneBlocked" : "traffic.gone"),
       count: shown.clearedCount,
-      icon: "thumbsDown",
     },
   ] as const;
+  const reporter = report.reportedBy
+    ? t("traffic.reportedBy", { name: report.reportedBy })
+    : t("traffic.reportedAnon");
 
   const tools = (
     <>
@@ -151,43 +162,50 @@ export function TrafficSheetHeader({
   return (
     <View style={styles.wrap}>
       <View style={styles.top}>
-        <TrafficBadge
-          kind={trafficSignKind(report.categoryName, report.categoryIcon)}
-          size={44}
-        />
-        <View style={styles.title}>
-          <Text variant="sheetTitle" accessibilityRole="header">
-            {report.categoryName}
-          </Text>
-          <Facts
-            tone="secondary"
-            facts={[
-              {
-                icon: "user",
-                text: report.reportedBy
-                  ? t("traffic.reportedBy", { name: report.reportedBy })
-                  : t("traffic.reportedAnon"),
-              },
-              report.reporterResidentVerified && {
-                icon: "shieldCheck",
-                text: t("traffic.resident"),
-              },
-            ]}
-          />
-        </View>
+        <TrafficBadge kind={sign} size={44} />
+        <Text
+          variant="sheetTitle"
+          accessibilityRole="header"
+          style={styles.title}
+        >
+          {report.categoryName}
+        </Text>
         {large ? null : tools}
         <NavButton icon="close" label={tc("close")} onPress={onClose} />
       </View>
       {large ? <View style={styles.tools}>{tools}</View> : null}
-      <View style={styles.actions}>
+      <View
+        style={styles.byline}
+        accessible
+        accessibilityLabel={
+          report.reporterResidentVerified
+            ? `${reporter}, ${t("traffic.resident")}`
+            : reporter
+        }
+      >
+        <View style={styles.fact}>
+          <Icon name="user" size={16} color="textTertiary" />
+          <Text
+            variant="callout"
+            tone="secondary"
+            numberOfLines={2}
+            style={styles.shrink}
+          >
+            {reporter}
+          </Text>
+        </View>
+        {report.reporterResidentVerified ? (
+          <View style={styles.fact}>
+            <Icon name="shieldCheck" size={16} color="textTertiary" />
+            <Text variant="callout" tone="secondary" numberOfLines={1}>
+              {t("traffic.resident")}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.chips}>
         <Badge label={report.municipalityName} icon="building" />
         <Badge label={ago(report.createdAt)} icon="clock" />
-        <Badge
-          label={t(`traffic.severity.${report.severity ?? "minor"}`)}
-          tone={blocking ? "danger" : "warning"}
-        />
-      </View>
-      <View style={styles.actions}>
         <Badge
           icon="clock"
           label={t("traffic.expires", {
@@ -196,39 +214,62 @@ export function TrafficSheetHeader({
         />
       </View>
       {report.isMine ? null : (
-        <View style={styles.actions}>
-          {answers.map(({ verdict, label, count, icon }) => {
+        <View style={[styles.answers, stacked && styles.stacked]}>
+          {answers.map(({ verdict, label, count }) => {
             const chosen = shown.myVerdict === verdict;
+            const inactive = confirm.isPending || chosen;
+            const text =
+              count > 0 ? `${label}  ${format.number(count)}` : label;
             return (
-              <View
+              <PressableScale
                 key={verdict}
+                haptic="none"
+                disabled={inactive}
+                accessibilityRole="button"
+                accessibilityLabel={text}
+                accessibilityState={{ disabled: inactive, selected: chosen }}
+                containerStyle={stacked ? null : styles.answerSlot}
                 style={[
                   styles.answer,
+                  { backgroundColor: colors.paper3 },
                   chosen && { borderColor: colors.accentInk },
+                  confirm.isPending && !chosen && styles.waiting,
                 ]}
+                onPress={() =>
+                  asMember(() => {
+                    if (
+                      submitting.current ||
+                      report.myVerdict === verdict ||
+                      report.isMine
+                    )
+                      return;
+                    submitting.current = true;
+                    confirm.mutate({ reportId: report.id, verdict });
+                  })
+                }
               >
-                <PillButton
-                  label={
-                    count > 0 ? `${label}  ${format.number(count)}` : label
-                  }
-                  icon={chosen ? "checkCircle" : icon}
-                  kind="quiet"
-                  disabled={confirm.isPending || chosen}
-                  haptic="none"
-                  onPress={() =>
-                    asMember(() => {
-                      if (
-                        submitting.current ||
-                        report.myVerdict === verdict ||
-                        report.isMine
-                      )
-                        return;
-                      submitting.current = true;
-                      confirm.mutate({ reportId: report.id, verdict });
-                    })
-                  }
-                />
-              </View>
+                {verdict === "still" ? (
+                  <TrafficBadge kind={sign} size={ANSWER_GLYPH} />
+                ) : (
+                  <Icon
+                    name="checkCircle"
+                    size={ANSWER_GLYPH}
+                    color={chosen ? "accentInk" : "text"}
+                    weight="semibold"
+                    filled={chosen}
+                  />
+                )}
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    type.callout,
+                    styles.answerLabel,
+                    { color: colors.text },
+                  ]}
+                >
+                  {text}
+                </Text>
+              </PressableScale>
             );
           })}
         </View>
@@ -240,6 +281,7 @@ export function TrafficSheetHeader({
 /** The rest of a road notice: its words, the answers so far, yours, and its length. */
 export function TrafficSummary({ report }: { report: TrafficReport }) {
   const t = useTranslations();
+  const format = useFormatter();
   const blocking = report.severity === "blocking";
   const description = report.description?.trim();
 
@@ -260,14 +302,14 @@ export function TrafficSummary({ report }: { report: TrafficReport }) {
         <Facts
           facts={[
             report.stillCount > 0 && {
-              icon: "thumbsUp",
+              icon: "users",
               text: t(
                 blocking ? "traffic.stillBlockedVoices" : "traffic.stillVoices",
                 { count: report.stillCount },
               ),
             },
             report.clearedCount > 0 && {
-              icon: "thumbsDown",
+              icon: "checkCircle",
               text: t(
                 blocking
                   ? "traffic.goneBlockedVoices"
@@ -297,13 +339,17 @@ export function TrafficSummary({ report }: { report: TrafficReport }) {
       ) : null}
       {report.lengthMeters ? (
         <Card style={styles.measure}>
-          <GlyphDisc icon="ruler" tint="brand" />
+          <GlyphDisc icon="distance" tint="brand" />
           <View style={styles.measureCopy}>
-            <Text variant="figureSm" numberOfLines={1}>
-              {t("directions.distanceMeters", {
-                distance: report.lengthMeters,
+            <Figure
+              value={report.lengthMeters}
+              unit={t("traffic.metersUnit")}
+              size="inline"
+              id={`traffic-length-${report.id}`}
+              accessibilityLabel={t("directions.distanceMeters", {
+                distance: format.number(report.lengthMeters),
               })}
-            </Text>
+            />
             <Text variant="callout" tone="secondary">
               {t("traffic.segment")}
             </Text>
@@ -316,21 +362,42 @@ export function TrafficSummary({ report }: { report: TrafficReport }) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.md },
-  actions: {
+  chips: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
     gap: space.sm,
   },
+  byline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 14,
+    rowGap: space.xxs,
+    marginTop: -space.xs,
+  },
+  fact: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  shrink: { flexShrink: 1 },
+  answers: { flexDirection: "row", gap: space.sm },
+  stacked: { flexDirection: "column" },
+  answerSlot: { flex: 1, flexBasis: 0 },
   answer: {
     flexGrow: 1,
-    flexBasis: 140,
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
     borderWidth: 2,
     borderColor: "transparent",
     borderRadius: radius.pill,
+    borderCurve: "continuous",
   },
+  answerLabel: { flexShrink: 1, fontWeight: "600", textAlign: "center" },
+  waiting: { opacity: 0.4 },
   top: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-  title: { flex: 1, gap: space.xs },
+  title: { flex: 1, alignSelf: "center" },
   measure: { flexDirection: "row", alignItems: "center", gap: space.md },
   measureCopy: { flex: 1 },
   tools: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },

@@ -1,12 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
-import {
-  router,
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-} from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -20,7 +15,7 @@ import { API_ORIGIN } from "@/lib/config";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { ErrorStateView, SkeletonLine, StateView } from "@/ui/states";
-import { Card, IconButton } from "@/ui/surfaces";
+import { Card, IconButton, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { StepUpDismissed, staffCall } from "./staff-call";
@@ -45,7 +40,7 @@ export function WeeklyReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const validId = typeof id === "string" && REPORT_ID.test(id);
   const navigation = useNavigation();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const report = useQuery({
     queryKey: ["staff", userId, "weekly-report", id],
     queryFn: async () => {
@@ -118,36 +113,35 @@ export function WeeklyReportScreen() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <Stack.Screen
-        options={{
-          title: tg("weekly"),
-          headerBackVisible: false,
-          headerLeft: router.canGoBack()
-            ? () => (
-                <IconButton
-                  icon="chevronLeft"
-                  label={tc("back")}
-                  variant="glass"
-                  onPress={() => router.back()}
-                />
-              )
-            : undefined,
-          headerRight:
-            userId && data && !forbidden
-              ? () => (
-                  <IconButton
-                    icon="share"
-                    variant="glass"
-                    label={tc("share")}
-                    onPress={() => void exportPdf("share")}
-                    disabled={preparing}
-                  />
-                )
-              : undefined,
-        }}
-      />
+      <View style={[styles.top, { paddingTop: top + space.xs }]}>
+        <NavButton
+          icon={router.canGoBack() ? "chevronLeft" : "close"}
+          label={router.canGoBack() ? tc("back") : tc("close")}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/")
+          }
+        />
+        <Text
+          variant="headline"
+          accessibilityRole="header"
+          style={styles.topTitle}
+          numberOfLines={1}
+        >
+          {tg("weekly")}
+        </Text>
+        {userId && data && !forbidden ? (
+          <IconButton
+            icon="share"
+            variant="glass"
+            label={tc("share")}
+            onPress={() => void exportPdf("share")}
+            disabled={preparing}
+          />
+        ) : (
+          <View style={styles.topSpacer} />
+        )}
+      </View>
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
           styles.content,
           data && { paddingBottom: ACTION_BAR_SPACE + bottom },
@@ -381,6 +375,16 @@ const styles = StyleSheet.create({
     padding: space.gutter,
     paddingBottom: space.xxl,
   },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.md,
+    paddingHorizontal: space.gutter,
+    paddingBottom: space.xs,
+  },
+  topTitle: { flex: 1, textAlign: "center" },
+  topSpacer: { width: 44, height: 44 },
   heading: { gap: space.xs },
   skeleton: { gap: space.md },
   figure: {

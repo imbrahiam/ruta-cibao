@@ -2,19 +2,18 @@ import { router } from "expo-router";
 import { type ReactNode, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { RouteActions } from "@/features/places/place-sections";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { Icon, type IconName } from "@/ui/icon";
 import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
-import { Card, IconButton } from "@/ui/surfaces";
+import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { PIN_TONES, space, useTheme } from "@/ui/theme";
 import { type EcoRoute, type PlaceFeature, placePoint } from "./data";
-import { ExternalDirectionsButton } from "./external-directions";
-import { StopDisc } from "./markers";
 import { type TrailStop, trailStops } from "./trail-stops";
 import { useShareTarget } from "./use-share-target";
 
@@ -49,8 +48,9 @@ export function useTrailStops(
 }
 
 /**
- * The fixed top of a route's map sheet: its name and the way out, where it
- * is, and what you can do (directions to the start first).
+ * The fixed top of a route's map sheet: its name, the "…" menu and the way
+ * out, where it is, and what you can do (directions to the start first), in
+ * the same tiles as a place's.
  */
 export function RouteSheetHeader({
   route,
@@ -59,33 +59,31 @@ export function RouteSheetHeader({
   route: EcoRoute;
   onClose: () => void;
 }) {
-  const t = useTranslations("routes");
   const shareTarget = useShareTarget();
+  const share = shareTarget(route.name, { kind: "route", ref: route.id });
   const start = route.path[0];
   return (
     <View style={styles.content}>
-      <SheetHeader title={route.name} onClose={onClose} />
+      <SheetHeader
+        title={route.name}
+        onClose={onClose}
+        trailing={
+          <ContentMenu
+            target={{ kind: "route", ref: route.id }}
+            onHidden={onClose}
+            variant="glass"
+          />
+        }
+      />
       <RouteTags route={route} />
-      <View style={styles.actions}>
-        {start ? (
-          <View style={styles.grow}>
-            <ExternalDirectionsButton
-              point={start}
-              name={route.name}
-              label={t("toStart")}
-            />
-          </View>
-        ) : null}
-        <IconButton
-          {...shareTarget(route.name, { kind: "route", ref: route.id })}
-          size={52}
+      {start ? (
+        <RouteActions
+          start={start}
+          name={route.name}
+          onShare={share.onPress}
+          sheet
         />
-        <ContentMenu
-          target={{ kind: "route", ref: route.id }}
-          size={52}
-          onHidden={onClose}
-        />
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -136,6 +134,7 @@ export function RouteContent({
 }) {
   const t = useTranslations("routes");
   const tm = useTranslations("map");
+  const format = useFormatter();
   const placesCount = stops.length - 2;
   const services = <RouteServices route={route} />;
 
@@ -169,12 +168,20 @@ export function RouteContent({
       {preview ? services : null}
       {stops.length ? (
         <View style={styles.block}>
-          <GroupHeader title={t("stops")} first />
-          {placesCount > 0 ? (
-            <Text variant="callout" tone="secondary">
-              {t("stopsCount", { count: placesCount })}
-            </Text>
-          ) : null}
+          <GroupHeader
+            title={t("stops")}
+            first
+            trailing={
+              placesCount > 0 ? (
+                <View
+                  accessible
+                  accessibilityLabel={t("stopsCount", { count: placesCount })}
+                >
+                  <StatusTag label={format.number(placesCount)} />
+                </View>
+              ) : undefined
+            }
+          />
           <StopTimeline stops={stops} preview={preview} onPlace={onPlace} />
         </View>
       ) : null}
@@ -200,7 +207,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
   const minutes = rounded % 60;
   const facts = [
     {
-      icon: "ruler" as const,
+      icon: "distance" as const,
       label: t("routes.distance"),
       value: t("directions.distanceKilometers", {
         distance: format.number(route.distanceMeters / 1000, {
@@ -270,38 +277,54 @@ function RouteServices({ route }: { route: EcoRoute }) {
 }
 
 /**
- * The route's first and last stop in the list: the numbered stops' own disc
- * (white, ringed in the trail's green), with the flag or the finish inside.
+ * A stop's disc in the list, ringed in the trail's green: its number, or the
+ * flag or the finish at either end. White in light, like the map's discs; in
+ * dark a soft brand fill with mint ink, so it does not glare on the page.
  */
-function EndpointDisc({
-  kind,
+function ListStopDisc({
+  stop,
+  index,
   size,
 }: {
-  kind: TrailStop["kind"];
+  stop: TrailStop;
+  index: number;
   size: number;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const dark = scheme === "dark";
+  const ink = dark ? colors.accentInk : PIN_TONES.trail;
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[
-        styles.endpoint,
+        styles.disc,
         {
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: colors.onPin,
+          backgroundColor: dark ? colors.brandSoft : colors.onPin,
           borderColor: PIN_TONES.trail,
         },
       ]}
     >
-      <Icon
-        name={kind === "start" ? "flag" : "goal"}
-        size={Math.round(size * 0.5)}
-        color={PIN_TONES.trail}
-        weight="semibold"
-      />
+      {stop.kind === "place" ? (
+        <Text
+          allowFontScaling={false}
+          weight="700"
+          tabular
+          style={{ color: ink, fontSize: Math.round(size * 0.46) }}
+        >
+          {index}
+        </Text>
+      ) : (
+        <Icon
+          name={stop.kind === "start" ? "flag" : "goal"}
+          size={Math.round(size * 0.5)}
+          color={ink}
+          weight="semibold"
+        />
+      )}
     </View>
   );
 }
@@ -355,13 +378,7 @@ function StopTimeline({
             <ActivityRow
               title={name}
               meta={caption ?? undefined}
-              leading={
-                stop.kind === "place" ? (
-                  <StopDisc stop={stop} index={index} size={48} />
-                ) : (
-                  <EndpointDisc kind={stop.kind} size={48} />
-                )
-              }
+              leading={<ListStopDisc stop={stop} index={index} size={48} />}
               trailing={
                 placeId ? (
                   <Icon name="chevronRight" size={18} color="textSecondary" />
@@ -393,13 +410,11 @@ const styles = StyleSheet.create({
   },
   fact: { flexGrow: 1, minWidth: 72, alignItems: "center", gap: space.xs },
   stop: { paddingHorizontal: space.md },
-  endpoint: {
+  disc: {
     borderWidth: 2.5,
     margin: 3,
     alignItems: "center",
     justifyContent: "center",
   },
   safety: { paddingHorizontal: space.md, paddingBottom: space.md },
-  actions: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  grow: { flex: 1 },
 });

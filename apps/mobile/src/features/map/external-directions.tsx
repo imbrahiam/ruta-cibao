@@ -5,7 +5,7 @@ import {
   Menu,
   Button as NativeButton,
   Text as NativeText,
-  VStack,
+  Rectangle,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -71,16 +71,15 @@ export function useDirections({ point, name, address }: Destination) {
   };
 }
 
-/** Matches `ActionTile` in `places/place-sections.tsx` and the full `PillButton`. */
-const LOOK = {
-  tile: { height: 60, radius: radius.option, glyph: 22, text: 14 },
-  pill: { height: 52, radius: radius.pill, glyph: 19, text: 17 },
-} as const;
+/** Matches the full `PillButton`. */
+const PILL = { height: 52, glyph: 19, text: 17 } as const;
 
 /**
- * "Cómo llegar" on iOS: the main action, drawn as a tile or a pill, that opens
- * a system menu anchored to itself (Mapas de Apple, Google Maps, and Copiar
- * dirección when the place has one). Android has no menu: see
+ * "Cómo llegar" on iOS: the main action, that opens a system menu anchored to
+ * itself (Mapas de Apple, Google Maps, and Copiar dirección when the place
+ * has one). `pill` draws the full-width button; `overlay` draws nothing and
+ * fills its parent as a clear hit area over a tile face drawn in React Native,
+ * so every tile in a row shares one type ramp. Android has no menu: see
  * `ExternalDirectionsButton` and `useDirections().geo`.
  */
 export function DirectionsMenu({
@@ -91,61 +90,50 @@ export function DirectionsMenu({
 }: {
   destination: Destination;
   label: string;
-  look: "tile" | "pill";
+  look: "overlay" | "pill";
   testID?: string;
 }) {
   const t = useTranslations("place");
   const { colors, scheme } = useTheme();
   const open = useDirections(destination);
-  const size = LOOK[look];
-  const glyph = (
-    <Image
-      systemName={ICONS.navigation.ios}
-      size={size.glyph}
-      color={colors.onPrimary}
-    />
-  );
-  const text = (
-    <NativeText
-      modifiers={[
-        font({ size: size.text, weight: "semibold" }),
-        foregroundStyle(colors.onPrimary),
-        lineLimit(1),
-        // A tile never shrinks its word under 14 pt: its row wraps instead.
-        ...(look === "pill" ? [minimumScaleFactor(0.85)] : []),
-      ]}
-    >
-      {label}
-    </NativeText>
-  );
   const fill = [
     frame({ maxWidth: 10000, maxHeight: 10000 }),
     contentShape(shapes.rectangle()),
   ];
   return (
     <View
-      style={[
-        look === "tile" ? styles.tile : styles.pill,
-        {
-          minHeight: size.height,
-          borderRadius: size.radius,
-          backgroundColor: colors.primary,
-        },
-      ]}
+      style={
+        look === "overlay"
+          ? StyleSheet.absoluteFill
+          : [
+              styles.pill,
+              { minHeight: PILL.height, backgroundColor: colors.primary },
+            ]
+      }
     >
       <Host colorScheme={scheme} style={StyleSheet.absoluteFill}>
         <Menu
           testID={testID}
           label={
-            look === "tile" ? (
-              <VStack spacing={4} modifiers={fill}>
-                {glyph}
-                {text}
-              </VStack>
+            look === "overlay" ? (
+              <Rectangle modifiers={[foregroundStyle("clear"), ...fill]} />
             ) : (
               <HStack spacing={8} modifiers={fill}>
-                {glyph}
-                {text}
+                <Image
+                  systemName={ICONS.navigation.ios}
+                  size={PILL.glyph}
+                  color={colors.onPrimary}
+                />
+                <NativeText
+                  modifiers={[
+                    font({ size: PILL.text, weight: "semibold" }),
+                    foregroundStyle(colors.onPrimary),
+                    lineLimit(1),
+                    minimumScaleFactor(0.85),
+                  ]}
+                >
+                  {label}
+                </NativeText>
               </HStack>
             )
           }
@@ -199,6 +187,10 @@ export function ExternalDirectionsButton({
 }
 
 const styles = StyleSheet.create({
-  tile: { flex: 1, borderCurve: "continuous", overflow: "hidden" },
-  pill: { alignSelf: "stretch", borderCurve: "continuous", overflow: "hidden" },
+  pill: {
+    alignSelf: "stretch",
+    borderRadius: radius.pill,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
 });

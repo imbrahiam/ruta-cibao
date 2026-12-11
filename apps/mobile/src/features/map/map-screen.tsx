@@ -53,6 +53,7 @@ import { MapSearchBar, SEARCH_ROW_HEIGHT } from "./map-search-bar";
 import {
   HOME_INSET,
   MapSheet,
+  SHEET_MS,
   type SheetItem,
   sheetItemKey,
 } from "./map-sheet";
@@ -80,6 +81,10 @@ const CONTROL_GAP = 12;
 const CONTROL_FADE = 80;
 /** A filter only moves the map at or wider than street level. */
 const FILTER_MAX_ZOOM = 15;
+/** A selected route is framed no closer than this. */
+const ROUTE_MAX_ZOOM = 16;
+/** The offline offer lifts the map's legal label this far above itself. */
+const LEGAL_GAP = 8;
 /** Where "my location" lands. */
 const LOCATE_ZOOM = 15;
 /** The first grant's payoff waits for the welcome to finish fading. */
@@ -92,19 +97,8 @@ type LinkedTarget =
   | { kind: "route"; route: EcoRoute }
   | { kind: "traffic"; id: string };
 
-type Point = { lat: number; lng: number };
-
-function routeStarts(routes: readonly EcoRoute[]) {
-  return routes.flatMap(({ path }) => path.slice(0, 1));
-}
-
-function inViewport({ lat, lng }: Point, view: Viewport) {
-  return (
-    view.west <= lng &&
-    lng <= view.east &&
-    view.south <= lat &&
-    lat <= view.north
-  );
+function routePaths(routes: readonly EcoRoute[]) {
+  return routes.flatMap(({ path }) => path);
 }
 
 export function MapScreen() {
@@ -134,7 +128,8 @@ export function MapScreen() {
   const linkedTrafficId = linked?.kind === "traffic" ? linked.id : null;
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [routesOnly, setRoutesOnly] = useState(false);
-  const filterChanged = useRef(false);
+  /** A category just turned on: its places are revealed once they are known. */
+  const revealCategory = useRef<string | null>(null);
   const granted = useLocationGrant();
   const location = useLocationPermission();
   const [following, setFollowing] = useState(false);
@@ -202,14 +197,17 @@ export function MapScreen() {
   );
   const sheetKey = sheetItem ? sheetItemKey(sheetItem) : null;
 
+  // Rutas is a mode: places step back unless a category is on too.
   const visiblePlaces = useMemo(() => {
     const visible = categoryIds.length
       ? allPlaces.filter((item) =>
           categoryIds.includes(item.properties.category),
         )
-      : allPlaces;
+      : routesOnly
+        ? EMPTY
+        : allPlaces;
     return place && !visible.includes(place) ? [...visible, place] : visible;
-  }, [allPlaces, categoryIds, place]);
+  }, [allPlaces, categoryIds, routesOnly, place]);
   const visibleTraffic = useMemo(
     () =>
       report && !allTraffic.includes(report)
@@ -242,8 +240,8 @@ export function MapScreen() {
   const up = useRef(false);
   /** Until when the first reveal waits for the bar (0: it does not). */
   const barWaitUntil = useRef(0);
-  /** A person's close takes the camera back once the sheet is gone. */
-  const returnOnClose = useRef(false);
+  /** A person's close has started the camera back while the sheet slides away. */
+  const returning = useRef(false);
   /** The item the sheet may rise for: set once the camera has started moving. */
   const [presented, setPresented] = useState<string | null>(null);
   useEffect(() => {
@@ -258,8 +256,11 @@ export function MapScreen() {
       setSheetUp(true);
       map.current?.rememberCamera();
       barWaitUntil.current = Date.now() + BAR_WAIT;
+    } else if (returning.current) {
+      // Picked again while the last sheet slid away: come back to here.
+      map.current?.rememberCamera();
     }
-    returnOnClose.current = false;
+    returning.current = false;
     current.current = next;
     setSelection(next);
   }, []);
@@ -276,8 +277,7 @@ export function MapScreen() {
     if (current.current || !up.current) return;
     up.current = false;
     setSheetUp(false);
-    if (returnOnClose.current) map.current?.returnToRememberedCamera();
-    returnOnClose.current = false;
+    returning.current = false;
   }, []);
 
   const select = useCallback(
@@ -291,8 +291,10 @@ export function MapScreen() {
           void haptic("selection");
         show(next);
       } else if (current.current) {
-        returnOnClose.current = true;
+        // The person closed it: the map starts back with the sheet going down.
+        returning.current = true;
         clearSelection();
+        map.current?.returnToRememberedCamera({ duration: SHEET_MS });
       }
     },
     [show, clearSelection],
@@ -305,34 +307,53 @@ export function MapScreen() {
   }, [selection, place, route, report, clearSelection]);
 
   // The camera moves once the sheet's header is measured, so the pin lands
-  // in the map the sheet leaves uncovered.
-  const [peek, setPeek] = useState<{ key: string; height: number } | null>(
-    null,
-  );
+  // in the map the sheet leaves uncovered, and follows the sheet from detent
+  // to detent: a focus the new height would cover glides above it.
+  const [sheetCover, setSheetCover] = useState<{
+    key: string;
+    peek: number;
+    detent: number | null;
+  } | null>(null);
   const onPeek = useCallback(
-    (key: string, height: number) =>
-      setPeek((now) =>
-        now?.key === key && now.height === height ? now : { key, height },
+    (key: string, peek: number) =>
+      setSheetCover((now) =>
+        now?.key !== key
+          ? { key, peek, detent: null }
+          : now.peek === peek
+            ? now
+            : { ...now, peek },
       ),
     [],
   );
+  const onDetent = useCallback(
+    (key: string, detent: number) =>
+      setSheetCover((now) =>
+        now?.key !== key || now.detent === detent ? now : { ...now, detent },
+      ),
+    [],
+  );
+  const cover =
+    sheetCover && sheetCover.key === sheetKey
+      ? (sheetCover.detent ?? sheetCover.peek)
+      : null;
   const revealed = useRef<string | null>(null);
   const shownKey = useRef<string | null>(null);
   shownKey.current = sheetKey;
   const [barWaited, setBarWaited] = useState(0);
   // Android's tab bar leaves as the sheet opens and the screen grows by its
   // height: the band moves, so the pin is revealed again in the new frame.
-  const revealKey =
+  const frameKey =
     sheetKey && Platform.OS === "android" ? `${sheetKey}@${height}` : sheetKey;
+  const revealKey = frameKey && cover !== null ? `${frameKey}@${cover}` : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `barWaited` re-runs the wait once it is over
   useEffect(() => {
-    if (!revealKey) revealed.current = null;
+    if (!sheetKey) revealed.current = null;
     if (
       !focused ||
       !sheetKey ||
       !sheetItem ||
-      !peek ||
-      peek.key !== sheetKey ||
+      cover === null ||
+      !revealKey ||
       revealed.current === revealKey
     )
       return;
@@ -346,18 +367,24 @@ export function MapScreen() {
     barWaitUntil.current = 0;
     revealed.current = revealKey;
     const key = sheetKey;
-    const cover = peek.height;
     const move =
       sheetItem.kind === "place"
         ? map.current?.reveal([placePoint(sheetItem.place)], { cover })
         : sheetItem.kind === "route"
-          ? map.current?.reveal(sheetItem.route.path, { cover, maxZoom: 16 })
-          : map.current?.reveal([sheetItem.report], { cover });
+          ? map.current?.reveal(sheetItem.route.path, {
+              cover,
+              maxZoom: ROUTE_MAX_ZOOM,
+              kind: "route",
+            })
+          : map.current?.reveal([sheetItem.report], {
+              cover,
+              kind: "traffic",
+            });
     // The sheet rises once the camera is on its way: map, pin, then sheet.
     void Promise.resolve(move).then(() => {
       if (shownKey.current === key) setPresented(key);
     });
-  }, [focused, sheetItem, sheetKey, revealKey, peek, bottom, barWaited]);
+  }, [focused, sheetItem, sheetKey, revealKey, cover, bottom, barWaited]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -368,30 +395,37 @@ export function MapScreen() {
     return () => back.remove();
   }, [focused, selection, select]);
 
-  // A filter that leaves nothing in view takes the map to its results.
+  // A category turned on opens its places where the person is looking when
+  // none is in the free map, or the ones there sit in one pile. Turning one
+  // off never moves the map.
   useEffect(() => {
-    if (!filterChanged.current || !focused) return;
-    const points: Point[] = [
-      ...(categoryIds.length ? visiblePlaces.map(placePoint) : []),
-      ...(routesOnly ? routeStarts(allRoutes) : []),
-    ];
+    const id = revealCategory.current;
+    if (!id || !focused || !categoryIds.includes(id)) return;
+    const points = allPlaces
+      .filter((item) => item.properties.category === id)
+      .map(placePoint);
     if (!points.length) return;
-    filterChanged.current = false;
-    if (viewport && points.some((point) => inViewport(point, viewport))) return;
-    map.current?.reveal(points, {
-      cover: chrome.bottom,
+    revealCategory.current = null;
+    void map.current?.revealMatches(points, {
       top: chips.current.top + chips.current.row + space.md,
       maxZoom: FILTER_MAX_ZOOM,
     });
-  }, [
-    focused,
-    categoryIds,
-    routesOnly,
-    visiblePlaces,
-    allRoutes,
-    viewport,
-    chrome.bottom,
-  ]);
+  }, [focused, categoryIds, allPlaces]);
+
+  /** Rutas on: every route's line, fitted below the chips. */
+  const showRoutes = useCallback(
+    (items: readonly EcoRoute[]) => {
+      if (!items.length) return;
+      map.current?.rememberCamera();
+      void map.current?.reveal(routePaths(items), {
+        cover: chrome.bottom,
+        top: chips.current.top + chips.current.row + space.md,
+        maxZoom: FILTER_MAX_ZOOM,
+        kind: "route",
+      });
+    },
+    [chrome.bottom],
+  );
 
   useEffect(() => {
     if (!focused || !request || handledRequest.current === request) return;
@@ -404,7 +438,7 @@ export function MapScreen() {
     const isCurrent = () => version === requestVersion.current;
     setCategoryIds(request.kind === "category" ? [request.ref] : []);
     setRoutesOnly(request.kind === "routes");
-    filterChanged.current = request.kind === "category";
+    revealCategory.current = request.kind === "category" ? request.ref : null;
 
     const open = async () => {
       if (request.kind === "category") return;
@@ -412,12 +446,7 @@ export function MapScreen() {
         const items = allRoutes.length
           ? allRoutes
           : ((await routes.refetch()).data ?? EMPTY);
-        if (isCurrent())
-          map.current?.reveal(routeStarts(items), {
-            cover: chrome.bottom,
-            top: chips.current.top + chips.current.row + space.md,
-            maxZoom: FILTER_MAX_ZOOM,
-          });
+        if (isCurrent()) showRoutes(items);
         return;
       }
 
@@ -494,7 +523,7 @@ export function MapScreen() {
     allTraffic,
     hidden,
     routes,
-    chrome.bottom,
+    showRoutes,
     t,
     toast,
   ]);
@@ -605,7 +634,6 @@ export function MapScreen() {
 
   const changeFilter = (update: () => void, chip?: string) => {
     interacted.current = true;
-    filterChanged.current = true;
     update();
     const x = chip === undefined ? undefined : chipX.current.get(chip);
     if (x !== undefined)
@@ -666,6 +694,8 @@ export function MapScreen() {
         places={visiblePlaces}
         routes={visibleRoutes}
         traffic={visibleTraffic}
+        routeLines={routesOnly}
+        legalLift={offerHeight ? offerHeight + LEGAL_GAP : 0}
         selection={selection}
         route={route}
         stops={stops}
@@ -737,16 +767,19 @@ export function MapScreen() {
               >
                 <Chip
                   label={t("map.routes")}
-                  icon="trail"
-                  iconColor={PIN_TONES.trail}
+                  // `footprints` is the routes' own category glyph (the hiker).
+                  category={{ icon: "footprints", color: PIN_TONES.trail }}
                   floating
                   selected={routesOnly}
-                  onPress={() =>
+                  onPress={() => {
+                    // Off goes back to where the person was before.
+                    if (routesOnly) map.current?.returnToRememberedCamera();
+                    else showRoutes(allRoutes);
                     changeFilter(
                       () => setRoutesOnly(!routesOnly),
                       routesOnly ? undefined : "routes",
-                    )
-                  }
+                    );
+                  }}
                 />
               </View>
             ) : null}
@@ -776,7 +809,10 @@ export function MapScreen() {
                         category={category}
                         floating
                         selected={selected}
-                        onPress={() =>
+                        onPress={() => {
+                          revealCategory.current = selected
+                            ? null
+                            : category.id;
                           changeFilter(
                             () =>
                               setCategoryIds((ids) =>
@@ -785,8 +821,8 @@ export function MapScreen() {
                                   : [...ids, category.id],
                               ),
                             selected ? undefined : category.id,
-                          )
-                        }
+                          );
+                        }}
                       />
                     </View>
                   );
@@ -830,6 +866,7 @@ export function MapScreen() {
         animatedIndex={animatedIndex}
         animatedPosition={animatedPosition}
         onPeek={onPeek}
+        onDetent={onDetent}
         onDismiss={dismiss}
         onClosed={sheetClosed}
         onPlace={(id) => select({ kind: "place", id })}
@@ -850,7 +887,8 @@ export function MapScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, gap: space.xs },
-  banner: { paddingHorizontal: space.gutter, paddingTop: space.xs },
+  // 12 under the search row, with the overlay's own gap.
+  banner: { paddingHorizontal: space.gutter, paddingTop: 12 - space.xs },
   filters: {
     alignItems: "center",
     gap: space.sm,

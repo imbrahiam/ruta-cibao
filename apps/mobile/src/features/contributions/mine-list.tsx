@@ -11,14 +11,14 @@ import {
 } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
-import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
+import { TrafficSign, trafficSignKind } from "@/features/map/traffic-signs";
 import { useOutbox } from "@/features/offline/outbox";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { canOpenTarget, openTarget } from "@/lib/targets";
 import { CategoryBadge } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
-import { ActivityRow, GroupHeader } from "@/ui/list";
+import { ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
 import {
   ErrorStateView,
   Reveal,
@@ -26,13 +26,16 @@ import {
   SkeletonLine,
   StateView,
 } from "@/ui/states";
+import { TabScrollMarker } from "@/ui/tab-scroll";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { space, timing, useTheme } from "@/ui/theme";
 import { QueuedContributions } from "./queued-list";
 import { CONSULTATION_STATUSES, STATUS } from "./status";
 
-const BADGE = 48;
+const BADGE = 44;
+/** The row's leading slot is as wide as `ActivityRow`'s note indent (48 + 14). */
+const LEAD = 48;
 
 /** Still moving through the team: not yet an outcome. */
 const OPEN = new Set(["draft", "pending", "in_review", "open"]);
@@ -93,30 +96,29 @@ export function MineList({
     return (
       <ActivityRow
         title={item.name}
-        meta={t(`kind.${item.kind}`)}
+        meta={`${t(`kind.${item.kind}`)}, ${ago(item.createdAt)}`}
         onPress={openable ? () => openTarget(item.href) : undefined}
         accessibilityLabel={`${t(`kind.${item.kind}`)}: ${item.name}. ${word}`}
         leading={
-          item.kind === "traffic" ? (
-            <TrafficBadge
-              kind={trafficSignKind(item.name, item.categoryIcon)}
-              size={BADGE}
-            />
-          ) : (
-            <CategoryBadge
-              icon={item.categoryIcon}
-              color={item.categoryColor}
-              size={BADGE}
-            />
-          )
+          <View style={styles.lead}>
+            {item.kind === "traffic" ? (
+              <View style={[styles.signTile, { backgroundColor: colors.card }]}>
+                <TrafficSign
+                  kind={trafficSignKind(item.name, item.categoryIcon)}
+                  size={BADGE * 0.7}
+                />
+              </View>
+            ) : (
+              <CategoryBadge
+                icon={item.categoryIcon}
+                color={item.categoryColor}
+                size={BADGE}
+              />
+            )}
+          </View>
         }
         trailing={
-          <>
-            <StatusTag label={word} tone={status.tone} icon={status.icon} />
-            <Text variant="callout" tone="tertiary">
-              {ago(item.createdAt)}
-            </Text>
-          </>
+          <StatusTag label={word} tone={status.tone} icon={status.icon} />
         }
         noteWarning={!!withheld}
         note={
@@ -180,43 +182,48 @@ export function MineList({
         <Animated.View key={`group-${key}`} layout={MOVE} exiting={LEAVE}>
           <GroupHeader title={title} first={first} />
         </Animated.View>,
+        <Animated.View key={`card-${key}`} layout={MOVE}>
+          <RowGroup>
+            {group.map((item) => (
+              <Animated.View
+                key={`${item.kind}-${item.id}`}
+                layout={MOVE}
+                exiting={LEAVE}
+                style={styles.entry}
+              >
+                {row(item)}
+              </Animated.View>
+            ))}
+          </RowGroup>
+        </Animated.View>,
       );
       first = false;
-      for (const item of group) {
-        children.push(
-          <Animated.View
-            key={`${item.kind}-${item.id}`}
-            layout={MOVE}
-            exiting={LEAVE}
-          >
-            {row(item)}
-          </Animated.View>,
-        );
-      }
     }
     body = <Reveal>{children}</Reveal>;
   }
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.page }}
-      contentContainerStyle={styles.list}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-      refreshControl={
-        <RefreshControl
-          refreshing={list.isRefetching}
-          onRefresh={() => void list.refetch()}
-          tintColor={colors.accent}
-        />
-      }
-    >
-      {header}
-      <QueuedContributions />
-      <View style={list.isError ? undefined : styles.body}>{body}</View>
-      {footer}
-    </ScrollView>
+    <TabScrollMarker>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.page }}
+        contentContainerStyle={styles.list}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={list.isRefetching}
+            onRefresh={() => void list.refetch()}
+            tintColor={colors.accent}
+          />
+        }
+      >
+        {header}
+        <QueuedContributions />
+        <View style={list.isError ? undefined : styles.body}>{body}</View>
+        {footer}
+      </ScrollView>
+    </TabScrollMarker>
   );
 }
 
@@ -235,5 +242,15 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   flex: { flex: 1, gap: 2 },
+  entry: { paddingHorizontal: space.md },
+  lead: { width: LEAD, height: BADGE, justifyContent: "center" },
+  signTile: {
+    width: BADGE,
+    height: BADGE,
+    borderRadius: BADGE * 0.3,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   withheld: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

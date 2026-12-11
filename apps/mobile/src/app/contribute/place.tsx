@@ -144,6 +144,7 @@ export default function SubmitPlaceScreen() {
     queryClient.invalidateQueries({
       queryKey: orpc.places.contributions.key(),
     });
+    queryClient.invalidateQueries({ queryKey: orpc.reputation.get.key() });
     draft.clear();
     Keyboard.dismiss();
     setSent("sent");
@@ -320,8 +321,7 @@ export default function SubmitPlaceScreen() {
       }
       sending={busy}
       enabled={missing.length === 0}
-      // Nothing to list on a blank form: the line answers a grey button.
-      missing={typed ? missing : undefined}
+      missing={missing}
       onSend={() => void send()}
       onPullToDismiss={guard.ask}
       draft={{

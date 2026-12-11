@@ -18,7 +18,9 @@ import { queryClient } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
 import { OtpInput } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
+import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
+import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -32,6 +34,8 @@ export default function VerifyScreen() {
   }>();
   const [code, setCode] = useState("");
   const [error, setError] = useState<SignInErrorKey | null>(null);
+  // The code the server refused: Confirmar waits for a digit to change.
+  const [rejected, setRejected] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   const { waitSeconds: wait } = useCodeState(method, destination);
 
@@ -80,6 +84,7 @@ export default function VerifyScreen() {
           markCodeSpent(method, destination);
         }
         setError(reason);
+        setRejected(otp);
         return;
       }
       markCodeSpent(method, destination);
@@ -119,7 +124,7 @@ export default function VerifyScreen() {
             testID="sign-in-verify"
             label={t("verify")}
             onPress={() => void verify(code)}
-            disabled={code.length !== 6}
+            disabled={code.length !== 6 || code === rejected}
           />
         </ActionBar>
       }
@@ -137,15 +142,27 @@ export default function VerifyScreen() {
             if (next.length === 6 && !verifying) void verify(next);
           }}
         />
-        <PillButton
-          label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
-          icon="rotateCcw"
-          kind="quiet"
-          compact
-          fill={false}
-          disabled={wait > 0}
-          onPress={resend}
-        />
+        {wait > 0 ? (
+          <View
+            style={styles.countdown}
+            accessible
+            accessibilityLabel={t("resendIn", { seconds: wait })}
+          >
+            <Icon name="clock" size={18} color="textSecondary" />
+            <Text weight="600" tone="secondary" tabular>
+              {t("resendIn", { seconds: wait })}
+            </Text>
+          </View>
+        ) : (
+          <PillButton
+            label={t("resend")}
+            icon="rotateCcw"
+            kind="quiet"
+            compact
+            fill={false}
+            onPress={resend}
+          />
+        )}
       </View>
     </FormStep>
   );
@@ -153,4 +170,10 @@ export default function VerifyScreen() {
 
 const styles = StyleSheet.create({
   field: { gap: space.md },
+  countdown: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: 44,
+  },
 });

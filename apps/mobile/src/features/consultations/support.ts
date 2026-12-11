@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
+import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { haptic } from "@/ui/pressable";
 import { useToast } from "@/ui/toast";
@@ -65,12 +66,13 @@ export function useSupport() {
         );
         return { previous };
       },
-      onError: (_error, _input, context) => {
+      onError: async (error, _input, context) => {
         for (const [queryKey, data] of context?.previous ?? [])
           queryClient.setQueryData(queryKey, data);
+        const copy = await describeProblem(error);
         toast.show({
-          title: tc("errorTitle"),
-          body: tc("errorBody"),
+          title: tc(copy.title),
+          body: tc(copy.body),
           tone: "error",
         });
       },

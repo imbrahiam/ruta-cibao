@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useOutbox } from "@/features/offline/outbox";
-import { transportProblem } from "@/features/offline/transport";
+import { describeProblem } from "@/features/offline/transport";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ActivityRow, GroupHeader } from "@/ui/list";
@@ -32,22 +32,12 @@ export function QueuedContributions() {
       if (action === "retry") await outbox.retry(id);
       else await outbox.remove(id);
     } catch (error) {
-      const problem = await transportProblem(error);
-      toast.show(
-        problem === "offline"
-          ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
-          : problem === "serverDown"
-            ? {
-                title: tc("serverDown"),
-                body: tc("serverDownBody"),
-                tone: "error",
-              }
-            : {
-                title: tc("errorTitle"),
-                body: tc("errorBody"),
-                tone: "error",
-              },
-      );
+      const copy = await describeProblem(error);
+      toast.show({
+        title: tc(copy.title),
+        body: tc(copy.body),
+        tone: "error",
+      });
     } finally {
       setBusy(null);
     }

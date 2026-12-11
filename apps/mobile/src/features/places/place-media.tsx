@@ -9,13 +9,21 @@ import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { PhotoFallback } from "@/ui/cover-photo";
-import { categoryIcon } from "@/ui/icon";
+import { DETAIL_HEADER_ROW as HEADER_ROW } from "@/ui/detail-chrome";
+import { categoryIcon, Icon } from "@/ui/icon";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic, PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, timing } from "@/ui/theme";
+import {
+  badgeColors,
+  pinTone,
+  space,
+  timing,
+  useTheme,
+  withAlpha,
+} from "@/ui/theme";
 import { useAddPlacePhoto } from "./add-photo";
 import { photoCreditOf, useCreditLine } from "./photo-credit";
 import type { PlaceInfo } from "./place-data";
@@ -26,7 +34,14 @@ export const PLACE_HERO_HEIGHT = 340;
 export const SHEET_PHOTO_HEIGHT = 150;
 export const SHEET_NO_PHOTO_HEIGHT = 120;
 /** The system header row's height under the status bar; the hero's content clears it. */
-export const HEADER_ROW = 44;
+export { HEADER_ROW };
+/**
+ * The no-photo slot's height below the status bar on the place page: the
+ * header row and room for the glyph, a line and the add-photo pill.
+ */
+export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 160;
+/** In dark, the category colour washes the card this lightly, so it reads as the colour, not as mud. */
+const DARK_WASH = 0.16;
 /** The top scrim under the clock and the glass buttons, in three stops. */
 const SCRIM_BELOW_STATUS_BAR = 64;
 const SCRIM = `linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))`;
@@ -79,7 +94,8 @@ export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
 
 /**
  * A place with no photo yet keeps its photo slot: the frame in its category
- * colour, a short line and one button to add a photo, the slot's only cue.
+ * colour, a short line and one compact button to add a photo, the slot's
+ * only cue. In dark the wash is lighter than the shared one, over the card.
  */
 function NoPhoto({
   placeId,
@@ -96,35 +112,73 @@ function NoPhoto({
   top?: number;
 }) {
   const t = useTranslations("place");
+  const { colors, scheme } = useTheme();
   const photo = useAddPlacePhoto(placeId);
   const compact = height < 200;
+  const glyph = compact ? 28 : 40;
+  const content = (
+    <>
+      <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
+        {t("noPhoto")}
+      </Text>
+      {placeId ? (
+        <PillButton
+          label={t("addPhoto")}
+          icon="imagePlus"
+          compact
+          fill={false}
+          kind="tonal"
+          loading={photo.busy}
+          onPress={photo.add}
+        />
+      ) : null}
+    </>
+  );
+  const frame = [compact ? styles.noPhotoCompact : null, { paddingTop: top }];
+  if (scheme === "dark") {
+    const tone = pinTone(color);
+    return (
+      <View style={{ height }}>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.noPhotoDark,
+            { backgroundColor: colors.card },
+            frame,
+          ]}
+        >
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: withAlpha(tone, DARK_WASH) },
+            ]}
+          />
+          <Icon
+            name={categoryIcon(icon)}
+            size={glyph}
+            color={badgeColors(tone, scheme).ink}
+            weight="semibold"
+          />
+          {content}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ height }}>
       <PhotoFallback
         icon={categoryIcon(icon)}
         color={color}
-        glyph={compact ? 28 : 40}
-        style={[compact ? styles.noPhotoCompact : null, { paddingTop: top }]}
+        glyph={glyph}
+        style={frame}
       >
-        <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
-          {t("noPhoto")}
-        </Text>
-        {placeId ? (
-          <PillButton
-            label={t("addPhoto")}
-            icon="imagePlus"
-            compact
-            kind="tonal"
-            loading={photo.busy}
-            onPress={photo.add}
-          />
-        ) : null}
+        {content}
       </PhotoFallback>
     </View>
   );
 }
 
-/** Who took the photo, as one frosted capsule at the picture's bottom right. */
+/** Who took the photo, as one frosted capsule at the picture's bottom left. */
 function CreditTag({ text, bottom }: { text: string; bottom: number }) {
   return (
     <View pointerEvents="none" style={[styles.credit, { bottom }]}>
@@ -171,6 +225,7 @@ function Hero({ place }: { place: Place }) {
   const insets = useSafeAreaInsets();
   const width = window.width - insets.left - insets.right;
   const height = PLACE_HERO_HEIGHT + insets.top;
+  const noPhotoHeight = NO_PHOTO_HERO_HEIGHT + insets.top;
   const reduced = useReducedMotion();
   const t = useTranslations("place");
   const creditLine = useCreditLine();
@@ -186,7 +241,7 @@ function Hero({ place }: { place: Place }) {
         placeId={place.id}
         icon={icon}
         color={color}
-        height={height}
+        height={noPhotoHeight}
         top={insets.top + HEADER_ROW}
       />
     );
@@ -355,13 +410,14 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
 
 const styles = StyleSheet.create({
   noPhotoCompact: { gap: space.sm },
+  // PhotoFallback's own frame: centred, 12 between glyph, line and pill.
+  noPhotoDark: { alignItems: "center", justifyContent: "center", gap: 12 },
   noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
   scrim: { position: "absolute", top: 0, left: 0, right: 0 },
   credit: {
     position: "absolute",
     left: CREDIT_INSET,
     right: CREDIT_INSET,
-    alignItems: "flex-end",
   },
   creditTag: { maxWidth: CREDIT_MAX_WIDTH },
   stories: {

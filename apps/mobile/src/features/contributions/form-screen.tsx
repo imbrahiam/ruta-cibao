@@ -1,10 +1,11 @@
 import { router, usePreventRemove } from "expo-router";
-import { type ReactNode, useRef, useState } from "react";
-import { Alert, Platform, StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { ActionBar, PillButton } from "@/ui/button";
-import { FormStep } from "@/ui/form-step";
+import { askChoice } from "@/ui/confirm";
+import { FormStep, takeExitAnchor } from "@/ui/form-step";
 import { Icon, type IconName } from "@/ui/icon";
 import { Text } from "@/ui/text";
 import { timing, useTheme } from "@/ui/theme";
@@ -14,52 +15,34 @@ const NOTICE_TILE = 40;
 
 /**
  * Asks before a form with typed work closes (the close button, a swipe down
- * on the sheet or a pull on its body, Android back): "Guardar y salir" leaves
- * and keeps what was typed on the phone, "Seguir escribiendo" stays, and a
- * destructive "Borrar lo escrito" runs `onDiscard` and leaves. One question at
- * a time: a pull and the sheet's own dismiss attempt can both arrive.
- * `release` lets a successful send leave without asking; `ask` (only while
- * there is work to protect) raises the same question from a pull.
+ * on the sheet or a pull on its body, Android back), as an action sheet
+ * anchored to the close button when that asked: "Guardar y salir" leaves and
+ * keeps what was typed on the phone, a red "Borrar lo escrito" runs
+ * `onDiscard` and leaves, and "Seguir escribiendo" stays. `askChoice` keeps it
+ * to one question at a time: a pull and the sheet's own dismiss attempt can
+ * both arrive. `release` lets a successful send leave without asking; `ask`
+ * (only while there is work to protect) raises the same question from a pull.
  */
 export function useDiscardGuard(active: boolean, onDiscard: () => void) {
   const t = useTranslations("contribute.discard");
-  const asking = useRef(false);
   const release = usePreventRemove(active, ({ repeat }) => {
-    if (asking.current) return;
-    asking.current = true;
-    const answer = (then?: () => void) => () => {
-      asking.current = false;
-      then?.();
-    };
-    const save = {
-      text: t("save"),
-      isPreferred: true,
-      onPress: answer(repeat),
-    };
-    const erase = {
-      text: t("confirm"),
-      style: "destructive" as const,
-      onPress: answer(() => {
-        onDiscard();
-        repeat();
-      }),
-    };
-    // iOS keeps the order given unless one is "cancel" (that one goes last),
-    // so the destructive choice stays at the bottom. Android lays the three
-    // out left to right as neutral, negative, positive: erasing far left,
-    // saving as the confirming action.
-    Alert.alert(
-      t("title"),
-      t("kept"),
-      Platform.OS === "ios"
-        ? [save, { text: t("keep"), onPress: answer() }, erase]
-        : [
-            erase,
-            { text: t("keep"), style: "cancel", onPress: answer() },
-            save,
-          ],
-      { cancelable: true, onDismiss: answer() },
-    );
+    askChoice({
+      title: t("title"),
+      message: t("kept"),
+      anchor: takeExitAnchor(),
+      choices: [
+        { label: t("save"), preferred: true, onPress: repeat },
+        {
+          label: t("confirm"),
+          style: "destructive",
+          onPress: () => {
+            onDiscard();
+            repeat();
+          },
+        },
+        { label: t("keep"), style: "cancel" },
+      ],
+    });
   });
   return {
     release,
@@ -137,7 +120,7 @@ export function FormScreen({
   submitIcon?: IconName;
   sending?: boolean;
   enabled?: boolean;
-  /** Names of the fields still missing ("Falta: foto, categoría"). */
+  /** Names of the fields still missing ("Falta: foto, categoría"), from the first render. */
   missing?: readonly string[];
   onSend: () => void;
   /** The discard guard's `ask`: a pull on the body asks before leaving. */

@@ -97,6 +97,7 @@ export default function ReportTrafficScreen() {
         queryClient.invalidateQueries({
           queryKey: orpc.places.contributions.key(),
         });
+        queryClient.invalidateQueries({ queryKey: orpc.reputation.get.key() });
         draft.clear();
         Keyboard.dismiss();
         setSent("sent");
@@ -189,8 +190,7 @@ export default function ReportTrafficScreen() {
       submit={t("traffic.submit")}
       sending={report.isPending}
       enabled={missing.length === 0}
-      // Where you stand fills in by itself: the line starts with the sign.
-      missing={typed ? missing : undefined}
+      missing={missing}
       onSend={send}
       onPullToDismiss={guard.ask}
       draft={{

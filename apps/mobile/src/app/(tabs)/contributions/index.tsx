@@ -3,19 +3,19 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe, useMemberAction } from "@/features/auth/session";
+import { ContributeOptions } from "@/features/contributions/contribute-options";
 import { MineList } from "@/features/contributions/mine-list";
-import { CONTRIBUTE_OPTIONS, KIND_TONE } from "@/features/contributions/status";
 import { useReputation } from "@/features/reputation/use-reputation";
 import { BrandHeader } from "@/ui/brand-header";
 import { PillButton } from "@/ui/button";
 import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
-import { Row, RowGroup } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { RankEmblem } from "@/ui/reputation";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
+import { TabScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
@@ -39,31 +39,32 @@ export default function ContributionsScreen() {
     return (
       <View style={[styles.screen, { backgroundColor: colors.page }]}>
         <BrandHeader title={t("title")} scrolled={scrolled} />
-        <ScrollView
-          style={contentMargins}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={styles.signedOut}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-        >
-          <Text variant="lead">{t("signedOutBody")}</Text>
-          <ContributeOptions
-            title={t("signedOutExamples")}
-            onChoose={(href) => asMember(() => router.push(href))}
-          />
-          <PillButton
-            label={t("signIn")}
-            icon="user"
-            onPress={() => router.push("/sign-in")}
-            testID="contributions-sign-in"
-          />
-          <View style={styles.note}>
-            <Icon name="globe" size={18} color="textTertiary" />
-            <Text variant="callout" tone="secondary" style={styles.noteText}>
-              {t("signedOutPublic")}
-            </Text>
-          </View>
-        </ScrollView>
+        <TabScrollMarker style={contentMargins}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={styles.signedOut}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
+            <Text variant="lead">{t("signedOutBody")}</Text>
+            <ContributeSection
+              title={t("signedOutExamples")}
+              onPick={(href) => asMember(() => router.push(href))}
+            />
+            <PillButton
+              label={t("signIn")}
+              icon="user"
+              onPress={() => router.push("/sign-in")}
+              testID="contributions-sign-in"
+            />
+            <View style={styles.note}>
+              <Icon name="globe" size={18} color="textTertiary" />
+              <Text variant="callout" tone="secondary" style={styles.noteText}>
+                {t("signedOutPublic")}
+              </Text>
+            </View>
+          </ScrollView>
+        </TabScrollMarker>
       </View>
     );
   }
@@ -89,9 +90,9 @@ export default function ContributionsScreen() {
           onScroll={onScroll}
           header={<Standing />}
           footer={
-            <ContributeOptions
+            <ContributeSection
               title={t("contribute")}
-              onChoose={(href) => router.push(href)}
+              onPick={(href) => router.push(href)}
             />
           }
         />
@@ -149,36 +150,20 @@ function Standing() {
   );
 }
 
-/**
- * The three ways to contribute as one group of rows, in the contribute
- * sheet's order and with its tile colours.
- */
-function ContributeOptions({
+/** The three ways to contribute under a title, the same card the "+" sheet shows. */
+function ContributeSection({
   title,
-  onChoose,
+  onPick,
 }: {
   title: string;
-  onChoose: (href: Href) => void;
+  onPick: (href: Href) => void;
 }) {
-  const t = useTranslations("contributions");
   return (
     <View style={styles.section}>
       <Text variant="title" accessibilityRole="header">
         {title}
       </Text>
-      <RowGroup>
-        {CONTRIBUTE_OPTIONS.map((option) => (
-          <Row
-            key={option.key}
-            icon={option.icon}
-            tone={KIND_TONE[option.key]}
-            title={t(option.title)}
-            subtitle={t(option.body)}
-            onPress={() => onChoose(option.href)}
-            testID={`contributions-${option.key}`}
-          />
-        ))}
-      </RowGroup>
+      <ContributeOptions idPrefix="contributions" onPick={onPick} />
     </View>
   );
 }

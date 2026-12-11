@@ -6,6 +6,8 @@ export type PickedLocation = {
   lat: number;
   municipalityId: string | null;
   municipalityName: string | null;
+  /** Where the point came from: the phone's GPS, or the picker (absent in old drafts). */
+  source?: "gps" | "picked";
 };
 
 let current: PickedLocation | null = null;

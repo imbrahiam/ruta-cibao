@@ -13,8 +13,7 @@ import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
 import { Icon, type IconName } from "@/ui/icon";
 import { PersonAvatar } from "@/ui/people";
 import { PressableScale } from "@/ui/pressable";
-import { SkeletonLine } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
+import { Skeleton, SkeletonLine } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, timing, useTheme } from "@/ui/theme";
@@ -39,16 +38,16 @@ const queueIcons: Record<Queue, IconName> = {
 
 const actionIcons: Record<Decision["label"] | "respond", IconName> = {
   publish: "fileCheck",
-  reject: "close",
+  reject: "xCircle",
   resolve: "checkCircle",
-  dismiss: "close",
+  dismiss: "minusCircle",
   approve: "checkCircle",
-  hide: "close",
+  hide: "eyeOff",
   remove: "trash",
   removeTraffic: "trash",
   publishText: "fileCheck",
-  hideText: "close",
-  hideCase: "close",
+  hideText: "eyeOff",
+  hideCase: "eyeOff",
   respond: "send",
 };
 
@@ -257,18 +256,13 @@ export function ReviewCard({
 
 export function ReviewSkeleton() {
   return (
-    <Card style={styles.skeleton}>
-      <View style={styles.metadata}>
-        <SkeletonLine width={108} lineHeight={20} barHeight={12} />
-        <SkeletonLine width={66} lineHeight={20} barHeight={12} />
+    <View style={styles.row}>
+      <Skeleton width={AVATAR} height={AVATAR} rounded={AVATAR / 2} />
+      <View style={styles.text}>
+        <SkeletonLine width="70%" lineHeight={24} barHeight={16} />
+        <SkeletonLine width="50%" lineHeight={22} barHeight={14} />
       </View>
-      <SkeletonLine width="78%" lineHeight={28} barHeight={17} />
-      <SkeletonLine width="65%" lineHeight={24} />
-      <View style={styles.metadata}>
-        <SkeletonLine width={98} lineHeight={24} />
-        <SkeletonLine width={80} lineHeight={44} barHeight={35} />
-      </View>
-    </Card>
+    </View>
   );
 }
 
@@ -287,14 +281,6 @@ const styles = StyleSheet.create({
   /** In line with the title: the leading avatar and its gap. */
   indented: { paddingLeft: space.md + AVATAR + 14, paddingRight: space.md },
   expanded: { gap: space.md, paddingBottom: space.md },
-  skeleton: { gap: space.sm },
-  metadata: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    paddingBottom: space.sm,
-    gap: space.xs,
-  },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failureText: { flexShrink: 1 },

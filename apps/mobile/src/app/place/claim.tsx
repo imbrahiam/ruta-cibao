@@ -8,7 +8,7 @@ import {
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
 import { useFormDraft } from "@/features/offline/drafts";
-import { transportProblem } from "@/features/offline/transport";
+import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Field } from "@/ui/field";
@@ -53,22 +53,12 @@ export default function ClaimBusinessScreen() {
         router.back();
       },
       onError: async (error) => {
-        const transport = await transportProblem(error);
-        toast.show(
-          transport === "offline"
-            ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
-            : transport === "serverDown"
-              ? {
-                  title: tc("serverDown"),
-                  body: tc("serverDownBody"),
-                  tone: "error",
-                }
-              : {
-                  title: tc("errorTitle"),
-                  body: tc("errorBody"),
-                  tone: "error",
-                },
-        );
+        const copy = await describeProblem(error);
+        toast.show({
+          title: tc(copy.title),
+          body: tc(copy.body),
+          tone: "error",
+        });
       },
     }),
   );
@@ -86,9 +76,7 @@ export default function ClaimBusinessScreen() {
       submitIcon="send"
       sending={claim.isPending}
       enabled={evidence.trim().length >= 20}
-      missing={
-        dirty && evidence.trim().length < 20 ? [tm("evidence")] : undefined
-      }
+      missing={evidence.trim().length < 20 ? [tm("evidence")] : undefined}
       onPullToDismiss={guard.ask}
       onSend={() =>
         claim.mutate({

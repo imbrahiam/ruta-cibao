@@ -157,19 +157,11 @@ export default function AccountScreen() {
             </View>
             <Card style={styles.score}>
               {reputation.data ? (
-                <>
-                  <View style={styles.rank}>
-                    <RankEmblem rank={reputation.data.rank} size={28} />
-                    <Text variant="heading">
-                      {tr(`rank.${reputation.data.rank}`)}
-                    </Text>
-                  </View>
-                  <Figure
-                    id="account-points"
-                    value={reputation.data.points}
-                    unit={tr("pointsLabel")}
-                  />
-                </>
+                <Figure
+                  id="account-points"
+                  value={reputation.data.points}
+                  unit={tr("pointsLabel")}
+                />
               ) : reputation.isPending &&
                 reputation.fetchStatus !== "paused" ? (
                 <Skeleton width="38%" height={56} rounded={radius.input} />
@@ -180,15 +172,27 @@ export default function AccountScreen() {
                     : tc("errorTitle")}
                 </Text>
               )}
-              <PillButton
-                label={tr("overview")}
-                icon="user"
-                kind="quiet"
-                compact
-                fill={false}
-                onPress={() => router.push("/account/profile")}
-                testID="account-header"
-              />
+              <View style={styles.rankRow}>
+                {reputation.data ? (
+                  <View style={styles.rank}>
+                    <RankEmblem rank={reputation.data.rank} size={28} />
+                    <Text variant="heading">
+                      {tr(`rank.${reputation.data.rank}`)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View />
+                )}
+                <PillButton
+                  label={tr("overview")}
+                  icon="user"
+                  kind="quiet"
+                  compact
+                  fill={false}
+                  onPress={() => router.push("/account/profile")}
+                  testID="account-header"
+                />
+              </View>
             </Card>
           </View>
         ) : (
@@ -244,7 +248,7 @@ export default function AccountScreen() {
           </RowGroup>
         ) : null}
 
-        <GroupHeader title={t("settings")} />
+        <GroupHeader title={t("settings")} first />
         <RowGroup>
           {signedIn ? (
             <Row
@@ -302,11 +306,12 @@ export default function AccountScreen() {
               <Row
                 title={t("signOut")}
                 icon="logOut"
+                chevron={false}
                 onPress={confirmSignOut}
                 testID="account-sign-out"
               />
             </RowGroup>
-            <View style={styles.danger}>
+            <View>
               <RowGroup>
                 <Row
                   title={td("rowTitle")}
@@ -333,12 +338,18 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingHorizontal: space.gutter,
     paddingBottom: space.xxl,
-    gap: space.md,
+    gap: space.lg,
   },
   profile: { gap: space.md },
   profileSkeleton: { gap: space.md, paddingVertical: space.md },
   actions: { alignItems: "flex-start" },
   score: { gap: space.xs, alignItems: "flex-start" },
+  rankRow: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   rank: { flexDirection: "row", alignItems: "center", gap: space.sm },
   hero: { alignItems: "flex-start", gap: space.md, padding: space.lg },
   disc: {
@@ -348,5 +359,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  danger: { marginTop: space.xl },
 });

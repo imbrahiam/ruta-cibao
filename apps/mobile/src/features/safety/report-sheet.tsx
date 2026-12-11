@@ -22,6 +22,8 @@ import { metrics, space, useTheme } from "@/ui/theme";
 /** Letters a reason that needs details (a place's "Otro problema") asks for. */
 const DETAILS_MIN = 10;
 const DETAILS_MAX = 500;
+/** The details start as one line and grow to this many, so the sheet fits its 0.75 detent. */
+const DETAILS_LINES = 3;
 
 export type ReportReason<R extends string> = {
   id: R;
@@ -32,9 +34,11 @@ export type ReportReason<R extends string> = {
 /**
  * The one report sheet, for a place and for someone's contribution alike: a
  * title, who reads the report, the reasons as option rows on one card, the
- * details, and one "Enviar reporte". The content pads itself by the action
- * bar's measured height, so the details always end above it; while a reason
- * or required details are missing, the bar says which.
+ * details as one line that grows to three, and one "Enviar reporte". The
+ * details are optional and short, so closing never asks. The content pads
+ * itself by the action bar's measured height, so the details always end
+ * above it; while a reason or required details are missing, the bar says
+ * which.
  */
 export function ReportSheet<R extends string>({
   title,
@@ -123,6 +127,7 @@ export function ReportSheet<R extends string>({
             onChangeText={setDetails}
             editable={!sending}
             multiline
+            lines={DETAILS_LINES}
             maxLength={DETAILS_MAX}
           />
           {error ? (

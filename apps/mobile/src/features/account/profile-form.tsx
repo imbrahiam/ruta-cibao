@@ -14,6 +14,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
@@ -190,7 +191,8 @@ export function ProfileForm({
         toast.show({ title: t("saved") });
         onDone();
       },
-      onError: () => setError(tc("errorBody")),
+      onError: async (caught) =>
+        setError(tc((await describeProblem(caught)).body)),
     }),
   );
 

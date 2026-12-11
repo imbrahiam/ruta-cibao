@@ -10,6 +10,7 @@ import { useTranslations } from "use-intl";
 import { signOutLocally, useMe } from "@/features/auth/session";
 import { clearDrafts } from "@/features/offline/drafts";
 import { clearOutboxForUser } from "@/features/offline/outbox";
+import { describeProblem } from "@/features/offline/transport";
 import { api, orpc } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { requestId } from "@/lib/ids";
@@ -157,6 +158,9 @@ export function DeleteAccountScreen() {
   const [confirmText, setConfirmText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<DeletionErrorKey | null>(null);
+  const [failureBody, setFailureBody] = useState<
+    "errorBody" | "offlineBody" | "serverDownBody"
+  >("errorBody");
 
   const pendingRequestIdRef = useRef<string | null>(null);
   const awaitingReauthUserIdRef = useRef<string | null>(null);
@@ -270,6 +274,7 @@ export function DeleteAccountScreen() {
           return;
         }
         haptic("medium");
+        setFailureBody((await describeProblem(error)).body);
         setErrorKey(key);
       }
     } finally {
@@ -327,7 +332,7 @@ export function DeleteAccountScreen() {
   };
 
   const errorMessage =
-    errorKey === "generic" ? tc("errorBody") : errorKey && delErrors(errorKey);
+    errorKey === "generic" ? tc(failureBody) : errorKey && delErrors(errorKey);
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>

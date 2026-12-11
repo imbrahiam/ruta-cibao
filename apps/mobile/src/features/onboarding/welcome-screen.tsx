@@ -427,7 +427,7 @@ export function WelcomeScreen() {
                     <Text
                       variant="body"
                       tone="secondary"
-                      numberOfLines={largeText ? undefined : 1}
+                      numberOfLines={largeText ? undefined : 2}
                     >
                       {t(row.body)}
                     </Text>
@@ -452,7 +452,11 @@ export function WelcomeScreen() {
                 <BeaconStage />
               </Enter>
               <Enter order={1} play={plays(1)}>
-                <Text variant="headline" accessibilityRole="header">
+                <Text
+                  variant="headline"
+                  align="center"
+                  accessibilityRole="header"
+                >
                   {t("locationTitle")}
                 </Text>
               </Enter>
@@ -477,16 +481,18 @@ export function WelcomeScreen() {
         onLayout={(event) => setTopRow(event.nativeEvent.layout.height)}
       >
         <Progress step={step} />
-        <Swap shown={!onLocation}>
-          <PillButton
-            label={t("skip")}
-            kind="quiet"
-            compact
-            fill={false}
-            haptic="none"
-            onPress={() => void skipToLocation()}
-          />
-        </Swap>
+        <View style={onLocation ? styles.skipGone : null}>
+          <Swap shown={!onLocation}>
+            <PillButton
+              label={t("skip")}
+              kind="quiet"
+              compact
+              fill={false}
+              haptic="none"
+              onPress={() => void skipToLocation()}
+            />
+          </Swap>
+        </View>
       </View>
 
       <ActionBar
@@ -546,6 +552,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: space.gutter,
   },
+  skipGone: { width: 0, overflow: "hidden", marginLeft: -space.md },
   segments: { flex: 1, flexDirection: "row", gap: space.sm },
   track: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
   topScrim: { position: "absolute", top: 0, left: 0, right: 0 },
@@ -588,16 +595,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowText: { flex: 1, gap: space.xxs },
-  centred: { flexGrow: 1, justifyContent: "center" },
-  location: { paddingVertical: space.lg },
+  centred: { flexGrow: 1, justifyContent: "center", alignItems: "center" },
+  location: { paddingVertical: space.lg, alignItems: "center" },
   stage: { marginBottom: space.lg },
-  body: { marginTop: space.md },
+  body: { marginTop: space.md, textAlign: "center" },
   footnote: {
+    justifyContent: "center",
     flexDirection: "row",
     alignItems: "flex-start",
     gap: space.sm,
     marginTop: space.md,
   },
-  note: { flex: 1 },
+  note: { flexShrink: 1 },
   waiting: { opacity: 0 },
 });

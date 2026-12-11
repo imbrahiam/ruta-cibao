@@ -35,6 +35,9 @@ import { radius, space, useTheme } from "@/ui/theme";
 import type { LocalPhoto } from "./photos";
 
 const TILE = 92;
+/** The add tile while there is no photo yet: the full row, this high. */
+const FIRST_HEIGHT = 120;
+const FIRST_GLYPH = 28;
 
 /**
  * Camera or library, as a native action sheet; the permission prompt comes
@@ -65,7 +68,8 @@ export function askPhotoSource(
 
 /**
  * The photos chosen for a contribution under the "Fotos" label, plus a tile
- * to add one, and the rule in one line under the tiles. On iOS the tile opens
+ * to add one (the whole row, with a camera and "Añadir una foto", while there
+ * is none yet), and the rule in one line under the tiles. On iOS the tile opens
  * a menu anchored to it ("Tomar foto", "Elegir de la galería"); Android keeps
  * its chooser. The permission prompt comes only after that choice.
  */
@@ -97,6 +101,14 @@ export function PhotoStrip({
   };
 
   const choose = () => askPhotoSource(t("add"), sourceLabels, onAdd);
+  // With no photo yet the add tile spans the row: the first photo is the
+  // step's main ask, not a small square beside an empty row.
+  const first = photos.length === 0;
+  const addStyle = [
+    first ? styles.first : styles.tile,
+    styles.add,
+    { borderColor: colors.fieldBorder, backgroundColor: colors.surface },
+  ];
 
   return (
     <View style={styles.wrap}>
@@ -125,41 +137,33 @@ export function PhotoStrip({
         ))}
         {photos.length < max ? (
           Platform.OS === "ios" ? (
-            <View
-              style={[
-                styles.tile,
-                styles.add,
-                {
-                  borderColor: colors.separator,
-                  backgroundColor: colors.surface,
-                },
-                disabled && styles.off,
-              ]}
-            >
-              <Host colorScheme={scheme} style={styles.host}>
+            <View style={[addStyle, disabled && styles.off]}>
+              <Host colorScheme={scheme} style={StyleSheet.absoluteFill}>
                 <Menu
                   label={
                     <VStack
-                      spacing={space.xs}
+                      spacing={first ? space.sm : space.xs}
                       modifiers={[
-                        frame({ width: TILE, height: TILE }),
+                        frame({ maxWidth: 10000, maxHeight: 10000 }),
                         contentShape(shapes.rectangle()),
                       ]}
                     >
                       <NativeImage
-                        systemName={
-                          photos.length === 0 ? "camera" : "photo.badge.plus"
-                        }
-                        size={24}
+                        systemName={first ? "camera" : "photo.badge.plus"}
+                        size={first ? FIRST_GLYPH : 24}
                         color={colors.accent}
                       />
                       <NativeText
                         modifiers={[
-                          font({ textStyle: "subheadline" }),
-                          foregroundStyle(colors.textSecondary),
+                          first
+                            ? font({ textStyle: "headline" })
+                            : font({ textStyle: "subheadline" }),
+                          foregroundStyle(
+                            first ? colors.text : colors.textSecondary,
+                          ),
                         ]}
                       >
-                        {t("addShort")}
+                        {first ? t("add") : t("addShort")}
                       </NativeText>
                     </VStack>
                   }
@@ -191,23 +195,21 @@ export function PhotoStrip({
               scaleTo={0.96}
               accessibilityRole="button"
               accessibilityLabel={t("add")}
-              style={[
-                styles.tile,
-                styles.add,
-                {
-                  borderColor: colors.separator,
-                  backgroundColor: colors.surface,
-                },
-              ]}
+              containerStyle={first ? styles.firstContainer : undefined}
+              style={addStyle}
             >
               <Icon
-                name={photos.length === 0 ? "camera" : "imagePlus"}
-                size={24}
+                name={first ? "camera" : "imagePlus"}
+                size={first ? FIRST_GLYPH : 24}
                 color="accent"
               />
-              <Text variant="callout" tone="secondary">
-                {t("addShort")}
-              </Text>
+              {first ? (
+                <Text variant="heading">{t("add")}</Text>
+              ) : (
+                <Text variant="callout" tone="secondary">
+                  {t("addShort")}
+                </Text>
+              )}
             </PressableScale>
           )
         ) : null}
@@ -239,10 +241,17 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   image: { width: TILE, height: TILE },
+  first: {
+    width: "100%",
+    height: FIRST_HEIGHT,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+  firstContainer: { width: "100%" },
   remove: { position: "absolute", top: 4, right: 4 },
   error: { flexDirection: "row", alignItems: "center", gap: space.sm },
   flex: { flex: 1 },
-  host: { width: TILE, height: TILE },
   off: { opacity: 0.45 },
   add: {
     alignItems: "center",

@@ -1081,7 +1081,9 @@
     "officialMinimum": "Escribe al menos {count} letras.",
     "tooLong": "El texto puede tener hasta {count, number} letras.",
     "charactersLeft": "{count, plural, one {Queda # letra} other {Quedan # letras}}",
-    "replyTitle": "Responder"
+    "replyTitle": "Responder",
+    "fieldLabel": "Tu comentario",
+    "publicNote": "Lo verán todos, con tu nombre."
   },
   "consultations": {
     "status": {
@@ -1219,7 +1221,9 @@
     "loadingBounds": "Cargando los límites de la provincia…",
     "outsideTitle": "Fuera de Santiago Rodríguez",
     "outsideMove": "Mueve el punto dentro de la provincia",
-    "backToProvince": "Volver a la provincia"
+    "backToProvince": "Volver a la provincia",
+    "distance": "Estás a {distance} de la provincia",
+    "locationFailedBody": "Mueve el mapa a mano."
   },
   "contribute": {
     "title": "Aportar",
@@ -1321,8 +1325,10 @@
       "location": "ubicación",
       "sign": "qué pasa",
       "evidence": "cómo demostrarlo",
-      "title": "título"
-    }
+      "title": "título",
+      "municipality": "municipio"
+    },
+    "locationHere": "Donde estás ahora, en {town}"
   },
   "contributions": {
     "title": "Aportes",
@@ -1531,7 +1537,9 @@
       "sabaneta": "Sabaneta",
       "moncion": "Monción",
       "almacigos": "Villa Los Almácigos"
-    }
+    },
+    "placeData": "Datos de lugares",
+    "placeDataCredit": "© OpenStreetMap y Overture Maps"
   },
   "traffic": {
     "severity": {
@@ -1557,7 +1565,8 @@
     "yourAnswer": "Tu respuesta",
     "sheetLabel": "Reporte de la vía: {category}",
     "thanksStill": "Gracias, lo mantendremos en el mapa",
-    "thanksCleared": "Gracias, avisaremos que se despejó"
+    "thanksCleared": "Gracias, avisaremos que se despejó",
+    "metersUnit": "m"
   },
   "time": {
     "now": "ahora mismo",
@@ -1647,7 +1656,8 @@
     "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}",
     "offlineOffer": "Guarda la provincia para usarla sin señal",
     "offlineOfferTitle": "Mapa sin señal",
-    "placesFailedTitle": "No pudimos cargar los lugares"
+    "placesFailedTitle": "No pudimos cargar los lugares",
+    "searchShort": "Buscar"
   },
   "routes": {
     "missing": "No encontramos esta ruta",
@@ -2209,7 +2219,20 @@
     "stepUpTry": "Probar verificación",
     "noteQuestion": "{action, select, reject {¿Por qué la rechazas?} dismiss {¿Por qué lo descartas?} remove {¿Por qué lo retiras?} removeTraffic {¿Por qué lo retiras?} hide {¿Por qué lo ocultas?} hideText {¿Por qué lo ocultas?} hideCase {¿Por qué lo ocultas?} other {¿Por qué lo apruebas?}}",
     "noteLede": "{name} verá este mensaje.",
-    "noteLedeAnyone": "Quien lo envió verá este mensaje."
+    "noteLedeAnyone": "Quien lo envió verá este mensaje.",
+    "done": {
+      "publish": "Publicaste {name}",
+      "reject": "Rechazaste {name}",
+      "approve": "Aprobaste la solicitud de {name}",
+      "resolve": "Marcaste como resuelto el reporte de {name}",
+      "dismiss": "Descartaste el reporte de {name}",
+      "hide": "Ocultaste {name}",
+      "remove": "Retiraste el contenido de {name}",
+      "removeTraffic": "Retiraste el reporte {name}",
+      "publishText": "Publicaste el texto de {name}",
+      "hideText": "Ocultaste el texto de {name}",
+      "hideCase": "Ocultaste la consulta {name}"
+    }
   },
   "reputation": {
     "rank": {

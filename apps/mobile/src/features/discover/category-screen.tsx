@@ -67,6 +67,18 @@ function RowsSkeleton() {
   );
 }
 
+/** A town's count, a soft chip right after its name. */
+function CountChip({ count }: { count: number }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.count, { backgroundColor: colors.paper3 }]}>
+      <Text variant="callout" weight="600" tone="secondary" tabular>
+        {count}
+      </Text>
+    </View>
+  );
+}
+
 /** The places grouped by town, in the order the first of each appears. */
 function byTown(places: DiscoverPlace[]) {
   const groups = new Map<string, DiscoverPlace[]>();
@@ -122,6 +134,9 @@ export function CategoryScreen({
             groups.length === 1 ? t("count", { count: list.length }) : town
           }
           first={index === 0}
+          trailing={
+            groups.length > 1 ? <CountChip count={list.length} /> : undefined
+          }
         />
         {list.map((place) => (
           <PlaceRow key={place.id} place={place} />
@@ -167,6 +182,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.option,
   },
   name: { flex: 1 },
+  count: {
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   skeleton: {
     flexDirection: "row",
     alignItems: "center",

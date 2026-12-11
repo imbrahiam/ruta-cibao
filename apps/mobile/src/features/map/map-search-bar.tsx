@@ -7,7 +7,7 @@ import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { GlassGroup, GlassSurface, useGlass } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { CONTROL_CAP, palettes, space } from "@/ui/theme";
+import { CONTROL_CAP, palettes, space, useLargeText } from "@/ui/theme";
 
 /** The search capsule and the round buttons beside it share one height. */
 export const SEARCH_ROW_HEIGHT = 48;
@@ -21,6 +21,7 @@ const RIM = 1.5;
 export function MapSearchBar() {
   const t = useTranslations("map");
   const glass = useGlass();
+  const large = useLargeText();
   const { signedIn } = useMe();
 
   return (
@@ -36,6 +37,7 @@ export function MapSearchBar() {
       >
         <GlassSurface shape="capsule" interactive style={styles.search}>
           <Icon name="search" size={20} color="textSecondary" />
+          {/* Large text leaves room for one word, never "Buscar lug…". */}
           <Text
             variant="lead"
             tone="secondary"
@@ -43,7 +45,7 @@ export function MapSearchBar() {
             maxFontSizeMultiplier={CONTROL_CAP}
             style={styles.grow}
           >
-            {t("searchPlaceholder")}
+            {t(large ? "searchShort" : "searchPlaceholder")}
           </Text>
         </GlassSurface>
       </PressableScale>

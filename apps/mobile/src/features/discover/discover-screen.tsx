@@ -15,12 +15,14 @@ import {
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
+import { EdgeFadeRow } from "@/ui/edge-fade";
 import type { IconName } from "@/ui/icon";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, StateView } from "@/ui/states";
+import { TabScrollMarker } from "@/ui/tab-scroll";
 import { Chip } from "@/ui/tags";
 import { PIN_TONES, space, useLargeText, useTheme } from "@/ui/theme";
-import { CATEGORY_TILE, CategoryTile } from "./category-tile";
+import { CategoryTile } from "./category-tile";
 import { type ShelfId, useDiscoverFeed } from "./data";
 import { DiscoverSkeleton } from "./discover-skeleton";
 import { PLACE_CARD, PlaceCard, PlaceRow } from "./place-card";
@@ -130,11 +132,13 @@ export function DiscoverScreen() {
     body = <DiscoverSkeleton />;
   } else if (feed.error) {
     body = (
-      <ErrorStateView
-        layout="inline"
-        offline={isNetworkError(feed.error)}
-        onRetry={() => void feed.refresh()}
-      />
+      <View style={styles.error}>
+        <ErrorStateView
+          layout="inline"
+          offline={isNetworkError(feed.error)}
+          onRetry={() => void feed.refresh()}
+        />
+      </View>
     );
   } else if (feed.isEmpty) {
     body = (
@@ -174,7 +178,7 @@ export function DiscoverScreen() {
                 ))}
               </View>
             ) : (
-              <ShelfRow itemWidth={CATEGORY_TILE.width} gap={8}>
+              <EdgeFadeRow color={colors.page} gap={8}>
                 {feed.categories.map((category) => (
                   <CategoryTile
                     key={category.id}
@@ -182,7 +186,7 @@ export function DiscoverScreen() {
                     onPress={() => openCategory(category.id)}
                   />
                 ))}
-              </ShelfRow>
+              </EdgeFadeRow>
             )}
           </View>
         ) : null}
@@ -255,10 +259,14 @@ export function DiscoverScreen() {
         })}
       </ScrollView>
     );
-    body = waited.current ? (
-      <Reveal style={styles.screen}>{content}</Reveal>
-    ) : (
-      content
+    body = (
+      <TabScrollMarker>
+        {waited.current ? (
+          <Reveal style={styles.screen}>{content}</Reveal>
+        ) : (
+          content
+        )}
+      </TabScrollMarker>
     );
   }
 
@@ -276,5 +284,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingTop: 12, paddingBottom: 32, gap: 32 },
   section: { gap: 14 },
+  error: { paddingHorizontal: space.gutter },
   list: { paddingHorizontal: space.gutter },
 });

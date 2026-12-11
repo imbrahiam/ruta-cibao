@@ -14,11 +14,11 @@ import {
 import {
   HEADER_ROW,
   hasPlacePhoto,
+  NO_PHOTO_HERO_HEIGHT,
   PLACE_HERO_HEIGHT,
   PlacePhotos,
 } from "@/features/places/place-media";
 import {
-  DetailChrome,
   PlaceActions,
   PlaceFacts,
   PlaceHeader,
@@ -27,6 +27,7 @@ import { PlaceVerification } from "@/features/places/place-verification";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
+import { DetailChrome } from "@/ui/detail-chrome";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
@@ -49,11 +50,14 @@ export default function PlaceScreen() {
   const saved = usePlaceSave({ id: place?.id ?? "", slug });
   const owner = usePlaceBusiness(place?.id ?? "", place);
   const close = () => router.back();
+  const hasPhoto = hasPlacePhoto(place);
+  // A place with no photo opens on a shorter slot; the skeleton guesses a photo.
+  const heroBelow =
+    place && !hasPhoto ? NO_PHOTO_HERO_HEIGHT : PLACE_HERO_HEIGHT;
   const heroHeight = PLACE_HERO_HEIGHT + insets.top;
   // Once the hero has scrolled away the page-coloured band takes the status
   // bar; until then its text is white on the photo's dark scrim.
-  const edge = useScrollEdge(PLACE_HERO_HEIGHT - HEADER_ROW);
-  const hasPhoto = hasPlacePhoto(place);
+  const edge = useScrollEdge(heroBelow - HEADER_ROW);
   const target = place
     ? ({ kind: "place", ref: place.slug } as const)
     : undefined;

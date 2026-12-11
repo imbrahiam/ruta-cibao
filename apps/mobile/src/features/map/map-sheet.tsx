@@ -27,6 +27,7 @@ import {
 } from "react-native-safe-area-context";
 import { PlacePanel, PlaceSheetHeader } from "@/features/places/place-panel";
 import { ScrollEdge, useScrollEdge } from "@/ui/scroll-edge";
+import { useGlass } from "@/ui/surfaces";
 import { radius, space, timing, useLargeText, useTheme } from "@/ui/theme";
 import type { EcoRoute, PlaceFeature, TrafficReport } from "./data";
 import { RouteContent, RouteSheetHeader } from "./route-panel";
@@ -53,6 +54,10 @@ const MAX_PEEK = 0.55;
 const MAX_PEEK_LARGE = 0.75;
 /** The open detent stops here, well below the search row: the place page is the full view. */
 const MAX_MEDIUM = 0.62;
+/** The open detent always leaves at least this much map under the search row. */
+const MEDIUM_FREE_MAP = 200;
+/** The sheet's own spring; the camera follows it for as long. */
+export const SHEET_MS = 350;
 /** The system grabber. */
 const GRABBER = { width: 36, height: 5 } as const;
 const GRABBER_ROW = GRABBER.height + 2 * space.sm;
@@ -148,11 +153,25 @@ const MapSheetContext = createContext<HandleState | null>(null);
  * the sheet. A module-level component fed through context, so gorhom never
  * remounts (and re-measures) it on a render.
  */
+/**
+ * The sheet's top edge: a 1 pt line in dark, and in light wherever glass is
+ * off (Reduce Transparency, Increase Contrast), so the slab keeps an edge on
+ * a pale map.
+ */
+function useTopRule() {
+  const { colors, scheme } = useTheme();
+  const glass = useGlass();
+  return scheme === "dark" || !glass
+    ? { borderTopWidth: 1, borderColor: colors.line }
+    : null;
+}
+
 function MapSheetHandle(_: BottomSheetHandleProps) {
   const state = useContext(MapSheetContext);
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const { left, right } = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const rule = useTopRule();
   if (!state) return null;
   const { props, itemKey, scrolled, onHeader, onDismiss } = state;
   return (
@@ -161,7 +180,7 @@ function MapSheetHandle(_: BottomSheetHandleProps) {
       style={[
         styles.surface,
         { backgroundColor: colors.background },
-        scheme === "dark" && { borderTopWidth: 1, borderColor: colors.line },
+        rule,
         { paddingLeft: left, paddingRight: right },
       ]}
     >
@@ -203,6 +222,7 @@ export function MapSheet({
   animatedIndex,
   animatedPosition,
   onPeek,
+  onDetent,
   onDismiss,
   onClosed,
   onPlace,
@@ -219,6 +239,11 @@ export function MapSheet({
   animatedPosition: SharedValue<number>;
   /** The resting detent's height for the item, once it is measured. */
   onPeek: (key: string, peek: number) => void;
+  /**
+   * The height of the detent the sheet starts moving to (or, when its
+   * detents change, the one it rests at), so the camera can follow it.
+   */
+  onDetent: (key: string, height: number) => void;
   /** The person closed it (the X, a drag down, escape or Android back). */
   onDismiss: () => void;
   /** It has finished sliding away. */
@@ -227,6 +252,7 @@ export function MapSheet({
   onTrafficConfirmed: (report: TrafficReport) => void;
 }) {
   const { colors, scheme } = useTheme();
+  const rule = useTopRule();
   const { top, left, right } = useSafeAreaInsets();
   const window = useWindowDimensions();
   const large = useLargeText();
@@ -282,6 +308,7 @@ export function MapSheet({
       header + content + BODY_END,
       window.height * MAX_MEDIUM,
       window.height - searchBottom - space.lg,
+      window.height - searchBottom - MEDIUM_FREE_MAP,
     ),
   );
   const single = item?.kind === "traffic" || medium - peek < space.xxl;
@@ -290,7 +317,7 @@ export function MapSheet({
     [single, peek, medium],
   );
   const spring = useBottomSheetSpringConfigs({
-    duration: 350,
+    duration: SHEET_MS,
     dampingRatio: 0.85,
   });
   const fade = useBottomSheetTimingConfigs({ duration: 200 });
@@ -339,6 +366,12 @@ export function MapSheet({
     const frame = requestAnimationFrame(() => fit(at.current));
     return () => cancelAnimationFrame(frame);
   }, [fit]);
+  // A detent that changes height under a sheet resting on it (the photo
+  // measured, a body that grew) moves the sheet without a new snap.
+  useEffect(() => {
+    const height = snapPoints[at.current];
+    if (key && !closing.current && height !== undefined) onDetent(key, height);
+  }, [key, snapPoints, onDetent]);
 
   const props = item
     ? {
@@ -373,6 +406,9 @@ export function MapSheet({
         animationConfigs={reduced ? fade : spring}
         handleComponent={MapSheetHandle}
         onAnimate={(_from, to) => {
+          // The camera starts with the sheet's spring, not after it.
+          const height = snapPoints[to];
+          if (key && height !== undefined) onDetent(key, height);
           // A drag that ends closed lets go of the selection as the sheet starts down.
           if (to === -1 && !closing.current) {
             closing.current = true;
@@ -396,7 +432,7 @@ export function MapSheet({
         backgroundStyle={[
           styles.surface,
           { backgroundColor: colors.background },
-          scheme === "dark" && { borderTopWidth: 1, borderColor: colors.line },
+          rule,
         ]}
       >
         <BottomSheetScrollView

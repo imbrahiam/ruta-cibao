@@ -31,6 +31,7 @@ import {
 import {
   afterDecision,
   type Decision,
+  doneKeys,
   queueOrder,
   type ReviewItem,
   reviewKey,
@@ -233,6 +234,8 @@ export function GestionScreen() {
   ) => {
     const key = reviewKey(item);
     if (!userId || active.current.has(key) || desk.isFetching) return;
+    // A decision already waiting goes out now; the new one owns the Undo.
+    for (const entry of [...waiting.current.values()]) void send(entry);
     active.current.add(key);
     sent.current.delete(key);
     setFailures((current) => {
@@ -278,7 +281,7 @@ export function GestionScreen() {
     waiting.current.set(key, entry);
     setHolding(true);
     toast.show({
-      title: t(`decided.${action.verdict}`, { name: item.title }),
+      title: t(doneKeys[action.label], { name: item.title }),
       tone: "success",
       duration: UNDO_MS,
       action: { label: t("undo"), icon: "rotateCcw", onPress: () => undo(key) },
@@ -288,6 +291,7 @@ export function GestionScreen() {
   const onDecide = (item: ReviewItem, action: Decision) => {
     if (action.needsNote) {
       askDecisionNote({
+        key: reviewKey(item),
         title: item.title,
         requester: item.requester,
         action,
@@ -320,15 +324,15 @@ export function GestionScreen() {
         onRefresh={userId && !holding ? () => void refetch() : undefined}
         ListHeaderComponent={
           <View style={styles.header}>
-            {router.canGoBack() ? (
-              <View style={styles.start}>
-                <NavButton
-                  icon="chevronLeft"
-                  label={tc("back")}
-                  onPress={() => router.back()}
-                />
-              </View>
-            ) : null}
+            <View style={styles.start}>
+              <NavButton
+                icon="close"
+                label={tc("close")}
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace("/")
+                }
+              />
+            </View>
             <Text variant="largeTitle" accessibilityRole="header">
               {t("title")}
             </Text>

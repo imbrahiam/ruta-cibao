@@ -25,7 +25,7 @@ import { useTranslations } from "use-intl";
 import { Icon } from "./icon";
 import { haptic } from "./pressable";
 import { Text } from "./text";
-import { radius, space, type, useTheme } from "./theme";
+import { radius, space, TYPE_CAP, type, useTheme } from "./theme";
 
 /** What a `ref` on a text input resolves to. */
 export type TextInputHandle = ComponentRef<typeof TextInput>;
@@ -41,6 +41,17 @@ type FieldProps = Omit<TextInputProps, "style"> & {
    * text of a compose sheet does (the parent must let it grow).
    */
   fill?: boolean;
+  /**
+   * Multiline only: the box starts one line high (52, as a single-line
+   * field) and grows up to this many lines, then scrolls inside. For a short
+   * optional note that must not push the sheet past its detent.
+   */
+  lines?: number;
+  /**
+   * The label is spoken but not drawn: only where the screen's title already
+   * names the one field on it (a compose sheet).
+   */
+  labelHidden?: boolean;
 };
 
 /** Multi-line text grows to this share of the window, then scrolls inside. */
@@ -67,8 +78,9 @@ export function FieldLabel({
 /**
  * A labelled text input, 52 high with a 12 pt radius: a 1 pt border that
  * becomes a 2 pt accent ring while typing, and an inline clear button on
- * single-line inputs. 17pt text so iOS never zooms; the label is always
- * visible (never a placeholder standing in for it); errors are text, not just
+ * single-line inputs. 17pt text so iOS never zooms; the label is visible
+ * (never a placeholder standing in for it) unless the screen's title already
+ * names the field (`labelHidden`); errors are text, not just
  * a red border. Multi-line text starts 120 high and grows to 40 % of the
  * window, then scrolls inside, so the line being typed stays in view.
  */
@@ -79,6 +91,8 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
     error,
     prefix,
     fill = false,
+    lines,
+    labelHidden = false,
     onFocus,
     onBlur,
     onChangeText,
@@ -88,7 +102,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   ref,
 ) {
   const { colors } = useTheme();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
   const tc = useTranslations("common");
   const [focused, setFocused] = useState(false);
   const inner = useRef<TextInputHandle>(null);
@@ -121,10 +135,11 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
       : colors.fieldBorder;
   const strong = focused || !!error;
   const grow = fill && multiline;
+  const lineHeight = type.lead.lineHeight * Math.min(fontScale, TYPE_CAP.lead);
 
   return (
     <View style={[styles.wrap, grow && styles.grow]}>
-      <FieldLabel>{label}</FieldLabel>
+      {labelHidden ? null : <FieldLabel>{label}</FieldLabel>}
       <View
         style={[
           styles.box,
@@ -172,6 +187,11 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             multiline && styles.inputMultiline,
             multiline &&
               !grow && { maxHeight: Math.round(windowHeight * MULTILINE_MAX) },
+            multiline &&
+              !!lines && {
+                minHeight: 0,
+                maxHeight: Math.ceil(lineHeight * lines),
+              },
             grow && styles.inputFill,
             { color: colors.text },
           ]}

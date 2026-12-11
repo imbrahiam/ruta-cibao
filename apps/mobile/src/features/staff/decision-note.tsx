@@ -4,6 +4,8 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { useDiscardGuard } from "@/features/contributions/form-screen";
+import { useFormDraft } from "@/features/offline/drafts";
 import {
   ACTION_BAR_SPACE,
   ActionBar,
@@ -19,8 +21,12 @@ import { type Decision, MIN_NOTE_LENGTH } from "./review";
 import { isDestructive } from "./review-card";
 
 const NOTE_MAX = 500;
+/** A pull past this, from the top, asks to leave (as a form step does). */
+const PULL_TO_DISMISS = 60;
 
 type NoteRequest = {
+  /** The item's `reviewKey`: the note's draft is kept under it. */
+  key: string;
   title: string;
   action: Decision;
   /** Who sent what is being decided: they read the note. */
@@ -39,8 +45,10 @@ export function askDecisionNote(next: NoteRequest) {
 /**
  * The `staff/note` route: why a decision was taken, asked as a question and
  * typed at full height. It says who reads the note, counts the letters still
- * needed, and the confirm rides the keyboard. Opened with no decision waiting
- * (a remount, a stale link), it shows its header and closes at once.
+ * needed, and the confirm rides the keyboard. What is typed is kept as a
+ * draft per item and decision, and closing with text asks first, as a form
+ * does. Opened with no decision waiting (a remount, a stale link), it shows
+ * its header and closes at once.
  */
 export function DecisionNoteSheet() {
   const t = useTranslations("gestion");
@@ -51,9 +59,14 @@ export function DecisionNoteSheet() {
   const barRest = useActionBarRest();
   const [bar, setBar] = useState(ACTION_BAR_SPACE + insets.bottom);
   const [asked] = useState(request);
-  const [note, setNote] = useState("");
+  const draft = useFormDraft(
+    `note:${asked?.key ?? ""}:${asked?.action.label ?? ""}`,
+    "",
+  );
+  const note = draft.value;
   const submitted = useRef<string | null>(null);
   const mounted = useRef(false);
+  const pulled = useRef(false);
 
   // Leaving by any route drops the request. The check runs a tick later so a
   // development remount does not count as leaving.
@@ -77,6 +90,10 @@ export function DecisionNoteSheet() {
 
   const trimmed = note.trim();
   const ready = trimmed.length >= MIN_NOTE_LENGTH;
+  const guard = useDiscardGuard(
+    asked !== null && trimmed.length > 0,
+    draft.discard,
+  );
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
@@ -106,6 +123,20 @@ export function DecisionNoteSheet() {
             onScroll={edge.onScroll}
             scrollEventThrottle={16}
             keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={() => {
+              pulled.current = false;
+            }}
+            onScrollEndDrag={(event) => {
+              if (
+                !guard.ask ||
+                pulled.current ||
+                event.nativeEvent.contentOffset.y >= -PULL_TO_DISMISS
+              ) {
+                return;
+              }
+              pulled.current = true;
+              guard.ask();
+            }}
             contentContainerStyle={[
               styles.content,
               { paddingBottom: bar + space.md },
@@ -114,7 +145,7 @@ export function DecisionNoteSheet() {
             <Field
               label={t("noteTitle")}
               value={note}
-              onChangeText={setNote}
+              onChangeText={draft.set}
               multiline
               maxLength={NOTE_MAX}
               textAlignVertical="top"
@@ -143,6 +174,8 @@ export function DecisionNoteSheet() {
                 testID="decision-note-confirm"
                 onPress={() => {
                   submitted.current = trimmed;
+                  draft.clear();
+                  guard.release();
                   router.back();
                 }}
               />
