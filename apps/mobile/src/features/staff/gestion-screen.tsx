@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
@@ -310,7 +310,6 @@ export function GestionScreen() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <Stack.Screen options={{ headerShown: false }} />
       <Animated.FlatList
         itemLayoutAnimation={LinearTransition}
         contentContainerStyle={[styles.content, { paddingTop: top + space.sm }]}

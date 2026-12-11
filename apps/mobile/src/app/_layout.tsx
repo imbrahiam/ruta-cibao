@@ -185,6 +185,7 @@ function RootStack({ scheme }: { scheme: "light" | "dark" }) {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="account" options={pageSheet} />
+      <Stack.Screen name="staff/index" options={{ headerShown: false }} />
       <Stack.Screen name="staff/step-up" options={formSheet([1])} />
       <Stack.Screen name="staff/note" options={pageSheet} />
       <Stack.Screen
