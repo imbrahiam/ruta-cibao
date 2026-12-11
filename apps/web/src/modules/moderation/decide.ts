@@ -110,6 +110,21 @@ export async function decidePlace(
         })
         .where(eq(places.id, place.id));
 
+      // Photos sent with the suggestion are judged with the place.
+      await tx
+        .update(placePhotos)
+        .set({
+          status: published ? "published" : "rejected",
+          reviewedByUserId: viewer.userId,
+        })
+        .where(
+          and(
+            eq(placePhotos.placeId, place.id),
+            eq(placePhotos.isSuggestionPhoto, true),
+            eq(placePhotos.status, "pending"),
+          ),
+        );
+
       await recordAudit(
         {
           actorUserId: viewer.userId,

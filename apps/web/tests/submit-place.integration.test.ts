@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { SubmitPlaceInput } from "@ruta/contracts";
 import { eq, inArray } from "drizzle-orm";
+import sharp from "sharp";
 import { db } from "@/db";
 import { categories, municipalities, places, user } from "@/db/schema";
+import type { MemberViewer } from "@/modules/access/viewer";
 import { submitPlace } from "@/modules/places/submit-place";
 import {
   assertDedicatedLocalDatabase,
@@ -32,6 +34,40 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     return `SRID=4326;MULTIPOLYGON(((${west} ${south},${east} ${south},${east} ${north},${west} ${north},${west} ${south})))`;
   }
 
+  /**
+   * Reserves and uploads one photo for the draft's request id, the way the app
+   * does, unless the draft already carries keys. Safe to call twice for the
+   * same draft: the reservation is idempotent on the request id.
+   */
+  async function submit(viewer: MemberViewer, draft: SubmitPlaceInput) {
+    if (draft.photoStorageKeys.length > 0) return submitPlace(viewer, draft);
+    const jpeg = await sharp({
+      create: { width: 24, height: 12, channels: 3, background: "#784620" },
+    })
+      .jpeg()
+      .toBuffer();
+    const reserved = await requestPhotoUpload(db, viewer, {
+      requestId: draft.requestId,
+      suggestionId: draft.requestId,
+      contentType: "image/jpeg",
+      sizeBytes: jpeg.byteLength,
+    });
+    if (reserved.status === "upload") {
+      const response = await fetch(reserved.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": "image/jpeg" },
+        body: new Uint8Array(jpeg),
+        signal: AbortSignal.timeout(10_000),
+      });
+      expect(response.ok).toBe(true);
+      await response.body?.cancel();
+    }
+    return submitPlace(viewer, {
+      ...draft,
+      photoStorageKeys: [reserved.storageKey],
+    });
+  }
+
   function input(overrides: Partial<SubmitPlaceInput> = {}): SubmitPlaceInput {
     return {
       requestId: crypto.randomUUID(),
@@ -41,6 +77,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
       categoryId: placeCategory,
       location: { lng: 10.005, lat: 10.005 },
       locationSource: "map",
+      photoStorageKeys: [],
       ...overrides,
     };
   }
@@ -84,7 +121,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     const member = await createMember(prefix);
     accountIds.push(member.id);
 
-    const created = await submitPlace(member.viewer, input());
+    const created = await submit(member.viewer, input());
     const [row] = await db
       .select()
       .from(places)
@@ -106,8 +143,8 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     accountIds.push(member.id);
     const request = input();
 
-    const first = await submitPlace(member.viewer, request);
-    const retry = await submitPlace(member.viewer, request);
+    const first = await submit(member.viewer, request);
+    const retry = await submit(member.viewer, request);
 
     expect(retry.id).toBe(first.id);
     const rows = await db
@@ -123,9 +160,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     accountIds.push(member.id, neighbour.id);
     const name = `Colmado Central ${crypto.randomUUID().slice(0, 6)}`;
 
-    await submitPlace(member.viewer, input({ name }));
+    await submit(member.viewer, input({ name }));
     await expect(
-      submitPlace(
+      submit(
         neighbour.viewer,
         input({
           name: name.replace("Central", "Sentral"),
@@ -139,12 +176,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     const member = await createMember(prefix);
     accountIds.push(member.id);
 
-    await submitPlace(member.viewer, input());
+    await submit(member.viewer, input());
     await expect(
-      submitPlace(
-        member.viewer,
-        input({ location: { lng: 10.008, lat: 10.002 } }),
-      ),
+      submit(member.viewer, input({ location: { lng: 10.008, lat: 10.002 } })),
     ).rejects.toMatchObject({ reason: "pending_limit" });
 
     // Once the first is reviewed, the member may suggest the next one.
@@ -152,7 +186,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
       .update(places)
       .set({ status: "published" })
       .where(eq(places.createdByUserId, member.id));
-    const next = await submitPlace(
+    const next = await submit(
       member.viewer,
       input({ location: { lng: 10.008, lat: 10.002 } }),
     );
@@ -164,14 +198,11 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     accountIds.push(member.id);
 
     await expect(
-      submitPlace(member.viewer, input({ categoryId: caseCategory })),
+      submit(member.viewer, input({ categoryId: caseCategory })),
     ).rejects.toMatchObject({ reason: "invalid_category" });
 
     await expect(
-      submitPlace(
-        member.viewer,
-        input({ location: { lng: -70.9, lat: 19.2 } }),
-      ),
+      submit(member.viewer, input({ location: { lng: -70.9, lat: 19.2 } })),
     ).rejects.toMatchObject({ reason: "outside_province" });
   });
 
@@ -180,7 +211,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     const other = await createMember(prefix);
     accountIds.push(member.id, other.id);
 
-    const business = await submitPlace(
+    const business = await submit(
       member.viewer,
       input({
         categoryId: businessCategory,
@@ -199,7 +230,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("place submission", () => {
     expect(row?.details?.contactPhone).toBe("809-555-1212");
 
     await expect(
-      submitPlace(
+      submit(
         other.viewer,
         input({
           business: {

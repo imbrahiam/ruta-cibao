@@ -36,6 +36,7 @@ export async function browsePlaces(viewer: Viewer, input: BrowsePlacesInput) {
         name: places.name,
         description: places.description,
         imageUrl: places.imageUrl,
+        imageAttribution: places.imageAttribution,
         ...thumbnailSelection,
         categoryId: categories.id,
         categoryName: categories.name,
@@ -54,14 +55,22 @@ export async function browsePlaces(viewer: Viewer, input: BrowsePlacesInput) {
   ]);
   return {
     items: await Promise.all(
-      items.map(async ({ appThumbnailKey, googlePlaceId, ...item }) => ({
-        ...item,
-        ...(await placeThumbnail({
-          id: item.id,
+      items.map(
+        async ({
           appThumbnailKey,
+          appThumbnailCredit,
           googlePlaceId,
-        })),
-      })),
+          ...item
+        }) => ({
+          ...item,
+          ...(await placeThumbnail({
+            id: item.id,
+            appThumbnailKey,
+            appThumbnailCredit,
+            googlePlaceId,
+          })),
+        }),
+      ),
     ),
     total: totals[0]?.value ?? 0,
   };

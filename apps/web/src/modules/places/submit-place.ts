@@ -1,9 +1,20 @@
-import type { ReportPlaceInput, SubmitPlaceInput } from "@ruta/contracts";
+import {
+  MAX_SUGGESTION_PHOTOS,
+  type ReportPlaceInput,
+  type SubmitPlaceInput,
+} from "@ruta/contracts";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { categories, municipalities, placeReports, places } from "@/db/schema";
+import {
+  categories,
+  municipalities,
+  placePhotos,
+  placeReports,
+  places,
+} from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { withIdempotency } from "@/lib/idempotency";
 import type { MemberViewer } from "@/modules/access/viewer";
+import { finalizeReservedPhoto, PhotoError } from "./photos";
 
 function slugify(value: string): string {
   return value
@@ -22,6 +33,8 @@ export class PlaceSubmissionError extends Error {
       | "outside_province"
       | "duplicate"
       | "pending_limit"
+      | "photo_required"
+      | "invalid_photo"
       | "not_found",
   ) {
     super(reason);
@@ -33,6 +46,16 @@ export async function submitPlace(
   viewer: MemberViewer,
   input: SubmitPlaceInput,
 ) {
+  if (!input.photoStorageKeys?.length) {
+    throw new PlaceSubmissionError("photo_required");
+  }
+  if (
+    input.photoStorageKeys.length > MAX_SUGGESTION_PHOTOS ||
+    new Set(input.photoStorageKeys).size !== input.photoStorageKeys.length
+  ) {
+    throw new PlaceSubmissionError("invalid_photo");
+  }
+
   const outcome = await withIdempotency({
     key: input.requestId,
     userId: viewer.userId,
@@ -133,6 +156,28 @@ export async function submitPlace(
         .returning({ id: places.id, slug: places.slug });
 
       if (!created) throw new Error("Place insert returned no row.");
+
+      for (const storageKey of input.photoStorageKeys) {
+        const finalKey = await finalizeReservedPhoto(
+          tx,
+          viewer,
+          { suggestionId: input.requestId },
+          storageKey,
+          "pending",
+        ).catch((error: unknown) => {
+          if (error instanceof PhotoError) {
+            throw new PlaceSubmissionError("invalid_photo");
+          }
+          throw error;
+        });
+        await tx.insert(placePhotos).values({
+          placeId: created.id,
+          uploadedByUserId: viewer.userId,
+          storageKey: finalKey,
+          isSuggestionPhoto: true,
+          status: "pending",
+        });
+      }
 
       await recordAudit(
         {

@@ -1,6 +1,8 @@
+import type { PhotoAttribution } from "@ruta/contracts";
 import {
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -28,6 +30,8 @@ export const ecoRoutes = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
     description: text().notNull(),
+    imageUrl: text(),
+    imageAttribution: jsonb().$type<PhotoAttribution>(),
     categoryId: text()
       .notNull()
       .references(() => categories.id),

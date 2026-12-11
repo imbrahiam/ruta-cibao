@@ -88,6 +88,7 @@ export const placesRouter = {
         description: places.description,
         address: places.address,
         imageUrl: places.imageUrl,
+        imageAttribution: places.imageAttribution,
         ...thumbnailSelection,
         location: places.location,
         categoryId: categories.id,
@@ -118,7 +119,7 @@ export const placesRouter = {
       });
     }
 
-    const [photos, trust, mine] = await Promise.all([
+    const [gallery, trust, mine] = await Promise.all([
       placePhotoUrls(context.db, viewer, row.id),
       placeTrust(context.db, row.id, row.publishedAt),
       viewer.kind === "anonymous"
@@ -136,7 +137,8 @@ export const placesRouter = {
     ]);
 
     return {
-      photos,
+      photos: gallery.photos,
+      photoAttributions: gallery.attributions,
       trust,
       myVerdict: mine[0]?.verdict ?? null,
       isMine:
@@ -147,6 +149,7 @@ export const placesRouter = {
       description: row.description,
       address: row.address,
       imageUrl: row.imageUrl,
+      imageAttribution: row.imageAttribution,
       ...(await placeThumbnail(row)),
       thumbnailAttribution:
         !row.appThumbnailKey && row.googlePlaceId
@@ -199,10 +202,23 @@ export const placesRouter = {
       .orderBy(sql`ST_Distance(${places.location}::geography, ${origin})`)
       .limit(input.limit);
     return Promise.all(
-      rows.map(async ({ id, appThumbnailKey, googlePlaceId, ...row }) => ({
-        ...row,
-        ...(await placeThumbnail({ id, appThumbnailKey, googlePlaceId })),
-      })),
+      rows.map(
+        async ({
+          id,
+          appThumbnailKey,
+          appThumbnailCredit,
+          googlePlaceId,
+          ...row
+        }) => ({
+          ...row,
+          ...(await placeThumbnail({
+            id,
+            appThumbnailKey,
+            appThumbnailCredit,
+            googlePlaceId,
+          })),
+        }),
+      ),
     );
   }),
 
@@ -438,6 +454,13 @@ export const placesRouter = {
 
   /** A URL the browser may PUT one photo to, and nothing else. */
   photoUpload: impl.places.photoUpload
+    .use(member)
+    .handler(({ context, input }) =>
+      requestPhotoUpload(context.db, context.viewer, input).catch(asPhotoError),
+    ),
+
+  /** The same, for a photo that travels with a new place suggestion. */
+  suggestionPhotoUpload: impl.places.suggestionPhotoUpload
     .use(member)
     .handler(({ context, input }) =>
       requestPhotoUpload(context.db, context.viewer, input).catch(asPhotoError),

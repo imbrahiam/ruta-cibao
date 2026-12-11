@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { MAX_PHOTO_BYTES } from "@ruta/contracts";
+import { MAX_PHOTO_BYTES, type PhotoAttribution } from "@ruta/contracts";
 import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
-import type { Db } from "@/db";
-import { photoUploads, placePhotos, places } from "@/db/schema";
+import type { Db, DbTransaction } from "@/db";
+import { ecoRoutes, photoUploads, placePhotos, places } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { normalizePhoto } from "@/lib/image";
@@ -16,7 +16,11 @@ import {
   putObject,
   statObject,
 } from "@/lib/storage";
-import { hasStaffAuthority } from "@/modules/access/permissions";
+import {
+  assertModerates,
+  hasStaffAuthority,
+  requireModerator,
+} from "@/modules/access/permissions";
 import type { MemberViewer, Viewer } from "@/modules/access/viewer";
 import { scheduleOfflineSnapshotRebuild } from "@/modules/offline/snapshot";
 import { notBlockedAuthor } from "@/modules/safety/blocks";
@@ -83,20 +87,34 @@ type PhotoUploadResult =
   | { status: "upload"; storageKey: string; uploadUrl: string }
   | { status: "pending" | "published"; storageKey: string; uploadUrl: null };
 
+type PhotoTarget =
+  | { kind: "place"; id: string }
+  | { kind: "suggestion"; id: string }
+  | { kind: "route"; id: string };
+
 export async function requestPhotoUpload(
   db: Db,
   viewer: MemberViewer,
-  input: {
-    requestId: string;
-    placeId: string;
-    contentType: string;
-    sizeBytes: number;
-  },
+  input: { requestId: string; contentType: string; sizeBytes: number } & (
+    | { placeId: string }
+    | { suggestionId: string }
+    | { routeId: string }
+  ),
 ): Promise<PhotoUploadResult> {
+  const target: PhotoTarget =
+    "placeId" in input
+      ? { kind: "place", id: input.placeId }
+      : "suggestionId" in input
+        ? { kind: "suggestion", id: input.suggestionId }
+        : { kind: "route", id: input.routeId };
+  if (target.kind === "route") {
+    await checkPhotoTarget(db, viewer, target);
+  }
   const requestHash = createHash("sha256")
     .update(
       JSON.stringify({
-        placeId: input.placeId,
+        // Retain the original hash for reservations created before this rollout.
+        ...(target.kind === "place" ? { placeId: target.id } : { target }),
         contentType: input.contentType,
         sizeBytes: input.sizeBytes,
       }),
@@ -127,7 +145,7 @@ export async function requestPhotoUpload(
         !keyIssuedTo(
           env.BETTER_AUTH_SECRET,
           existing.storageKey,
-          input.placeId,
+          target.id,
           viewer.userId,
         )
       ) {
@@ -150,24 +168,9 @@ export async function requestPhotoUpload(
     if (input.sizeBytes > MAX_PHOTO_BYTES || input.sizeBytes <= 0) {
       throw new PhotoError("invalid");
     }
-    const [place] = await tx
-      .select({ id: places.id })
-      .from(places)
-      .where(
-        and(
-          eq(places.id, input.placeId),
-          or(
-            eq(places.status, "published"),
-            and(
-              eq(places.status, "pending"),
-              eq(places.createdByUserId, viewer.userId),
-            ),
-          ),
-        ),
-      )
-      .limit(1)
-      .for("update");
-    if (!place) throw new PhotoError("not_found");
+    if (target.kind === "place") {
+      await checkPhotoTarget(tx, viewer, target);
+    }
     if (!existing) {
       const allowance = await consumeRateLimit(
         viewer.userId,
@@ -199,7 +202,7 @@ export async function requestPhotoUpload(
     const storageKey =
       existing && !lapsed
         ? existing.storageKey
-        : photoKey(input.placeId, viewer.userId, input.contentType);
+        : photoKey(target.id, viewer.userId, input.contentType);
     // Keep the persisted window stable on fresh retries. Renew before a new
     // five-minute upload capability could outlive its reservation.
     const renew =
@@ -213,7 +216,9 @@ export async function requestPhotoUpload(
         requestId: input.requestId,
         requestHash,
         userId: viewer.userId,
-        placeId: place.id,
+        placeId: target.kind === "place" ? target.id : null,
+        suggestionId: target.kind === "suggestion" ? target.id : null,
+        routeId: target.kind === "route" ? target.id : null,
         contentType: input.contentType,
         sizeBytes: input.sizeBytes,
         expiresAt,
@@ -231,8 +236,8 @@ export async function requestPhotoUpload(
           action: existing
             ? "place_photo.upload_renewed"
             : "place_photo.upload_reserved",
-          subjectType: "place",
-          subjectId: place.id,
+          subjectType: target.kind === "route" ? "route" : "place",
+          subjectId: target.id,
         },
         tx,
       );
@@ -244,6 +249,100 @@ export async function requestPhotoUpload(
     );
     return { status: "upload", uploadUrl, storageKey };
   });
+}
+
+async function checkPhotoTarget(
+  db: Db | DbTransaction,
+  viewer: MemberViewer,
+  target: Exclude<PhotoTarget, { kind: "suggestion" }>,
+): Promise<void> {
+  if (target.kind === "route") {
+    const moderator = requireModerator(viewer);
+    const [route] = await db
+      .select({ municipalityId: ecoRoutes.municipalityId })
+      .from(ecoRoutes)
+      .where(
+        and(
+          eq(ecoRoutes.id, target.id),
+          or(
+            eq(ecoRoutes.status, "pending"),
+            eq(ecoRoutes.status, "published"),
+          ),
+        ),
+      );
+    if (!route) throw new PhotoError("not_found");
+    assertModerates(moderator, route.municipalityId);
+    return;
+  }
+  const [place] = await db
+    .select({ id: places.id })
+    .from(places)
+    .where(visiblePlace(viewer.userId, target.id))
+    .limit(1)
+    .for("update");
+  if (!place) throw new PhotoError("not_found");
+}
+
+/** Called within the transaction that writes the suggestion or route image. */
+export async function finalizeReservedPhoto(
+  tx: DbTransaction,
+  viewer: MemberViewer,
+  target: { suggestionId: string } | { routeId: string },
+  storageKey: string,
+  status: "pending" | "published",
+): Promise<string> {
+  const id = "suggestionId" in target ? target.suggestionId : target.routeId;
+  if (!keyIssuedTo(env.BETTER_AUTH_SECRET, storageKey, id, viewer.userId)) {
+    throw new PhotoError("invalid");
+  }
+
+  const [upload] = await tx
+    .select()
+    .from(photoUploads)
+    .where(
+      and(
+        eq(photoUploads.storageKey, storageKey),
+        eq(photoUploads.userId, viewer.userId),
+        "suggestionId" in target
+          ? eq(photoUploads.suggestionId, target.suggestionId)
+          : eq(photoUploads.routeId, target.routeId),
+      ),
+    )
+    .for("update");
+  if (!upload || upload.finalKey || upload.expiresAt <= new Date()) {
+    throw new PhotoError("invalid");
+  }
+  const normalized = await normalizeReservedPhoto(storageKey, upload);
+  const finalKey = canonicalPhotoKey(id, storageKey);
+  await putObject(finalKey, normalized, "image/webp");
+  await tx
+    .update(photoUploads)
+    .set({ finalKey, status })
+    .where(eq(photoUploads.storageKey, storageKey));
+  return finalKey;
+}
+
+async function normalizeReservedPhoto(
+  key: string,
+  reservation: { sizeBytes: number; contentType: string },
+): Promise<Uint8Array> {
+  const stat = await statObject(key);
+  if (
+    !stat ||
+    stat.size !== reservation.sizeBytes ||
+    stat.size > MAX_PHOTO_BYTES ||
+    stat.contentType !== reservation.contentType
+  ) {
+    throw new PhotoError("invalid");
+  }
+  const bytes = await getObjectBytes(key);
+  if (bytes.byteLength !== reservation.sizeBytes)
+    throw new PhotoError("invalid");
+  try {
+    return await normalizePhoto(bytes);
+  } catch {
+    throw new PhotoError("unsupported_type");
+  }
 }
 
 /** The place a photo may be attached to, as this viewer is allowed to see it. */
@@ -337,24 +436,10 @@ export async function attachPhoto(
   }
   if (reservation.expiresAt <= new Date()) throw new PhotoError("invalid");
 
-  const stat = await statObject(input.storageKey);
-  if (
-    !stat ||
-    stat.size !== reservation.sizeBytes ||
-    stat.size > MAX_PHOTO_BYTES ||
-    stat.contentType !== reservation.contentType
-  ) {
-    throw new PhotoError("invalid");
-  }
-  // Transport failures raise here and become a logged server error; only a
-  // file that storage returned but sharp cannot decode is the client's fault.
-  const bytes = await getObjectBytes(input.storageKey);
-  let normalized: Uint8Array;
-  try {
-    normalized = await normalizePhoto(bytes);
-  } catch {
-    throw new PhotoError("unsupported_type");
-  }
+  const normalized = await normalizeReservedPhoto(
+    input.storageKey,
+    reservation,
+  );
   // Publish a server-written object. Reusing the presigned PUT can only
   // change the temporary upload, never an already accepted photograph. The
   // key is derived from the temporary key, so two concurrent retries write
@@ -465,9 +550,15 @@ export async function placePhotoUrls(
   db: Db,
   viewer: Viewer,
   placeId: string,
-): Promise<string[]> {
+): Promise<{
+  photos: string[];
+  attributions: Record<string, PhotoAttribution>;
+}> {
   const rows = await db
-    .select({ storageKey: placePhotos.storageKey })
+    .select({
+      storageKey: placePhotos.storageKey,
+      attribution: placePhotos.attribution,
+    })
     .from(placePhotos)
     .where(
       and(
@@ -479,11 +570,17 @@ export async function placePhotoUrls(
     .orderBy(asc(placePhotos.createdAt))
     .limit(MAX_PHOTOS_PER_PLACE);
 
-  return Promise.all(
+  const photos = await Promise.all(
     rows.map((row) =>
       imageUrl(row.storageKey, { width: 1200, height: 800, resize: "fill" }),
     ),
   );
+  const attributions: Record<string, PhotoAttribution> = {};
+  rows.forEach((row, index) => {
+    const url = photos[index];
+    if (row.attribution && url) attributions[url] = row.attribution;
+  });
+  return { photos, attributions };
 }
 
 function canonicalPhotoKey(placeId: string, storageKey: string): string {
@@ -525,12 +622,12 @@ export async function cleanupPhotoUploads(db: Db): Promise<number> {
       if (!current) continue;
 
       await deleteObject(current.storageKey);
-      if (!current.finalKey) {
+      const targetId =
+        current.placeId ?? current.suggestionId ?? current.routeId;
+      if (!current.finalKey && targetId) {
         // A failed finalization may have written its canonical object before
         // its database transaction rolled back. It is not an accepted photo.
-        await deleteObject(
-          canonicalPhotoKey(current.placeId, current.storageKey),
-        );
+        await deleteObject(canonicalPhotoKey(targetId, current.storageKey));
       }
 
       // Mark and audit only after the objects are gone. A crash between the
@@ -555,8 +652,8 @@ export async function cleanupPhotoUploads(db: Db): Promise<number> {
         await recordAudit(
           {
             action: "place_photo.upload_expired",
-            subjectType: "place",
-            subjectId: row.placeId,
+            subjectType: row.routeId ? "route" : "place",
+            subjectId: row.placeId ?? row.suggestionId ?? row.routeId,
           },
           tx,
         );

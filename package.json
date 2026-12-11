@@ -26,6 +26,7 @@
     "test:db": "bun run scripts/checks/test-db.ts",
     "check:docs": "bun run scripts/checks/check-docs.ts",
     "check:quality": "bun run scripts/checks/check-quality.ts",
+    "report:place-images": "bun run scripts/checks/report-place-images.ts",
     "db:generate": "cd apps/web && bun --env-file=../../.env run drizzle-kit generate",
     "db:migrate": "cd apps/web && bun --env-file=../../.env run src/db/migrate.ts",
     "db:studio": "cd apps/web && bun --env-file=../../.env run drizzle-kit studio",

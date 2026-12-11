@@ -229,6 +229,7 @@ export async function queueCounts(viewer: ModeratorViewer) {
       .where(
         and(
           eq(placePhotos.status, "pending"),
+          eq(placePhotos.isSuggestionPhoto, false),
           scope === "all" ? undefined : inArray(places.municipalityId, scope),
         ),
       ),
@@ -334,6 +335,7 @@ export async function pendingPhotos(
     .where(
       and(
         eq(placePhotos.status, "pending"),
+        eq(placePhotos.isSuggestionPhoto, false),
         scope === "all" ? undefined : inArray(places.municipalityId, scope),
       ),
     )

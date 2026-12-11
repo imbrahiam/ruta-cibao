@@ -1,4 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
+  boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -18,9 +21,9 @@ export const photoUploads = pgTable(
     userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    placeId: uuid()
-      .notNull()
-      .references(() => places.id, { onDelete: "cascade" }),
+    placeId: uuid().references(() => places.id, { onDelete: "cascade" }),
+    suggestionId: uuid(),
+    routeId: uuid().references(() => ecoRoutes.id, { onDelete: "cascade" }),
     requestId: uuid().notNull(),
     requestHash: text().notNull(),
     sizeBytes: integer().notNull(),
@@ -32,6 +35,10 @@ export const photoUploads = pgTable(
     temporaryDeletedAt: timestamp({ withTimezone: true }),
   },
   (table) => [
+    check(
+      "photo_uploads_target_check",
+      sql`num_nonnulls(${table.placeId}, ${table.suggestionId}, ${table.routeId}) = 1`,
+    ),
     index("photo_uploads_user_idx").on(table.userId, table.expiresAt),
     index("photo_uploads_expiry_idx").on(table.expiresAt),
     uniqueIndex("photo_uploads_user_request_idx").on(
@@ -41,11 +48,12 @@ export const photoUploads = pgTable(
   ],
 );
 
-import type { BusinessContact } from "@ruta/contracts";
+import type { BusinessContact, PhotoAttribution } from "@ruta/contracts";
 import { point } from "../types";
 import { user } from "./auth";
 import { categories } from "./catalog";
 import { municipalities } from "./geography";
+import { ecoRoutes } from "./routes";
 
 /**
  * Where a submission is in the moderation queue.
@@ -121,6 +129,7 @@ export const places = pgTable(
     address: text(),
     /** Public path for seeded imagery, or an object-storage key after moderation. */
     imageUrl: text(),
+    imageAttribution: jsonb().$type<PhotoAttribution>(),
     googlePlaceId: text(),
     googlePlaceCheckedAt: timestamp({ withTimezone: true }),
     businessDetails: jsonb().$type<BusinessContact>(),
@@ -294,6 +303,8 @@ export const placePhotos = pgTable(
      * `places.imageUrl` does.
      */
     storageKey: text().notNull(),
+    attribution: jsonb().$type<PhotoAttribution>(),
+    isSuggestionPhoto: boolean().notNull().default(false),
     status: placePhotoStatus().notNull().default("pending"),
     reviewedByUserId: text().references(() => user.id, {
       onDelete: "set null",

@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   CarFront,
   ChartColumnBig,
+  ImagePlus,
   Images,
   Inbox,
   MessageCircleMore,
@@ -99,6 +100,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     label: "routes",
     icon: Signpost,
     model: "adventure",
+    group: "map",
+  },
+  {
+    href: "/admin/routes",
+    label: "routeImages",
+    icon: ImagePlus,
+    parent: "/admin/queue/routes",
     group: "map",
   },
   {

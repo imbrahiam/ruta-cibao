@@ -274,6 +274,13 @@ const PLACES = [
     description: "La segunda presa más grande del país, sobre el río Mao.",
     address: "Carretera de la Presa, Monción",
     imageUrl: "/places/presa-moncion.webp",
+    imageAttribution: {
+      source: "commons" as const,
+      author: "Albertduraan",
+      license: "CC BY-SA 4.0",
+      sourceUrl:
+        "https://commons.wikimedia.org/wiki/File:Presa_de_Monci%C3%B3n.jpg",
+    },
     categoryId: "parque",
     municipalityId: "moncion",
     // 100 m inside Monción: the official boundary runs along the river
@@ -379,6 +386,8 @@ async function main() {
           description: place.description,
           address: place.address,
           imageUrl: place.imageUrl,
+          imageAttribution:
+            "imageAttribution" in place ? place.imageAttribution : null,
           location: place.location,
           categoryId: place.categoryId,
         },

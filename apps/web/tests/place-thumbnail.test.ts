@@ -13,6 +13,7 @@ describe("place thumbnail precedence", () => {
     ).toEqual({
       thumbnailUrl: "/photos/place.webp",
       thumbnailSource: "app",
+      thumbnailCredit: null,
     });
   });
 
@@ -26,6 +27,12 @@ describe("place thumbnail precedence", () => {
     ).toEqual({
       thumbnailUrl: "/api/places/place/thumbnail",
       thumbnailSource: "google",
+      thumbnailCredit: {
+        source: "google",
+        author: "Google Maps",
+        license: null,
+        sourceUrl: null,
+      },
     });
   });
 
@@ -39,7 +46,24 @@ describe("place thumbnail precedence", () => {
     ).toEqual({
       thumbnailUrl: null,
       thumbnailSource: null,
+      thumbnailCredit: null,
     });
+  });
+
+  test("an app photograph carries its credit", async () => {
+    const credit = {
+      source: "commons" as const,
+      author: "Albertduraan",
+      license: "CC BY-SA 4.0",
+      sourceUrl: "https://commons.wikimedia.org/wiki/File:Parque_moncion.jpg",
+    };
+    const thumbnail = await placeThumbnail({
+      id: "place",
+      appThumbnailKey: "/places/parque-moncion.webp",
+      appThumbnailCredit: credit,
+      googlePlaceId: null,
+    });
+    expect(thumbnail.thumbnailCredit).toEqual(credit);
   });
 });
 

@@ -341,6 +341,7 @@
     "consultations": "Consultas",
     "traffic": "Tránsito",
     "routes": "Rutas",
+    "routeImages": "Imágenes de rutas",
     "weekly": "Informes semanales",
     "categories": "Categorías",
     "safety": "Reportes de contenido",
@@ -380,6 +381,20 @@
     "sortOrder": "Orden",
     "active": "Activa",
     "save": "Guardar categoría",
+    "routeImage": {
+      "empty": "No hay rutas para gestionar",
+      "none": "Sin imagen",
+      "file": "Imagen (JPEG, PNG o WebP, hasta 8 MB)",
+      "author": "Autor",
+      "license": "Licencia",
+      "sourceUrl": "Página en Wikimedia Commons",
+      "creditHint": "Déjalo vacío si la imagen es propia; si viene de Commons, completa los tres campos.",
+      "creditIncomplete": "Completa autor, licencia y página de Commons, o deja los tres vacíos.",
+      "unsupported": "Elige una imagen JPEG, PNG o WebP de hasta 8 MB.",
+      "save": "Guardar imagen",
+      "saved": "Imagen guardada",
+      "failed": "No pudimos guardar la imagen"
+    },
     "newCategory": "Nueva categoría",
     "editCategory": "Editar",
     "place": "Lugar",
@@ -1215,9 +1230,9 @@
       "readError": "No pudimos preparar esta foto. Elige otra e inténtalo de nuevo.",
       "uploading": "Subiendo fotos ({done} de {total})",
       "failed": "{count, plural, one {Una foto no se pudo subir} other {# fotos no se pudieron subir}}",
-      "failedBody": "El lugar ya se envió. Puedes reintentar las fotos ahora o terminar sin ellas.",
-      "retry": "Reintentar fotos",
-      "finish": "Terminar sin ellas"
+      "helperRequired": "Necesitas al menos una, hasta {max}. Se revisan antes de publicarse y se les quita la ubicación de la cámara.",
+      "deniedRequired": "Puedes darlo en Ajustes. Para sugerir un lugar hace falta al menos una foto.",
+      "deniedSettings": "Puedes darlo en Ajustes."
     },
     "traffic": {
       "title": "Reportar la vía",
@@ -1267,7 +1282,8 @@
         "category": "Elige una categoría.",
         "name": "Escribe el nombre (al menos 3 caracteres).",
         "description": "Describe el lugar con al menos 20 caracteres.",
-        "location": "Marca la ubicación en el mapa."
+        "location": "Marca la ubicación en el mapa.",
+        "photo": "Agrega al menos una foto del lugar para enviarlo."
       }
     },
     "consultation": {
@@ -1582,7 +1598,9 @@
       "motorcycle": "Motor",
       "walk": "A pie",
       "bicycle": "Bicicleta"
-    }
+    },
+    "noPhoto": "Todavía sin foto",
+    "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}"
   },
   "routes": {
     "missing": "No encontramos esta ruta",
@@ -1645,9 +1663,17 @@
   "place": {
     "missingTitle": "No encontramos este lugar",
     "missingBody": "Puede que lo hayan retirado o que no haya conexión.",
-    "noPhotos": "Todavía no hay fotos de este lugar",
-    "googlePhoto": "Foto de Google",
-    "googlePhotoAttribution": "Foto: {author} · Google",
+    "noPhoto": "Todavía no hay foto de este lugar",
+    "addPhoto": "Agregar foto",
+    "photoSent": "Foto enviada",
+    "photoSentBody": "La publicaremos cuando el equipo municipal la revise.",
+    "photoPublished": "Foto publicada",
+    "photoFailed": "No pudimos subir la foto. Inténtalo de nuevo.",
+    "credit": {
+      "google": "Foto de {author} en Google",
+      "googleAnonymous": "Foto de Google",
+      "commons": "Foto de {author} ({license}) en Wikimedia Commons"
+    },
     "trust": {
       "new": "Recién añadido",
       "confirmed": "Confirmado por vecinos",

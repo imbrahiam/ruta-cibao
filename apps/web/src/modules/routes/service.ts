@@ -3,6 +3,7 @@ import {
   type BrowseRoutesInput,
   type DecideRouteInput,
   routeOutput,
+  type SetRoutePhotoInput,
   type SubmitRouteInput,
 } from "@ruta/contracts";
 import { appTargetHref } from "@ruta/shared/app-target";
@@ -12,6 +13,7 @@ import { categories, ecoRoutes, municipalities } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
 import { withIdempotency } from "@/lib/idempotency";
 import { publishRealtimeEvent } from "@/lib/realtime";
+import { imageUrl } from "@/lib/storage";
 import {
   assertModerates,
   hasStaffAuthority,
@@ -22,6 +24,7 @@ import {
 import type { MemberViewer, Viewer } from "@/modules/access/viewer";
 import { notify } from "@/modules/notifications/notify";
 import { scheduleOfflineSnapshotRebuild } from "@/modules/offline/snapshot";
+import { finalizeReservedPhoto, PhotoError } from "@/modules/places/photos";
 import { notBlockedAuthor } from "@/modules/safety/blocks";
 
 export async function submitRoute(
@@ -104,6 +107,13 @@ export async function submitRoute(
   return outcome.result;
 }
 
+/** A stored key, or a seeded public path, as a URL the client can load. */
+function routeImageUrl(key: string | null): Promise<string | null> {
+  return key
+    ? imageUrl(key, { width: 1200, height: 800, resize: "fill" })
+    : Promise.resolve(null);
+}
+
 /**
  * The moderator's note is addressed to the submitter; on a published route it
  * would otherwise be read by everyone.
@@ -145,6 +155,16 @@ export async function browseRoutes(
           : inArray(ecoRoutes.municipalityId, [...moderator.scope]),
       ) ?? visibility;
   }
+  if (input.scope === "managed") {
+    const moderator = requireModerator(viewer);
+    visibility =
+      and(
+        inArray(ecoRoutes.status, ["pending", "published"]),
+        moderator.scope === "all"
+          ? undefined
+          : inArray(ecoRoutes.municipalityId, [...moderator.scope]),
+      ) ?? visibility;
+  }
   const where = and(
     visibility,
     input.municipalityId
@@ -175,15 +195,18 @@ export async function browseRoutes(
       .where(where),
   ]);
   return {
-    items: rows.map(({ route, categoryName, municipalityName }) =>
-      routeOutput.parse({
-        ...route,
-        reviewNote: visibleReviewNote(viewer, route),
-        categoryName,
-        municipalityName,
-        path: route.path.map(({ x, y }) => ({ lng: x, lat: y })),
-        createdAt: route.createdAt.toISOString(),
-      }),
+    items: await Promise.all(
+      rows.map(async ({ route, categoryName, municipalityName }) =>
+        routeOutput.parse({
+          ...route,
+          imageUrl: await routeImageUrl(route.imageUrl),
+          reviewNote: visibleReviewNote(viewer, route),
+          categoryName,
+          municipalityName,
+          path: route.path.map(({ x, y }) => ({ lng: x, lat: y })),
+          createdAt: route.createdAt.toISOString(),
+        }),
+      ),
     ),
     total: count?.total ?? 0,
   };
@@ -230,6 +253,7 @@ export async function routeDetail(
   }
   return routeOutput.parse({
     ...row.route,
+    imageUrl: await routeImageUrl(row.route.imageUrl),
     reviewNote: visibleReviewNote(viewer, row.route),
     categoryName: row.categoryName,
     municipalityName: row.municipalityName,
@@ -303,4 +327,79 @@ export async function decideRoute(
   });
 
   return { status: input.status };
+}
+
+/**
+ * Sets the route's cover picture from an upload the moderator reserved with
+ * `routes.photoUpload`. Replaying the same `requestId` returns the first
+ * answer.
+ */
+export async function setRoutePhoto(
+  viewer: ModeratorViewer,
+  input: SetRoutePhotoInput,
+) {
+  const outcome = await withIdempotency({
+    key: input.requestId,
+    userId: viewer.userId,
+    request: input,
+    run: async (tx) => {
+      const [route] = await tx
+        .select()
+        .from(ecoRoutes)
+        .where(eq(ecoRoutes.id, input.routeId))
+        .for("update");
+      if (!route) throw new ORPCError("NOT_FOUND");
+      assertModerates(viewer, route.municipalityId);
+      const key = await finalizeReservedPhoto(
+        tx,
+        viewer,
+        { routeId: route.id },
+        input.storageKey,
+        "published",
+      ).catch((error: unknown) => {
+        if (error instanceof PhotoError) {
+          throw new ORPCError("BAD_REQUEST", {
+            data: { reason: error.reason },
+          });
+        }
+        throw error;
+      });
+      const attribution = input.imageAttribution ?? null;
+      await tx
+        .update(ecoRoutes)
+        .set({ imageUrl: key, imageAttribution: attribution })
+        .where(eq(ecoRoutes.id, route.id));
+      await recordAudit(
+        {
+          actorUserId: viewer.userId,
+          action: "route.photo_set",
+          subjectType: "route",
+          subjectId: route.id,
+          municipalityId: route.municipalityId,
+        },
+        tx,
+      );
+      await publishRealtimeEvent(
+        {
+          channel: "routes",
+          municipalityId: route.municipalityId,
+          subjectType: "route",
+          subjectId: route.id,
+          action: "updated",
+        },
+        tx,
+      );
+      if (route.status === "published")
+        await scheduleOfflineSnapshotRebuild(tx);
+      return { key, attribution };
+    },
+  });
+  return {
+    imageUrl: await imageUrl(outcome.result.key, {
+      width: 1200,
+      height: 800,
+      resize: "fill",
+    }),
+    imageAttribution: outcome.result.attribution,
+  };
 }

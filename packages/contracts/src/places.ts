@@ -3,6 +3,7 @@ import { openapi } from "@orpc/openapi";
 import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import { z } from "zod";
 import { businessContact } from "./businesses";
+import { photoAttribution, photoUploadFields } from "./photos";
 
 /**
  * A coordinate a member may submit.
@@ -21,6 +22,17 @@ export const mapPosition = z.object({
   lat: z.number().min(south).max(north),
 });
 
+export const MAX_SUGGESTION_PHOTOS = 3;
+export const placeSubmissionReason = z.enum([
+  "invalid_category",
+  "outside_province",
+  "duplicate",
+  "pending_limit",
+  "photo_required",
+  "invalid_photo",
+  "not_found",
+]);
+
 export const submitPlaceInput = z.object({
   business: businessContact.optional(),
   requestId: z.uuid(),
@@ -29,6 +41,11 @@ export const submitPlaceInput = z.object({
   address: z.string().trim().max(240).optional(),
   categoryId: z.string().min(1).max(80),
   location: mapPosition,
+  photoStorageKeys: z
+    .array(z.string().min(1).max(500))
+    .min(1, "photo_required")
+    .max(MAX_SUGGESTION_PHOTOS)
+    .refine((keys) => new Set(keys).size === keys.length, "invalid_photo"),
   /**
    * `gps` asserts the submitter was standing at the point; `map` that they
    * placed it by hand. Recorded so moderation can weigh the difference.
@@ -94,8 +111,10 @@ export const browsePlacesOutput = z.object({
       name: z.string(),
       description: z.string().nullable(),
       imageUrl: z.string().nullable(),
+      imageAttribution: photoAttribution.nullable().optional(),
       thumbnailUrl: z.string().nullable().optional(),
       thumbnailSource: z.enum(["app", "google"]).nullable().optional(),
+      thumbnailCredit: photoAttribution.nullable().optional(),
       categoryId: z.string(),
       categoryName: z.string(),
       categoryIcon: z.string(),
@@ -166,9 +185,6 @@ export const contributionsOutput = z.array(
   }),
 );
 
-/** Roughly a full-resolution phone photo; anything larger is a mistake. */
-export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-
 export const placeTrustOutput = z.object({
   state: z.enum(["new", "confirmed", "doubted", "established"]),
   confirmations: z.number(),
@@ -185,8 +201,10 @@ export const placeDetailOutput = z.object({
   description: z.string().nullable(),
   address: z.string().nullable(),
   imageUrl: z.string().nullable(),
+  imageAttribution: photoAttribution.nullable().optional(),
   thumbnailUrl: z.string().nullable().optional(),
   thumbnailSource: z.enum(["app", "google"]).nullable().optional(),
+  thumbnailCredit: photoAttribution.nullable().optional(),
   thumbnailAttribution: z.string().nullable().optional(),
   location: z.object({ lng: z.number(), lat: z.number() }),
   category: z.object({
@@ -197,6 +215,7 @@ export const placeDetailOutput = z.object({
   }),
   municipality: z.object({ id: z.string(), name: z.string() }),
   photos: z.array(z.string()),
+  photoAttributions: z.record(z.string(), photoAttribution).optional(),
   /**
    * How much the map can vouch for this place, and why.
    *
@@ -223,6 +242,7 @@ export const nearbyPlacesOutput = z.array(
     name: z.string(),
     thumbnailUrl: z.string().nullable().optional(),
     thumbnailSource: z.enum(["app", "google"]).nullable().optional(),
+    thumbnailCredit: photoAttribution.nullable().optional(),
     distanceMeters: z.number(),
     category: z.object({
       name: z.string(),
@@ -249,6 +269,7 @@ export const searchPlacesOutput = z.object({
       name: z.string(),
       thumbnailUrl: z.string().nullable().optional(),
       thumbnailSource: z.enum(["app", "google"]).nullable().optional(),
+      thumbnailCredit: photoAttribution.nullable().optional(),
       categoryName: z.string(),
       categoryIcon: z.string(),
       color: z.string(),
@@ -274,6 +295,7 @@ export const savedPlacesOutput = z.array(
     name: z.string(),
     thumbnailUrl: z.string().nullable().optional(),
     thumbnailSource: z.enum(["app", "google"]).nullable().optional(),
+    thumbnailCredit: photoAttribution.nullable().optional(),
     categoryId: z.string(),
     categoryName: z.string(),
     color: z.string(),
@@ -297,10 +319,13 @@ export const confirmPlaceInput = z.object({
 });
 
 export const photoUploadInput = z.object({
-  requestId: z.uuid(),
+  ...photoUploadFields,
   placeId: z.uuid(),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  sizeBytes: z.number().int().positive().max(MAX_PHOTO_BYTES),
+});
+
+export const suggestionPhotoUploadInput = z.object({
+  ...photoUploadFields,
+  suggestionId: z.uuid(),
 });
 
 export const photoUploadOutput = z.discriminatedUnion("status", [
@@ -442,6 +467,18 @@ export const placesContract = {
     .errors({ CONFLICT: { data: z.object({ reason: z.literal("conflict") }) } })
     .output(photoUploadOutput),
 
+  suggestionPhotoUpload: oc
+    .meta(
+      openapi({
+        method: "POST",
+        path: "/places/suggestion-photo-upload",
+        summary: "Reserve a photo for a new place suggestion",
+      }),
+    )
+    .input(suggestionPhotoUploadInput)
+    .errors({ CONFLICT: { data: z.object({ reason: z.literal("conflict") }) } })
+    .output(photoUploadOutput),
+
   /** Tells the app about a photo that finished uploading. */
   attachPhoto: oc
     .meta(
@@ -475,6 +512,9 @@ export const placesContract = {
       }),
     )
     .input(submitPlaceInput)
+    .errors({
+      BAD_REQUEST: { data: z.object({ reason: placeSubmissionReason }) },
+    })
     .output(submitPlaceOutput),
 
   report: oc

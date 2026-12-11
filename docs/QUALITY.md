@@ -189,6 +189,9 @@ bun run check:docs
 bun run check:quality
 ```
 
+Content coverage is reported, not gated. `bun run report:place-images [origin]`
+warns about each published place with no image and always exits 0.
+
 The integration suites need a disposable local database and object store:
 
 ```bash
