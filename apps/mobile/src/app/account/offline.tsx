@@ -36,6 +36,13 @@ const PROCEDURE_KEY: Record<
   "routes.submit": "routes_submit",
 };
 
+/** What the downloaded copy covers, and what it does not. */
+const FEATURES = [
+  { key: "featurePlaces", icon: "checkCircle" },
+  { key: "featureMap", icon: "map" },
+  { key: "featureContributions", icon: "send" },
+] as const;
+
 const BLOCKED_REASONS = [
   "stale_report",
   "duplicate",
@@ -134,7 +141,7 @@ export default function OfflineScreen() {
   const percent = Math.round((offline.progress?.fraction ?? 0) * 100);
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.page }]}>
+    <>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.page }}
@@ -180,7 +187,10 @@ export default function OfflineScreen() {
             />
           </View>
 
-          <Text variant="title">{t("provinceTitle")}</Text>
+          <View>
+            <Text variant="title">{t("snapshotTitle")}</Text>
+            <Text tone="secondary">{t("provinceTitle")}</Text>
+          </View>
           {offline.snapshot && !offline.downloading ? (
             <View accessible>
               <Text variant="figure">
@@ -191,10 +201,27 @@ export default function OfflineScreen() {
               </Text>
             </View>
           ) : null}
-          <Text tone="secondary">{t("lede")}</Text>
-          <Text variant="footnote" tone="tertiary">
-            {t("mapNote")}
-          </Text>
+          <Text>{t("cardLede")}</Text>
+          <View style={styles.features}>
+            {FEATURES.map((feature) => (
+              <View key={feature.key} style={styles.feature}>
+                <View
+                  style={[
+                    styles.featureTile,
+                    { backgroundColor: colors.paper3 },
+                  ]}
+                >
+                  <Icon name={feature.icon} size={20} color="text" />
+                </View>
+                <View style={styles.featureText}>
+                  <Text variant="bodyStrong">{t(feature.key)}</Text>
+                  <Text variant="callout" tone="secondary">
+                    {t(`${feature.key}Note`)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
 
           {offline.downloading && offline.progress ? (
             <View style={styles.progressBox} testID="offline-progress">
@@ -258,7 +285,7 @@ export default function OfflineScreen() {
           <Skeleton height={160} rounded={radius.card} />
         ) : offline.snapshot ? (
           <>
-            <ListSection title={t("snapshotTitle")}>
+            <ListSection title={t("snapshotSection")}>
               <ListRow
                 title={t("versionDate")}
                 chip={{ label: formatDate(offline.snapshot.generatedAt) }}
@@ -344,7 +371,7 @@ export default function OfflineScreen() {
           testID="offline-download-button"
         />
       </ActionBar>
-    </View>
+    </>
   );
 }
 
@@ -418,7 +445,6 @@ function OutboxRowItem({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
   content: {
     width: "100%",
     maxWidth: metrics.readable,
@@ -434,6 +460,17 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: space.sm,
   },
+  features: { gap: space.md },
+  feature: { flexDirection: "row", alignItems: "center", gap: space.md },
+  featureTile: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  featureText: { flex: 1, gap: 2 },
   progressBox: {
     gap: space.xs + 2,
   },

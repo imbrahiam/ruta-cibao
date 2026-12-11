@@ -58,10 +58,7 @@ export function usePlaceSave({ id, slug }: { id: string; slug: string }) {
   });
   const toggle = useMutation(
     orpc.places.toggleSaved.mutationOptions({
-      onSuccess: async (result) => {
-        toast.show({
-          title: t(result.saved ? "place.saved" : "place.unsaved"),
-        });
+      onSuccess: async () => {
         await client.invalidateQueries({ queryKey: orpc.places.saved.key() });
       },
       onError: () =>

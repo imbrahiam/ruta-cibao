@@ -4,13 +4,14 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
 import Svg, { Path } from "react-native-svg";
 import { useTranslations } from "use-intl";
-import { basemapProps } from "@/features/map/basemap";
+import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
 import { regionAt } from "@/features/map/geometry";
 import {
   type PickedLocation,
   setPickedLocation,
   usePickedLocation,
 } from "@/features/map/picked-location";
+import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
@@ -21,6 +22,12 @@ const BOX = 52;
 const PREVIEW_HEIGHT = 140;
 /** About 700 m across, as the place cards on native. */
 const PREVIEW_ZOOM = 15.5;
+/**
+ * MapKit draws its legal label in the map's bottom corner: the map runs this
+ * far past the preview's top and bottom edges, so the label falls outside the
+ * crop while the point stays centred.
+ */
+const LEGAL_CROP = usesGoogleMaps() ? 0 : 32;
 
 /**
  * The point a form is about: on open it is the form's saved point (a draft)
@@ -44,8 +51,8 @@ export function useFormLocation(
 /**
  * A form's location, drawn as a field: the label above and a bordered box.
  * Empty, the box says "Elegir en el mapa"; once set, it holds a still map of
- * the point and a row under it with the town and "Cambiar", so nothing sits
- * over the map or its legal label. The whole box opens the picker.
+ * the point and a row under it with the town and a "Cambiar" button, so
+ * nothing sits over the map. The whole box opens the picker.
  */
 export function LocationField({
   point,
@@ -96,13 +103,13 @@ export function LocationField({
         {point ? (
           <View style={styles.preview} pointerEvents="none">
             <MapView
-              style={StyleSheet.absoluteFill}
+              style={styles.map}
               {...basemapProps(scheme)}
               region={regionAt(
                 [point.lng, point.lat],
                 PREVIEW_ZOOM,
                 frame,
-                PREVIEW_HEIGHT,
+                PREVIEW_HEIGHT + LEGAL_CROP * 2,
               )}
               scrollEnabled={false}
               zoomEnabled={false}
@@ -147,11 +154,17 @@ export function LocationField({
             {where}
           </Text>
           {point ? (
-            <Text variant="callout" tone="secondary">
-              {t("change")}
-            </Text>
-          ) : null}
-          <Icon name="chevronRight" size={18} color="textTertiary" />
+            <PillButton
+              label={t("change")}
+              icon="pencil"
+              kind="tonal"
+              compact
+              fill={false}
+              onPress={open}
+            />
+          ) : (
+            <Icon name="chevronRight" size={18} color="textTertiary" />
+          )}
         </View>
       </PressableScale>
       {error ? (
@@ -175,7 +188,14 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  preview: { height: PREVIEW_HEIGHT },
+  preview: { height: PREVIEW_HEIGHT, overflow: "hidden" },
+  map: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: -LEGAL_CROP,
+    bottom: -LEGAL_CROP,
+  },
   pinSlot: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
@@ -195,6 +215,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
     paddingHorizontal: space.md - 1,
+    paddingVertical: space.xs,
   },
   value: { flex: 1 },
 });

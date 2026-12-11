@@ -3,26 +3,26 @@ import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { errorReason } from "@/features/contributions/error-reason";
 import {
   FormScreen,
-  SentView,
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
 } from "@/features/contributions/location-field";
+import { SentView } from "@/features/contributions/sent-view";
 import {
   type PickedLocation,
   setPickedLocation,
 } from "@/features/map/picked-location";
 import { useFormDraft } from "@/features/offline/drafts";
-import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
+import { transportProblem } from "@/features/offline/transport";
 import { PhotoStrip } from "@/features/places/photo-strip";
 import {
   type LocalPhoto,
@@ -35,7 +35,7 @@ import { requestId } from "@/lib/ids";
 import { ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { Icon } from "@/ui/icon";
+import { categoryIcon, Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
@@ -124,14 +124,18 @@ export default function SubmitPlaceScreen() {
     });
   }, [set]);
 
-  const [submitted, setSubmitted] = useState(false);
-  const [problem, setProblem] = useState<"offline" | "error" | null>(null);
+  const [problem, setProblem] = useState<
+    "offline" | "serverDown" | "error" | null
+  >(null);
   const [limited, setLimited] = useState(false);
-  const [sent, setSent] = useState<"sent" | "queued" | null>(null);
+  const [sent, setSent] = useState<"sent" | "offline" | "serverDown" | null>(
+    null,
+  );
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [photoProblem, setPhotoProblem] = useState(false);
 
-  const kind = categories.data?.find((item) => item.id === category)?.kind;
+  const chosen = categories.data?.find((item) => item.id === category);
+  const kind = chosen?.kind;
   const hasPending = (mine.data ?? []).some(
     (item) => item.kind === "place" && item.status === "pending",
   );
@@ -141,11 +145,12 @@ export default function SubmitPlaceScreen() {
       queryKey: orpc.places.contributions.key(),
     });
     draft.clear();
+    Keyboard.dismiss();
     setSent("sent");
   };
 
-  /** Keeps the suggestion and its photos on the phone until it is online. */
-  const queue = async (input: object) => {
+  /** Keeps the suggestion and its photos on the phone until it goes out. */
+  const queue = async (input: object, reason: "offline" | "serverDown") => {
     if (!me?.userId || me.kind !== "member") return false;
     try {
       await enqueueOutbox({
@@ -158,7 +163,8 @@ export default function SubmitPlaceScreen() {
         })),
       });
       draft.clear();
-      setSent("queued");
+      Keyboard.dismiss();
+      setSent(reason);
       return true;
     } catch {
       // expected: a failed local save keeps the form intact.
@@ -172,7 +178,8 @@ export default function SubmitPlaceScreen() {
       // The queued copy drops the storage keys; its photos go up again at
       // send time under the same request ids.
       onError: async (error, input) => {
-        if (isNetworkError(error) && (await queue(input))) return;
+        const transport = await transportProblem(error);
+        if (transport && (await queue(input, transport))) return;
         const reason = errorReason(error);
         if (reason === "pending_limit") {
           setLimited(true);
@@ -182,7 +189,7 @@ export default function SubmitPlaceScreen() {
           setPhotoProblem(true);
           return;
         }
-        setProblem(isNetworkError(error) ? "offline" : "error");
+        setProblem(transport ?? "error");
       },
     }),
   );
@@ -202,31 +209,36 @@ export default function SubmitPlaceScreen() {
   };
   const busy = submit.isPending || progress !== undefined;
   // Nothing to protect once sent, or when the form cannot be sent anyway.
-  const dirty =
-    !sent &&
-    !hasPending &&
-    !limited &&
-    (category !== null ||
-      photos.length > 0 ||
-      picked !== null ||
-      name.trim() !== blank.name ||
-      [description, address, phone, whatsapp, hours].some(
-        (text) => text.trim().length > 0,
-      ));
+  const typed =
+    category !== null ||
+    photos.length > 0 ||
+    picked !== null ||
+    name.trim() !== blank.name ||
+    [description, address, phone, whatsapp, hours].some(
+      (text) => text.trim().length > 0,
+    );
+  const dirty = !sent && !hasPending && !limited && typed;
   const restart = () => {
     draft.discard();
     setPickedLocation(null);
   };
-  useDiscardGuard(dirty && !busy, restart);
+  const guard = useDiscardGuard(dirty && !busy, restart);
 
   if (sent) {
+    const queued = sent === "sent" ? false : sent;
     return (
       <SentView
-        queued={sent === "queued"}
-        title={sent === "queued" ? to("queuedToast") : t("place.sent")}
-        message={
-          sent === "queued" ? to("queuedToastBody") : t("place.sentBody")
-        }
+        queued={queued}
+        title={queued ? to("queuedToast") : t("place.sent")}
+        message={queued ? to("queuedToastBody") : t("place.sentBody")}
+        summary={{
+          kind: "place",
+          title: name.trim(),
+          municipality: picked?.municipalityName ?? undefined,
+          icon: chosen ? categoryIcon(chosen.icon) : undefined,
+          color: chosen?.color,
+          photoUri: photos[0]?.uri ?? null,
+        }}
       />
     );
   }
@@ -246,20 +258,14 @@ export default function SubmitPlaceScreen() {
     );
   }
 
-  const errors = {
-    category: submitted && !category ? t("place.errors.category") : undefined,
-    name:
-      submitted && name.trim().length < 3 ? t("place.errors.name") : undefined,
-    description:
-      submitted && description.trim().length < 20
-        ? t("place.errors.description")
-        : undefined,
-    location: submitted && !picked ? t("place.errors.location") : undefined,
-    photos:
-      photoProblem || (submitted && photos.length === 0)
-        ? t("place.errors.photo")
-        : undefined,
-  };
+  // The same rules the send checks, named for the line over the button.
+  const missing = [
+    photos.length === 0 && t("missing.photo"),
+    name.trim().length < 3 && t("missing.name"),
+    description.trim().length < 20 && t("missing.description"),
+    category === null && t("missing.category"),
+    picked === null && t("missing.location"),
+  ].filter((field): field is string => typeof field === "string");
 
   /**
    * The photos go up first, one at a time, and the suggestion carries their
@@ -267,16 +273,8 @@ export default function SubmitPlaceScreen() {
    * connection, the suggestion and its photos wait in the outbox together.
    */
   const send = async () => {
-    setSubmitted(true);
     setProblem(null);
-    if (
-      !category ||
-      name.trim().length < 3 ||
-      description.trim().length < 20 ||
-      !picked ||
-      photos.length === 0
-    )
-      return;
+    if (missing.length > 0 || !category || !picked) return;
     const input = {
       requestId: id,
       categoryId: category,
@@ -298,9 +296,10 @@ export default function SubmitPlaceScreen() {
       }
     } catch (error) {
       setProgress(undefined);
-      if (isNetworkError(error) && (await queue(input))) return;
+      const transport = await transportProblem(error);
+      if (transport && (await queue(input, transport))) return;
       if (errorReason(error) === "invalid_photo") setPhotoProblem(true);
-      else setProblem(isNetworkError(error) ? "offline" : "error");
+      else setProblem(transport ?? "error");
       return;
     }
     setProgress(undefined);
@@ -320,20 +319,22 @@ export default function SubmitPlaceScreen() {
           : t("place.submit")
       }
       sending={busy}
-      enabled={
-        photos.length > 0 &&
-        name.trim().length > 0 &&
-        category !== null &&
-        picked !== null
-      }
+      enabled={missing.length === 0}
+      // Nothing to list on a blank form: the line answers a grey button.
+      missing={typed ? missing : undefined}
       onSend={() => void send()}
-      draft={{ restored: draft.restored, onRestart: restart }}
+      onPullToDismiss={guard.ask}
+      draft={{
+        restored: draft.restored,
+        value: draft.value,
+        onRestart: restart,
+      }}
     >
       <PhotoStrip
         photos={photos}
         max={MAX_PHOTOS}
         required
-        error={errors.photos}
+        error={photoProblem ? t("place.errors.photo") : undefined}
         onAdd={addPhoto}
         onRemove={(photo) =>
           setPhotos((current) =>
@@ -346,7 +347,6 @@ export default function SubmitPlaceScreen() {
       <Field
         testID="place-name"
         label={t("place.name")}
-        error={errors.name}
         value={name}
         onChangeText={edit("name")}
         maxLength={100}
@@ -356,7 +356,6 @@ export default function SubmitPlaceScreen() {
         testID="place-description"
         label={t("place.description")}
         helper={t("place.descriptionHelper")}
-        error={errors.description}
         value={description}
         onChangeText={edit("description")}
         multiline
@@ -372,15 +371,9 @@ export default function SubmitPlaceScreen() {
           label: item.name,
         }))}
         onChange={edit("category")}
-        error={errors.category}
         testID="place-category"
       />
-      <LocationField
-        point={picked}
-        title={t("place.location")}
-        required
-        error={errors.location}
-      />
+      <LocationField point={picked} title={t("place.location")} required />
       <Field
         label={t("place.address")}
         helper={tc("optional")}
@@ -423,7 +416,7 @@ export default function SubmitPlaceScreen() {
         <View style={styles.line} accessibilityLiveRegion="polite">
           <Icon name="alertCircle" size={18} color="dangerInk" />
           <Text variant="callout" tone="danger" style={styles.flex}>
-            {problem === "offline" ? tc("offline") : tc("errorTitle")}
+            {problem === "error" ? tc("errorTitle") : tc(problem)}
           </Text>
         </View>
       ) : null}

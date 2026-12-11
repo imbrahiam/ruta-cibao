@@ -1,9 +1,8 @@
-import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-import { useFormatter, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
@@ -18,28 +17,21 @@ type PostActionsProps = {
   slug: string;
   supported: boolean;
   supportCount: number;
-  /** Official replies; the pill shows only above zero. */
-  replies: number;
   onSupport: () => void;
 };
 
 /**
- * The second row of a feed card: the support pill ("Apoyar 8", "Apoyada 9"),
- * the ayuntamiento's replies when there are any (they open the case at its
- * answers), share, and the "..." menu at the trailing edge. It wraps at large
- * text sizes rather than clipping.
+ * The second row of a feed card, under the text column: the support pill
+ * (verb, then the count at the verb's size), share, and the "..." menu at the
+ * trailing edge. It wraps at large text sizes rather than clipping.
  */
 export function PostActions({
   slug,
   supported,
   supportCount,
-  replies,
   onSupport,
 }: PostActionsProps) {
-  const t = useTranslations("consultations");
   const tc = useTranslations("common");
-  const format = useFormatter();
-  const { colors } = useTheme();
   const share = () => void shareConsultation(slug);
   return (
     <View style={styles.row}>
@@ -49,25 +41,6 @@ export function PostActions({
         count={supportCount}
         onPress={onSupport}
       />
-      {replies > 0 ? (
-        <PressableScale
-          onPress={() =>
-            router.push({
-              pathname: "/consultation/[slug]",
-              params: { slug, official: "1" },
-            })
-          }
-          accessibilityRole="button"
-          accessibilityLabel={t("responses", { count: replies })}
-          style={[styles.pill, { backgroundColor: colors.paper3 }]}
-          testID="post-reply"
-        >
-          <Icon name="landmark" size={18} color="text" weight="semibold" />
-          <Text variant="heading" tabular numberOfLines={1}>
-            {format.number(replies)}
-          </Text>
-        </PressableScale>
-      ) : null}
       <IconButton icon="share" label={tc("share")} onPress={share} size={40} />
       <View style={styles.spacer} />
       <ContentMenu target={{ kind: "consultation", ref: slug }} />
@@ -93,6 +66,20 @@ function SupportPill({
 }) {
   const t = useTranslations("consultations");
   const { colors } = useTheme();
+  // The count changes in place: say the new state once, never on mount.
+  const last = useRef({ id, supported, count });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { id, supported, count };
+    if (
+      before.id !== id ||
+      (before.supported === supported && before.count === count)
+    )
+      return;
+    AccessibilityInfo.announceForAccessibility(
+      `${supported ? t("supported") : t("support")}, ${t("supports", { count })}`,
+    );
+  }, [id, supported, count, t]);
   return (
     <PressableScale
       onPress={onPress}
@@ -145,7 +132,7 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
   if (Platform.OS !== "ios") {
     return (
       <Icon
-        name="heartHandshake"
+        name="heart"
         size={18}
         color={tint}
         weight="semibold"
@@ -153,7 +140,7 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
       />
     );
   }
-  const symbol = ICONS.heartHandshake;
+  const symbol = ICONS.heart;
   return (
     <SymbolView
       name={supported ? symbol.iosFilled : symbol.ios}
@@ -172,20 +159,28 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
   );
 }
 
+/** The avatar column (16 + 44 + 12): title, meta and actions share one edge. */
+const ACTIONS_INSET = space.md + 44 + 12;
+/** Wide enough for "Apoyada" and a two-digit count, so pills line up down the list. */
+const PILL_WIDTH = 136;
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: space.xs,
-    paddingHorizontal: space.md,
+    paddingLeft: ACTIONS_INSET,
+    paddingRight: space.md,
   },
   pill: {
+    minWidth: PILL_WIDTH,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minHeight: TOUCH,
     paddingHorizontal: 12,
+    justifyContent: "center",
     borderRadius: radius.pill,
     borderCurve: "continuous",
     borderWidth: 2,

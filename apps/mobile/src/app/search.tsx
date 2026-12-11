@@ -1,17 +1,20 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
+  Pressable,
   StyleSheet,
   TextInput,
   type TextInputInstance,
   View,
 } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
+import { CategoryTile } from "@/features/discover/category-tile";
 import {
   categoriesOf,
   type EcoRoute,
@@ -29,13 +32,21 @@ import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
-import { ActivityRow, GroupHeader } from "@/ui/list";
+import { GroupHeader } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { IconButton, NavButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { floating, PIN_TONES, radius, space, type, useTheme } from "@/ui/theme";
+import {
+  floating,
+  PIN_TONES,
+  radius,
+  space,
+  type,
+  useLargeText,
+  useTheme,
+} from "@/ui/theme";
 
 function fold(text: string) {
   return text
@@ -70,16 +81,59 @@ type Row =
   | { place: PlaceFeature }
   | { route: EcoRoute };
 const EMPTY = [] as const;
+/** A result row is 56 high: a 40 thumbnail, the name, one line of what and where. */
+const RESULT_HEIGHT = 56;
+const RESULT_IMAGE = 40;
 /** The map's search capsule, which this field takes the place of. */
 const FIELD_HEIGHT = 48;
 const CLEAR_SIZE = 32;
 let recents: string[] = [];
+
+function ResultRow({
+  title,
+  meta,
+  leading,
+  onPress,
+}: {
+  title: string;
+  meta: string;
+  leading: ReactNode;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${meta}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.result,
+        { backgroundColor: pressed ? colors.paper3 : "transparent" },
+      ]}
+    >
+      {leading}
+      <View style={styles.resultText}>
+        <Text variant="bodyStrong" numberOfLines={1}>
+          {title}
+        </Text>
+        <Text variant="callout" tone="secondary" numberOfLines={1}>
+          {meta}
+        </Text>
+      </View>
+      <Icon name="chevronRight" size={18} color="textSecondary" />
+    </Pressable>
+  );
+}
 
 export default function SearchScreen() {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const asMember = useMemberAction();
+  const large = useLargeText();
+  const keyboard = useKeyboardState((state) =>
+    state.isVisible ? state.height : 0,
+  );
   const input = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
   const places = usePlaceCollection();
@@ -133,10 +187,8 @@ export default function SearchScreen() {
     return items;
   }, [needle, places.data, savedSearch.data, allRoutes, towns, hidden.places]);
 
-  const close = () => {
-    Keyboard.dismiss();
-    router.back();
-  };
+  // The keyboard leaves with the screen's fade, not before it.
+  const close = () => router.back();
 
   const rememberQuery = () => {
     const term = query.trim();
@@ -154,7 +206,10 @@ export default function SearchScreen() {
   const hasSuggestions = Boolean(allRoutes.length || categories.length);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+    <View
+      style={[styles.screen, { backgroundColor: colors.page }]}
+      onAccessibilityEscape={close}
+    >
       <View
         style={[
           styles.header,
@@ -215,7 +270,8 @@ export default function SearchScreen() {
             {
               paddingLeft: insets.left + space.gutter,
               paddingRight: insets.right + space.gutter,
-              paddingBottom: insets.bottom + space.lg,
+              paddingBottom:
+                keyboard > 0 ? keyboard + space.md : insets.bottom + space.lg,
             },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -233,7 +289,7 @@ export default function SearchScreen() {
               <SavedCopyNotice date={places.data?.savedCopyAt} />
               {!needle ? (
                 <>
-                  <Text tone="secondary" align="center" style={styles.prompt}>
+                  <Text tone="secondary" style={styles.prompt}>
                     {t("search.prompt")}
                   </Text>
                   {recents.length ? (
@@ -257,30 +313,48 @@ export default function SearchScreen() {
                         title={t("map.filterPlaces")}
                         first={!recents.length}
                       />
-                      <View style={styles.chips}>
+                      <View style={styles.grid}>
                         {allRoutes.length ? (
-                          <Chip
-                            label={t("map.routes")}
-                            icon="trail"
-                            iconColor={PIN_TONES.trail}
-                            count={allRoutes.length}
-                            onPress={() => {
-                              filterMap({ kind: "routes" });
-                              close();
-                            }}
-                          />
+                          <View style={large ? styles.cellFull : styles.cell}>
+                            <CategoryTile
+                              layout="row"
+                              category={{
+                                name: t("map.routes"),
+                                icon: "trail",
+                              }}
+                              badge={
+                                <GlyphDisc
+                                  icon="trail"
+                                  tone={PIN_TONES.trail}
+                                  size={36}
+                                />
+                              }
+                              count={allRoutes.length}
+                              onPress={() => {
+                                filterMap({ kind: "routes" });
+                                close();
+                              }}
+                            />
+                          </View>
                         ) : null}
                         {categories.map((category) => (
-                          <Chip
+                          <View
                             key={category.id}
-                            label={category.name}
-                            category={category}
-                            count={category.count}
-                            onPress={() => {
-                              filterMap({ kind: "category", ref: category.id });
-                              close();
-                            }}
-                          />
+                            style={large ? styles.cellFull : styles.cell}
+                          >
+                            <CategoryTile
+                              layout="row"
+                              category={category}
+                              count={category.count}
+                              onPress={() => {
+                                filterMap({
+                                  kind: "category",
+                                  ref: category.id,
+                                });
+                                close();
+                              }}
+                            />
+                          </View>
                         ))}
                       </View>
                     </>
@@ -340,10 +414,17 @@ export default function SearchScreen() {
               ? towns.get(place.municipality)
               : route?.municipalityName;
             const category = place?.categoryName ?? route?.categoryName;
+            const meta = [
+              category && town
+                ? t("discover.placeMeta", { category, town })
+                : (category ?? town),
+            ]
+              .filter(Boolean)
+              .join("");
             return (
-              <ActivityRow
+              <ResultRow
                 title={name}
-                meta={[category, town].filter(Boolean).join("\n")}
+                meta={meta}
                 leading={
                   place ? (
                     <PlaceThumb
@@ -351,14 +432,15 @@ export default function SearchScreen() {
                       source={place.thumbnailSource}
                       icon={place.icon}
                       color={place.color}
-                      size={48}
+                      size={RESULT_IMAGE}
                     />
                   ) : (
-                    <GlyphDisc icon="trail" tone={PIN_TONES.trail} size={48} />
+                    <GlyphDisc
+                      icon="trail"
+                      tone={PIN_TONES.trail}
+                      size={RESULT_IMAGE}
+                    />
                   )
-                }
-                trailing={
-                  <Icon name="chevronRight" size={18} color="textSecondary" />
                 }
                 onPress={() => {
                   rememberQuery();
@@ -397,6 +479,21 @@ const styles = StyleSheet.create({
   list: { paddingTop: space.md },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   prompt: { paddingVertical: space.md },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  cell: { width: "48%" },
+  cellFull: { width: "100%" },
+  result: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md - 4,
+    height: RESULT_HEIGHT,
+    borderRadius: radius.option,
+  },
+  resultText: { flex: 1 },
   skeletons: { gap: space.sm },
   empty: { alignItems: "center", gap: space.sm },
 });

@@ -1,14 +1,14 @@
 import { router } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useOfflineStatus } from "@/features/offline/store";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { IconButton } from "@/ui/surfaces";
+import { NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { floating, radius, space, useTheme } from "@/ui/theme";
+import { floating, radius, space, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const KEY = "map.offlineOffer.dismissed";
@@ -22,27 +22,41 @@ function wasDismissed() {
 }
 
 /**
- * A one-time offer on the map, after it first loads from the network: keep a
- * copy of the province for places without signal. On Wi-Fi "Guardar" saves it
- * here; on mobile data it opens the offline screen, which asks about the data
- * first. Either answer, or the X, puts it away for good.
+ * A one-time offer floating over the bottom of the map, after it first loads
+ * from the network: keep a copy of the province for places without signal.
+ * On Wi-Fi "Guardar" saves it here; on mobile data it opens the offline
+ * screen, which asks about the data first. Either answer, or the X, puts it
+ * away for good; until then it comes back on every visit. It reports its
+ * height (0 when hidden) so the map's controls ride above it.
  */
-export function OfflineOffer({ visible }: { visible: boolean }) {
+export function OfflineOffer({
+  visible,
+  bottom,
+  onHeight,
+}: {
+  visible: boolean;
+  /** Its bottom edge, from the bottom of the map. */
+  bottom: number;
+  onHeight: (height: number) => void;
+}) {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
+  const large = useLargeText();
   const toast = useToast();
   const offline = useOfflineStatus();
   const [dismissed, setDismissed] = useState(wasDismissed);
+  const shown =
+    visible &&
+    !dismissed &&
+    !offline.loading &&
+    !offline.ready &&
+    !offline.downloading &&
+    !offline.isOffline;
+  useEffect(() => {
+    if (!shown) onHeight(0);
+  }, [shown, onHeight]);
 
-  if (
-    !visible ||
-    dismissed ||
-    offline.loading ||
-    offline.ready ||
-    offline.downloading ||
-    offline.isOffline
-  )
-    return null;
+  if (!shown) return null;
 
   const putAway = () => {
     setDismissed(true);
@@ -69,10 +83,11 @@ export function OfflineOffer({ visible }: { visible: boolean }) {
 
   return (
     <View
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
       style={[
         styles.banner,
         floating(scheme),
-        { backgroundColor: colors.card },
+        { backgroundColor: colors.card, bottom },
       ]}
     >
       <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
@@ -83,8 +98,13 @@ export function OfflineOffer({ visible }: { visible: boolean }) {
           weight="semibold"
         />
       </View>
-      <Text variant="bodyStrong" numberOfLines={2} style={styles.copy}>
-        {t("map.offlineOffer")}
+      <Text
+        variant="bodyStrong"
+        numberOfLines={large ? 2 : 1}
+        accessibilityLabel={t("map.offlineOffer")}
+        style={styles.copy}
+      >
+        {t("map.offlineOfferTitle")}
       </Text>
       <PillButton
         label={t("common.save")}
@@ -94,22 +114,19 @@ export function OfflineOffer({ visible }: { visible: boolean }) {
         fill={false}
         haptic="light"
       />
-      <IconButton
-        icon="close"
-        label={t("common.close")}
-        onPress={putAway}
-        size={40}
-      />
+      <NavButton icon="close" label={t("common.close")} onPress={putAway} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   banner: {
+    position: "absolute",
+    left: space.gutter,
+    right: space.gutter,
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    marginHorizontal: space.gutter,
     padding: space.sm,
     paddingLeft: 12,
     borderRadius: radius.card,

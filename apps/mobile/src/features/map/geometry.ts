@@ -62,7 +62,9 @@ export type Band = { top: number; right: number; bottom: number; left: number };
 const BAND_EDGE = 24;
 /** A selected thumbnail stands about this high above its point. */
 const STANDING = 64;
-const BAND_SIDE = 48;
+/** Room at the sides: a single thumbnail needs more than a fitted group. */
+const SIDE_SINGLE = 48;
+const SIDE_SEVERAL = 32;
 /** Choosing a place comes in to a few blocks around it... */
 export const FOCUS_ZOOM = 16;
 /** ...and a single place is never shown farther out or closer than this. */
@@ -72,6 +74,8 @@ export const FOCUS_MAX_ZOOM = 17;
 const FIT_MAX_ZOOM = 17;
 /** Within this many screens of the band a reveal glides; past it, it cuts. */
 const NEAR_SCREENS = 1.5;
+/** A landed point farther than this from its target gets one correction. */
+export const SETTLE_SLACK = 6;
 
 const WORLD = 256;
 
@@ -95,20 +99,41 @@ export function unproject({ x, y }: ScreenPoint): MapPoint {
 }
 
 /**
- * Where a revealed place may stand: below the search row (with room for the
- * thumbnail standing over its point), above what covers the bottom (the
- * sheet, or the tab bar), 48 in from the sides.
+ * The part of the map nobody covers: 24 below the search row (or `top`) to
+ * 24 above `cover` (the sheet, or the tab bar), 48 in from the sides for a
+ * single place and 32 for several.
  */
-export function revealBand(size: MapSize, top: number, cover: number): Band {
-  const upper = Math.min(top + BAND_EDGE + STANDING, size.height);
+export function revealBand(
+  size: MapSize,
+  top: number,
+  cover: number,
+  single = false,
+): Band {
+  const upper = Math.min(top + BAND_EDGE, size.height);
   const lower = Math.max(size.height - cover - BAND_EDGE, upper + 1);
-  const side = Math.min(BAND_SIDE, size.width / 4);
+  const side = Math.min(single ? SIDE_SINGLE : SIDE_SEVERAL, size.width / 4);
   return {
     top: upper,
     right: size.width - side,
     bottom: lower,
     left: side,
   };
+}
+
+/**
+ * Where revealed points' tips may stand so their thumbnails, which stand
+ * above them, stay in the band.
+ */
+export function standingBand(band: Band): Band {
+  return { ...band, top: Math.min(band.top + STANDING, band.bottom) };
+}
+
+/**
+ * Where a reveal puts its focus: the middle of the standing band, so a
+ * thumbnail (not its tip) is centred in the band.
+ */
+export function revealPoint(band: Band): ScreenPoint {
+  return bandCenter(standingBand(band));
 }
 
 export function bandCenter(band: Band): ScreenPoint {
@@ -162,7 +187,7 @@ export type RevealTarget = {
 
 /**
  * One place lands at street level (16, or `zoom`, within 15.5 to 17); several
- * are fitted into the band, no closer than `maxZoom` (17) and no farther than
+ * are fitted into the band with their thumbnails standing inside it, no closer than `maxZoom` (17) and no farther than
  * `minZoom`. Never derived from the current zoom, so it cannot creep.
  */
 export function revealTarget(
@@ -195,8 +220,9 @@ export function revealTarget(
       keep: { min, max },
     };
   }
-  const width = band.right - band.left;
-  const height = band.bottom - band.top;
+  const room = standingBand(band);
+  const width = room.right - room.left;
+  const height = Math.max(room.bottom - room.top, 1);
   const fit = Math.min(
     spanX > 0 ? Math.log2(width / spanX) : Infinity,
     spanY > 0 ? Math.log2(height / spanY) : Infinity,
@@ -230,7 +256,11 @@ export function revealMove(
   band: Band,
   size: MapSize,
 ): RevealMove {
-  const distance = distanceClass(onScreen, band, size);
+  const distance = distanceClass(
+    onScreen,
+    target.single ? standingBand(band) : band,
+    size,
+  );
   const kind = distance === "far" ? "cut" : "glide";
   if (!target.single) return { kind, zoom: target.zoom };
   const keeps =
@@ -242,59 +272,69 @@ export function revealMove(
 }
 
 /**
- * The north-west and south-east corners of a box with the band's shape,
- * centred on `focus`, that fills the band exactly at `zoom`. Fitting it into
- * the band (MapKit's `setVisibleMapRect:edgePadding:`) lands `focus` in the
- * band's middle at that zoom.
+ * The camera centre that draws `focus` at `target` at `zoom`, north up, on a
+ * map that draws its camera centre at `anchor`. The anchor is measured
+ * (`pointForCoordinate(getCamera().center)`), so whatever the basemap does
+ * with its padding, margins and safe area is already in it.
  */
-export function boxForZoom(
+export function anchoredCenter(
   focus: MapPoint,
   zoom: number,
-  band: Band,
-): [MapPoint, MapPoint] {
-  const middle = project(focus);
-  const scale = 2 ** zoom;
-  const halfX = (band.right - band.left) / 2 / scale;
-  const halfY = (band.bottom - band.top) / 2 / scale;
-  return [
-    unproject({ x: middle.x - halfX, y: middle.y - halfY }),
-    unproject({ x: middle.x + halfX, y: middle.y + halfY }),
-  ];
-}
-
-/** The padding that leaves exactly the band uncovered. */
-export function bandPadding(band: Band, size: MapSize): Band {
-  return {
-    top: band.top,
-    right: size.width - band.right,
-    bottom: size.height - band.bottom,
-    left: band.left,
-  };
-}
-
-/**
- * The camera target that puts `focus` in the band's middle at `zoom` on a
- * basemap that centres its target in the padded view (Google, with
- * `mapPadding`), north up.
- */
-export function cameraCenter(
-  focus: MapPoint,
-  zoom: number,
-  band: Band,
-  size: MapSize,
-  padding: Band,
+  anchor: ScreenPoint,
+  target: ScreenPoint,
 ): MapPoint {
-  const middle = bandCenter(band);
-  const targetX =
-    padding.left + (size.width - padding.left - padding.right) / 2;
-  const targetY =
-    padding.top + (size.height - padding.top - padding.bottom) / 2;
   const scale = 2 ** zoom;
   const world = project(focus);
   return unproject({
-    x: world.x + (targetX - middle.x) / scale,
-    y: world.y + (targetY - middle.y) / scale,
+    x: world.x + (anchor.x - target.x) / scale,
+    y: world.y + (anchor.y - target.y) / scale,
   });
+}
+
+/**
+ * MapKit's camera altitude for `to` when it shows `from` at `altitude`. On a
+ * flat camera the altitude is proportional to the ground across the view,
+ * so no field of view is needed.
+ */
+export function altitudeFor(
+  altitude: number,
+  from: number,
+  to: number,
+): number {
+  return altitude * 2 ** (from - to);
+}
+
+/**
+ * The zoom a map shows, measured from two places and where it draws them:
+ * screen distance over world distance. Holds under any heading. Null when
+ * the places are too close to tell.
+ */
+export function measuredZoom(
+  a: MapPoint,
+  b: MapPoint,
+  onScreenA: ScreenPoint,
+  onScreenB: ScreenPoint,
+): number | null {
+  const worldA = project(a);
+  const worldB = project(b);
+  const world = Math.hypot(worldB.x - worldA.x, worldB.y - worldA.y);
+  const screen = Math.hypot(
+    onScreenB.x - onScreenA.x,
+    onScreenB.y - onScreenA.y,
+  );
+  if (world < 1e-12 || screen < 1 || !Number.isFinite(screen)) return null;
+  return Math.log2(screen / world);
+}
+
+/** Whether a landed point is far enough from its target to correct once. */
+export function offTarget(
+  point: ScreenPoint | null,
+  target: ScreenPoint,
+  slack = SETTLE_SLACK,
+): boolean {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y))
+    return false;
+  return Math.hypot(point.x - target.x, point.y - target.y) > slack;
 }
 
 /** Where `point` falls on a north-up view showing `center` at `zoom`. */

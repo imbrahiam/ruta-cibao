@@ -61,19 +61,45 @@ export function PlaceSheetHeader({
   );
 }
 
-/** The rest of a place in the map sheet: photos, facts, neighbours and the way to its page. */
-export function PlacePanel({ feature }: Pick<PanelProps, "feature">) {
+/**
+ * The rest of a place in the map sheet: its photo and the way to its page
+ * first, then facts, verification and neighbours. The photo slot reports its
+ * height: with the header, it is what the sheet shows at rest.
+ */
+export function PlacePanel({
+  feature,
+  onPhotoLayout,
+}: Pick<PanelProps, "feature"> & {
+  onPhotoLayout?: (height: number) => void;
+}) {
   const t = useTranslations();
   const item = feature.properties;
   const detail = usePlaceDetail(item.slug);
   const place = detail.data;
   const point = place?.location ?? placePoint(feature);
   const business = usePlaceBusiness(item.id, place);
+  const details = () =>
+    router.push({ pathname: "/place/[slug]", params: { slug: item.slug } });
 
   return (
     <View style={styles.body}>
-      <PlacePhotos feature={feature} place={place} loading={detail.isPending} />
+      <View
+        onLayout={(event) => onPhotoLayout?.(event.nativeEvent.layout.height)}
+      >
+        <PlacePhotos
+          feature={feature}
+          place={place}
+          loading={detail.isPending}
+          onOpen={details}
+        />
+      </View>
       <View style={styles.section}>
+        <PillButton
+          label={t("map.details")}
+          icon="chevronRight"
+          kind="tonal"
+          onPress={details}
+        />
         <SavedCopyNotice date={place?.savedCopyAt} />
         {detail.isPending ? (
           <View style={styles.body}>
@@ -97,17 +123,6 @@ export function PlacePanel({ feature }: Pick<PanelProps, "feature">) {
           point={point}
           enabled={Boolean(place && !place.savedCopyAt)}
           onPlace={(slug) => focusOnMap("place", slug)}
-        />
-        <PillButton
-          label={t("map.details")}
-          icon="info"
-          kind="tonal"
-          onPress={() =>
-            router.push({
-              pathname: "/place/[slug]",
-              params: { slug: item.slug },
-            })
-          }
         />
       </View>
     </View>

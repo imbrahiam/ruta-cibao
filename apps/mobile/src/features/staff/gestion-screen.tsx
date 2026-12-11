@@ -1,20 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
+import { transportProblem } from "@/features/offline/transport";
 import { api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
 import { requestId } from "@/lib/ids";
 import { Figure } from "@/ui/figure";
-import { GroupHeader, Row, RowGroup } from "@/ui/list";
+import { Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, StateView } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
+import { NavButton } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
+import { Text } from "@/ui/text";
 import { metrics, space, timing, useTheme } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 import { askDecisionNote } from "./decision-note";
 import {
   type Desk,
@@ -33,14 +39,33 @@ import {
 } from "./review";
 import { ReviewCard, type ReviewFailure, ReviewSkeleton } from "./review-card";
 import { StepUpDismissed, staffCall } from "./staff-call";
+import { useRequireStepUp } from "./step-up";
+import { openStepUp } from "./step-up-store";
 
 type Failed = ReviewFailure & { action: Decision; reason?: string };
+
+/** A decision waits this long, undoable, before it is sent. */
+const UNDO_MS = 5000;
+
+type Waiting = {
+  key: string;
+  item: ReviewItem;
+  next: ReviewItem | null;
+  action: Decision;
+  reason?: string;
+  attemptKey: string;
+  id: string;
+  timer: ReturnType<typeof setTimeout>;
+};
 
 export function GestionScreen() {
   const t = useTranslations("gestion");
   const tc = useTranslations("common");
   const format = useFormatter();
   const { colors } = useTheme();
+  const { top } = useSafeAreaInsets();
+  const toast = useToast();
+  const requireStepUp = useRequireStepUp();
   const { me, isPending } = useMe();
   const userId =
     me?.kind === "member" && me.staffRole !== "none" ? me.userId : null;
@@ -61,26 +86,17 @@ export function GestionScreen() {
   const [failures, setFailures] = useState<ReadonlyMap<string, Failed>>(
     new Map(),
   );
+  /** Cards being decided: asking for step-up, in the undo window, or sending. */
   const active = useRef(new Set<string>());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(active.current);
+  /** Decisions in their undo window, not yet sent. */
+  const waiting = useRef(new Map<string, Waiting>());
+  const [holding, setHolding] = useState(false);
   const attempts = useRef(new Map<string, string>());
   const refreshOnReturn = useRef(false);
   const refillNeeded = useRef(false);
   const photoViewer = usePhotoViewer();
   const counts = data?.counts;
   const total = counts ? totalPending(counts) : undefined;
-  const lastTotal = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    if (
-      total !== undefined &&
-      lastTotal.current !== undefined &&
-      total !== lastTotal.current
-    ) {
-      haptic("success");
-    }
-    lastTotal.current = total;
-  }, [total]);
 
   useEffect(() => {
     if (counts) queryClient.setQueryData(staffCountsKey(userId), counts);
@@ -88,58 +104,51 @@ export function GestionScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (refreshOnReturn.current && userId) {
+      if (refreshOnReturn.current && userId && waiting.current.size === 0) {
         refreshOnReturn.current = false;
         void refetch();
       }
     }, [refetch, userId]),
   );
 
-  const decide = async (
+  const changeDesk = (
     item: ReviewItem,
-    action: Decision,
-    reason?: string,
+    next: ReviewItem | null,
+    updateItems: (items: ReviewItem[]) => ReviewItem[],
+    countChange: -1 | 1,
   ) => {
-    const key = reviewKey(item);
-    if (!userId || active.current.has(key) || desk.isFetching) return;
-    active.current.add(key);
-    setBusy(new Set(active.current));
-    setFailures((current) => {
-      if (!current.has(key)) return current;
-      const next = new Map(current);
-      next.delete(key);
-      return next;
+    queryClient.setQueryData<Desk>(queryKey, (previous) => {
+      if (!previous) return;
+      const { counts } = previous;
+      const pending = counts[item.queue];
+      return {
+        ...previous,
+        items: updateItems(previous.items),
+        counts: next
+          ? counts
+          : { ...counts, [item.queue]: Math.max(0, pending + countChange) },
+      };
     });
-    const next = afterDecision(item, action.verdict);
-    const attemptKey = JSON.stringify([userId, key, action.verdict, reason]);
-    const id = attempts.current.get(attemptKey) ?? requestId();
-    attempts.current.set(attemptKey, id);
+  };
 
-    const updateDesk = (
-      updateItems: (items: ReviewItem[]) => ReviewItem[],
-      countChange: -1 | 1,
-    ) => {
-      queryClient.setQueryData<Desk>(queryKey, (previous) => {
-        if (!previous) return;
-        const { counts } = previous;
-        const pending = counts[item.queue];
-        return {
-          ...previous,
-          items: updateItems(previous.items),
-          counts: next
-            ? counts
-            : { ...counts, [item.queue]: Math.max(0, pending + countChange) },
-        };
-      });
-    };
-    updateDesk(
+  const restore = (entry: Waiting) =>
+    changeDesk(
+      entry.item,
+      entry.next,
       (items) =>
-        items.flatMap((card) =>
-          reviewKey(card) === key ? (next ? [next] : []) : [card],
-        ),
-      -1,
+        sortNewest([
+          ...items.filter((card) => reviewKey(card) !== entry.key),
+          entry.item,
+        ]),
+      1,
     );
 
+  const send = async (entry: Waiting) => {
+    const { key, item, action, reason, attemptKey, id, next } = entry;
+    clearTimeout(entry.timer);
+    if (waiting.current.get(key) !== entry) return;
+    waiting.current.delete(key);
+    setHolding(waiting.current.size > 0);
     try {
       await staffCall(async () => {
         await sendDecision(api, item, action, id, reason);
@@ -152,32 +161,117 @@ export function GestionScreen() {
         current.counts[item.queue] > 0 &&
         !current.items.some((card) => card.queue === item.queue);
     } catch (error) {
-      updateDesk(
-        (items) =>
-          sortNewest([
-            ...items.filter((card) => reviewKey(card) !== key),
-            item,
-          ]),
-        1,
-      );
+      restore(entry);
       if (!(error instanceof StepUpDismissed)) {
-        setFailures((current) =>
-          new Map(current).set(key, {
-            action,
-            reason,
-            offline: isNetworkError(error),
-          }),
-        );
-        haptic("error");
+        await fail(key, action, reason, error);
       }
     } finally {
       active.current.delete(key);
-      setBusy(new Set(active.current));
     }
-    if (refillNeeded.current && active.current.size === 0) {
+    if (refillNeeded.current && waiting.current.size === 0) {
       refillNeeded.current = false;
       void refetch();
     }
+  };
+
+  const undo = (key: string) => {
+    const entry = waiting.current.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    waiting.current.delete(key);
+    active.current.delete(key);
+    setHolding(waiting.current.size > 0);
+    restore(entry);
+  };
+
+  // Leaving the app or the screen sends what is still waiting, at once.
+  const flushRef = useRef(() => {});
+  flushRef.current = () => {
+    for (const entry of [...waiting.current.values()]) void send(entry);
+  };
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") flushRef.current();
+    });
+    return () => {
+      subscription.remove();
+      flushRef.current();
+    };
+  }, []);
+
+  const fail = async (
+    key: string,
+    action: Decision,
+    reason: string | undefined,
+    error: unknown,
+  ) => {
+    const problem = await transportProblem(error);
+    setFailures((current) =>
+      new Map(current).set(key, {
+        action,
+        reason,
+        problem: problem ?? "other",
+      }),
+    );
+    haptic("error");
+  };
+
+  const decide = async (
+    item: ReviewItem,
+    action: Decision,
+    reason?: string,
+  ) => {
+    const key = reviewKey(item);
+    if (!userId || active.current.has(key) || desk.isFetching) return;
+    active.current.add(key);
+    setFailures((current) => {
+      if (!current.has(key)) return current;
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
+    // A fresh second factor comes first, so it never pops up mid-window.
+    try {
+      if (!(await requireStepUp())) {
+        active.current.delete(key);
+        return;
+      }
+    } catch (error) {
+      active.current.delete(key);
+      await fail(key, action, reason, error);
+      return;
+    }
+    const next = afterDecision(item, action.verdict);
+    const attemptKey = JSON.stringify([userId, key, action.verdict, reason]);
+    const id = attempts.current.get(attemptKey) ?? requestId();
+    attempts.current.set(attemptKey, id);
+    changeDesk(
+      item,
+      next,
+      (items) =>
+        items.flatMap((card) =>
+          reviewKey(card) === key ? (next ? [next] : []) : [card],
+        ),
+      -1,
+    );
+    const entry: Waiting = {
+      key,
+      item,
+      next,
+      action,
+      reason,
+      attemptKey,
+      id,
+      timer: setTimeout(() => void send(entry), UNDO_MS),
+    };
+    waiting.current.set(key, entry);
+    setHolding(true);
+    toast.show({
+      title: t(`decided.${action.verdict}`, { name: item.title }),
+      tone: "success",
+      duration: UNDO_MS,
+      action: { label: t("undo"), icon: "rotate", onPress: () => undo(key) },
+    });
   };
 
   const onDecide = (item: ReviewItem, action: Decision) => {
@@ -204,63 +298,72 @@ export function GestionScreen() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <Stack.Screen
-        options={{
-          title: t("title"),
-          headerBackVisible: false,
-          headerLeft: router.canGoBack()
-            ? () => (
-                <IconButton
-                  icon="chevronLeft"
-                  label={tc("back")}
-                  variant="glass"
-                  onPress={() => router.back()}
-                />
-              )
-            : undefined,
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false }} />
       <Animated.FlatList
         itemLayoutAnimation={LinearTransition}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: top + space.sm }]}
         data={sections}
         keyExtractor={({ queue }) => queue}
         initialNumToRender={2}
         refreshing={desk.isRefetching}
-        onRefresh={userId && busy.size === 0 ? () => void refetch() : undefined}
+        onRefresh={userId && !holding ? () => void refetch() : undefined}
         ListHeaderComponent={
-          counts ? (
-            <View style={styles.header}>
+          <View style={styles.header}>
+            {router.canGoBack() ? (
+              <View style={styles.start}>
+                <NavButton
+                  icon="chevronLeft"
+                  label={tc("back")}
+                  onPress={() => router.back()}
+                />
+              </View>
+            ) : null}
+            <Text variant="largeTitle" accessibilityRole="header">
+              {t("title")}
+            </Text>
+            {counts ? (
               <Figure
                 value={total ?? 0}
                 id="staff-total"
-                caption={t("pendingLabel")}
+                unit={t("pendingUnit")}
+                style={styles.start}
               />
-              {report ? (
-                <RowGroup>
-                  <Row
-                    icon="fileChart"
-                    title={t("weekly")}
-                    subtitle={[report.municipalityName, period].join("\n")}
-                    accessibilityHint={[report.municipalityName, period].join(
-                      ", ",
-                    )}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/staff/report/[id]",
-                        params: { id: report.id },
-                      })
-                    }
-                  />
-                </RowGroup>
-              ) : null}
-            </View>
-          ) : undefined
+            ) : null}
+            {report ? (
+              <RowGroup>
+                <Row
+                  icon="fileChart"
+                  title={t("weekly")}
+                  subtitle={[report.municipalityName, period].join("\n")}
+                  accessibilityHint={[report.municipalityName, period].join(
+                    ", ",
+                  )}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/staff/report/[id]",
+                      params: { id: report.id },
+                    })
+                  }
+                />
+              </RowGroup>
+            ) : null}
+            {__DEV__ && userId ? (
+              <RowGroup>
+                <Row
+                  icon="shieldCheck"
+                  title={t("stepUpTry")}
+                  onPress={async () => {
+                    const session = await authClient.getCookie();
+                    if (session) void openStepUp("ask", session);
+                  }}
+                />
+              </RowGroup>
+            ) : null}
+          </View>
         }
         ListEmptyComponent={
           isPending || (userId && desk.isPending && !waitingOffline) ? (
-            <View style={styles.header} accessibilityLabel={tc("loading")}>
+            <View style={styles.skeletons} accessibilityLabel={tc("loading")}>
               <ReviewSkeleton />
               <ReviewSkeleton />
               <ReviewSkeleton />
@@ -269,6 +372,7 @@ export function GestionScreen() {
             <StateView icon="shieldAlert" title={t("staffOnly")} />
           ) : !data ? (
             <ErrorStateView
+              layout="inline"
               offline={waitingOffline || isNetworkError(desk.error)}
               onRetry={() => void refetch()}
             />
@@ -278,12 +382,14 @@ export function GestionScreen() {
         }
         renderItem={({ item: { queue, items }, index }) => (
           <>
-            <GroupHeader
-              first={index === 0}
-              title={t(`queue.${queue}`, {
-                count: counts?.[queue] ?? items.length,
-              })}
-            />
+            <View style={[styles.section, index > 0 && styles.sectionGap]}>
+              <Text variant="title" accessibilityRole="header">
+                {t(`queue.${queue}`)}
+              </Text>
+              <StatusTag
+                label={format.number(counts?.[queue] ?? items.length)}
+              />
+            </View>
             <RowGroup>
               {items.map((item) => (
                 <Animated.View
@@ -300,12 +406,11 @@ export function GestionScreen() {
                         void decide(item, failed.action, failed.reason);
                     }}
                     expanded={attending === reviewKey(item)}
-                    onAttend={() =>
+                    onToggle={() =>
                       setAttending((current) =>
                         current === reviewKey(item) ? null : reviewKey(item),
                       )
                     }
-                    busy={busy.has(reviewKey(item))}
                     disabled={desk.isFetching || waitingOffline}
                     onDecide={(action) => onDecide(item, action)}
                     onOpenThread={(slug) => {
@@ -334,8 +439,18 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",
-    padding: space.gutter,
+    paddingHorizontal: space.gutter,
     paddingBottom: space.xxl,
   },
-  header: { gap: space.md },
+  /** One left edge: back, title, total; 24 before the first section. */
+  header: { gap: space.md, paddingBottom: space.lg },
+  start: { alignSelf: "flex-start" },
+  skeletons: { gap: space.md },
+  section: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingBottom: 12,
+  },
+  sectionGap: { paddingTop: space.xl },
 });

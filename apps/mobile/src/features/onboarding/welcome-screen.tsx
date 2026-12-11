@@ -43,6 +43,7 @@ import {
   radius,
   space,
   timing,
+  useLargeText,
   useTheme,
   withAlpha,
 } from "@/ui/theme";
@@ -62,6 +63,8 @@ const PHOTO_CREDIT = { author: "Albertduraan", license: "CC BY-SA 4.0" };
 /** The photo takes the top 48 % of the window, whatever its height. */
 const PHOTO_SHARE = 0.48;
 const MARK = 64;
+/** Where the photo starts to fade into the page, as a share of its height. */
+const FADE_START = 0.4;
 /** The photo moves at half the pager's speed as the first page leaves. */
 const PARALLAX = 0.5;
 
@@ -194,6 +197,7 @@ export function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
+  const largeText = useLargeText();
   const params = useLocalSearchParams<{ step?: string }>();
   const first = Math.min(
     Math.max(Number.parseInt(params.step ?? "0", 10) || 0, 0),
@@ -362,7 +366,7 @@ export function WelcomeScreen() {
                 style={[
                   StyleSheet.absoluteFill,
                   {
-                    experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(colors.page, 0)} 40%, ${withAlpha(colors.page, 0.85)} 82%, ${colors.page} 100%)`,
+                    experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(colors.page, 0)} ${FADE_START * 100}%, ${withAlpha(colors.page, 0.85)} 82%, ${colors.page} 100%)`,
                   },
                 ]}
               />
@@ -376,16 +380,24 @@ export function WelcomeScreen() {
                   },
                 ]}
               />
+              <Enter
+                order={1}
+                play={plays(0)}
+                style={[
+                  styles.creditSlot,
+                  {
+                    bottom:
+                      Math.round(photoHeight * (1 - FADE_START)) + space.sm,
+                  },
+                ]}
+              >
+                <Text variant="callout" numberOfLines={1} style={styles.credit}>
+                  {t("photoCredit", PHOTO_CREDIT)}
+                </Text>
+              </Enter>
               <View style={[styles.column, styles.photoFoot]}>
                 <Enter order={0} play={plays(0)} style={styles.markRow}>
                   <BrandMark size={MARK} />
-                  <Text
-                    variant="callout"
-                    numberOfLines={1}
-                    style={styles.credit}
-                  >
-                    {t("photoCredit", PHOTO_CREDIT)}
-                  </Text>
                 </Enter>
                 <Enter order={1} play={plays(0)}>
                   <Text variant="headline" accessibilityRole="header">
@@ -408,11 +420,15 @@ export function WelcomeScreen() {
                       { backgroundColor: colors.accentSoft },
                     ]}
                   >
-                    <Icon name={row.icon} size={22} color="accent" />
+                    <Icon name={row.icon} size={24} color="accent" />
                   </View>
                   <View style={styles.rowText} accessible>
                     <Text variant="heading">{t(row.title)}</Text>
-                    <Text variant="body" tone="secondary">
+                    <Text
+                      variant="body"
+                      tone="secondary"
+                      numberOfLines={largeText ? undefined : 1}
+                    >
                       {t(row.body)}
                     </Text>
                   </View>
@@ -545,11 +561,12 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingBottom: space.sm,
   },
-  markRow: {
-    flexDirection: "row",
+  markRow: { flexDirection: "row", alignItems: "flex-end" },
+  creditSlot: {
+    position: "absolute",
+    right: space.gutter,
+    left: space.gutter,
     alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: space.md,
   },
   credit: {
     flexShrink: 1,
@@ -561,10 +578,10 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   rows: { gap: space.md, paddingTop: space.lg },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md },
   tile: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",

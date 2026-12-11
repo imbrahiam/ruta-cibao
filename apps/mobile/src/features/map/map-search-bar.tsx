@@ -7,7 +7,7 @@ import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { GlassGroup, GlassSurface, useGlass } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { palettes, space } from "@/ui/theme";
+import { CONTROL_CAP, palettes, space } from "@/ui/theme";
 
 /** The search capsule and the round buttons beside it share one height. */
 export const SEARCH_ROW_HEIGHT = 48;
@@ -40,6 +40,7 @@ export function MapSearchBar() {
             variant="lead"
             tone="secondary"
             numberOfLines={1}
+            maxFontSizeMultiplier={CONTROL_CAP}
             style={styles.grow}
           >
             {t("searchPlaceholder")}
@@ -69,7 +70,7 @@ const styles = StyleSheet.create({
   },
   grow: { flex: 1 },
   search: {
-    height: SEARCH_ROW_HEIGHT,
+    minHeight: SEARCH_ROW_HEIGHT,
     paddingHorizontal: space.md,
     flexDirection: "row",
     alignItems: "center",

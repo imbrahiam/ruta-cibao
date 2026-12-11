@@ -1,4 +1,5 @@
 import Supercluster from "supercluster";
+import { type MapPoint, project } from "./geometry";
 
 /** What clustering needs of a place: where it is and whether it has a photo. */
 export type Clusterable = {
@@ -32,6 +33,10 @@ const RADIUS = 64;
 /** Above this zoom, every place stands on its own. */
 const MAX_ZOOM = 16;
 const STACK = 3;
+/** A stack's drawing reaches about this far from its point. */
+const STACK_REACH = 40;
+/** Finding yourself never comes in closer than this. */
+const SPLIT_MAX_ZOOM = 17;
 
 /**
  * The members a cluster shows as its stack: photos first, then by id, so
@@ -117,4 +122,49 @@ export function clustersIn<T extends Clusterable>(
   )
     result.push({ kind: "place", place: kept });
   return result;
+}
+
+/**
+ * The zoom at which no stack covers `point` (the person's dot): from `zoom`
+ * up to each covering stack's expansion zoom in turn, never past 17 and
+ * never farther out than `zoom`.
+ */
+export function splitZoom<T extends Clusterable>(
+  index: Supercluster<{ place: T }>,
+  point: MapPoint,
+  zoom: number,
+  max = SPLIT_MAX_ZOOM,
+): number {
+  const at = project(point);
+  let current = zoom;
+  while (current < max) {
+    const scale = 2 ** current;
+    // A box at least as wide as the reach (a degree of latitude is never
+    // shorter on the map than one of longitude); the test below is exact.
+    const span = (STACK_REACH / scale / 256) * 360;
+    const box: [number, number, number, number] = [
+      point.lng - span,
+      point.lat - span,
+      point.lng + span,
+      point.lat + span,
+    ];
+    let next = current;
+    for (const feature of index.getClusters(box, current)) {
+      const properties = feature.properties;
+      if (!("cluster" in properties) || !properties.cluster) continue;
+      const [lng = 0, lat = 0] = feature.geometry.coordinates;
+      const stack = project({ lng, lat });
+      const covers =
+        Math.abs(stack.x - at.x) * scale <= STACK_REACH &&
+        Math.abs(stack.y - at.y) * scale <= STACK_REACH;
+      if (covers)
+        next = Math.max(
+          next,
+          index.getClusterExpansionZoom(properties.cluster_id),
+        );
+    }
+    if (next === current) break;
+    current = next;
+  }
+  return Math.max(zoom, Math.min(current, max));
 }

@@ -107,3 +107,25 @@ export function noticeKind(messageKey: string): ContributeKind | null {
     return "place";
   return null;
 }
+
+/** How a notice ended for the person, from its message key, for the badge on its corner. */
+export type NoticeOutcome = "approved" | "rejected" | "answered";
+
+const OUTCOMES: Record<string, NoticeOutcome> = {
+  placeApproved: "approved",
+  businessClaimApproved: "approved",
+  consultationPublished: "approved",
+  routePublished: "approved",
+  placeRejected: "rejected",
+  businessClaimRejected: "rejected",
+  consultationHidden: "rejected",
+  trafficRemoved: "rejected",
+  trafficTextHidden: "rejected",
+  contentRemoved: "rejected",
+  routeRejected: "rejected",
+  consultationAnswered: "answered",
+};
+
+export function noticeOutcome(messageKey: string): NoticeOutcome | null {
+  return OUTCOMES[messageKey.replace(/^notifications\./, "")] ?? null;
+}

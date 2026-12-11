@@ -1,32 +1,20 @@
 import type { ContentTarget } from "@ruta/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect, useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { safetyErrorKey } from "@/features/safety/errors";
+import { type ReportReason, ReportSheet } from "@/features/safety/report-sheet";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
-import { Field } from "@/ui/field";
-import type { IconName } from "@/ui/icon";
-import { ListSection, OptionRow } from "@/ui/list";
-import { SheetHeader } from "@/ui/sheet-header";
-import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-const REASONS = ["abuse", "personal_information", "unsafe", "other"] as const;
-type Reason = (typeof REASONS)[number];
-
-const REASON_ICON: Record<Reason, IconName> = {
-  abuse: "flag",
-  personal_information: "lock",
-  unsafe: "shieldAlert",
-  other: "helpCircle",
-};
+const REASONS = [
+  { id: "abuse", icon: "flag" },
+  { id: "personal_information", icon: "lock" },
+  { id: "unsafe", icon: "shieldAlert" },
+  { id: "other", icon: "helpCircle" },
+] as const;
 
 /** Why someone's contribution should be reviewed by their municipality's team. */
 export default function ReportContentSheet() {
@@ -35,13 +23,15 @@ export default function ReportContentSheet() {
     ref: string;
   }>();
   const t = useTranslations("safety");
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
-  const [reason, setReason] = useState<Reason | null>(null);
-  const [details, setDetails] = useState("");
   // One id per opened sheet: a retry after a lost reply is the same report.
   const id = useMemo(() => requestId(), []);
+  const missingTarget = !kind || !ref;
+
+  // Opened with nothing to report (a stale link): close instead of asking.
+  useEffect(() => {
+    if (missingTarget) router.back();
+  }, [missingTarget]);
 
   const report = useMutation(
     orpc.safety.report.mutationOptions({
@@ -52,68 +42,27 @@ export default function ReportContentSheet() {
     }),
   );
 
+  const reasons: ReportReason<(typeof REASONS)[number]["id"]>[] = REASONS.map(
+    (item) => ({ ...item, label: t(`reasons.${item.id}`) }),
+  );
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: ACTION_BAR_SPACE + insets.bottom + space.lg },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        <SheetHeader title={t("report.title")} lede={t("report.subtitle")} />
-        <ListSection title={t("report.reasonLabel")}>
-          {REASONS.map((item) => (
-            <OptionRow
-              key={item}
-              icon={REASON_ICON[item]}
-              label={t(`reasons.${item}`)}
-              selected={reason === item}
-              onPress={() => setReason(item)}
-              testID={`report-reason-${item}`}
-            />
-          ))}
-        </ListSection>
-        <Field
-          label={t("report.detailsLabel")}
-          helper={t("report.detailsHint")}
-          value={details}
-          onChangeText={setDetails}
-          editable={!report.isPending}
-          multiline
-          maxLength={500}
-        />
-        {report.isError ? (
-          <Text tone="danger" accessibilityLiveRegion="assertive">
-            {t(`errors.${safetyErrorKey(report.error)}`)}
-          </Text>
-        ) : null}
-      </KeyboardAwareScrollView>
-      <ActionBar>
-        <PillButton
-          icon="flag"
-          label={t("report.submit")}
-          disabled={!reason || !kind || !ref}
-          loading={report.isPending}
-          testID="report-submit"
-          onPress={() => {
-            if (!reason || !kind || !ref) return;
-            report.mutate({
-              requestId: id,
-              target: { kind, ref },
-              reason,
-              details: details.trim() || undefined,
-            });
-          }}
-        />
-      </ActionBar>
-    </View>
+    <ReportSheet
+      title={t("report.title")}
+      reasons={reasons}
+      sending={report.isPending}
+      error={
+        report.isError ? t(`errors.${safetyErrorKey(report.error)}`) : null
+      }
+      onSubmit={({ reason, details }) => {
+        if (missingTarget) return;
+        report.mutate({
+          requestId: id,
+          target: { kind, ref },
+          reason,
+          details,
+        });
+      }}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { padding: space.gutter, paddingTop: space.lg, gap: space.lg },
-});

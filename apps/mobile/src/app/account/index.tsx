@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
 import { signOutLocally, useMe } from "@/features/auth/session";
+import { hasDrafts } from "@/features/offline/drafts";
 import { useOutbox } from "@/features/offline/outbox";
 import { useOfflineStatus } from "@/features/offline/store";
 import { ProfileHero } from "@/features/reputation/profile-hero";
@@ -25,12 +26,12 @@ import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
 import { Skeleton } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useAppearance, useTheme } from "@/ui/theme";
-import { useToast } from "@/ui/toast";
 
 export default function AccountScreen() {
   const t = useTranslations("account");
@@ -47,7 +48,6 @@ export default function AccountScreen() {
   const offline = useOfflineStatus();
   const outbox = useOutbox();
   const { colors } = useTheme();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const { me, signedIn, isPending } = useMe();
   const staffRole = useStaffRole();
@@ -63,19 +63,21 @@ export default function AccountScreen() {
   });
   const pending = useStaffPending(staffRole ? (me?.userId ?? null) : null);
   const [refreshing, setRefreshing] = useState(false);
+  const edge = useScrollEdge();
 
   const signOut = async () => {
     await signOutLocally(queryClient);
-    toast.show({ title: t("signedOut") });
   };
 
   const confirmSignOut = () => {
     const unsent = outbox.items.length;
-    Alert.alert(
-      t("signOutConfirmTitle"),
+    const body =
       unsent > 0
         ? t("signOutConfirmUnsent", { count: unsent })
-        : t("signOutConfirmBody"),
+        : t("signOutConfirmBody");
+    Alert.alert(
+      t("signOutConfirmTitle"),
+      hasDrafts() ? `${body} ${t("signOutConfirmDrafts")}` : body,
       [
         { text: tc("cancel"), style: "cancel" },
         {
@@ -106,9 +108,15 @@ export default function AccountScreen() {
       edges={["top"]}
       style={[styles.page, { backgroundColor: colors.page }]}
     >
-      <SheetBar title={t("title")} />
+      <SheetBar
+        title={t("title")}
+        scrolled={edge.scrolled}
+        edgeColor={colors.page}
+      />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         style={{ backgroundColor: colors.page }}
         contentContainerStyle={styles.content}
         refreshControl={

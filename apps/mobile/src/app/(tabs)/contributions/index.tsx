@@ -13,6 +13,7 @@ import { Icon } from "@/ui/icon";
 import { Row, RowGroup } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { RankEmblem } from "@/ui/reputation";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
@@ -31,16 +32,19 @@ export default function ContributionsScreen() {
   const contentMargins = { marginLeft: left, marginRight: right };
   const { signedIn, isPending } = useMe();
   const asMember = useMemberAction();
+  const { scrolled, onScroll } = useScrollEdge();
   if (!isPending && !signedIn) {
     // What you can do here, shown before asking you to sign in: each row is
     // a real action, and signing in is the one way to start any of them.
     return (
       <View style={[styles.screen, { backgroundColor: colors.page }]}>
-        <BrandHeader title={t("title")} />
+        <BrandHeader title={t("title")} scrolled={scrolled} />
         <ScrollView
           style={contentMargins}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.signedOut}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
         >
           <Text variant="lead">{t("signedOutBody")}</Text>
           <ContributeOptions
@@ -68,6 +72,7 @@ export default function ContributionsScreen() {
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <BrandHeader
         title={t("title")}
+        scrolled={scrolled}
         trailing={
           <IconButton
             icon="plus"
@@ -81,6 +86,7 @@ export default function ContributionsScreen() {
       />
       <View style={[styles.flex, contentMargins]}>
         <MineList
+          onScroll={onScroll}
           header={<Standing />}
           footer={
             <ContributeOptions
@@ -106,7 +112,7 @@ function Standing() {
   const next = reputation.data?.next;
 
   if (reputation.isPending) {
-    return <Skeleton width={180} height={80} rounded={12} />;
+    return <Skeleton width={180} height={96} rounded={12} />;
   }
   if (points === undefined || !rank) return null;
 
@@ -130,7 +136,7 @@ function Standing() {
         id="my-points"
         value={points}
         unit={tr("pointsLabel")}
-        size="figureSm"
+        size="figure"
       />
       <View style={styles.rankRow}>
         <RankEmblem rank={rank} size={28} />

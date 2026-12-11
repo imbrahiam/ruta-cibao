@@ -11,7 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Polygon } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
-import { MissingPhotoBadge, PhotoFallback, photoUri } from "@/ui/cover-photo";
+import { PhotoFallback, photoUri } from "@/ui/cover-photo";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
 import { ease, PIN_TONES, pinTone, spring, TOUCH, useTheme } from "@/ui/theme";
 import { lineCoordinates } from "./geometry";
@@ -26,20 +26,33 @@ import { SETTLE_MS, ViewMarker } from "./view-marker";
  * rim loses the marker.
  */
 const WHITE = "#FFFFFF";
-/** Room for the shadow, the outline and the add-photo badge. */
+/** Room for the shadow, the gap and outline, and the add-photo badge. */
 const PAD = 5;
 const TIP = { width: 12, height: 7 } as const;
 /** A place's photo, and the size it grows to while it is the one in hand. */
 const THUMB = 48;
 const THUMB_SELECTED = 64;
-/** A thumbnail at rest is the selected one scaled down from its tip. */
+/** A thumbnail at rest is the selected one scaled down from its tip... */
 const REST = THUMB / THUMB_SELECTED;
-/** The pine outline around the selected thumbnail. */
+/** ...and smaller still at province zoom, where the basemap is sparse. */
+const REST_COMPACT = 40 / THUMB_SELECTED;
+/** Below this zoom, resting thumbnails are compact. */
+export const COMPACT_ZOOM = 12;
+/**
+ * The selected thumbnail: a white gap, then the pine ring outside it, so the
+ * pine reads as pine on any tile and white holds on both basemaps.
+ */
+const GAP = 2;
 const OUTLINE = 2.5;
 const STACK_CARD = 42;
 const STACK_STEP = 9;
-/** The add-photo badge: 16 at rest on a place, and how far it sits outside the frame. */
-const BADGE = 16;
+/**
+ * The add-photo badge at rest on a place: a disc filled with the tone, a
+ * white glyph and a white rim, a little outside the frame's corner.
+ */
+const BADGE = 18;
+const BADGE_GLYPH = 11;
+const BADGE_RIM = 1.5;
 const BADGE_OUT = 4;
 /** Deselecting shrinks back in this long. */
 const SHRINK_MS = 180;
@@ -155,12 +168,27 @@ function ThumbFrame({
         )}
       </View>
       {missing && !shown ? (
-        <MissingPhotoBadge
-          color={color}
-          size={badge}
-          onMap
-          style={[styles.badge, { top: -BADGE_OUT, right: -BADGE_OUT }]}
-        />
+        <View
+          style={[
+            styles.badge,
+            {
+              top: -BADGE_OUT,
+              right: -BADGE_OUT,
+              width: badge,
+              height: badge,
+              borderRadius: badge / 2,
+              borderWidth: (BADGE_RIM * badge) / BADGE,
+              backgroundColor: tone,
+            },
+          ]}
+        >
+          <Icon
+            name="imagePlus"
+            size={Math.round((BADGE_GLYPH * badge) / BADGE)}
+            color={WHITE}
+            weight="semibold"
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -169,30 +197,33 @@ function ThumbFrame({
 /**
  * A frame standing on a short pointer, so the spot is exact. One value
  * scales it from the pointer's tip both ways: selecting springs it from 48
- * to 64, deselecting shrinks it back in 180 ms. Reduced motion: the size
- * changes without motion.
+ * (40 when `compact`) to 64, deselecting shrinks it back in 180 ms. Reduced
+ * motion: the size changes without motion.
  */
 function Standing({
   selected,
+  compact = false,
   enters = false,
   tone,
   outline,
   children,
 }: {
   selected: boolean;
+  compact?: boolean;
   enters?: boolean;
   tone: string;
   outline: string;
   children: ReactNode;
 }) {
   const reduced = useReducedMotion();
-  const scale = useSharedValue(REST);
+  const rest = restScale(compact);
+  const scale = useSharedValue(rest);
   const entrance = useSharedValue(enters ? 0 : 1);
   useEffect(() => {
-    if (reduced) scale.set(selected ? 1 : REST);
+    if (reduced) scale.set(selected ? 1 : rest);
     else if (selected) scale.set(withSpring(1, spring.snap));
-    else scale.set(withTiming(REST, { duration: SHRINK_MS, easing: ease.out }));
-  }, [selected, reduced, scale]);
+    else scale.set(withTiming(rest, { duration: SHRINK_MS, easing: ease.out }));
+  }, [selected, rest, reduced, scale]);
   useEffect(() => {
     if (enters)
       entrance.set(withTiming(1, { duration: ENTER_MS, easing: ease.out }));
@@ -210,15 +241,18 @@ function Standing({
     <View pointerEvents="none" collapsable={false} style={styles.standing}>
       <Animated.View collapsable={false} style={[styles.grows, animated]}>
         <View>
-          <View
-            style={[
-              styles.outline,
-              {
-                borderRadius: Math.round(THUMB_SELECTED * 0.3) + OUTLINE,
-                backgroundColor: selected ? outline : "transparent",
-              },
-            ]}
-          />
+          {selected ? (
+            <View
+              style={[
+                styles.outline,
+                {
+                  borderRadius:
+                    Math.round(THUMB_SELECTED * 0.3) + GAP + OUTLINE,
+                  borderColor: outline,
+                },
+              ]}
+            />
+          ) : null}
           {children}
         </View>
         <Svg width={TIP.width} height={TIP.height} style={styles.tip}>
@@ -230,6 +264,10 @@ function Standing({
       </Animated.View>
     </View>
   );
+}
+
+function restScale(compact: boolean) {
+  return compact ? REST_COMPACT : REST;
 }
 
 type MarkerPlace = {
@@ -246,11 +284,14 @@ type MarkerPlace = {
 export function PlaceMarker({
   place,
   selected,
+  compact,
   dimmed,
   onPress,
 }: {
   place: MarkerPlace;
   selected: boolean;
+  /** Province zoom: the resting thumbnail is 40. */
+  compact: boolean;
   dimmed: boolean;
   onPress: () => void;
 }) {
@@ -267,7 +308,7 @@ export function PlaceMarker({
       coordinate={{ latitude: place.lat, longitude: place.lng }}
       anchor={THUMB_ANCHOR}
       dimmed={dimmed && !selected}
-      changes={selected}
+      changes={`${selected}-${compact}`}
       zIndex={selected ? 15 : 8}
       accessibilityLabel={photo ? place.name : `${place.name}. ${t("noPhoto")}`}
       stopPropagation
@@ -277,6 +318,7 @@ export function PlaceMarker({
     >
       <Standing
         selected={selected}
+        compact={compact}
         enters={enters}
         tone={tone}
         outline={colors.accentInk}
@@ -289,7 +331,7 @@ export function PlaceMarker({
           size={FRAME.size}
           ring={FRAME.ring}
           missing
-          badge={Math.round(BADGE / REST)}
+          badge={BADGE / restScale(compact)}
           onSettled={onSettled}
         />
       </Standing>
@@ -303,6 +345,7 @@ export function RouteStartMarker({
   lng,
   lat,
   photo,
+  compact,
   dimmed,
   onPress,
 }: {
@@ -310,6 +353,7 @@ export function RouteStartMarker({
   lng: number;
   lat: number;
   photo: string | null | undefined;
+  compact: boolean;
   dimmed: boolean;
   onPress: () => void;
 }) {
@@ -321,6 +365,7 @@ export function RouteStartMarker({
       coordinate={{ latitude: lat, longitude: lng }}
       anchor={THUMB_ANCHOR}
       dimmed={dimmed}
+      changes={compact}
       zIndex={7}
       accessibilityLabel={name}
       stopPropagation
@@ -329,6 +374,7 @@ export function RouteStartMarker({
     >
       <Standing
         selected={false}
+        compact={compact}
         tone={PIN_TONES.trail}
         outline={PIN_TONES.trail}
       >
@@ -545,13 +591,20 @@ const styles = StyleSheet.create({
   grows: { alignItems: "center", transformOrigin: "50% 100%" },
   outline: {
     position: "absolute",
-    top: -OUTLINE,
-    right: -OUTLINE,
-    bottom: -OUTLINE,
-    left: -OUTLINE,
+    top: -(GAP + OUTLINE),
+    right: -(GAP + OUTLINE),
+    bottom: -(GAP + OUTLINE),
+    left: -(GAP + OUTLINE),
+    borderWidth: OUTLINE,
+    backgroundColor: WHITE,
     borderCurve: "continuous",
   },
-  badge: { position: "absolute" },
+  badge: {
+    position: "absolute",
+    borderColor: WHITE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   frame: {
     borderCurve: "continuous",
     shadowColor: "#000000",

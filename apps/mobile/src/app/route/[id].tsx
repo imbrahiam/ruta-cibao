@@ -21,15 +21,17 @@ import { RouteContent, useTrailStops } from "@/features/map/route-panel";
 import { useShareTarget } from "@/features/map/use-share-target";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
-import { RouteActions } from "@/features/places/place-sections";
+import { HEADER_ROW } from "@/features/places/place-media";
+import { DetailChrome, RouteActions } from "@/features/places/place-sections";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { NavButton } from "@/ui/surfaces";
 import { radius, space, useTheme } from "@/ui/theme";
 
 /** The map's height below the status bar; it also runs up under it. */
 const MAP_HEIGHT = 260;
-const TRACE_PADDING = 32;
+const TRACE_PADDING = 48;
 const NO_PLACES = [] as const;
 
 export default function RouteScreen() {
@@ -53,6 +55,8 @@ export default function RouteScreen() {
     router.dismissTo("/");
   };
 
+  // The band takes the status bar once the map has scrolled away.
+  const edge = useScrollEdge(MAP_HEIGHT - HEADER_ROW);
   const published =
     route?.status === "published" && start && route.path.length > 1;
 
@@ -98,6 +102,8 @@ export default function RouteScreen() {
       ) : (
         <ScrollView
           contentInsetAdjustmentBehavior="never"
+          scrollEventThrottle={16}
+          onScroll={edge.onScroll}
           contentContainerStyle={{
             paddingLeft: insets.left,
             paddingRight: insets.right,
@@ -121,14 +127,12 @@ export default function RouteScreen() {
               toolbarEnabled={false}
               pitchEnabled={false}
               rotateEnabled={false}
-              loadingEnabled
-              loadingBackgroundColor={colors.page}
               moveOnMarkerPress={false}
               onMapReady={() =>
                 map.current?.fitToCoordinates(lineCoordinates(route.path), {
                   // Clear of the status bar and the floating back button.
                   edgePadding: {
-                    top: insets.top + TRACE_PADDING + space.xxl,
+                    top: insets.top + HEADER_ROW + space.md,
                     bottom: TRACE_PADDING,
                     left: TRACE_PADDING,
                     right: TRACE_PADDING,
@@ -164,6 +168,7 @@ export default function RouteScreen() {
           </View>
         </ScrollView>
       )}
+      <DetailChrome title={route?.name ?? ""} scrolled={edge.scrolled} />
       {Platform.OS === "android" ? (
         <View
           pointerEvents="box-none"

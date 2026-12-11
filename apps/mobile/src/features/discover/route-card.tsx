@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Icon, type IconName } from "@/ui/icon";
+import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
 import {
@@ -136,7 +138,7 @@ export function RouteCard({
             </MetaChip>
           </View>
           <View style={styles.town}>
-            <Icon name="pin" size={16} color="textTertiary" />
+            <Icon name="building" size={16} color="textTertiary" />
             <Text variant="callout" tone="secondary" numberOfLines={1}>
               {route.municipalityName}
             </Text>
@@ -144,6 +146,40 @@ export function RouteCard({
         </View>
       </View>
     </PressableScale>
+  );
+}
+
+/**
+ * A route as a list row, for large text where a shelf of cards would clip:
+ * a 72 trail disc, the name, the town, and difficulty, time and distance.
+ */
+export function RouteRow({
+  route,
+  onPress,
+}: {
+  route: DiscoverRoute;
+  onPress: () => void;
+}) {
+  const t = useTranslations("discover");
+  const format = useFormatter();
+  const km = format.number(route.distanceMeters / 1000, {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  });
+  const minutes = String(Math.round(route.durationMinutes));
+  const facts = [
+    t(`difficulty.${route.difficulty}`),
+    t("minutes", { minutes }),
+    t("km", { km }),
+  ].join(", ");
+  return (
+    <ActivityRow
+      title={route.name}
+      meta={`${route.municipalityName}\n${facts}`}
+      accessibilityLabel={`${route.name}, ${route.municipalityName}, ${facts}`}
+      onPress={onPress}
+      leading={<GlyphDisc icon="trail" tone={PIN_TONES.trail} size={72} />}
+    />
   );
 }
 

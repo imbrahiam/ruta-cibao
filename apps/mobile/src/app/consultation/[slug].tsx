@@ -38,6 +38,7 @@ import { categoryIcon, Icon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { usePhotoViewer } from "@/ui/photo-viewer";
+import { ScrollEdge, useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
@@ -78,6 +79,7 @@ export default function ConsultationScreen() {
     else router.replace("/consultations");
   };
 
+  const { scrolled: edgeVisible, onScroll } = useScrollEdge();
   const scroller = useRef<ScrollViewInstance>(null);
   const [repliesAt, setRepliesAt] = useState<number | null>(null);
   const scrolled = useRef(false);
@@ -123,6 +125,16 @@ export default function ConsultationScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      {ios && !router.canGoBack() ? (
+        // A case opened at the root of a modal stack has no back: it closes.
+        <Stack.Screen
+          options={{
+            headerLeft: () => (
+              <NavButton icon="close" label={tc("close")} onPress={back} />
+            ),
+          }}
+        />
+      ) : null}
       {ios && published && data ? (
         data.isMine ? (
           <Stack.Toolbar placement="right">
@@ -175,6 +187,8 @@ export default function ConsultationScreen() {
               />
             }
             contentContainerStyle={[styles.content, { paddingBottom }]}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
           >
             <View style={horizontal}>
               <View style={[styles.column, styles.intro]}>
@@ -246,8 +260,6 @@ export default function ConsultationScreen() {
                         showsCompass={false}
                         showsBuildings={false}
                         toolbarEnabled={false}
-                        loadingEnabled
-                        loadingBackgroundColor={colors.page}
                       >
                         <Marker
                           coordinate={{
@@ -299,7 +311,6 @@ export default function ConsultationScreen() {
                   <PillButton
                     icon="penLine"
                     kind="tonal"
-                    fill={false}
                     label={isStaff ? tg("replyTitle") : tm("replyTitle")}
                     onPress={reply}
                     testID="consultation-reply"
@@ -308,6 +319,15 @@ export default function ConsultationScreen() {
               </View>
             ) : null}
           </ScrollView>
+          {ios ? (
+            // The system's own edge effect is off on detail pages (it would
+            // stack with the hero's), so the page draws the band itself.
+            <ScrollEdge
+              visible={edgeVisible}
+              color={colors.page}
+              style={{ top: headerHeight }}
+            />
+          ) : null}
         </Reveal>
       ) : detail.isPending ? (
         <View
@@ -355,7 +375,7 @@ export default function ConsultationScreen() {
             />
             <View style={styles.supportAction}>
               <PillButton
-                icon="heartHandshake"
+                icon="heart"
                 label={data.supported ? t("supported") : t("support")}
                 kind={data.supported ? "tonal" : "ink"}
                 selected={data.supported}
@@ -510,7 +530,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   notice: { marginTop: space.md },
-  discussion: { gap: space.md, alignItems: "flex-start" },
+  discussion: { gap: space.md },
   support: { flexDirection: "row", alignItems: "center", gap: space.md },
   supportAction: { flex: 1 },
 });

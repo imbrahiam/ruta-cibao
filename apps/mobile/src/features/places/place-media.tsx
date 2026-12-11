@@ -22,10 +22,16 @@ import type { PlaceInfo } from "./place-data";
 
 /** The hero's height below the status bar; it also runs up under it. */
 export const PLACE_HERO_HEIGHT = 340;
-const MEDIA_HEIGHT = 150;
-/** The top scrim under the header's glass buttons: 35 % black fading out. */
-const SCRIM_HEIGHT = 120;
-const SCRIM_OPACITY = 0.35;
+/** The place's photo and its empty slot in the map sheet's panel. */
+export const SHEET_PHOTO_HEIGHT = 150;
+export const SHEET_NO_PHOTO_HEIGHT = 120;
+/** The system header row's height under the status bar; the hero's content clears it. */
+export const HEADER_ROW = 44;
+/** The top scrim under the clock and the glass buttons, in three stops. */
+const SCRIM_BELOW_STATUS_BAR = 64;
+const SCRIM = `linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))`;
+const CREDIT_MAX_WIDTH = "62%";
+const CREDIT_INSET = 12;
 const STORY_HEIGHT = 3;
 const STORY_BOTTOM = 12;
 const STORY_REST_OPACITY = 0.4;
@@ -39,6 +45,8 @@ type PanelPhotoProps = {
   place: PlaceInfo;
   feature: PlaceFeature;
   loading: boolean;
+  /** Makes the photo slot one button that opens the place's page. */
+  onOpen?: () => void;
 };
 
 /**
@@ -71,7 +79,7 @@ export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
 
 /**
  * A place with no photo yet keeps its photo slot: the frame in its category
- * colour with the add-photo badge, a short line and a button to add one.
+ * colour, a short line and one button to add a photo, the slot's only cue.
  */
 function NoPhoto({
   placeId,
@@ -84,7 +92,7 @@ function NoPhoto({
   icon: string;
   color: string;
   height: number;
-  /** Room left for the status bar when the slot runs under it. */
+  /** Room left for the status bar and header when the slot runs under them. */
   top?: number;
 }) {
   const t = useTranslations("place");
@@ -95,9 +103,7 @@ function NoPhoto({
       <PhotoFallback
         icon={categoryIcon(icon)}
         color={color}
-        missing
-        glyph={compact ? 26 : 40}
-        badge={compact ? 26 : 32}
+        glyph={compact ? 28 : 40}
         style={[compact ? styles.noPhotoCompact : null, { paddingTop: top }]}
       >
         <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
@@ -108,7 +114,7 @@ function NoPhoto({
             label={t("addPhoto")}
             icon="imagePlus"
             compact
-            fill={false}
+            kind="tonal"
             loading={photo.busy}
             onPress={photo.add}
           />
@@ -118,7 +124,7 @@ function NoPhoto({
   );
 }
 
-/** Who took the photo, as one frosted capsule on the picture. */
+/** Who took the photo, as one frosted capsule at the picture's bottom right. */
 function CreditTag({ text, bottom }: { text: string; bottom: number }) {
   return (
     <View pointerEvents="none" style={[styles.credit, { bottom }]}>
@@ -181,7 +187,7 @@ function Hero({ place }: { place: Place }) {
         icon={icon}
         color={color}
         height={height}
-        top={insets.top}
+        top={insets.top + HEADER_ROW}
       />
     );
   }
@@ -216,7 +222,7 @@ function Hero({ place }: { place: Place }) {
                 icon={categoryIcon(icon)}
                 color={color}
                 glyph={40}
-                style={{ paddingTop: insets.top }}
+                style={{ paddingTop: insets.top + HEADER_ROW }}
               />
             ) : (
               <Image
@@ -239,14 +245,17 @@ function Hero({ place }: { place: Place }) {
         style={[
           styles.scrim,
           {
-            experimental_backgroundImage: `linear-gradient(180deg, rgba(0, 0, 0, ${SCRIM_OPACITY}), rgba(0, 0, 0, 0))`,
+            height: insets.top + SCRIM_BELOW_STATUS_BAR,
+            experimental_backgroundImage: SCRIM,
           },
         ]}
       />
       {credit && !failed.has(stored[page] ?? "") ? (
         <CreditTag
           text={credit}
-          bottom={several ? STORY_BOTTOM + STORY_HEIGHT + space.sm : space.md}
+          bottom={
+            several ? STORY_BOTTOM + STORY_HEIGHT + space.sm : CREDIT_INSET
+          }
         />
       ) : null}
       {several ? <StoryBars photos={stored} page={page} /> : null}
@@ -255,7 +264,7 @@ function Hero({ place }: { place: Place }) {
   );
 }
 
-function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
+function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
   const t = useTranslations("place");
   const reduced = useReducedMotion();
   const creditLine = useCreditLine();
@@ -283,14 +292,16 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
     return (
       <View>
         <PressableScale
-          onPress={() => gallery.open(candidates, 0, credits)}
+          onPress={onOpen ?? (() => gallery.open(candidates, 0, credits))}
           disabled={loaded !== first}
           style={styles.media}
-          accessibilityRole="imagebutton"
-          accessibilityLabel={t("photoOpen")}
+          accessibilityRole={onOpen ? "button" : "imagebutton"}
+          accessibilityLabel={
+            onOpen ? t("photoDetails", { name: item.name }) : t("photoOpen")
+          }
         >
           {loaded !== first ? (
-            <Skeleton height={MEDIA_HEIGHT} rounded={0} />
+            <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={0} />
           ) : null}
           <Image
             key={first}
@@ -303,25 +314,33 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
           />
         </PressableScale>
         {loaded === first && credit ? (
-          <CreditTag text={credit} bottom={space.sm} />
+          <CreditTag text={credit} bottom={CREDIT_INSET} />
         ) : null}
         {gallery.viewer}
       </View>
     );
   }
-  if (loading) return <Skeleton height={MEDIA_HEIGHT} rounded={0} />;
+  if (loading) return <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={0} />;
 
   // Every photo it had failed to load: the category frame, without the
   // call to add one, since the place does have photos.
   if (stored.length > 0) {
     return (
-      <View style={styles.media}>
+      <PressableScale
+        onPress={onOpen}
+        disabled={!onOpen}
+        style={styles.media}
+        accessibilityRole={onOpen ? "button" : undefined}
+        accessibilityLabel={
+          onOpen ? t("photoDetails", { name: item.name }) : undefined
+        }
+      >
         <PhotoFallback
           icon={categoryIcon(item.icon)}
           color={item.color}
           glyph={32}
         />
-      </View>
+      </PressableScale>
     );
   }
   return (
@@ -329,7 +348,7 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
       placeId={item.id}
       icon={item.icon}
       color={item.color}
-      height={MEDIA_HEIGHT}
+      height={SHEET_NO_PHOTO_HEIGHT}
     />
   );
 }
@@ -337,20 +356,14 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
 const styles = StyleSheet.create({
   noPhotoCompact: { gap: space.sm },
   noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
-  scrim: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: SCRIM_HEIGHT,
-  },
+  scrim: { position: "absolute", top: 0, left: 0, right: 0 },
   credit: {
     position: "absolute",
-    left: space.md,
-    right: space.md,
-    alignItems: "flex-start",
+    left: CREDIT_INSET,
+    right: CREDIT_INSET,
+    alignItems: "flex-end",
   },
-  creditTag: { maxWidth: "100%" },
+  creditTag: { maxWidth: CREDIT_MAX_WIDTH },
   stories: {
     position: "absolute",
     left: space.md,
@@ -366,7 +379,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   media: {
-    height: MEDIA_HEIGHT,
+    height: SHEET_PHOTO_HEIGHT,
     overflow: "hidden",
   },
 });

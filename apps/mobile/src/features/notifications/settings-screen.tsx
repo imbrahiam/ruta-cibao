@@ -1,13 +1,11 @@
 import type { ApiOutputs } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Application from "expo-application";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
-  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -17,15 +15,18 @@ import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useBoundaries } from "@/features/map/data";
 import { isNetworkError } from "@/features/offline/fallback";
+import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
+import { Button, PillButton } from "@/ui/button";
+import { Icon } from "@/ui/icon";
 import { ListRow, type ListRowProps, ListSection } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { Card } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { permissionGranted, registerPush } from "./push";
 
@@ -74,11 +75,41 @@ function ToggleRow({
   );
 }
 
-export default function NotificationSettingsScreen() {
+/** The phone says no: why nothing will reach it, and the one way to change that. */
+function PermissionWarning({ onOpen }: { onOpen: () => void }) {
   const t = useTranslations("notificationSettings");
   const { colors } = useTheme();
+  return (
+    <Card style={styles.warning}>
+      <View style={styles.warningLead}>
+        <View style={[styles.tile, { backgroundColor: colors.warningSoft }]}>
+          <Icon name="bell" size={22} color="warningInk" weight="semibold" />
+        </View>
+        <Text variant="heading" style={styles.warningTitle}>
+          {t("deniedTitle")}
+        </Text>
+      </View>
+      <PillButton
+        label={t("enableInSettings")}
+        icon="settings"
+        kind="tonal"
+        compact
+        fill={false}
+        onPress={onOpen}
+        testID="notifications-open-settings"
+      />
+    </Card>
+  );
+}
+
+export default function NotificationSettingsScreen() {
+  const t = useTranslations("notificationSettings");
+  const te = useTranslations("onboarding");
+  const tc = useTranslations("common");
+  const { colors } = useTheme();
   const toast = useToast();
-  const { signedIn, isPending: sessionPending } = useMe();
+  const { me, signedIn, isPending: sessionPending } = useMe();
+  const hasEmail = me?.kind === "member" && !!me.email;
   const queryClient = useQueryClient();
   const options = orpc.notifications.getPreferences.queryOptions();
   const preferences = useQuery({ ...options, enabled: signedIn });
@@ -89,23 +120,6 @@ export default function NotificationSettingsScreen() {
   const changing = useRef(false);
 
   const openSystemSettings = async () => {
-    try {
-      if (Platform.OS === "ios") {
-        await Linking.openURL("app-settings:notifications");
-        return;
-      }
-      if (Platform.OS === "android" && Application.applicationId) {
-        await Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
-          {
-            key: "android.provider.extra.APP_PACKAGE",
-            value: Application.applicationId,
-          },
-        ]);
-        return;
-      }
-    } catch {
-      // Older OS versions can still open the app settings page.
-    }
     try {
       await Linking.openSettings();
     } catch {
@@ -153,11 +167,22 @@ export default function NotificationSettingsScreen() {
     onSuccess: (saved) => {
       queryClient.setQueryData(options.queryKey, saved);
     },
-    onError: (_error, _input, context) => {
+    onError: async (error, _input, context) => {
       if (context?.previous) {
         queryClient.setQueryData(options.queryKey, context.previous);
       }
-      toast.show({ title: t("saveFailed"), tone: "error" });
+      const problem = await transportProblem(error);
+      toast.show(
+        problem === "offline"
+          ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
+          : problem === "serverDown"
+            ? {
+                title: tc("serverDown"),
+                body: tc("serverDownBody"),
+                tone: "error",
+              }
+            : { title: t("saveFailed"), tone: "error" },
+      );
     },
     onSettled: () => {
       changing.current = false;
@@ -204,10 +229,19 @@ export default function NotificationSettingsScreen() {
   };
   const permissionLabel = {
     granted: "permissionGranted",
-    denied: "permissionDenied",
+    denied: "permissionOff",
     undetermined: "permissionUndetermined",
     unknown: "permissionUnknown",
   } as const;
+  const permissionTone = {
+    granted: "success",
+    denied: "warning",
+    undetermined: "neutral",
+    unknown: "neutral",
+  } as const;
+  // With the phone's permission off, a push toggle only reaches the app itself.
+  const pushHint = (hint: string) =>
+    permission === "denied" ? t("pushInAppOnly") : hint;
   const filters = [
     {
       key: "municipalityIds",
@@ -263,23 +297,36 @@ export default function NotificationSettingsScreen() {
       ) : (
         <>
           <Text tone="secondary">{t("intro")}</Text>
-          <ListSection title={t("activity")}>
+          {permission === "denied" ? (
+            <PermissionWarning onOpen={() => void openSystemSettings()} />
+          ) : null}
+          {permission === "undetermined" ? (
+            <ListSection>
+              <ListRow
+                title={te("enableNotifications")}
+                icon="bell"
+                onPress={() =>
+                  void registerPush(true).finally(refreshPermission)
+                }
+                testID="notifications-enable"
+              />
+            </ListSection>
+          ) : null}
+          <ListSection
+            footer={data.trafficEnabled ? t("municipalitiesHint") : undefined}
+          >
             <ToggleRow
               title={t("caseUpdates")}
-              subtitle={t("caseHint")}
+              subtitle={pushHint(t("caseHint"))}
               icon="chat"
               value={data.caseUpdatesEnabled}
               disabled={mutation.isPending}
               onChange={(value) => toggle("caseUpdatesEnabled", value)}
               testID="notifications-case"
             />
-          </ListSection>
-          <ListSection
-            footer={data.trafficEnabled ? t("municipalitiesHint") : undefined}
-          >
             <ToggleRow
               title={t("traffic")}
-              subtitle={t("trafficHint")}
+              subtitle={pushHint(t("trafficHint"))}
               icon="trafficCone"
               value={data.trafficEnabled}
               disabled={mutation.isPending}
@@ -337,30 +384,27 @@ export default function NotificationSettingsScreen() {
                 ))}
               </View>
             ) : null}
-          </ListSection>
-          <ListSection>
-            <ToggleRow
-              title={t("email")}
-              subtitle={t("emailHint")}
-              icon="mail"
-              value={data.emailEnabled}
-              disabled={mutation.isPending}
-              onChange={(value) => toggle("emailEnabled", value)}
-              testID="notifications-email"
-            />
+            {hasEmail ? (
+              <ToggleRow
+                title={t("email")}
+                subtitle={t("emailHint")}
+                icon="mail"
+                value={data.emailEnabled}
+                disabled={mutation.isPending}
+                onChange={(value) => toggle("emailEnabled", value)}
+                testID="notifications-email"
+              />
+            ) : null}
           </ListSection>
           <ListSection title={t("device")} footer={t("permissionHint")}>
             <ListRow
-              title={t("permission")}
-              chip={{ label: t(permissionLabel[permission]) }}
+              title={t("permissionRow")}
+              chip={{
+                label: t(permissionLabel[permission]),
+                tone: permissionTone[permission],
+              }}
               icon="settings"
               testID="notifications-permission"
-            />
-            <ListRow
-              title={t("openSettings")}
-              icon="settings"
-              onPress={() => void openSystemSettings()}
-              testID="notifications-open-settings"
             />
           </ListSection>
         </>
@@ -376,6 +420,17 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl + space.xl,
   },
   loading: { gap: space.lg },
+  warning: { gap: space.md },
+  warningLead: { flexDirection: "row", alignItems: "center", gap: space.md },
+  warningTitle: { flex: 1 },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   toggleRow: { flexDirection: "row", alignItems: "center" },
   rowLabel: { flex: 1 },
   switchTarget: {

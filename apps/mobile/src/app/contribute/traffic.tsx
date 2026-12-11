@@ -2,30 +2,29 @@ import { isDefinedError } from "@orpc/client";
 import { reportTrafficInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useDefaultToCurrentLocation } from "@/features/contributions/current-location";
 import { errorReason } from "@/features/contributions/error-reason";
 import {
   FormScreen,
-  SentView,
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
 } from "@/features/contributions/location-field";
+import { SentView } from "@/features/contributions/sent-view";
 import { SignGrid } from "@/features/contributions/sign-grid";
 import type { PickedLocation } from "@/features/map/picked-location";
+import { trafficSignKind } from "@/features/map/traffic-signs";
 import { useFormDraft } from "@/features/offline/drafts";
-import {
-  isNetworkError,
-  withOfflineFallback,
-} from "@/features/offline/fallback";
+import { withOfflineFallback } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { offlineTrafficCategories } from "@/features/offline/traffic";
+import { transportProblem } from "@/features/offline/transport";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Field } from "@/ui/field";
@@ -35,7 +34,7 @@ import { Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { radius, space } from "@/ui/theme";
 
-type Problem = "duplicate" | "outside" | "offline" | "error";
+type Problem = "duplicate" | "outside" | "offline" | "serverDown" | "error";
 
 type TrafficDraft = {
   category: string | null;
@@ -79,7 +78,9 @@ export default function ReportTrafficScreen() {
   }, [typed, point, set]);
   const [id, setId] = useState(requestId);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [sent, setSent] = useState<"sent" | "queued" | null>(null);
+  const [sent, setSent] = useState<"sent" | "offline" | "serverDown" | null>(
+    null,
+  );
   const categories = useQuery({
     queryKey: [...orpc.traffic.categories.queryOptions().queryKey],
     queryFn: withOfflineFallback(
@@ -97,10 +98,12 @@ export default function ReportTrafficScreen() {
           queryKey: orpc.places.contributions.key(),
         });
         draft.clear();
+        Keyboard.dismiss();
         setSent("sent");
       },
       onError: async (error, input) => {
-        if (isNetworkError(error) && me?.kind === "member" && me.userId) {
+        const transport = await transportProblem(error);
+        if (transport && me?.kind === "member" && me.userId) {
           try {
             await enqueueOutbox({
               userId: me.userId,
@@ -109,15 +112,16 @@ export default function ReportTrafficScreen() {
               title: selected?.name,
             });
             draft.clear();
-            setSent("queued");
+            Keyboard.dismiss();
+            setSent(transport);
             return;
           } catch {
             // expected: a failed local save keeps the report on screen.
           }
         }
         void haptic("error");
-        if (isNetworkError(error)) {
-          setProblem("offline");
+        if (transport) {
+          setProblem(transport);
           return;
         }
         // A refused request is not sent again under the same id.
@@ -134,19 +138,35 @@ export default function ReportTrafficScreen() {
   );
 
   // Starting over keeps the point: a new report starts where you stand.
-  useDiscardGuard(!sent && typed && !report.isPending, draft.discard);
+  const guard = useDiscardGuard(
+    !sent && typed && !report.isPending,
+    draft.discard,
+  );
 
   if (sent) {
+    const queued = sent === "sent" ? false : sent;
     return (
       <SentView
-        queued={sent === "queued"}
-        title={sent === "queued" ? to("queuedToast") : t("traffic.sent")}
-        message={
-          sent === "queued" ? to("queuedToastBody") : t("traffic.sentBody")
-        }
+        queued={queued}
+        title={queued ? to("queuedToast") : t("traffic.sent")}
+        message={queued ? to("queuedToastBody") : t("traffic.sentBody")}
+        summary={{
+          kind: "traffic",
+          title: selected?.name ?? t("traffic.title"),
+          municipality: point?.municipalityName ?? undefined,
+          sign: selected
+            ? trafficSignKind(selected.name, selected.icon)
+            : undefined,
+          expiresAt: report.data?.expiresAt ?? null,
+        }}
       />
     );
   }
+
+  const missing = [
+    !category && t("missing.sign"),
+    !point && t("missing.location"),
+  ].filter((field): field is string => typeof field === "string");
 
   const send = () => {
     if (!category || !point) return;
@@ -168,9 +188,16 @@ export default function ReportTrafficScreen() {
       lead={t("traffic.body")}
       submit={t("traffic.submit")}
       sending={report.isPending}
-      enabled={Boolean(category && point)}
+      enabled={missing.length === 0}
+      // Where you stand fills in by itself: the line starts with the sign.
+      missing={typed ? missing : undefined}
       onSend={send}
-      draft={{ restored: draft.restored, onRestart: draft.discard }}
+      onPullToDismiss={guard.ask}
+      draft={{
+        restored: draft.restored,
+        value: draft.value,
+        onRestart: draft.discard,
+      }}
     >
       <SavedCopyNotice date={categories.data?.savedCopyAt} />
       {categories.isPending ? (
@@ -216,9 +243,9 @@ export default function ReportTrafficScreen() {
           <Text variant="callout" tone="danger" style={styles.flex}>
             {problem === "outside"
               ? t("traffic.outsideProvince")
-              : problem === "offline"
-                ? tc("offline")
-                : tc("errorTitle")}
+              : problem === "error"
+                ? tc("errorTitle")
+                : tc(problem)}
           </Text>
         </View>
       ) : null}

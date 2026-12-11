@@ -98,7 +98,7 @@ export function FeatureCard({
           </Text>
           <View style={styles.count}>
             <Icon
-              name="heartHandshake"
+              name="heart"
               size={14}
               color="onAccent"
               filled={item.supported}
@@ -107,14 +107,6 @@ export function FeatureCard({
               {format.number(item.supportCount)}
             </Text>
           </View>
-          {item.responseCount > 0 ? (
-            <View style={styles.count}>
-              <Icon name="landmark" size={14} color="onAccent" />
-              <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
-                {format.number(item.responseCount)}
-              </Text>
-            </View>
-          ) : null}
         </View>
       </View>
     </PressableScale>

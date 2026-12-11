@@ -2,9 +2,10 @@ import { ORPCError } from "@orpc/client";
 import { MAX_COMMENT_LENGTH } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
@@ -13,19 +14,21 @@ import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
-import { Field } from "@/ui/field";
-import { OptionRow } from "@/ui/list";
+import { Field, FieldLabel } from "@/ui/field";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
+import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
 const OFFICIAL_MAX = 2_000;
 const OFFICIAL_MIN = 10;
+/** "Respondida" first and chosen; "En revisión" last: an update without an answer. */
 const OFFICIAL_STATUSES = [
-  "in_review",
   "answered",
   "resolved",
   "rejected",
+  "in_review",
 ] as const;
 type OfficialStatus = (typeof OFFICIAL_STATUSES)[number];
 
@@ -35,8 +38,10 @@ type OfficialStatus = (typeof OFFICIAL_STATUSES)[number];
  * second-factor gate). A retry of the same text goes out under the same request
  * id, so a reply that arrived before its answer was lost is not posted twice.
  * Laid out like the system's compose sheets: close on the leading edge, "Enviar"
- * on the trailing one, the text below. Staff pick the status the reply leaves
- * the case in from a list of options above the text, so it is never missed.
+ * on the trailing one, the text below, taking all the room down to the
+ * keyboard so the line being typed stays in view. Staff pick the status the
+ * reply leaves the case in from one row of chips above the text. Opened with
+ * no case (a stale link), it shows its bar and closes at once.
  */
 export default function ReplyScreen() {
   const { id, slug, title, official } = useLocalSearchParams<{
@@ -51,6 +56,8 @@ export default function ReplyScreen() {
   const tn = useTranslations("consultations");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const edge = useScrollEdge();
+  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
   const queryClient = useQueryClient();
   const requireStepUp = useRequireStepUp();
   const [body, setBody] = useState("");
@@ -62,6 +69,16 @@ export default function ReplyScreen() {
   const trimmed = body.trim();
   const long = body.length > max;
   const ready = trimmed.length >= (isOfficial ? OFFICIAL_MIN : 1) && !long;
+  const missingCase = !slug || (isOfficial && !id);
+  const rest = insets.bottom + space.lg;
+  // The text takes the room down to the keyboard, never under it.
+  const aboveKeyboard = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(rest, Math.abs(keyboardHeight.get()) + space.md),
+  }));
+
+  useEffect(() => {
+    if (missingCase) router.back();
+  }, [missingCase]);
 
   const idFor = () => {
     const key = `${trimmed}|${isOfficial ? statusAfter : ""}`;
@@ -124,13 +141,14 @@ export default function ReplyScreen() {
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <SheetBar
         title={isOfficial ? t("officialReply") : t("replyTitle")}
+        scrolled={edge.scrolled}
         action={
           <PillButton
             icon="send"
             label={tc("send")}
             compact
             fill={false}
-            disabled={!ready}
+            disabled={!ready || missingCase}
             loading={send.isPending}
             haptic="light"
             onPress={submit}
@@ -138,61 +156,74 @@ export default function ReplyScreen() {
           />
         }
       />
-      <KeyboardAwareScrollView
-        bottomOffset={space.md}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + space.lg },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        {title ? (
-          <Text variant="callout" tone="secondary" numberOfLines={2}>
-            {`${t("replyContext")} ${title}`}
-          </Text>
-        ) : null}
-        {isOfficial ? (
-          <View style={styles.statuses} accessibilityRole="radiogroup">
-            <Text variant="bodyStrong">{t("statusAfter")}</Text>
-            {OFFICIAL_STATUSES.map((item) => (
-              <OptionRow
-                key={item}
-                icon={STATUS_STYLE[item].icon}
-                label={tn(`statusLabel.${item}`)}
-                selected={statusAfter === item}
-                onPress={() => setStatusAfter(item)}
-                testID={`reply-status-${item}`}
-              />
-            ))}
-          </View>
-        ) : null}
-        <Field
-          label={t("replyPlaceholder")}
-          value={body}
-          onChangeText={(text) => {
-            setBody(text);
-            setFailed(false);
-          }}
-          multiline
-          fill
-          // Staff see the statuses first; a neighbour starts typing.
-          autoFocus={!isOfficial}
-          editable={!send.isPending}
-          helper={
-            isOfficial && trimmed.length < OFFICIAL_MIN
-              ? t("officialMinimum", { count: OFFICIAL_MIN })
-              : t("charactersLeft", { count: Math.max(max - body.length, 0) })
-          }
-          error={long ? t("tooLong", { count: max }) : undefined}
-          testID="reply-body"
-        />
-        {failed ? (
-          <Text tone="danger" accessibilityLiveRegion="assertive">
-            {isOfficial ? t("officialReplyFailed") : t("sendFailed")}
-          </Text>
-        ) : null}
-      </KeyboardAwareScrollView>
+      {missingCase ? null : (
+        <Animated.View style={[styles.screen, aboveKeyboard]}>
+          <ScrollView
+            onScroll={edge.onScroll}
+            scrollEventThrottle={16}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            {title ? (
+              <Text variant="callout" tone="secondary" numberOfLines={2}>
+                {`${t("replyContext")} ${title}`}
+              </Text>
+            ) : null}
+            {isOfficial ? (
+              <View style={styles.statuses}>
+                <FieldLabel>{t("statusAfter")}</FieldLabel>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t("statusAfter")}
+                  style={styles.chipRow}
+                  contentContainerStyle={styles.chips}
+                >
+                  {OFFICIAL_STATUSES.map((item) => (
+                    <Chip
+                      key={item}
+                      icon={STATUS_STYLE[item].icon}
+                      label={tn(`statusLabel.${item}`)}
+                      selected={statusAfter === item}
+                      onPress={() => setStatusAfter(item)}
+                      testID={`reply-status-${item}`}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+            <Field
+              label={t("replyPlaceholder")}
+              value={body}
+              onChangeText={(text) => {
+                setBody(text);
+                setFailed(false);
+              }}
+              multiline
+              fill
+              autoFocus
+              editable={!send.isPending}
+              helper={
+                isOfficial && trimmed.length < OFFICIAL_MIN
+                  ? t("officialMinimum", { count: OFFICIAL_MIN })
+                  : t("charactersLeft", {
+                      count: Math.max(max - body.length, 0),
+                    })
+              }
+              error={long ? t("tooLong", { count: max }) : undefined}
+              testID="reply-body"
+            />
+            {failed ? (
+              <Text tone="danger" accessibilityLiveRegion="assertive">
+                {isOfficial ? t("officialReplyFailed") : t("sendFailed")}
+              </Text>
+            ) : null}
+          </ScrollView>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -208,4 +239,7 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   statuses: { gap: space.sm },
+  /** The chips run to the sheet's edges and scroll under them. */
+  chipRow: { marginHorizontal: -space.gutter },
+  chips: { gap: space.sm, paddingHorizontal: space.gutter },
 });

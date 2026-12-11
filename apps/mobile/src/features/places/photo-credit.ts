@@ -39,14 +39,19 @@ export function photoCreditOf(
   return null;
 }
 
-/** A credit as one short line: who took it and where it comes from. */
+/**
+ * A credit as one short line: "Foto: {author}, {license}", or the author
+ * alone for Google. The photo viewer keeps the full credit and its source.
+ */
 export function useCreditLine() {
-  const t = useTranslations("place.credit");
+  const t = useTranslations("place");
   return (credit: PhotoAttribution | null): string | null => {
     if (!credit) return null;
     const author = credit.author.trim();
     if (credit.source === "commons")
-      return t("commons", { author, license: credit.license });
-    return author ? t("google", { author }) : t("googleAnonymous");
+      return t("creditShort", { author, license: credit.license ?? "none" });
+    return author
+      ? t("creditShort", { author, license: "none" })
+      : t("credit.googleAnonymous");
   };
 }

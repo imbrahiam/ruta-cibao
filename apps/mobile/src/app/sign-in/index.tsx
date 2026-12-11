@@ -11,7 +11,12 @@ import {
 import type { SignInErrorKey } from "@/features/auth/errors";
 import { dropWantedAction } from "@/features/auth/session";
 import { ActionBar, PillButton } from "@/ui/button";
-import { Field, SegmentedField, type TextInputHandle } from "@/ui/field";
+import {
+  Field,
+  FieldLabel,
+  SegmentedField,
+  type TextInputHandle,
+} from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { Segmented } from "@/ui/segmented";
@@ -119,13 +124,14 @@ export default function SignInScreen() {
 
       {method === "phone" ? (
         <View style={styles.field}>
+          <FieldLabel>{t("phoneLabel")}</FieldLabel>
           <SegmentedField
             key="phone"
             testID="sign-in-phone"
             label={t("phoneLabel")}
             prefix="+1"
             pattern="(###) ###-####"
-            slot="0"
+            slot="_"
             value={digits}
             onChange={(next) => {
               setDigits(next);

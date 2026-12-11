@@ -1,4 +1,5 @@
 import type { ContentTarget } from "@ruta/contracts";
+import { router, Stack } from "expo-router";
 import { Children, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
@@ -15,6 +16,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { openPlaceOnMap } from "@/features/discover/open-on-map";
 import {
@@ -27,20 +29,27 @@ import { ContentMenu } from "@/features/safety/content-menu";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
 import { Row, RowGroup } from "@/ui/list";
 import { type Haptic, PressableScale } from "@/ui/pressable";
+import { ScrollEdge } from "@/ui/scroll-edge";
 import { SheetHeader } from "@/ui/sheet-header";
+import { NavButton } from "@/ui/surfaces";
 import { type BadgeTone, StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import {
   badgeColors,
+  CONTROL_CAP,
+  curve,
   ease,
   pinTone,
   radius,
   space,
   spring,
+  timing,
+  useLargeText,
   useTheme,
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { PlaceInfo, usePlaceSave } from "./place-data";
+import { HEADER_ROW } from "./place-media";
 
 type Place = NonNullable<PlaceInfo>;
 const TRUST = {
@@ -52,6 +61,64 @@ const TRUST = {
   NonNullable<Place["trust"]>["state"],
   { tone: BadgeTone; icon: IconName }
 >;
+
+const BAND_FADE = 16;
+
+/**
+ * What a detail page that runs its picture or map under the status bar adds
+ * once that has scrolled away: a solid page-coloured band under the clock and
+ * the back and menu buttons with a short fade below it, and the page's title
+ * in the iOS header. A page that cannot go back (the root of a modal stack)
+ * gets a close button where the back chevron would be.
+ */
+export function DetailChrome({
+  title,
+  scrolled,
+}: {
+  title: string;
+  scrolled: boolean;
+}) {
+  const t = useTranslations("common");
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  return (
+    <>
+      {Platform.OS === "ios" ? (
+        <Stack.Screen
+          options={{
+            title: scrolled ? title : "",
+            headerLeft: router.canGoBack()
+              ? undefined
+              : () => (
+                  <NavButton
+                    icon="close"
+                    label={t("close")}
+                    onPress={() => router.dismiss()}
+                  />
+                ),
+          }}
+        />
+      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.band,
+          {
+            height: insets.top + HEADER_ROW,
+            backgroundColor: colors.page,
+            opacity: scrolled ? 1 : 0,
+            transitionProperty: "opacity",
+            transitionDuration: reduced ? 0 : timing.fast,
+            transitionTimingFunction: curve.out,
+          },
+        ]}
+      >
+        <ScrollEdge visible height={BAND_FADE} />
+      </Animated.View>
+    </>
+  );
+}
 
 /**
  * The place's name, then one row of tags in one family: its kind (glyph in
@@ -73,6 +140,7 @@ export function PlaceHeader({
 }) {
   const t = useTranslations("place");
   const { scheme } = useTheme();
+  const tone = badgeColors(pinTone(category.color), scheme);
   const [size, setSize] = useState({ row: 0, category: 0, town: 0, trust: 0 });
   const showTrust = trust && (!onClose || trust.state === "established");
   const gaps = space.sm * ((category.name ? 1 : 0) + (showTrust ? 1 : 0));
@@ -110,7 +178,8 @@ export function PlaceHeader({
             <StatusTag
               label={category.name}
               icon={categoryIcon(category.icon)}
-              color={badgeColors(pinTone(category.color), scheme).ink}
+              color={tone.ink}
+              fill={tone.wash}
               style={styles.shrink}
             />
           </View>
@@ -124,7 +193,7 @@ export function PlaceHeader({
             }
             onLayout={measure("town")}
           >
-            <StatusTag label={municipality} icon="pin" />
+            <StatusTag label={municipality} icon="building" />
           </View>
         ) : null}
         {showTrust && trust ? (
@@ -141,8 +210,8 @@ export function PlaceHeader({
 }
 
 /**
- * One labelled action: its glyph over a short word, an equal share of the
- * row. `prominent` is the row's one main action, filled like the main pill.
+ * One labelled action: its glyph over a short word, as wide as the word and
+ * growing to fill the row. `prominent` is the row's one main action, filled like the main pill.
  */
 function ActionTile({
   icon,
@@ -228,7 +297,7 @@ function TileLabel({ color, children }: { color: string; children: string }) {
       variant="callout"
       weight="600"
       numberOfLines={1}
-      maxFontSizeMultiplier={1.3}
+      maxFontSizeMultiplier={CONTROL_CAP}
       style={{ color }}
     >
       {children}
@@ -242,12 +311,24 @@ function DirectionsTile({ destination }: { destination: Destination }) {
   const open = useDirections(destination);
   if (Platform.OS === "ios") {
     return (
-      <DirectionsMenu
-        destination={destination}
-        label={t("directions")}
-        look="tile"
-        testID="place-directions"
-      />
+      // The native menu has no width of its own: an unseen word gives the
+      // tile its content size, like the other tiles in the row.
+      <View style={[styles.slot, styles.tile]}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <TileLabel color="transparent">{t("directions")}</TileLabel>
+        </View>
+        <View style={StyleSheet.absoluteFill}>
+          <DirectionsMenu
+            destination={destination}
+            label={t("directions")}
+            look="tile"
+            testID="place-directions"
+          />
+        </View>
+      </View>
     );
   }
   return (
@@ -285,54 +366,32 @@ function MoreTile({
 }
 
 /**
- * The tiles share one row while every word still fits at 14 pt; on a narrow
- * screen or a larger text size they go two by two instead of shrinking.
+ * The tiles share one row, each as wide as its word and growing to fill it;
+ * at a large text size they go two by two.
  */
-function TileRow({
-  labels,
-  children,
-}: {
-  labels: string[];
-  children: ReactNode;
-}) {
+function TileRow({ children }: { children: ReactNode }) {
   const tiles = Children.toArray(children);
-  const [row, setRow] = useState(0);
-  const [word, setWord] = useState(0);
-  const share = (row - space.sm * (tiles.length - 1)) / tiles.length;
-  const split =
-    tiles.length > 2 && row > 0 && word > 0 && share < word + space.xs * 2;
+  const large = useLargeText();
+  const rows =
+    large && tiles.length > 2
+      ? [
+          { id: "top", tiles: tiles.slice(0, 2) },
+          { id: "bottom", tiles: tiles.slice(2) },
+        ]
+      : [{ id: "all", tiles }];
   return (
-    <View
-      style={styles.tileRows}
-      onLayout={(event) => setRow(event.nativeEvent.layout.width)}
-    >
-      {split ? (
-        <>
-          <View style={styles.tiles}>{tiles.slice(0, 2)}</View>
-          <View style={styles.tiles}>{tiles.slice(2)}</View>
-        </>
-      ) : (
-        <View style={styles.tiles}>{tiles}</View>
-      )}
-      <View
-        style={styles.measureOnly}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        onLayout={(event) => setWord(event.nativeEvent.layout.width)}
-      >
-        {labels.map((label) => (
-          <TileLabel key={label} color="transparent">
-            {label}
-          </TileLabel>
-        ))}
-      </View>
+    <View style={styles.tileRows}>
+      {rows.map((row) => (
+        <View key={row.id} style={styles.tiles}>
+          {row.tiles}
+        </View>
+      ))}
     </View>
   );
 }
 
 /**
- * The place's actions as one row of equal labelled tiles: Cómo llegar first
+ * The place's actions as one row of labelled tiles: Cómo llegar first
  * (filled) when `directions` is given, then Guardar, Compartir, and Más in the
  * map sheet or "En el mapa" on the place page, whose "more" lives in the
  * header.
@@ -358,15 +417,8 @@ export function PlaceActions({
   // Tiles sit on the sheet's white or on the page's grey field.
   const surface = onClose ? colors.paper3 : colors.card;
 
-  const labels = [
-    directions ? t("directions") : null,
-    t(saved.selected ? "savedLabel" : "save"),
-    share.label,
-    onClose ? (isMine ? null : t("more")) : t("onMap"),
-  ].filter((label) => label !== null);
-
   return (
-    <TileRow labels={labels}>
+    <TileRow>
       {directions ? <DirectionsTile destination={directions} /> : null}
       <ActionTile
         icon={saved.selected ? "bookmarkCheck" : "bookmark"}
@@ -417,9 +469,7 @@ export function RouteActions({
 }) {
   const t = useTranslations();
   return (
-    <TileRow
-      labels={[t("place.directions"), t("common.share"), t("place.onMap")]}
-    >
+    <TileRow>
       <DirectionsTile destination={{ point: start, name }} />
       <ActionTile icon="share" label={t("common.share")} onPress={onShare} />
       <ActionTile icon="map" label={t("place.onMap")} onPress={onMap} />
@@ -481,6 +531,7 @@ export function PlaceFacts({
 }
 
 const styles = StyleSheet.create({
+  band: { position: "absolute", top: 0, left: 0, right: 0 },
   titleBlock: { gap: space.sm },
   tags: {
     flexDirection: "row",
@@ -492,8 +543,8 @@ const styles = StyleSheet.create({
   // Still laid out, so its width is known when the row grows again.
   measureOnly: { position: "absolute", opacity: 0 },
   tileRows: { gap: space.sm },
-  tiles: { flexDirection: "row", gap: space.sm },
-  slot: { flex: 1 },
+  tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  slot: { flexGrow: 1, flexBasis: "auto" },
   tile: {
     minHeight: 60,
     borderRadius: radius.option,

@@ -16,14 +16,15 @@ import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import type { IconName } from "@/ui/icon";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, StateView } from "@/ui/states";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, space, useTheme } from "@/ui/theme";
+import { PIN_TONES, space, useLargeText, useTheme } from "@/ui/theme";
 import { CATEGORY_TILE, CategoryTile } from "./category-tile";
 import { type ShelfId, useDiscoverFeed } from "./data";
 import { DiscoverSkeleton } from "./discover-skeleton";
-import { PLACE_CARD, PlaceCard } from "./place-card";
-import { ROUTE_CARD, RouteCard } from "./route-card";
+import { PLACE_CARD, PlaceCard, PlaceRow } from "./place-card";
+import { ROUTE_CARD, RouteCard, RouteRow } from "./route-card";
 import { SectionTitle } from "./section-title";
 import { SHELF_GAP, ShelfRow } from "./shelf-row";
 
@@ -81,6 +82,8 @@ export function DiscoverScreen() {
   const [pulling, setPulling] = useState(false);
   const feed = useDiscoverFeed(town);
   const shelf = useShelfLayout();
+  const large = useLargeText();
+  const edge = useScrollEdge();
   // The feed fades in only when it replaces the skeleton.
   const waited = useRef(false);
   if (feed.loading) waited.current = true;
@@ -88,22 +91,26 @@ export function DiscoverScreen() {
   const header = (
     <BrandHeader
       title={t("title")}
+      scrolled={edge.scrolled}
       accessory={
-        <HeaderFilters>
-          <Chip
-            label={t("all")}
-            selected={town === null}
-            onPress={() => setTown(null)}
-          />
-          {feed.towns.map((item) => (
+        feed.towns.length > 0 ? (
+          <HeaderFilters>
             <Chip
-              key={item.id}
-              label={item.name}
-              selected={town === item.id}
-              onPress={() => setTown(item.id)}
+              label={t("all")}
+              selected={town === null}
+              onPress={() => setTown(null)}
             />
-          ))}
-        </HeaderFilters>
+            {feed.towns.map((item) => (
+              <Chip
+                key={item.id}
+                label={item.name}
+                icon="building"
+                selected={town === item.id}
+                onPress={() => setTown(item.id)}
+              />
+            ))}
+          </HeaderFilters>
+        ) : undefined
       }
     />
   );
@@ -124,6 +131,7 @@ export function DiscoverScreen() {
   } else if (feed.error) {
     body = (
       <ErrorStateView
+        layout="inline"
         offline={isNetworkError(feed.error)}
         onRetry={() => void feed.refresh()}
       />
@@ -137,6 +145,8 @@ export function DiscoverScreen() {
     const content = (
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -152,15 +162,28 @@ export function DiscoverScreen() {
         {feed.categories.length > 0 ? (
           <View style={styles.section}>
             <SectionTitle title={t("categories")} />
-            <ShelfRow itemWidth={CATEGORY_TILE.width} gap={8}>
-              {feed.categories.map((category) => (
-                <CategoryTile
-                  key={category.id}
-                  category={category}
-                  onPress={() => openCategory(category.id)}
-                />
-              ))}
-            </ShelfRow>
+            {large ? (
+              <View style={styles.list}>
+                {feed.categories.map((category) => (
+                  <CategoryTile
+                    key={category.id}
+                    layout="row"
+                    category={category}
+                    onPress={() => openCategory(category.id)}
+                  />
+                ))}
+              </View>
+            ) : (
+              <ShelfRow itemWidth={CATEGORY_TILE.width} gap={8}>
+                {feed.categories.map((category) => (
+                  <CategoryTile
+                    key={category.id}
+                    category={category}
+                    onPress={() => openCategory(category.id)}
+                  />
+                ))}
+              </ShelfRow>
+            )}
           </View>
         ) : null}
         {feed.routes.length > 0 ? (
@@ -170,17 +193,29 @@ export function DiscoverScreen() {
               icon="trail"
               tone={PIN_TONES.trail}
             />
-            <ShelfRow itemWidth={routes.width} scroll={routes.scroll}>
-              {feed.routes.map((route) => (
-                <RouteCard
-                  key={route.id}
-                  route={route}
-                  width={routes.width}
-                  height={routes.height}
-                  onPress={() => openRoute(route.id)}
-                />
-              ))}
-            </ShelfRow>
+            {large ? (
+              <View style={styles.list}>
+                {feed.routes.map((route) => (
+                  <RouteRow
+                    key={route.id}
+                    route={route}
+                    onPress={() => openRoute(route.id)}
+                  />
+                ))}
+              </View>
+            ) : (
+              <ShelfRow itemWidth={routes.width} scroll={routes.scroll}>
+                {feed.routes.map((route) => (
+                  <RouteCard
+                    key={route.id}
+                    route={route}
+                    width={routes.width}
+                    height={routes.height}
+                    onPress={() => openRoute(route.id)}
+                  />
+                ))}
+              </ShelfRow>
+            )}
           </View>
         ) : null}
         {feed.shelves.map((item) => {
@@ -192,17 +227,29 @@ export function DiscoverScreen() {
                 icon={SHELF_LOOK[item.id].icon}
                 tone={SHELF_LOOK[item.id].tone}
               />
-              <ShelfRow itemWidth={cards.width} scroll={cards.scroll}>
-                {item.places.map((place) => (
-                  <PlaceCard
-                    key={place.id}
-                    place={place}
-                    width={cards.width}
-                    height={cards.height}
-                    onPress={() => openPlace(place.slug)}
-                  />
-                ))}
-              </ShelfRow>
+              {large ? (
+                <View style={styles.list}>
+                  {item.places.map((place) => (
+                    <PlaceRow
+                      key={place.id}
+                      place={place}
+                      onPress={() => openPlace(place.slug)}
+                    />
+                  ))}
+                </View>
+              ) : (
+                <ShelfRow itemWidth={cards.width} scroll={cards.scroll}>
+                  {item.places.map((place) => (
+                    <PlaceCard
+                      key={place.id}
+                      place={place}
+                      width={cards.width}
+                      height={cards.height}
+                      onPress={() => openPlace(place.slug)}
+                    />
+                  ))}
+                </ShelfRow>
+              )}
             </View>
           );
         })}
@@ -229,4 +276,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingTop: 12, paddingBottom: 32, gap: 32 },
   section: { gap: 14 },
+  list: { paddingHorizontal: space.gutter },
 });

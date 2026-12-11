@@ -15,6 +15,11 @@ type ReviewDetails = {
   title: string;
   snippet?: string | null;
   photos?: string[];
+  /** Who asked: the name and photo the row leads with. */
+  requester?: string | null;
+  requesterImage?: string | null;
+  /** The category's colour, for the tile of a request without a face. */
+  tone?: string;
 } & (
   | { queue: Exclude<Queue, "consultations" | "traffic"> }
   | {
@@ -134,33 +139,44 @@ export function reviewItems(data: QueueOutput): ReviewItem[] {
       queue: "places",
       title: item.name,
       snippet: item.description ?? item.address,
+      requester: item.submittedBy,
+      tone: item.categoryColor,
     })),
     ...cards(data.reports, (item) => ({
       queue: "reports",
       title: item.placeName,
       snippet: item.details,
+      requester: item.reportedBy,
+      requesterImage: item.reportedByImage,
     })),
     ...cards(data.photos, (item) => ({
       queue: "photos",
       title: item.placeName,
       photos: [item.url],
+      requester: item.uploadedBy,
     })),
     ...cards(data.claims, (item) => ({
       queue: "claims",
       title: item.placeName,
       snippet: item.evidence,
       photos: item.placeImage ? [item.placeImage] : [],
+      requester: item.claimedBy,
+      requesterImage: item.claimedByImage,
     })),
     ...cards(data.traffic, (item) => ({
       queue: "traffic",
       title: item.categoryName,
       snippet: item.description,
       publication: item.descriptionModerationStatus,
+      requester: item.reportedBy,
+      requesterImage: item.reportedByImage,
+      tone: item.categoryColor,
     })),
     ...cards(data.contentReports, (item) => ({
       queue: "contentReports",
       title: item.subjectTitle ?? item.subject.ref,
       snippet: item.details,
+      requester: item.reportedBy,
     })),
     ...cards(data.consultations, (item) => ({
       queue: "consultations",
@@ -170,8 +186,19 @@ export function reviewItems(data: QueueOutput): ReviewItem[] {
       slug: item.slug,
       publication: item.publicationStatus,
       awaitingAnswer: item.status === "open" || item.status === "in_review",
+      requester: item.openedBy,
+      tone: item.categoryColor,
     })),
   ];
+}
+
+/** The first `max` letters of a request's text, cut on a word, for a one-line meta. */
+export function preview(text: string | null | undefined, max = 60): string {
+  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 export function reviewStatus(item: ReviewItem) {

@@ -1,8 +1,10 @@
+import * as Network from "expo-network";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useOutbox } from "@/features/offline/outbox";
+import { transportProblem } from "@/features/offline/transport";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ActivityRow, GroupHeader } from "@/ui/list";
@@ -21,6 +23,7 @@ export function QueuedContributions() {
   const tc = useTranslations("common");
   const { colors } = useTheme();
   const outbox = useOutbox();
+  const noSignal = Network.useNetworkState().isInternetReachable === false;
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const act = async (id: string, action: "retry" | "remove") => {
@@ -28,12 +31,23 @@ export function QueuedContributions() {
     try {
       if (action === "retry") await outbox.retry(id);
       else await outbox.remove(id);
-    } catch {
-      toast.show({
-        title: tc("errorTitle"),
-        body: tc("errorBody"),
-        tone: "error",
-      });
+    } catch (error) {
+      const problem = await transportProblem(error);
+      toast.show(
+        problem === "offline"
+          ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
+          : problem === "serverDown"
+            ? {
+                title: tc("serverDown"),
+                body: tc("serverDownBody"),
+                tone: "error",
+              }
+            : {
+                title: tc("errorTitle"),
+                body: tc("errorBody"),
+                tone: "error",
+              },
+      );
     } finally {
       setBusy(null);
     }
@@ -58,7 +72,9 @@ export function QueuedContributions() {
               : undefined;
         const status = item.blocked
           ? t("outboxStatusBlocked")
-          : t("outboxStatusWaiting");
+          : noSignal
+            ? t("outboxStatusWaitingSignal")
+            : t("outboxStatusWaiting");
         return (
           <Animated.View
             key={item.requestId}
@@ -93,7 +109,7 @@ export function QueuedContributions() {
                 <StatusTag
                   label={status}
                   tone={item.blocked ? "danger" : "warning"}
-                  icon={item.blocked ? "alertCircle" : "cloudOff"}
+                  icon={item.blocked ? "alertCircle" : "clock"}
                 />
               }
             />

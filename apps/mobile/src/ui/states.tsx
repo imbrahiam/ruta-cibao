@@ -134,6 +134,8 @@ type ErrorStateProps = {
   layout?: "fill" | "banner" | "inline";
   /** A way forward other than retrying. */
   action?: StateAction;
+  /** Names what failed, replacing the generic title. */
+  title?: string;
 };
 
 /**
@@ -148,6 +150,7 @@ export function ErrorStateView({
   onRetry,
   layout = "fill",
   action,
+  title: titleOverride,
 }: ErrorStateProps) {
   const t = useTranslations("common");
   const network = Network.useNetworkState();
@@ -192,7 +195,7 @@ export function ErrorStateView({
     <StateView
       icon={state.icon}
       tone={state.tone}
-      title={state.title}
+      title={titleOverride ?? state.title}
       body={state.body}
       action={next}
     />
@@ -271,7 +274,7 @@ function StateBanner({
         <Icon name={icon} size={20} color={tile.ink} weight="semibold" />
       </View>
       <View style={styles.bannerCopy}>
-        <Text variant="bodyStrong" numberOfLines={1}>
+        <Text variant="bodyStrong" numberOfLines={2}>
           {title}
         </Text>
         {body ? (

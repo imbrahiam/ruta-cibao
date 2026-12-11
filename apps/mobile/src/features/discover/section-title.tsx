@@ -21,7 +21,7 @@ export function SectionTitle({
       <Text
         variant="title"
         accessibilityRole="header"
-        numberOfLines={1}
+        numberOfLines={2}
         style={styles.title}
       >
         {title}

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
-import { useFocusEffect, useIsFocused } from "expo-router";
+import { useFocusEffect, useIsFocused, useRoute } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -49,7 +50,12 @@ import {
 } from "./data";
 import { useMapFocus } from "./focus";
 import { MapSearchBar, SEARCH_ROW_HEIGHT } from "./map-search-bar";
-import { MapSheet, type SheetItem, sheetItemKey } from "./map-sheet";
+import {
+  HOME_INSET,
+  MapSheet,
+  type SheetItem,
+  sheetItemKey,
+} from "./map-sheet";
 import { OfflineOffer } from "./offline-offer";
 import {
   type MapSelection,
@@ -78,6 +84,8 @@ const FILTER_MAX_ZOOM = 15;
 const LOCATE_ZOOM = 15;
 /** The first grant's payoff waits for the welcome to finish fading. */
 const GRANT_DELAY = 250;
+/** The first reveal waits this long at most for the tab bar to step aside. */
+const BAR_WAIT = 400;
 
 type LinkedTarget =
   | { kind: "place"; place: PlaceFeature }
@@ -105,6 +113,11 @@ export function MapScreen() {
   const { top, bottom, left, right } = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const focused = useIsFocused();
+  // Mapa is the selected tab, even while a page pushed from the sheet covers it.
+  const routeKey = useRoute().key;
+  const mapSelected = useNavigationState(
+    (state) => state.routes[state.index]?.key === routeKey,
+  );
   const toast = useToast();
   const client = useQueryClient();
   const hidden = useHiddenTargets();
@@ -220,17 +233,33 @@ export function MapScreen() {
     [searchBottom, tabBarInset],
   );
   useToastTopInset(searchBottom);
+  // Where the filter chips end: a filter's results land below them.
+  const chips = useRef({ top: 0, row: 0 });
 
-  // The tab bar steps aside while the sheet holds something.
-  const sheetOpen = focused && selection !== null;
+  // The tab bar steps aside from a selection until the sheet has slid away,
+  // and only while Mapa is the selected tab.
+  const [sheetUp, setSheetUp] = useState(false);
+  const up = useRef(false);
+  /** Until when the first reveal waits for the bar (0: it does not). */
+  const barWaitUntil = useRef(0);
+  /** A person's close takes the camera back once the sheet is gone. */
+  const returnOnClose = useRef(false);
+  /** The item the sheet may rise for: set once the camera has started moving. */
+  const [presented, setPresented] = useState<string | null>(null);
   useEffect(() => {
-    setMapSheetOpen(sheetOpen);
-  }, [sheetOpen]);
+    setMapSheetOpen(mapSelected && sheetUp);
+  }, [mapSelected, sheetUp]);
   useEffect(() => () => setMapSheetOpen(false), []);
 
   const show = useCallback((next: MapSelection) => {
-    // The camera returns here when the sheet closes.
-    if (!current.current) map.current?.rememberCamera();
+    if (!up.current) {
+      // A selection from none: the camera returns here when the sheet closes.
+      up.current = true;
+      setSheetUp(true);
+      map.current?.rememberCamera();
+      barWaitUntil.current = Date.now() + BAR_WAIT;
+    }
+    returnOnClose.current = false;
     current.current = next;
     setSelection(next);
   }, []);
@@ -240,6 +269,15 @@ export function MapScreen() {
     current.current = null;
     setSelection(null);
     setLinked(null);
+    setPresented(null);
+  }, []);
+
+  const sheetClosed = useCallback(() => {
+    if (current.current || !up.current) return;
+    up.current = false;
+    setSheetUp(false);
+    if (returnOnClose.current) map.current?.returnToRememberedCamera();
+    returnOnClose.current = false;
   }, []);
 
   const select = useCallback(
@@ -253,8 +291,8 @@ export function MapScreen() {
           void haptic("selection");
         show(next);
       } else if (current.current) {
+        returnOnClose.current = true;
         clearSelection();
-        map.current?.returnToRememberedCamera();
       }
     },
     [show, clearSelection],
@@ -271,29 +309,55 @@ export function MapScreen() {
   const [peek, setPeek] = useState<{ key: string; height: number } | null>(
     null,
   );
+  const onPeek = useCallback(
+    (key: string, height: number) =>
+      setPeek((now) =>
+        now?.key === key && now.height === height ? now : { key, height },
+      ),
+    [],
+  );
   const revealed = useRef<string | null>(null);
+  const shownKey = useRef<string | null>(null);
+  shownKey.current = sheetKey;
+  const [barWaited, setBarWaited] = useState(0);
   // Android's tab bar leaves as the sheet opens and the screen grows by its
   // height: the band moves, so the pin is revealed again in the new frame.
   const revealKey =
     sheetKey && Platform.OS === "android" ? `${sheetKey}@${height}` : sheetKey;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `barWaited` re-runs the wait once it is over
   useEffect(() => {
     if (!revealKey) revealed.current = null;
     if (
       !focused ||
+      !sheetKey ||
       !sheetItem ||
       !peek ||
       peek.key !== sheetKey ||
       revealed.current === revealKey
     )
       return;
+    // On iOS the first reveal waits for the tab bar to step aside, which
+    // changes the map's safe area, so the camera aims at the final frame.
+    const wait = barWaitUntil.current - Date.now();
+    if (Platform.OS === "ios" && wait > 0 && bottom > HOME_INSET + 1) {
+      const timer = setTimeout(() => setBarWaited((n) => n + 1), wait);
+      return () => clearTimeout(timer);
+    }
+    barWaitUntil.current = 0;
     revealed.current = revealKey;
+    const key = sheetKey;
     const cover = peek.height;
-    if (sheetItem.kind === "place")
-      map.current?.reveal([placePoint(sheetItem.place)], { cover });
-    else if (sheetItem.kind === "route")
-      map.current?.reveal(sheetItem.route.path, { cover, maxZoom: 16 });
-    else map.current?.reveal([sheetItem.report], { cover });
-  }, [focused, sheetItem, sheetKey, revealKey, peek]);
+    const move =
+      sheetItem.kind === "place"
+        ? map.current?.reveal([placePoint(sheetItem.place)], { cover })
+        : sheetItem.kind === "route"
+          ? map.current?.reveal(sheetItem.route.path, { cover, maxZoom: 16 })
+          : map.current?.reveal([sheetItem.report], { cover });
+    // The sheet rises once the camera is on its way: map, pin, then sheet.
+    void Promise.resolve(move).then(() => {
+      if (shownKey.current === key) setPresented(key);
+    });
+  }, [focused, sheetItem, sheetKey, revealKey, peek, bottom, barWaited]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -316,6 +380,7 @@ export function MapScreen() {
     if (viewport && points.some((point) => inViewport(point, viewport))) return;
     map.current?.reveal(points, {
       cover: chrome.bottom,
+      top: chips.current.top + chips.current.row + space.md,
       maxZoom: FILTER_MAX_ZOOM,
     });
   }, [
@@ -350,6 +415,7 @@ export function MapScreen() {
         if (isCurrent())
           map.current?.reveal(routeStarts(items), {
             cover: chrome.bottom,
+            top: chips.current.top + chips.current.row + space.md,
             maxZoom: FILTER_MAX_ZOOM,
           });
         return;
@@ -549,27 +615,15 @@ export function MapScreen() {
       });
   };
 
-  // The search row gives way as the sheet opens over it; the locate control
-  // rides the sheet's edge and fades before it would reach the search row.
+  // The locate control rides the sheet's edge (or the offer card's) and fades
+  // before it would reach the search row; the sheet itself never does.
   const animatedIndex = useSharedValue(-1);
   const animatedPosition = useSharedValue(0);
-  const restingEdge = height - chrome.bottom;
-  const [searchCovered, setSearchCovered] = useState(false);
+  const [offerHeight, setOfferHeight] = useState(0);
+  const offerBottom = chrome.bottom + CONTROL_GAP;
+  const restingEdge =
+    height - chrome.bottom - (offerHeight ? offerHeight + CONTROL_GAP : 0);
   const [locateHidden, setLocateHidden] = useState(true);
-  const searchStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      animatedIndex.value,
-      [0.6, 0.95],
-      [1, 0],
-      Extrapolation.CLAMP,
-    ),
-  }));
-  useAnimatedReaction(
-    () => animatedIndex.value > 0.6,
-    (covered, before) => {
-      if (covered !== before) scheduleOnRN(setSearchCovered, covered);
-    },
-  );
   const controlTop = useDerivedValue(
     () =>
       Math.min(animatedPosition.value, restingEdge) -
@@ -624,12 +678,8 @@ export function MapScreen() {
           setFollowing(false);
         }}
       />
-      <Animated.View
-        pointerEvents={searchCovered ? "none" : "box-none"}
-        accessibilityElementsHidden={searchCovered}
-        importantForAccessibility={
-          searchCovered ? "no-hide-descendants" : "auto"
-        }
+      <View
+        pointerEvents="box-none"
         style={[
           styles.overlay,
           {
@@ -637,7 +687,6 @@ export function MapScreen() {
             paddingLeft: left,
             paddingRight: right,
           },
-          searchStyle,
         ]}
       >
         <MapSearchBar />
@@ -646,12 +695,16 @@ export function MapScreen() {
           <View style={styles.banner}>
             <ErrorStateView
               error={places.error}
+              title={t("map.placesFailedTitle")}
               layout="banner"
               onRetry={() => void places.refetch()}
             />
           </View>
         ) : null}
         <Animated.View
+          onLayout={(event) => {
+            chips.current.top = event.nativeEvent.layout.y;
+          }}
           pointerEvents={selection ? "none" : "box-none"}
           accessibilityElementsHidden={selection !== null}
           importantForAccessibility={selection ? "no-hide-descendants" : "auto"}
@@ -666,6 +719,10 @@ export function MapScreen() {
         >
           <ScrollView
             ref={chipRow}
+            onLayout={(event) => {
+              const { y, height } = event.nativeEvent.layout;
+              chips.current.row = y + height;
+            }}
             horizontal
             keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
@@ -739,13 +796,18 @@ export function MapScreen() {
             date={places.data?.savedCopyAt}
             style={[styles.savedCopy, { backgroundColor: colors.card }]}
           />
-          <OfflineOffer
-            visible={
-              focused && Boolean(places.data) && !places.data?.savedCopyAt
-            }
-          />
         </Animated.View>
-      </Animated.View>
+      </View>
+      <OfflineOffer
+        visible={
+          focused &&
+          selection === null &&
+          Boolean(places.data) &&
+          !places.data?.savedCopyAt
+        }
+        bottom={offerBottom}
+        onHeight={setOfferHeight}
+      />
       <Animated.View
         pointerEvents={locateHidden ? "none" : "box-none"}
         style={[styles.locate, { right: right + space.gutter }, locateStyle]}
@@ -762,11 +824,14 @@ export function MapScreen() {
       </Animated.View>
       <MapSheet
         item={sheetItem}
+        presented={presented}
+        searchBottom={searchBottom}
         municipality={(id) => names.get(id) ?? ""}
         animatedIndex={animatedIndex}
         animatedPosition={animatedPosition}
-        onPeek={(key, height) => setPeek({ key, height })}
+        onPeek={onPeek}
         onDismiss={dismiss}
+        onClosed={sheetClosed}
         onPlace={(id) => select({ kind: "place", id })}
         onTrafficConfirmed={(update) => {
           const open = current.current;

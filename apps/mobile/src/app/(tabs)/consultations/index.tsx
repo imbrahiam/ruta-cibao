@@ -28,10 +28,11 @@ import {
 import { useSupport } from "@/features/consultations/support";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import { GroupHeader, RowGroup } from "@/ui/list";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 
 const FEATURED_MAX = 6;
 
@@ -56,15 +57,18 @@ export default function ConsultationsScreen() {
   const selected = canFilter ? status : null;
   const feed = useConsultationFeed(selected);
   const { toggle } = useSupport();
+  const { scrolled, onScroll } = useScrollEdge();
+  const largeText = useLargeText();
 
   const featured = useMemo(
     () =>
-      selected === null
+      // At large text sizes a carousel of fixed cards does not fit: plain rows.
+      selected === null && !largeText
         ? feed.items
             .filter((item) => (item.photos?.length ?? 0) > 0)
             .slice(0, FEATURED_MAX)
         : [],
-    [feed.items, selected],
+    [feed.items, selected, largeText],
   );
   const groups = useMemo(() => {
     const featuredIds = new Set(featured.map((item) => item.id));
@@ -89,6 +93,7 @@ export default function ConsultationsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <BrandHeader
+        scrolled={scrolled}
         title={t("title")}
         trailing={
           <IconButton
@@ -123,6 +128,8 @@ export default function ConsultationsScreen() {
         // still pulled to refresh.
         <ScrollView
           contentContainerStyle={[styles.state, gutters]}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           refreshControl={
             feed.isPending ? undefined : (
               <RefreshControl
@@ -143,6 +150,7 @@ export default function ConsultationsScreen() {
               {feed.isError ? (
                 <ErrorStateView
                   error={feed.error}
+                  layout="inline"
                   onRetry={() => void feed.refetch()}
                 />
               ) : (
@@ -164,6 +172,8 @@ export default function ConsultationsScreen() {
         <Reveal style={styles.fill}>
           <FlashList
             data={groups}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
             keyExtractor={(group) => group.status}
             ListHeaderComponent={
               featured.length ? (

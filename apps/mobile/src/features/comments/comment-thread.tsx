@@ -152,6 +152,7 @@ export function CommentThread({
         <ErrorStateView
           error={comments.error}
           offline={isNetworkError(comments.error)}
+          layout="inline"
           onRetry={() => void refetch()}
         />
       ) : items.length === 0 ? (

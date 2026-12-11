@@ -2,20 +2,22 @@ import { parseAppTarget } from "@ruta/shared/app-target";
 import { renderNotification } from "@ruta/shared/open-keys";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import Animated, {
-  FadeOut,
-  LinearTransition,
-  useReducedMotion,
-} from "react-native-reanimated";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
 import { API_ORIGIN } from "@/lib/config";
 import { openTarget } from "@/lib/targets";
 import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
 import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
-import { categoryIcon } from "@/ui/icon";
-import { ActivityRow, GroupHeader } from "@/ui/list";
+import { categoryIcon, Icon, type IconName } from "@/ui/icon";
+import { GroupHeader } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import {
   ErrorStateView,
@@ -24,17 +26,24 @@ import {
   SkeletonLine,
   StateView,
 } from "@/ui/states";
-import { StatusTag } from "@/ui/tags";
+import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { curve, radius, space, timing, useTheme, withAlpha } from "@/ui/theme";
+import { space, timing, useTheme } from "@/ui/theme";
 import { useMarkRead, useNotices } from "./notices";
-import { KIND_TONE, noticeKind } from "./status";
+import {
+  KIND_TONE,
+  type NoticeOutcome,
+  noticeKind,
+  noticeOutcome,
+} from "./status";
 
-const LEAD = 48;
-const PREVIEW = 48;
+const LEAD = 44;
+const PREVIEW = 44;
+const BADGE = 20;
 const ANSWERED = "notifications.consultationAnswered";
+const MARK_READ = "markRead";
 
-/** A notice moving from "Nuevos" to "Anteriores" slides; a group that empties fades. */
+/** A group moving or emptying: the cards slide and fade as notices become read. */
 const MOVE = LinearTransition.duration(timing.base);
 const LEAVE = FadeOut.duration(timing.fast);
 
@@ -42,19 +51,27 @@ type Notice = NonNullable<
   ReturnType<typeof useNotices>["data"]
 >["items"][number];
 
+const OUTCOME: Record<
+  NoticeOutcome,
+  { icon: IconName; ink: "successInk" | "dangerInk" | "accentInk" }
+> = {
+  approved: { icon: "checkCircle", ink: "successInk" },
+  rejected: { icon: "closeCircle", ink: "dangerInk" },
+  answered: { icon: "landmark", ink: "accentInk" },
+};
+
 /**
- * The inbox: who wrote, what it is about and when. An unread notice is bolder
- * and sits on a soft fill, and says so with a word and an envelope, never by
- * colour alone. Read, its fill fades out over 220 ms as it moves down to
- * "Anteriores". At most 50 notices, so it is a plain scroll view and rows
- * can animate.
+ * The inbox: who wrote, what it is about and when, in one card per group.
+ * What the notice is about leads (an avatar, a sign or a category) with how it
+ * ended on its corner; an unread notice has a bolder title, and says so in its
+ * accessibility label, never by colour alone. At most 50 notices, so it is a
+ * plain scroll view and cards can animate.
  */
 export function InboxList() {
   const t = useTranslations("contributions");
   const tn = useTranslations("notifications");
   const root = useTranslations();
   const { colors } = useTheme();
-  const reduced = useReducedMotion();
   const ago = useAgo();
   const list = useNotices();
   const markRead = useMarkRead();
@@ -86,101 +103,128 @@ export function InboxList() {
       ? new URL(item.previewImage, `${API_ORIGIN}/`).href
       : null;
     const kind = noticeKind(item.messageKey);
+    const outcome = noticeOutcome(item.messageKey);
+    const when = ago(item.createdAt);
     return (
-      <Animated.View
-        style={[
-          styles.tint,
-          {
-            backgroundColor: unread
-              ? colors.brandSoft
-              : withAlpha(colors.brandSoft, 0),
-            transitionProperty: "backgroundColor",
-            transitionDuration: reduced ? timing.fast : timing.base,
-            transitionTimingFunction: curve.out,
-          },
+      <Pressable
+        onPress={() => open(item)}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={[
+          unread ? tn("unread") : null,
+          heading,
+          reply ? title : null,
+          when,
+        ]
+          .filter(Boolean)
+          .join(". ")}
+        accessibilityActions={
+          unread ? [{ name: MARK_READ, label: tn("markRead") }] : undefined
+        }
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === MARK_READ) {
+            markRead.mutate({ id: item.id });
+          }
+        }}
+        style={({ pressed }) => [
+          styles.row,
+          pressed && { backgroundColor: colors.paper3 },
         ]}
       >
-        <ActivityRow
-          title={heading}
-          meta={reply ? title : undefined}
-          onPress={() => open(item)}
-          accessibilityLabel={[
-            unread ? tn("unread") : null,
-            heading,
-            reply ? title : null,
-            ago(item.createdAt),
-          ]
-            .filter(Boolean)
-            .join(". ")}
-          leading={
-            item.actorName ? (
-              <PersonAvatar
-                name={item.actorName}
-                image={item.actorImage}
-                size={LEAD}
+        <View style={styles.lead}>
+          {item.actorName ? (
+            <PersonAvatar
+              name={item.actorName}
+              image={item.actorImage}
+              size={LEAD}
+            />
+          ) : item.categoryIcon ? (
+            <CategoryBadge
+              icon={item.categoryIcon}
+              color={item.categoryColor}
+              size={LEAD}
+            />
+          ) : (
+            <GlyphDisc
+              icon={item.messageKey === ANSWERED ? "chat" : "bell"}
+              size={LEAD}
+              tint={item.messageKey === ANSWERED ? "brand" : "neutral"}
+              tone={kind ? KIND_TONE[kind] : null}
+            />
+          )}
+          {outcome ? (
+            <View
+              style={[styles.badge, { backgroundColor: colors.card }]}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Icon
+                name={OUTCOME[outcome].icon}
+                size={BADGE}
+                color={OUTCOME[outcome].ink}
+                weight="semibold"
               />
-            ) : item.messageKey === ANSWERED ? (
-              <GlyphDisc icon="landmark" size={LEAD} tint="brand" />
-            ) : item.categoryIcon ? (
-              <CategoryBadge
-                icon={item.categoryIcon}
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.text}>
+          <Text
+            weight={unread ? "600" : "400"}
+            tone={unread ? "primary" : "secondary"}
+            numberOfLines={2}
+          >
+            {heading}
+          </Text>
+          {reply ? (
+            <Text variant="callout" tone="secondary" numberOfLines={1}>
+              {title}
+            </Text>
+          ) : null}
+          <Text variant="callout" tone="tertiary">
+            {when}
+          </Text>
+        </View>
+        {preview ? (
+          <CoverPhoto
+            source={preview}
+            style={styles.preview}
+            fallback={
+              <PhotoFallback
+                icon={
+                  item.categoryIcon ? categoryIcon(item.categoryIcon) : "image"
+                }
                 color={item.categoryColor}
-                size={LEAD}
+                glyph={22}
               />
-            ) : (
-              <GlyphDisc
-                icon="bell"
-                size={LEAD}
-                tone={kind ? KIND_TONE[kind] : null}
-              />
-            )
-          }
-          trailing={
-            <>
-              {preview ? (
-                <CoverPhoto
-                  source={preview}
-                  style={styles.preview}
-                  fallback={
-                    <PhotoFallback
-                      icon={
-                        item.categoryIcon
-                          ? categoryIcon(item.categoryIcon)
-                          : "image"
-                      }
-                      color={item.categoryColor}
-                      glyph={22}
-                    />
-                  }
-                />
-              ) : null}
-              {unread ? (
-                <StatusTag label={tn("unread")} tone="accent" icon="mail" />
-              ) : null}
-              <Text variant="callout" tone="tertiary">
-                {ago(item.createdAt)}
-              </Text>
-            </>
-          }
-        />
-      </Animated.View>
+            }
+          />
+        ) : null}
+      </Pressable>
     );
   };
 
   let body: ReactNode;
   if (list.isPending) {
-    body = [0, 1, 2, 3].map((index) => (
-      <View key={index} style={styles.skeleton}>
-        <Skeleton width={LEAD} height={LEAD} rounded={LEAD / 2} />
-        <View style={styles.flex}>
-          <SkeletonLine width="85%" />
-          <SkeletonLine width="30%" lineHeight={20} />
-        </View>
-      </View>
-    ));
+    body = (
+      <Card padded={false}>
+        {[0, 1, 2, 3].map((index) => (
+          <View key={index} style={styles.row}>
+            <Skeleton width={LEAD} height={LEAD} rounded={LEAD / 2} />
+            <View style={styles.text}>
+              <SkeletonLine width="85%" />
+              <SkeletonLine width="30%" lineHeight={20} />
+            </View>
+          </View>
+        ))}
+      </Card>
+    );
   } else if (list.isError) {
     body = (
-      <ErrorStateView error={list.error} onRetry={() => void list.refetch()} />
+      <ErrorStateView
+        layout="inline"
+        error={list.error}
+        onRetry={() => void list.refetch()}
+      />
     );
   } else if (list.data.items.length === 0) {
     body = (
@@ -201,19 +245,16 @@ export function InboxList() {
     for (const [key, title, group] of groups) {
       if (group.length === 0) continue;
       children.push(
-        <Animated.View key={`group-${key}`} layout={MOVE} exiting={LEAVE}>
+        <Animated.View key={key} layout={MOVE} exiting={LEAVE}>
           <GroupHeader title={title} first={first} />
+          <Card padded={false} style={styles.group}>
+            {group.map((item) => (
+              <View key={item.id}>{row(item)}</View>
+            ))}
+          </Card>
         </Animated.View>,
       );
       first = false;
-      // One parent for every row, so a notice keeps its key as it moves.
-      for (const item of group) {
-        children.push(
-          <Animated.View key={item.id} layout={MOVE} exiting={LEAVE}>
-            {row(item)}
-          </Animated.View>,
-        );
-      }
     }
     body = <Reveal>{children}</Reveal>;
   }
@@ -242,24 +283,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.gutter,
     paddingBottom: space.xxl + space.xl,
   },
-  /** The unread fill reaches past the gutter, as `ActivityRow highlighted`. */
-  tint: {
-    marginHorizontal: -(space.sm + 4),
-    paddingHorizontal: space.sm + 4,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-  },
-  skeleton: {
+  group: { overflow: "hidden" },
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: space.md,
+    paddingHorizontal: space.md,
     paddingVertical: space.md,
   },
-  flex: { flex: 1, gap: 2 },
+  lead: { width: LEAD, height: LEAD },
+  /** On the subject's corner, ringed in the card's colour. */
+  badge: {
+    position: "absolute",
+    right: -6,
+    bottom: -6,
+    width: BADGE + 4,
+    height: BADGE + 4,
+    borderRadius: (BADGE + 4) / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  text: { flex: 1, gap: 2 },
   preview: {
     width: PREVIEW,
     height: PREVIEW,
-    borderRadius: 12,
+    borderRadius: 10,
     borderCurve: "continuous",
   },
 });

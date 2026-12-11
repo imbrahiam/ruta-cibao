@@ -3,6 +3,7 @@ import {
   type Clusterable,
   clusterIndex,
   clustersIn,
+  splitZoom,
   stackMembers,
 } from "./clusters";
 
@@ -84,5 +85,52 @@ describe("clustersIn", () => {
     expect(
       items.map((item) => item.kind === "place" && item.place.id).sort(),
     ).toEqual(["a", "b"]);
+  });
+});
+
+describe("splitZoom", () => {
+  // Five places a few metres apart in Sabaneta's park, one across town.
+  const park = [
+    place("a", true, -71.3416, 19.4747),
+    place("b", false, -71.3417, 19.4748),
+    place("c", true, -71.3415, 19.4746),
+    place("d", false, -71.3418, 19.4745),
+    place("e", true, -71.3414, 19.4749),
+  ];
+  const across = place("far", true, -71.31, 19.49);
+  const index = clusterIndex([...park, across]);
+  const person = { lng: -71.3416, lat: 19.4747 };
+
+  test("comes in until no stack covers the dot", () => {
+    const zoom = splitZoom(index, person, 13);
+    expect(zoom).toBeGreaterThan(13);
+    expect(zoom).toBeLessThanOrEqual(17);
+    const stacks = clustersIn(
+      index,
+      [
+        person.lng - 0.001,
+        person.lat - 0.001,
+        person.lng + 0.001,
+        person.lat + 0.001,
+      ],
+      zoom,
+      null,
+    ).filter((item) => item.kind === "cluster");
+    expect(stacks).toHaveLength(0);
+  });
+
+  test("never goes past 17", () => {
+    const crowd = Array.from({ length: 6 }, (_, i) =>
+      place(`same-${i}`, false, -71.3416, 19.4747),
+    );
+    expect(splitZoom(clusterIndex(crowd), person, 13)).toBe(17);
+  });
+
+  test("stays put when nothing covers the dot", () => {
+    expect(splitZoom(index, { lng: -71.25, lat: 19.6 }, 15)).toBe(15);
+  });
+
+  test("never zooms out a closer view", () => {
+    expect(splitZoom(index, person, 18)).toBe(18);
   });
 });

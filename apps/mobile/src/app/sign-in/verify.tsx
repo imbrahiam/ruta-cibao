@@ -11,14 +11,14 @@ import {
 } from "@/features/auth/code-requests";
 import { type SignInErrorKey, signInErrorKey } from "@/features/auth/errors";
 import { closeSignIn, needsName } from "@/features/auth/session";
+import { transportProblem } from "@/features/offline/transport";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
-import { SegmentedField } from "@/ui/field";
+import { OtpInput } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
 import { haptic } from "@/ui/pressable";
-import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -55,18 +55,25 @@ export default function VerifyScreen() {
       let result: Awaited<ReturnType<typeof check>>;
       try {
         result = await check();
-      } catch {
-        // expected: no network. The code is still good; let them try again.
-        void haptic("error");
-        toast.show({ title: tc("offline"), tone: "error" });
+      } catch (caught) {
+        // expected: no answer. The code is still good; let them try again.
+        const problem = await transportProblem(caught);
+        toast.show(
+          problem === "offline"
+            ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
+            : {
+                title: tc("serverDown"),
+                body: tc("serverDownBody"),
+                tone: "error",
+              },
+        );
         return;
       } finally {
         // Always release the screen: a stuck check must never trap the person.
         setVerifying(false);
       }
       if (result.error) {
-        void haptic("error");
-        setCode("");
+        void haptic("error"); // the shake's tick: no toast follows
         const reason = signInErrorKey(result.error);
         // A spent code frees the address to ask for a new one.
         if (reason === "codeExpired" || reason === "tooManyAttempts") {
@@ -76,9 +83,7 @@ export default function VerifyScreen() {
         return;
       }
       markCodeSpent(method, destination);
-      void haptic("success");
       await queryClient.invalidateQueries();
-      toast.show({ title: t("welcome") });
       // A new account has a blank name; the app does not go on until it has one.
       const me = await api.me.get().catch(() => null);
       if (me && needsName(me)) {
@@ -86,6 +91,7 @@ export default function VerifyScreen() {
         return;
       }
       closeSignIn();
+      toast.show({ title: t("welcome") });
     },
     [destination, method, t, tc, toast],
   );
@@ -97,6 +103,9 @@ export default function VerifyScreen() {
     toast.show({ title: t("resent"), tone: "info" });
   };
 
+  const shownError =
+    error && !(error === "rateLimited" && wait === 0) ? t(error) : undefined;
+
   return (
     <FormStep
       title={t("verifyTitle")}
@@ -105,22 +114,7 @@ export default function VerifyScreen() {
       exit="back"
       onExit={() => router.back()}
       actions={
-        <ActionBar
-          secondary={
-            wait > 0 ? (
-              <Text variant="callout" tone="secondary" align="center" tabular>
-                {t("resendIn", { seconds: wait })}
-              </Text>
-            ) : (
-              <PillButton
-                label={t("resend")}
-                icon="rotate"
-                kind="quiet"
-                onPress={resend}
-              />
-            )
-          }
-        >
+        <ActionBar>
           <PillButton
             testID="sign-in-verify"
             label={t("verify")}
@@ -131,37 +125,32 @@ export default function VerifyScreen() {
       }
     >
       <View style={styles.field}>
-        <SegmentedField
+        <OtpInput
           testID="sign-in-code"
           label={t("codeLabel")}
-          pattern="######"
-          slot="0"
-          oneTimeCode
           value={code}
-          error={Boolean(error)}
+          error={shownError}
           autoFocus
           onChange={(next) => {
             setCode(next);
             if (error) setError(null);
-          }}
-          onComplete={(done) => {
-            if (!verifying) void verify(done);
+            if (next.length === 6 && !verifying) void verify(next);
           }}
         />
-        {error && !(error === "rateLimited" && wait === 0) ? (
-          <Text
-            tone="danger"
-            variant="callout"
-            accessibilityLiveRegion="assertive"
-          >
-            {t(error)}
-          </Text>
-        ) : null}
+        <PillButton
+          label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
+          icon="rotate"
+          kind="quiet"
+          compact
+          fill={false}
+          disabled={wait > 0}
+          onPress={resend}
+        />
       </View>
     </FormStep>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { gap: space.sm },
+  field: { gap: space.md },
 });

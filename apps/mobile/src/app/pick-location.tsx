@@ -12,7 +12,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Rect } from "react-native-svg";
 import { useTranslations } from "use-intl";
 import { basemapProps, usesGoogleMaps } from "@/features/map/basemap";
 import { SABANETA, useBoundaries } from "@/features/map/data";
@@ -23,6 +23,7 @@ import {
   useLocationPermission,
 } from "@/features/map/use-location-permission";
 import { ActionBar, PillButton } from "@/ui/button";
+import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { IconButton, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
@@ -35,6 +36,10 @@ import {
   useTheme,
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
+
+/** The pin's box: a 32 head on a needle whose tip is the box's bottom edge. */
+const PIN_WIDTH = 40;
+const PIN_HEIGHT = 52;
 
 type Where =
   | { state: "loading" }
@@ -96,6 +101,9 @@ export default function PickLocationScreen() {
   const cardHeight = summaryHeight + actionHeight;
 
   const where = whereIs(center, boundaries);
+  const outside = where.state === "outside";
+  // Outside the province the pin greys out and wears a slash.
+  const pinColor = outside ? colors.textTertiary : palettes[scheme].pin;
   const pinStyle = useAnimatedStyle(() => ({
     transform: [
       { translateY: -lift.get() * 10 },
@@ -185,9 +193,7 @@ export default function PickLocationScreen() {
         toolbarEnabled={false}
         pitchEnabled={false}
         rotateEnabled={false}
-        loadingEnabled
         onMapReady={() => setReady(true)}
-        loadingBackgroundColor={colors.page}
         onPanDrag={pan}
         onTouchMove={usesGoogleMaps() ? undefined : pan}
         onRegionChangeStart={(_region, details) => {
@@ -211,10 +217,22 @@ export default function PickLocationScreen() {
       >
         <Animated.View style={[styles.groundShadow, shadowStyle]} />
         <Animated.View style={[styles.pin, pinStyle]}>
-          <Svg width={40} height={52} viewBox="0 0 48 60">
-            <Path
-              d="M24 58 C24 58 4 37.5 4 24 A20 20 0 1 1 44 24 C44 37.5 24 58 24 58 Z"
-              fill={palettes[scheme].pin}
+          {/* The needle's tip, not the head, is the point: the blue "you"
+              dot stays readable beside it. */}
+          <Svg width={PIN_WIDTH} height={PIN_HEIGHT}>
+            <Rect
+              x={PIN_WIDTH / 2 - 1.5}
+              y={30}
+              width={3}
+              height={PIN_HEIGHT - 30}
+              rx={1.5}
+              fill={pinColor}
+            />
+            <Circle
+              cx={PIN_WIDTH / 2}
+              cy={17}
+              r={15}
+              fill={pinColor}
               stroke={palettes[scheme].background}
               strokeWidth={3}
             />
@@ -222,6 +240,22 @@ export default function PickLocationScreen() {
           <View
             style={[styles.pinDot, { backgroundColor: palettes[scheme].onPin }]}
           />
+          {outside ? (
+            <View
+              style={[
+                styles.outsideBadge,
+                floating(scheme),
+                { backgroundColor: colors.background },
+              ]}
+            >
+              <Icon
+                name="pinOff"
+                size={12}
+                color="textSecondary"
+                weight="semibold"
+              />
+            </View>
+          ) : null}
         </Animated.View>
       </View>
 
@@ -325,13 +359,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pin: { marginBottom: 52, alignItems: "center" },
+  /** As much room under the pin as it is tall: the needle's tip is the centre. */
+  pin: { marginBottom: PIN_HEIGHT, alignItems: "center" },
   pinDot: {
     position: "absolute",
-    top: 12,
+    top: 11,
     width: 12,
     height: 12,
     borderRadius: 6,
+  },
+  outsideBadge: {
+    position: "absolute",
+    top: -4,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
   },
   groundShadow: {
     position: "absolute",

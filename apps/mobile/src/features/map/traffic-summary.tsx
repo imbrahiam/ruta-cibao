@@ -12,11 +12,10 @@ import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { Facts } from "@/ui/facts";
 import { haptic } from "@/ui/pressable";
-import { SheetHeader } from "@/ui/sheet-header";
-import { Card, IconButton } from "@/ui/surfaces";
+import { Card, IconButton, NavButton } from "@/ui/surfaces";
 import { Badge } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { TrafficReport } from "./data";
 import { TrafficBadge, trafficSignKind } from "./traffic-signs";
@@ -58,10 +57,13 @@ export function TrafficSheetHeader({
   onConfirmed: (report: TrafficReport) => void;
 }) {
   const t = useTranslations();
+  const tc = useTranslations("common");
   const format = useFormatter();
   const { colors } = useTheme();
+  const large = useLargeText();
   const ago = useAgo();
   const toast = useToast();
+  const shareTarget = useShareTarget();
   const client = useQueryClient();
   const asMember = useMemberAction();
   const submitting = useRef(false);
@@ -87,9 +89,10 @@ export function TrafficSheetHeader({
           (item) => (item ? { ...item, ...patch } : item),
         );
         onConfirmed({ ...report, ...patch });
-        void haptic("success");
+        // The toast carries its own haptic.
         if (result.status === "cleared")
           toast.show({ title: t("traffic.thanksCleared") });
+        else void haptic("success");
       },
       onError: (error) => {
         if (error instanceof ORPCError && error.code === "UNAUTHORIZED") {
@@ -128,24 +131,68 @@ export function TrafficSheetHeader({
     },
   ] as const;
 
+  const tools = (
+    <>
+      <IconButton
+        {...shareTarget(report.categoryName, {
+          kind: "traffic",
+          ref: report.id,
+        })}
+      />
+      {report.isMine ? null : (
+        <ContentMenu
+          target={{ kind: "traffic", ref: report.id }}
+          onHidden={onClose}
+        />
+      )}
+    </>
+  );
+
   return (
     <View style={styles.wrap}>
-      <SheetHeader
-        title={report.categoryName}
-        onClose={onClose}
-        leading={
-          <TrafficBadge
-            kind={trafficSignKind(report.categoryName, report.categoryIcon)}
-            size={44}
+      <View style={styles.top}>
+        <TrafficBadge
+          kind={trafficSignKind(report.categoryName, report.categoryIcon)}
+          size={44}
+        />
+        <View style={styles.title}>
+          <Text variant="sheetTitle" accessibilityRole="header">
+            {report.categoryName}
+          </Text>
+          <Facts
+            tone="secondary"
+            facts={[
+              {
+                icon: "user",
+                text: report.reportedBy
+                  ? t("traffic.reportedBy", { name: report.reportedBy })
+                  : t("traffic.reportedAnon"),
+              },
+              report.reporterResidentVerified && {
+                icon: "shieldCheck",
+                text: t("traffic.resident"),
+              },
+            ]}
           />
-        }
-      />
+        </View>
+        {large ? null : tools}
+        <NavButton icon="close" label={tc("close")} onPress={onClose} />
+      </View>
+      {large ? <View style={styles.tools}>{tools}</View> : null}
       <View style={styles.actions}>
-        <Badge label={report.municipalityName} icon="pin" />
+        <Badge label={report.municipalityName} icon="building" />
         <Badge label={ago(report.createdAt)} icon="clock" />
         <Badge
           label={t(`traffic.severity.${report.severity ?? "minor"}`)}
           tone={blocking ? "danger" : "warning"}
+        />
+      </View>
+      <View style={styles.actions}>
+        <Badge
+          icon="clock"
+          label={t("traffic.expires", {
+            time: format.dateTime(new Date(report.expiresAt), "time"),
+          })}
         />
       </View>
       {report.isMine ? null : (
@@ -190,17 +237,9 @@ export function TrafficSheetHeader({
   );
 }
 
-/** The rest of a road notice: its words, your answer, its length, and who reported it. */
-export function TrafficSummary({
-  report,
-  onClose,
-}: {
-  report: TrafficReport;
-  onClose: () => void;
-}) {
+/** The rest of a road notice: its words, the answers so far, yours, and its length. */
+export function TrafficSummary({ report }: { report: TrafficReport }) {
   const t = useTranslations();
-  const format = useFormatter();
-  const shareTarget = useShareTarget();
   const blocking = report.severity === "blocking";
   const description = report.description?.trim();
 
@@ -271,42 +310,6 @@ export function TrafficSummary({
           </View>
         </Card>
       ) : null}
-      <View style={styles.actions}>
-        <Badge
-          icon="clock"
-          label={t("traffic.expires", {
-            time: format.dateTime(new Date(report.expiresAt), "time"),
-          })}
-        />
-      </View>
-      <Facts
-        facts={[
-          {
-            icon: "user",
-            text: report.reportedBy
-              ? t("traffic.reportedBy", { name: report.reportedBy })
-              : t("traffic.reportedAnon"),
-          },
-          report.reporterResidentVerified && {
-            icon: "shieldCheck",
-            text: t("traffic.resident"),
-          },
-        ]}
-      />
-      <View style={styles.tools}>
-        <IconButton
-          {...shareTarget(report.categoryName, {
-            kind: "traffic",
-            ref: report.id,
-          })}
-        />
-        {report.isMine ? null : (
-          <ContentMenu
-            target={{ kind: "traffic", ref: report.id }}
-            onHidden={onClose}
-          />
-        )}
-      </View>
     </View>
   );
 }
@@ -326,6 +329,8 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     borderRadius: radius.pill,
   },
+  top: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  title: { flex: 1, gap: space.xs },
   measure: { flexDirection: "row", alignItems: "center", gap: space.md },
   measureCopy: { flex: 1 },
   tools: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },

@@ -5,13 +5,13 @@ import { useFormatter, useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Card, IconButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { PIN_TONES, space, useTheme } from "@/ui/theme";
 import { type EcoRoute, type PlaceFeature, placePoint } from "./data";
 import { ExternalDirectionsButton } from "./external-directions";
 import { StopDisc } from "./markers";
@@ -90,11 +90,24 @@ export function RouteSheetHeader({
   );
 }
 
+const CYCLING = /bici|ciclo|cicl|bike|cycl/i;
+
+/** Routes on two wheels get the bike; every other route kind the hiker. */
+function routeIcon(route: EcoRoute): IconName {
+  return CYCLING.test(`${route.categoryId} ${route.categoryName}`)
+    ? "bike"
+    : "trail";
+}
+
 function RouteTags({ route }: { route: EcoRoute }) {
   return (
     <View style={styles.row}>
-      <StatusTag label={route.categoryName} icon="trail" tone="accent" />
-      <StatusTag label={route.municipalityName} icon="pin" />
+      <StatusTag
+        label={route.categoryName}
+        icon={routeIcon(route)}
+        tone="accent"
+      />
+      <StatusTag label={route.municipalityName} icon="building" />
     </View>
   );
 }
@@ -110,6 +123,7 @@ export function RouteContent({
   onPlace,
   preview = false,
   actions,
+  onDetails,
 }: {
   route: EcoRoute;
   stops: readonly TrailStop[];
@@ -117,8 +131,11 @@ export function RouteContent({
   preview?: boolean;
   /** On the page: the action tiles, right under the name and tags. */
   actions?: ReactNode;
+  /** In the map sheet: open the route's page. */
+  onDetails?: () => void;
 }) {
   const t = useTranslations("routes");
+  const tm = useTranslations("map");
   const placesCount = stops.length - 2;
   const services = <RouteServices route={route} />;
 
@@ -134,6 +151,21 @@ export function RouteContent({
         </>
       )}
       <RouteFacts route={route} />
+      {preview ? (
+        <PillButton
+          label={tm("details")}
+          icon="chevronRight"
+          kind="tonal"
+          onPress={
+            onDetails ??
+            (() =>
+              router.push({
+                pathname: "/route/[id]",
+                params: { id: route.id },
+              }))
+          }
+        />
+      ) : null}
       {preview ? services : null}
       {stops.length ? (
         <View style={styles.block}>
@@ -144,19 +176,6 @@ export function RouteContent({
             </Text>
           ) : null}
           <StopTimeline stops={stops} preview={preview} onPlace={onPlace} />
-          {preview ? (
-            <PillButton
-              label={t("seeRoute")}
-              icon="map"
-              kind="tonal"
-              onPress={() =>
-                router.push({
-                  pathname: "/route/[id]",
-                  params: { id: route.id },
-                })
-              }
-            />
-          ) : null}
         </View>
       ) : null}
       {preview ? null : services}
@@ -192,7 +211,6 @@ function RouteFacts({ route }: { route: EcoRoute }) {
     },
     {
       icon: "clock" as const,
-      figure: true,
       label: t("routes.duration"),
       value: hours
         ? t("explore.duration", { hours, minutes }).trim()
@@ -206,7 +224,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
   ];
   return (
     <Card style={styles.facts}>
-      {facts.map(({ icon, label, value, figure }) => (
+      {facts.map(({ icon, label, value }) => (
         <View
           key={label}
           style={styles.fact}
@@ -215,7 +233,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
         >
           <GlyphDisc icon={icon} tint="brand" />
           <Text
-            variant={figure ? "figureSm" : "heading"}
+            variant="title"
             tabular
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -247,6 +265,43 @@ function RouteServices({ route }: { route: EcoRoute }) {
           />
         ))}
       </View>
+    </View>
+  );
+}
+
+/**
+ * The route's first and last stop in the list: the numbered stops' own disc
+ * (white, ringed in the trail's green), with the flag or the finish inside.
+ */
+function EndpointDisc({
+  kind,
+  size,
+}: {
+  kind: TrailStop["kind"];
+  size: number;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.endpoint,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: colors.onPin,
+          borderColor: PIN_TONES.trail,
+        },
+      ]}
+    >
+      <Icon
+        name={kind === "start" ? "flag" : "goal"}
+        size={Math.round(size * 0.5)}
+        color={PIN_TONES.trail}
+        weight="semibold"
+      />
     </View>
   );
 }
@@ -300,7 +355,13 @@ function StopTimeline({
             <ActivityRow
               title={name}
               meta={caption ?? undefined}
-              leading={<StopDisc stop={stop} index={index} size={48} />}
+              leading={
+                stop.kind === "place" ? (
+                  <StopDisc stop={stop} index={index} size={48} />
+                ) : (
+                  <EndpointDisc kind={stop.kind} size={48} />
+                )
+              }
               trailing={
                 placeId ? (
                   <Icon name="chevronRight" size={18} color="textSecondary" />
@@ -332,6 +393,12 @@ const styles = StyleSheet.create({
   },
   fact: { flexGrow: 1, minWidth: 72, alignItems: "center", gap: space.xs },
   stop: { paddingHorizontal: space.md },
+  endpoint: {
+    borderWidth: 2.5,
+    margin: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   safety: { paddingHorizontal: space.md, paddingBottom: space.md },
   actions: { flexDirection: "row", alignItems: "center", gap: space.sm },
   grow: { flex: 1 },

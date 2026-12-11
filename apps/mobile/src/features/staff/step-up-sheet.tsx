@@ -5,11 +5,11 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { isNetworkError } from "@/features/offline/fallback";
+import { transportProblem } from "@/features/offline/transport";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
-import { Field, SegmentedField } from "@/ui/field";
+import { Field, OtpInput } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { SheetBar } from "@/ui/sheet-header";
@@ -22,7 +22,7 @@ import {
   useStepUpPrompt,
 } from "./step-up-store";
 
-type Failure = "invalid" | "offline" | "rateLimited";
+type Failure = "invalid" | "offline" | "serverDown" | "rateLimited";
 
 const RECOVERY_MIN = 6;
 /** How long the success mark stays before the sheet closes. */
@@ -34,7 +34,12 @@ export function StepUpSheet() {
   const ts = useTranslations("signIn");
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
-  const prompt = useStepUpPrompt();
+  const live = useStepUpPrompt();
+  // The store clears the prompt the moment it settles; the sheet keeps the last
+  // one so it never renders empty while it closes.
+  const [shown, setShown] = useState(live);
+  if (live && live !== shown) setShown(live);
+  const prompt = live ?? shown;
   const navigation = useNavigation();
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
@@ -55,6 +60,13 @@ export function StepUpSheet() {
       }, 0);
     };
   }, [prompt]);
+
+  // Opened with nothing to verify (a stale link): leave, showing the bar meanwhile.
+  useEffect(() => {
+    if (prompt || done) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }, [prompt, done]);
 
   const verify = async (value: string, asRecovery: boolean) => {
     if (!prompt || inFlight.current) return;
@@ -96,14 +108,14 @@ export function StepUpSheet() {
     } catch (error) {
       if (!mounted.current) return;
       haptic("error");
+      const problem = await transportProblem(error);
+      if (!mounted.current) return;
       setFailure(
-        isNetworkError(error)
-          ? "offline"
-          : error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS"
+        problem ??
+          (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS"
             ? "rateLimited"
-            : "invalid",
+            : "invalid"),
       );
-      if (!asRecovery) setCode("");
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -113,11 +125,13 @@ export function StepUpSheet() {
   const failureText =
     failure === "offline"
       ? tc("offlineBody")
-      : failure === "rateLimited"
-        ? ts("rateLimited")
-        : failure
-          ? t("stepUpInvalid")
-          : null;
+      : failure === "serverDown"
+        ? tc("serverDownBody")
+        : failure === "rateLimited"
+          ? ts("rateLimited")
+          : failure
+            ? t("stepUpInvalid")
+            : null;
 
   if (done) {
     return (
@@ -131,7 +145,13 @@ export function StepUpSheet() {
       </View>
     );
   }
-  if (!prompt) return null;
+  if (!prompt) {
+    return (
+      <View style={[styles.page, { backgroundColor: colors.page }]}>
+        <SheetBar title={t("stepUpTitle")} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
@@ -172,11 +192,8 @@ export function StepUpSheet() {
                 testID="step-up-recovery"
               />
             ) : (
-              <SegmentedField
+              <OtpInput
                 label={t("totpCode")}
-                pattern="######"
-                slot="–"
-                oneTimeCode
                 value={code}
                 error={failure !== null}
                 autoFocus

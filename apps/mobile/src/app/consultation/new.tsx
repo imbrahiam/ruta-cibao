@@ -3,15 +3,16 @@ import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { uploadConsultationPhoto } from "@/features/consultations/photos";
 import {
-  DraftCard,
-  SentView,
+  RestoredNotice,
   useDiscardGuard,
+  useRestoredNotice,
 } from "@/features/contributions/form-screen";
+import { SentView } from "@/features/contributions/sent-view";
 import {
   type PickedLocation,
   setPickedLocation,
@@ -20,6 +21,7 @@ import {
 import { useFormDraft } from "@/features/offline/drafts";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
+import { transportProblem } from "@/features/offline/transport";
 import { PhotoStrip } from "@/features/places/photo-strip";
 import {
   type LocalPhoto,
@@ -32,12 +34,12 @@ import { ActionBar, PillButton } from "@/ui/button";
 import { CategoryBadge } from "@/ui/category-badge";
 import { Field, type TextInputHandle } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { Icon } from "@/ui/icon";
+import { categoryIcon, Icon } from "@/ui/icon";
 import { OptionRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { radius, raised, space, useTheme } from "@/ui/theme";
+import { radius, raised, space, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const MAX_PHOTOS = 4;
@@ -90,8 +92,17 @@ export default function NewConsultationScreen() {
   const { colors } = useTheme();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const categories = useQuery(orpc.consultations.categories.queryOptions());
-  const municipalities = useQuery(orpc.municipalities.list.queryOptions());
+  const tm = useTranslations("contribute.missing");
+  // Kept for the app's life: a first case can be started without a server.
+  const categories = useQuery({
+    ...orpc.consultations.categories.queryOptions(),
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+  const municipalities = useQuery({
+    ...orpc.municipalities.list.queryOptions(),
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+  const largeText = useLargeText();
 
   const [blank] = useState(blankDraft);
   // The request id is not typed work: a cleared form keeps no draft.
@@ -99,10 +110,10 @@ export default function NewConsultationScreen() {
     ignore: ["requestId"],
   });
   const { value, set } = draft;
-  const [kept, setKept] = useState(false);
+  const notice = useRestoredNotice(draft.restored, value);
   const [serverError, setServerError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
-  const [queued, setQueued] = useState(false);
+  const [queued, setQueued] = useState<false | "offline" | "serverDown">(false);
 
   const step = Math.min(Math.max(value.step, 0), STEPS.length - 1);
   const current = STEPS[step] ?? "category";
@@ -167,6 +178,7 @@ export default function NewConsultationScreen() {
     },
     onSuccess: ({ result, failed }) => {
       draft.clear();
+      Keyboard.dismiss();
       queryClient.invalidateQueries({
         queryKey: orpc.consultations.browse.key(),
       });
@@ -179,7 +191,8 @@ export default function NewConsultationScreen() {
       setSent(result.slug);
     },
     onError: async (error, input) => {
-      if (isNetworkError(error) && me?.kind === "member" && me.userId) {
+      const transport = await transportProblem(error);
+      if (transport && me?.kind === "member" && me.userId) {
         try {
           await enqueueOutbox({
             userId: me.userId,
@@ -191,7 +204,8 @@ export default function NewConsultationScreen() {
             })),
           });
           draft.clear();
-          setQueued(true);
+          Keyboard.dismiss();
+          setQueued(transport);
           return;
         } catch {
           // expected: a failed local save keeps the case intact in memory.
@@ -205,7 +219,7 @@ export default function NewConsultationScreen() {
         setServerError(t("mismatch"));
         return;
       }
-      setServerError(isNetworkError(error) ? tc("offline") : tc("errorTitle"));
+      setServerError(transport ? tc(transport) : tc("errorTitle"));
     },
   });
 
@@ -236,7 +250,7 @@ export default function NewConsultationScreen() {
     municipality: !!municipality,
     body: titleLength >= TITLE_MIN && bodyLength >= BODY_MIN,
   };
-  const done = sent !== null || queued;
+  const done = sent !== null || queued !== false;
   const dirty =
     !!value.category ||
     !!value.municipality ||
@@ -244,7 +258,7 @@ export default function NewConsultationScreen() {
     bodyLength > 0 ||
     value.photos.length > 0 ||
     value.location !== null;
-  useDiscardGuard(dirty && !done && !open.isPending, () => {
+  const guard = useDiscardGuard(dirty && !done && !open.isPending, () => {
     draft.discard();
     setPickedLocation(null);
   });
@@ -304,15 +318,39 @@ export default function NewConsultationScreen() {
   const choosing = current === "category" || current === "municipality";
   const ready =
     valid[current] && (!choosing || choices.isSuccess || !!choices.data);
+  // No saved copy and no answer: offline the query waits (paused), with the
+  // server down it fails. Either way the step cannot offer anything yet.
+  const unreachable =
+    choosing &&
+    !choices.data &&
+    ((choices.isPending && choices.fetchStatus === "paused") ||
+      (choices.isError && isNetworkError(choices.error)));
+  const missing =
+    current === "body" && (titleLength > 0 || bodyLength > 0)
+      ? [
+          titleLength < TITLE_MIN && tm("title"),
+          bodyLength < BODY_MIN && tm("description"),
+        ].filter((field): field is string => typeof field === "string")
+      : undefined;
 
   if (sent !== null || queued) {
+    const chosen = categories.data?.find((item) => item.id === value.category);
     return (
       <>
         <Stack.Screen options={{ gestureEnabled: true }} />
         <SentView
           title={sent ? t("opened") : to("queuedToast")}
           message={sent ? t("openedBody") : to("queuedToastBody")}
-          queued={!sent}
+          queued={sent ? false : queued}
+          summary={{
+            kind: "consultation",
+            title: value.title.trim(),
+            municipality: options.find((item) => item.id === municipality)
+              ?.name,
+            icon: chosen ? categoryIcon(chosen.icon) : undefined,
+            color: chosen?.color,
+            photoUri: value.photos[0]?.uri ?? null,
+          }}
           action={
             sent
               ? {
@@ -342,6 +380,8 @@ export default function NewConsultationScreen() {
         step={step + 1}
         total={STEPS.length}
         busy={open.isPending}
+        missing={missing}
+        onPullToDismiss={guard.ask}
         actions={
           <ActionBar>
             <PillButton
@@ -361,19 +401,28 @@ export default function NewConsultationScreen() {
           </ActionBar>
         }
       >
-        {draft.restored && !kept ? (
-          <DraftCard
-            onKeep={() => setKept(true)}
+        {notice ? (
+          <RestoredNotice
             onRestart={() => {
-              setKept(true);
               draft.discard();
               setPickedLocation(null);
               setServerError(null);
             }}
           />
         ) : null}
-        {choosing && choices.isPending ? (
-          <ChoiceSkeleton grid={current === "category"} />
+        {unreachable ? (
+          <StateView
+            icon="wifiOff"
+            tone="offline"
+            title={t("needConnection")}
+            action={{
+              label: tc("retry"),
+              icon: "rotate",
+              onPress: () => void choices.refetch(),
+            }}
+          />
+        ) : choosing && choices.isPending ? (
+          <ChoiceSkeleton grid={current === "category" && !largeText} />
         ) : choosing && choices.isError && !choices.data ? (
           <ErrorStateView
             error={choices.error}
@@ -386,6 +435,7 @@ export default function NewConsultationScreen() {
               {categories.data.map((category) => (
                 <CategoryTile
                   key={category.id}
+                  row={largeText}
                   name={category.name}
                   icon={category.icon}
                   color={category.color}
@@ -405,7 +455,7 @@ export default function NewConsultationScreen() {
               {municipalities.data.map((option) => (
                 <OptionRow
                   key={option.id}
-                  icon="pin"
+                  icon="building"
                   label={option.name}
                   selected={municipality === option.id}
                   onPress={() =>
@@ -508,14 +558,16 @@ export default function NewConsultationScreen() {
 
 /**
  * One category to pick: its glyph in its own colour above its name, on a
- * card. The pick is outlined in pine ink with a check, so it reads without
- * colour too.
+ * card; with large text, one full-width row with the glyph beside the name.
+ * The pick is outlined in pine ink with a check, so it reads without colour
+ * too.
  */
 function CategoryTile({
   name,
   icon,
   color,
   selected,
+  row,
   onPress,
   testID,
 }: {
@@ -523,6 +575,7 @@ function CategoryTile({
   icon: string;
   color: string;
   selected: boolean;
+  row: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -535,9 +588,10 @@ function CategoryTile({
       accessibilityLabel={name}
       accessibilityState={{ selected }}
       testID={testID}
-      containerStyle={styles.cell}
+      containerStyle={row ? styles.wide : styles.cell}
       style={[
         styles.tile,
+        row && styles.row,
         raised(scheme),
         {
           backgroundColor: colors.card,
@@ -546,7 +600,11 @@ function CategoryTile({
       ]}
     >
       <CategoryBadge icon={icon} color={color} size={44} />
-      <Text variant="bodyStrong" numberOfLines={2}>
+      <Text
+        variant="bodyStrong"
+        numberOfLines={2}
+        style={row ? styles.rowName : undefined}
+      >
         {name}
       </Text>
       {selected ? (
@@ -596,6 +654,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -space.xs,
   },
   cell: { width: "50%", paddingHorizontal: space.xs },
+  wide: { width: "100%", paddingHorizontal: space.xs },
   tile: {
     minHeight: TILE_HEIGHT,
     alignSelf: "stretch",
@@ -606,6 +665,14 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: 2,
   },
+  row: {
+    minHeight: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-start",
+  },
+  /** Clear of the check in the top corner. */
+  rowName: { flex: 1, paddingRight: 28 },
   check: {
     position: "absolute",
     top: 10,

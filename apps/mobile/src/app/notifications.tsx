@@ -1,6 +1,6 @@
 import { router, Stack } from "expo-router";
 import { useEffect } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { InboxList } from "@/features/contributions/inbox-list";
@@ -64,7 +64,11 @@ export default function NotificationsScreen() {
         </Stack.Toolbar>
       ) : null}
       {!isPending && !signedIn ? (
-        <View style={[styles.screen, { backgroundColor: colors.page }]}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          style={{ backgroundColor: colors.page }}
+          contentContainerStyle={styles.signedOut}
+        >
           <StateView
             icon="bell"
             title={tn("signedOutTitle")}
@@ -76,7 +80,7 @@ export default function NotificationsScreen() {
               onPress: () => router.push("/sign-in"),
             }}
           />
-        </View>
+        </ScrollView>
       ) : (
         <InboxList />
       )}
@@ -85,5 +89,5 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  signedOut: { flexGrow: 1 },
 });

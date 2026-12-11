@@ -1,27 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
 import { categoryIcon } from "@/ui/icon";
-import { ActivityRow, GroupHeader } from "@/ui/list";
+import { GroupHeader } from "@/ui/list";
 import { ErrorStateView, Skeleton, SkeletonLine, StateView } from "@/ui/states";
-import { space, useTheme } from "@/ui/theme";
+import { Text } from "@/ui/text";
+import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 import { type DiscoverPlace, useCategoryPlaces } from "./data";
 import { PlacePicture } from "./place-picture";
 
 const SLOTS = ["a", "b", "c", "d", "e", "f"] as const;
 
-const IMAGE = 56;
+/** A row is 56 high; its thumbnail and icon tile are both 44 at one radius. */
+const IMAGE = 44;
+const ROW = 56;
 
-/** A place of the category: the kind is the screen's title, so the row says where. */
+/** A place of the category on one line: the kind is the title and the town the group, so the row says only who. */
 function PlaceRow({ place }: { place: DiscoverPlace }) {
+  const { colors } = useTheme();
+  const large = useLargeText();
   return (
-    <ActivityRow
-      title={place.name}
-      meta={place.municipalityName}
+    <Pressable
+      accessibilityRole="button"
       accessibilityLabel={`${place.name}, ${place.municipalityName}`}
       onPress={() =>
         router.push({
@@ -29,12 +33,22 @@ function PlaceRow({ place }: { place: DiscoverPlace }) {
           params: { slug: place.slug },
         })
       }
-      leading={
-        <View style={styles.image} accessibilityElementsHidden>
-          <PlacePicture place={place} />
-        </View>
-      }
-    />
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? colors.paper3 : "transparent" },
+      ]}
+    >
+      <View style={styles.image} accessibilityElementsHidden>
+        <PlacePicture place={place} />
+      </View>
+      <Text
+        variant="bodyStrong"
+        numberOfLines={large ? 2 : 1}
+        style={styles.name}
+      >
+        {place.name}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -43,10 +57,9 @@ function RowsSkeleton() {
     <View accessibilityState={{ busy: true }}>
       {SLOTS.map((slot) => (
         <View key={slot} style={styles.skeleton}>
-          <Skeleton width={IMAGE} height={IMAGE} rounded={14} />
+          <Skeleton width={IMAGE} height={IMAGE} rounded={radius.field} />
           <View style={styles.copy}>
             <SkeletonLine width={158} />
-            <SkeletonLine width={108} lineHeight={17} barHeight={10} />
           </View>
         </View>
       ))}
@@ -84,8 +97,9 @@ export function CategoryScreen({
     body = <RowsSkeleton />;
   } else if (places.isError) {
     body = (
-      <View style={styles.state}>
+      <View style={styles.inlineError}>
         <ErrorStateView
+          layout="inline"
           offline={isNetworkError(places.error)}
           onRetry={() => void places.refetch()}
         />
@@ -93,13 +107,11 @@ export function CategoryScreen({
     );
   } else if (places.data.length === 0) {
     body = (
-      <View style={styles.state}>
-        <StateView
-          icon={categoryIcon(category?.icon)}
-          title={t("empty")}
-          body={t("emptyBody")}
-        />
-      </View>
+      <StateView
+        icon={categoryIcon(category?.icon)}
+        title={t("empty")}
+        body={t("emptyBody")}
+      />
     );
   } else {
     const groups = byTown(places.data);
@@ -138,19 +150,28 @@ const styles = StyleSheet.create({
     paddingBottom: space.xl,
     flexGrow: 1,
   },
-  state: { height: 300 },
+  inlineError: { marginHorizontal: -space.gutter },
   image: {
     width: IMAGE,
     height: IMAGE,
-    borderRadius: 14,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     overflow: "hidden",
   },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    minHeight: ROW,
+    paddingVertical: space.xs,
+    borderRadius: radius.option,
+  },
+  name: { flex: 1 },
   skeleton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    paddingVertical: space.md,
+    height: ROW,
   },
-  copy: { flex: 1, gap: 4 },
+  copy: { flex: 1 },
 });

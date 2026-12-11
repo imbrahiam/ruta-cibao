@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   afterDecision,
+  preview,
   type ReviewItem,
   reviewActions,
   reviewStatus,
@@ -64,4 +65,13 @@ test("both content report verdicts require a note, while photo verdicts do not",
     { label: "reject", needsNote: false },
     { label: "publish", needsNote: false },
   ]);
+});
+
+test("a preview cuts a long text on a word and keeps a short one whole", () => {
+  expect(preview("  Un   texto corto ")).toBe("Un texto corto");
+  expect(preview(null)).toBe("");
+  const long = preview("palabra ".repeat(20), 60);
+  expect(long.length).toBeLessThanOrEqual(61);
+  expect(long.endsWith("…")).toBe(true);
+  expect(long.endsWith(" …")).toBe(false);
 });

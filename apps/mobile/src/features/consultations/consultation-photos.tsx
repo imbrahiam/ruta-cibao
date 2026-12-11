@@ -24,7 +24,11 @@ export function ConsultationPhotos({
   const t = useTranslations("place");
   const { width: screen } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  const inner = Math.max(1, Math.min(metrics.readable, screen - left - right));
+  // Always inset to the page gutter: a rounded photo never meets the screen edge.
+  const inner = Math.max(
+    1,
+    Math.min(metrics.readable, screen - left - right - space.gutter * 2),
+  );
   const gutter = Math.max(0, (screen - left - right - inner) / 2);
   const width = Math.max(
     1,

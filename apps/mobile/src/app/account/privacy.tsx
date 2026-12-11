@@ -3,20 +3,25 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
-import { GroupHeader, RowGroup } from "@/ui/list";
+import type { IconName } from "@/ui/icon";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
 const SUMMARY_SECTIONS = [
-  "account",
-  "contributions",
-  "location",
-  "photos",
-  "notifications",
-  "backups",
-] as const;
+  { section: "account", icon: "phone" },
+  { section: "contributions", icon: "user" },
+  { section: "location", icon: "pin" },
+  { section: "photos", icon: "camera" },
+  { section: "notifications", icon: "bell" },
+  { section: "backups", icon: "hardDrive" },
+] as const satisfies readonly { section: string; icon: IconName }[];
 
-const DETAIL_SECTIONS = [...SUMMARY_SECTIONS, "device", "providers"] as const;
+const DETAIL_SECTIONS = [
+  ...SUMMARY_SECTIONS.map(({ section }) => section),
+  "device",
+  "providers",
+] as const;
 
 /** What the app keeps, why, and for how long — in plain words. */
 export default function PrivacyScreen() {
@@ -34,13 +39,13 @@ export default function PrivacyScreen() {
       />
       <Text tone="secondary">{t("lede")}</Text>
       <RowGroup>
-        {SUMMARY_SECTIONS.map((section) => (
-          <View key={section} style={styles.entry}>
-            <Text variant="bodyStrong">{t(`${section}.title`)}</Text>
-            <Text variant="callout" tone="secondary">
-              {t(`${section}.summary`)}
-            </Text>
-          </View>
+        {SUMMARY_SECTIONS.map(({ section, icon }) => (
+          <Row
+            key={section}
+            icon={icon}
+            title={t(`${section}.title`)}
+            subtitle={t(`${section}.summary`)}
+          />
         ))}
       </RowGroup>
       <PillButton

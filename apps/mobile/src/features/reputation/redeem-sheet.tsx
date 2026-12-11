@@ -7,13 +7,14 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
-import { isNetworkError } from "@/features/offline/fallback";
+import { transportProblem } from "@/features/offline/transport";
 import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
+import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
@@ -30,6 +31,7 @@ type Failure =
   | "errorAlreadyRedeemed"
   | "rateLimited"
   | "offline"
+  | "serverDown"
   | "failed";
 
 function failureOf(error: unknown): Failure {
@@ -60,6 +62,7 @@ export function RedeemSheet() {
   const { data: reputation } = useReputation();
   const [code, setCode] = useState("");
   const { bottom } = useSafeAreaInsets();
+  const edge = useScrollEdge();
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
@@ -94,7 +97,7 @@ export function RedeemSheet() {
       });
     } catch (error) {
       haptic("error");
-      setFailure(isNetworkError(error) ? "offline" : failureOf(error));
+      setFailure((await transportProblem(error)) ?? failureOf(error));
     } finally {
       inFlight.current = false;
       setWorking(false);
@@ -108,15 +111,23 @@ export function RedeemSheet() {
         ? tc("errorTitle")
         : failure === "offline"
           ? tc("offlineBody")
-          : t(failure)
+          : failure === "serverDown"
+            ? `${tc("serverDown")}. ${tc("serverDownBody")}`
+            : t(failure)
     : null;
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <SheetBar title={t("haveCode")} />
+      <SheetBar
+        title={t("haveCode")}
+        scrolled={edge.scrolled}
+        edgeColor={colors.page}
+      />
       <KeyboardAwareScrollView
         bottomOffset={ACTION_BAR_SPACE}
         keyboardShouldPersistTaps="handled"
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={[
           sheetContent,
           { paddingBottom: ACTION_BAR_SPACE + bottom },

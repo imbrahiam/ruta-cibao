@@ -2,18 +2,29 @@ import { type Href, router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  ActionBarHeightProvider,
+  PillButton,
+  useActionBarRest,
+} from "@/ui/button";
 import { Field } from "@/ui/field";
-import { SheetBar } from "@/ui/sheet-header";
-import { Text } from "@/ui/text";
+import { useScrollEdge } from "@/ui/scroll-edge";
+import { SheetHeader } from "@/ui/sheet-header";
 import { space, useTheme } from "@/ui/theme";
 import { type Decision, MIN_NOTE_LENGTH } from "./review";
 import { isDestructive } from "./review-card";
 
+const NOTE_MAX = 500;
+
 type NoteRequest = {
   title: string;
   action: Decision;
+  /** Who sent what is being decided: they read the note. */
+  requester?: string | null;
   onSubmit: (note: string) => void;
 };
 
@@ -25,10 +36,20 @@ export function askDecisionNote(next: NoteRequest) {
   router.push("/staff/note" as Href);
 }
 
-/** The `staff/note` route: a reason for a decision, typed at full height. */
+/**
+ * The `staff/note` route: why a decision was taken, asked as a question and
+ * typed at full height. It says who reads the note, counts the letters still
+ * needed, and the confirm rides the keyboard. Opened with no decision waiting
+ * (a remount, a stale link), it shows its header and closes at once.
+ */
 export function DecisionNoteSheet() {
   const t = useTranslations("gestion");
+  const tc = useTranslations("consultations");
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const edge = useScrollEdge();
+  const barRest = useActionBarRest();
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + insets.bottom);
   const [asked] = useState(request);
   const [note, setNote] = useState("");
   const submitted = useRef<string | null>(null);
@@ -54,59 +75,92 @@ export function DecisionNoteSheet() {
     if (!asked) router.back();
   }, [asked]);
 
-  if (!asked) return null;
   const trimmed = note.trim();
   const ready = trimmed.length >= MIN_NOTE_LENGTH;
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <SheetBar
-        title={t("noteTitle")}
-        action={
-          <PillButton
-            label={t(`action.${asked.action.label}`)}
-            icon="check"
-            kind={isDestructive(asked.action.label) ? "danger" : "ink"}
-            compact
-            fill={false}
-            disabled={!ready}
-            haptic="light"
-            testID="decision-note-confirm"
-            onPress={() => {
-              submitted.current = trimmed;
-              router.back();
-            }}
-          />
-        }
-      />
-      <KeyboardAwareScrollView
-        bottomOffset={space.lg}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.content}
-      >
-        <Text tone="secondary">{asked.title}</Text>
-        <Field
-          label={t("noteTitle")}
-          placeholder={t("noteHint")}
-          value={note}
-          onChangeText={setNote}
-          multiline
-          numberOfLines={4}
-          maxLength={500}
-          textAlignVertical="top"
-          autoFocus
+      <View style={styles.header}>
+        <SheetHeader
+          title={
+            asked
+              ? t("noteQuestion", { action: asked.action.label })
+              : t("noteTitle")
+          }
+          lede={
+            asked
+              ? asked.requester
+                ? t("noteLede", { name: asked.requester })
+                : t("noteLedeAnyone")
+              : undefined
+          }
+          scrolled={edge.scrolled}
+          edgeColor={colors.page}
         />
-        {ready ? null : (
-          <Text variant="callout" tone="secondary">
-            {t("noteMin", { count: MIN_NOTE_LENGTH })}
-          </Text>
-        )}
-      </KeyboardAwareScrollView>
+      </View>
+      {asked ? (
+        <>
+          <KeyboardAwareScrollView
+            // The confirm rides the keyboard: the typed line stays above it.
+            bottomOffset={bar - barRest + space.md}
+            onScroll={edge.onScroll}
+            scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: bar + space.md },
+            ]}
+          >
+            <Field
+              label={t("noteTitle")}
+              value={note}
+              onChangeText={setNote}
+              multiline
+              maxLength={NOTE_MAX}
+              textAlignVertical="top"
+              autoFocus
+              helper={
+                ready
+                  ? undefined
+                  : tc("lettersLeft", {
+                      count: MIN_NOTE_LENGTH - trimmed.length,
+                    })
+              }
+            />
+          </KeyboardAwareScrollView>
+          <ActionBarHeightProvider
+            value={(height) =>
+              setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
+            }
+          >
+            <ActionBar>
+              <PillButton
+                label={t(`action.${asked.action.label}`)}
+                icon="check"
+                kind={isDestructive(asked.action.label) ? "dangerTonal" : "ink"}
+                disabled={!ready}
+                haptic="light"
+                testID="decision-note-confirm"
+                onPress={() => {
+                  submitted.current = trimmed;
+                  router.back();
+                }}
+              />
+            </ActionBar>
+          </ActionBarHeightProvider>
+        </>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  content: { padding: space.gutter, gap: space.md },
+  /** Above the field, so the fade hanging under the header shows. */
+  header: {
+    zIndex: 1,
+    paddingTop: space.lg,
+    paddingHorizontal: space.gutter,
+  },
+  content: { paddingTop: space.md, paddingHorizontal: space.gutter },
 });

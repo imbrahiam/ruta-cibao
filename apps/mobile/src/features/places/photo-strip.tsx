@@ -26,6 +26,7 @@ import {
   View,
 } from "react-native";
 import { useTranslations } from "use-intl";
+import { FieldLabel } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { IconButton } from "@/ui/surfaces";
@@ -63,10 +64,10 @@ export function askPhotoSource(
 }
 
 /**
- * The photos chosen for a contribution, plus a tile to add one. On iOS the
- * tile opens a menu anchored to it ("Tomar foto", "Elegir de la galería");
- * Android keeps its chooser. The permission prompt comes only after that
- * choice.
+ * The photos chosen for a contribution under the "Fotos" label, plus a tile
+ * to add one, and the rule in one line under the tiles. On iOS the tile opens
+ * a menu anchored to it ("Tomar foto", "Elegir de la galería"); Android keeps
+ * its chooser. The permission prompt comes only after that choice.
  */
 export function PhotoStrip({
   photos,
@@ -79,7 +80,7 @@ export function PhotoStrip({
 }: {
   photos: LocalPhoto[];
   max: number;
-  /** At least one photo is needed to send; the helper says so up front. */
+  /** At least one photo is needed to send; the rule under the tiles says so. */
   required?: boolean;
   error?: string;
   onAdd: (source: "camera" | "library") => void;
@@ -99,14 +100,7 @@ export function PhotoStrip({
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.heading}>
-        <Text variant="subhead" weight="600" tone="secondary">
-          {t("title")}
-        </Text>
-        <Text variant="footnote" tone="tertiary">
-          {t(required ? "helperRequired" : "helper", { max })}
-        </Text>
-      </View>
+      <FieldLabel>{t("title")}</FieldLabel>
       <View style={styles.row}>
         {photos.map((photo, index) => (
           <View key={photo.requestId} style={styles.tile}>
@@ -225,14 +219,17 @@ export function PhotoStrip({
             {error}
           </Text>
         </View>
-      ) : null}
+      ) : (
+        <Text variant="callout" tone="secondary">
+          {t(required ? "ruleRequired" : "rule", { max })}
+        </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
-  heading: { gap: 2 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   tile: {
     width: TILE,

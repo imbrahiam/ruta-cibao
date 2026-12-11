@@ -1,6 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { categoryIcon, Icon } from "@/ui/icon";
+import { Icon } from "@/ui/icon";
+import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
 import { motion, radius, raised, useTheme } from "@/ui/theme";
@@ -12,6 +13,9 @@ export const PLACE_CARD = {
   height: 244,
   radius: radius.card,
 } as const;
+
+/** A place's photo in a list row at large text. */
+const ROW_IMAGE = 72;
 
 /** White at 85 % for the line under the name. */
 const META_INK = "rgba(255, 255, 255, 0.85)";
@@ -71,7 +75,7 @@ export function PlaceCard({
           </Text>
           <View style={styles.line}>
             <Icon
-              name={categoryIcon(place.categoryIcon)}
+              name="building"
               size={16}
               color={META_INK}
               weight="semibold"
@@ -91,7 +95,40 @@ export function PlaceCard({
   );
 }
 
+/**
+ * A place as a list row, for large text where a shelf of cards would clip:
+ * a 72 photo, the name, and the kind and town on two lines.
+ */
+export function PlaceRow({
+  place,
+  onPress,
+}: {
+  place: DiscoverPlace;
+  onPress: () => void;
+}) {
+  return (
+    <ActivityRow
+      title={place.name}
+      meta={`${place.categoryName}\n${place.municipalityName}`}
+      accessibilityLabel={`${place.name}, ${place.categoryName}, ${place.municipalityName}`}
+      onPress={onPress}
+      leading={
+        <View style={styles.rowImage} accessibilityElementsHidden>
+          <PlacePicture place={place} />
+        </View>
+      }
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  rowImage: {
+    width: ROW_IMAGE,
+    height: ROW_IMAGE,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
   card: { borderRadius: PLACE_CARD.radius, borderCurve: "continuous" },
   clip: {
     flex: 1,

@@ -1,5 +1,4 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useState } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -13,11 +12,13 @@ import {
   usePlaceSave,
 } from "@/features/places/place-data";
 import {
+  HEADER_ROW,
   hasPlacePhoto,
   PLACE_HERO_HEIGHT,
   PlacePhotos,
 } from "@/features/places/place-media";
 import {
+  DetailChrome,
   PlaceActions,
   PlaceFacts,
   PlaceHeader,
@@ -26,7 +27,8 @@ import { PlaceVerification } from "@/features/places/place-verification";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
+import { useScrollEdge } from "@/ui/scroll-edge";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Card, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
@@ -48,11 +50,10 @@ export default function PlaceScreen() {
   const owner = usePlaceBusiness(place?.id ?? "", place);
   const close = () => router.back();
   const heroHeight = PLACE_HERO_HEIGHT + insets.top;
-  // White status bar text while it sits on the photo's dark scrim.
-  const [onPhoto, setOnPhoto] = useState(true);
+  // Once the hero has scrolled away the page-coloured band takes the status
+  // bar; until then its text is white on the photo's dark scrim.
+  const edge = useScrollEdge(PLACE_HERO_HEIGHT - HEADER_ROW);
   const hasPhoto = hasPlacePhoto(place);
-  // The first content fades in only when it replaces the skeleton.
-  const [loadedLate] = useState(detail.isPending);
   const target = place
     ? ({ kind: "place", ref: place.slug } as const)
     : undefined;
@@ -62,7 +63,9 @@ export default function PlaceScreen() {
       <Stack.Screen
         options={{
           statusBarStyle:
-            (hasPhoto && onPhoto) || scheme === "dark" ? "light" : "dark",
+            (hasPhoto && !edge.scrolled) || scheme === "dark"
+              ? "light"
+              : "dark",
         }}
       />
       {Platform.OS === "ios" && target && !place?.isMine ? (
@@ -95,97 +98,91 @@ export default function PlaceScreen() {
           )}
         </View>
       ) : (
-        <Content reveal={loadedLate}>
-          <ScrollView
-            contentInsetAdjustmentBehavior="never"
-            scrollEventThrottle={64}
-            onScroll={(event) => {
-              const next =
-                event.nativeEvent.contentOffset.y <
-                heroHeight - insets.top - space.xxl;
-              if (next !== onPhoto) setOnPhoto(next);
-            }}
-            contentContainerStyle={{
-              paddingLeft: insets.left,
-              paddingRight: insets.right,
-              paddingBottom: insets.bottom + space.xl,
-            }}
-          >
-            <PlacePhotos place={place} />
-            <View style={styles.body}>
-              <SavedCopyNotice date={place.savedCopyAt} />
-              <PlaceHeader
-                name={place.name}
-                category={place.category}
-                municipality={place.municipality.name}
-                trust={place.trust}
+        <ScrollView
+          contentInsetAdjustmentBehavior="never"
+          scrollEventThrottle={16}
+          onScroll={edge.onScroll}
+          contentContainerStyle={{
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom: insets.bottom + space.xl,
+          }}
+        >
+          <PlacePhotos place={place} />
+          <View style={styles.body}>
+            <SavedCopyNotice date={place.savedCopyAt} />
+            <PlaceHeader
+              name={place.name}
+              category={place.category}
+              municipality={place.municipality.name}
+              trust={place.trust}
+            />
+            <PlaceActions
+              item={place}
+              saved={saved}
+              directions={{
+                point: place.location,
+                name: place.name,
+                address: place.address,
+              }}
+            />
+            <PlaceFacts
+              place={place}
+              contact={owner ?? place.offlineBusiness}
+            />
+            <PlaceVerification place={place} />
+            {owner?.claimable && !owner.claimed ? (
+              <Card style={styles.block}>
+                <View style={styles.row}>
+                  <GlyphDisc icon="store" tint="brand" />
+                  <Text variant="heading">{t("place.claimTitle")}</Text>
+                </View>
+                <Text tone="secondary">
+                  {owner.pending
+                    ? t("place.claimPending")
+                    : t("place.claimBody")}
+                </Text>
+                {owner.pending ? null : (
+                  <PillButton
+                    label={t("place.claimAction")}
+                    icon="store"
+                    kind="quiet"
+                    onPress={() =>
+                      asMember(() =>
+                        router.push({
+                          pathname: "/place/claim",
+                          params: { placeId: place.id, name: place.name },
+                        }),
+                      )
+                    }
+                  />
+                )}
+              </Card>
+            ) : null}
+            <NearbyPlaces
+              slug={place.slug}
+              point={place.location}
+              enabled={!place.savedCopyAt}
+            />
+            {place.isMine ? null : (
+              <PillButton
+                label={t("place.report")}
+                icon="flag"
+                kind="quiet"
+                onPress={() =>
+                  asMember(() =>
+                    router.push({
+                      pathname: "/place/report",
+                      params: { placeId: place.id },
+                    }),
+                  )
+                }
               />
-              <PlaceActions
-                item={place}
-                saved={saved}
-                directions={{
-                  point: place.location,
-                  name: place.name,
-                  address: place.address,
-                }}
-              />
-              <PlaceFacts
-                place={place}
-                contact={owner ?? place.offlineBusiness}
-              />
-              <PlaceVerification place={place} />
-              {owner?.claimable && !owner.claimed ? (
-                <Card style={styles.block}>
-                  <View style={styles.row}>
-                    <GlyphDisc icon="store" tint="brand" />
-                    <Text variant="heading">{t("place.claimTitle")}</Text>
-                  </View>
-                  <Text tone="secondary">
-                    {owner.pending
-                      ? t("place.claimPending")
-                      : t("place.claimBody")}
-                  </Text>
-                  {owner.pending ? null : (
-                    <PillButton
-                      label={t("place.claimAction")}
-                      icon="store"
-                      kind="quiet"
-                      onPress={() =>
-                        asMember(() =>
-                          router.push({
-                            pathname: "/place/claim",
-                            params: { placeId: place.id, name: place.name },
-                          }),
-                        )
-                      }
-                    />
-                  )}
-                </Card>
-              ) : null}
-              <NearbyPlaces
-                slug={place.slug}
-                point={place.location}
-                enabled={!place.savedCopyAt}
-              />
-              {place.isMine ? null : (
-                <PillButton
-                  label={t("place.report")}
-                  icon="flag"
-                  kind="quiet"
-                  onPress={() =>
-                    asMember(() =>
-                      router.push({
-                        pathname: "/place/report",
-                        params: { placeId: place.id },
-                      }),
-                    )
-                  }
-                />
-              )}
-            </View>
-          </ScrollView>
-        </Content>
+            )}
+          </View>
+        </ScrollView>
       )}
+      <DetailChrome title={place?.name ?? ""} scrolled={edge.scrolled} />
       {Platform.OS === "android" ? (
         <View
           pointerEvents="box-none"
@@ -209,20 +206,6 @@ export default function PlaceScreen() {
         </View>
       ) : null}
     </View>
-  );
-}
-
-function Content({
-  reveal,
-  children,
-}: {
-  reveal: boolean;
-  children: ReactNode;
-}) {
-  return reveal ? (
-    <Reveal style={styles.screen}>{children}</Reveal>
-  ) : (
-    <View style={styles.screen}>{children}</View>
   );
 }
 

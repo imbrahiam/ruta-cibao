@@ -1,22 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import {
-  type Band,
+  altitudeFor,
+  anchoredCenter,
   bandCenter,
-  bandPadding,
-  boxForZoom,
-  cameraCenter,
   clampZoom,
   distanceClass,
   FOCUS_ZOOM,
   insideBand,
   type MapPoint,
   type MapSize,
+  measuredZoom,
   nearest,
+  offTarget,
   project,
   revealBand,
   revealMove,
+  revealPoint,
   revealTarget,
+  type ScreenPoint,
   screenPoint,
+  standingBand,
   unproject,
 } from "./geometry";
 
@@ -30,47 +33,54 @@ function close(a: number, b: number, digits = 6) {
   expect(a).toBeCloseTo(b, digits);
 }
 
-/** The zoom at which a box's world width fills the band's width. */
-function boxZoom([nw, se]: [MapPoint, MapPoint], band: Band) {
-  return Math.log2((band.right - band.left) / (project(se).x - project(nw).x));
-}
-
 /**
- * A camera in this test: what the basemap shows after a move, as the place
- * in the middle of the whole view and a zoom.
+ * A basemap in this test: it draws its camera centre at `anchor` (wherever
+ * its margins and the safe area put it) and shows `zoom`, north up.
  */
 type Camera = { center: MapPoint; zoom: number };
 
-/** Where Google lands: the target in the middle of the padded view. */
-function googleLanding(target: MapPoint, zoom: number, padding: Band): Camera {
-  const middleY =
-    padding.top + (SIZE.height - padding.top - padding.bottom) / 2;
-  const offset = (middleY - SIZE.height / 2) / 2 ** zoom;
-  const world = project(target);
-  return { center: unproject({ x: world.x, y: world.y - offset }), zoom };
-}
-
-/** Where MapKit lands: the box fitted into the view inside the padding. */
-function mapKitLanding(box: [MapPoint, MapPoint], padding: Band): Camera {
-  const [nw, se] = box.map(project) as [
-    { x: number; y: number },
-    { x: number; y: number },
-  ];
-  const innerWidth = SIZE.width - padding.left - padding.right;
-  const innerHeight = SIZE.height - padding.top - padding.bottom;
-  const zoom = Math.min(
-    Math.log2(innerWidth / (se.x - nw.x)),
-    Math.log2(innerHeight / (se.y - nw.y)),
-  );
-  const scale = 2 ** zoom;
-  const middle = { x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 };
-  const dx = (padding.left + innerWidth / 2 - SIZE.width / 2) / scale;
-  const dy = (padding.top + innerHeight / 2 - SIZE.height / 2) / scale;
+/** Where a basemap draws `point`, given where it draws its camera centre. */
+function drawn(point: MapPoint, camera: Camera, anchor: ScreenPoint) {
+  const scale = 2 ** camera.zoom;
+  const a = project(point);
+  const b = project(camera.center);
   return {
-    center: unproject({ x: middle.x - dx, y: middle.y - dy }),
-    zoom,
+    x: anchor.x + (a.x - b.x) * scale,
+    y: anchor.y + (a.y - b.y) * scale,
   };
 }
+
+/** The same, on a map turned by `heading` degrees. */
+function drawnTurned(
+  point: MapPoint,
+  camera: Camera,
+  anchor: ScreenPoint,
+  heading: number,
+) {
+  const flat = drawn(point, camera, anchor);
+  const angle = (heading * Math.PI) / 180;
+  const dx = flat.x - anchor.x;
+  const dy = flat.y - anchor.y;
+  return {
+    x: anchor.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: anchor.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+}
+
+/** Where the camera centre is drawn on each basemap and bar state. */
+const ANCHORS: Record<string, ScreenPoint> = {
+  // No margins at all: the middle of the view.
+  plain: { x: SIZE.width / 2, y: SIZE.height / 2 },
+  // Google with the chrome as padding: the middle of the padded view.
+  google: {
+    x: SIZE.width / 2,
+    y: CHROME.top + (SIZE.height - CHROME.top - CHROME.bottom) / 2,
+  },
+  // MapKit adding the safe area on top of the padding (round 2 capture).
+  doubled: { x: SIZE.width / 2, y: 178 + (SIZE.height - 178 - 166) / 2 },
+  // The same with the tab bar hidden: the bottom margin shrank.
+  barHidden: { x: SIZE.width / 2, y: 178 + (SIZE.height - 178 - 117) / 2 },
+};
 
 describe("projection", () => {
   test("round-trips a point", () => {
@@ -87,9 +97,9 @@ describe("projection", () => {
 });
 
 describe("revealBand", () => {
-  test("runs from under the search row (with the standing thumbnail) to above the cover", () => {
-    expect(revealBand(SIZE, CHROME.top, SHEET)).toEqual({
-      top: 124 + 24 + 64,
+  test("runs 24 under the search row to 24 above the cover", () => {
+    expect(revealBand(SIZE, CHROME.top, SHEET, true)).toEqual({
+      top: 124 + 24,
       right: 430 - 48,
       bottom: 932 - 420 - 24,
       left: 48,
@@ -101,14 +111,29 @@ describe("revealBand", () => {
     expect(band.bottom).toBeGreaterThan(band.top);
   });
 
-  test("leaves exactly the band uncovered as padding", () => {
-    const band = revealBand(SIZE, CHROME.top, SHEET);
-    expect(bandPadding(band, SIZE)).toEqual({
-      top: 212,
-      right: 48,
-      bottom: 444,
-      left: 48,
+  test("keeps 32 at the sides for several places, 48 for one", () => {
+    expect(revealBand(SIZE, CHROME.top, SHEET)).toEqual({
+      top: 124 + 24,
+      right: 430 - 32,
+      bottom: 932 - 420 - 24,
+      left: 32,
     });
+  });
+
+  test("starts below a given top (the filter chips)", () => {
+    expect(revealBand(SIZE, 180 + 16, SHEET).top).toBe(180 + 16 + 24);
+  });
+});
+
+describe("revealPoint", () => {
+  test("centres the standing thumbnail, so the tip sits 32 below the middle", () => {
+    const band = revealBand(SIZE, CHROME.top, SHEET, true);
+    const aim = revealPoint(band);
+    expect(aim.x).toBe(bandCenter(band).x);
+    expect(aim.y).toBe(bandCenter(band).y + 32);
+    // The thumbnail (64 above its tip) stays inside the band.
+    expect(aim.y - 64).toBeGreaterThanOrEqual(band.top);
+    expect(standingBand(band).top).toBe(band.top + 64);
   });
 });
 
@@ -175,20 +200,22 @@ describe("revealTarget", () => {
     if (!target) throw new Error("expected a target");
     expect(target.single).toBe(false);
     expect(target.zoom).toBeLessThan(17);
-    const middle = bandCenter(band);
+    const aim = revealPoint(band);
+    const room = standingBand(band);
     for (const point of points) {
       const onScreen = screenPoint(point, target.focus, target.zoom, SIZE);
-      // Shift so the focus sits in the band's middle, as the move does.
+      // Shift so the focus sits where the move puts it.
       const shifted = {
-        x: onScreen.x - SIZE.width / 2 + middle.x,
-        y: onScreen.y - SIZE.height / 2 + middle.y,
+        x: onScreen.x - SIZE.width / 2 + aim.x,
+        y: onScreen.y - SIZE.height / 2 + aim.y,
       };
-      // The widest pair touches the band's edges exactly.
+      // The widest pair touches the edges exactly, with every thumbnail
+      // standing inside the band.
       const edge = {
-        top: band.top - 1e-6,
-        right: band.right + 1e-6,
-        bottom: band.bottom + 1e-6,
-        left: band.left - 1e-6,
+        top: room.top - 1e-6,
+        right: room.right + 1e-6,
+        bottom: room.bottom + 1e-6,
+        left: room.left - 1e-6,
       };
       expect(insideBand(shifted, edge)).toBe(true);
     }
@@ -210,54 +237,86 @@ describe("revealTarget", () => {
   });
 });
 
-describe("boxForZoom", () => {
-  test("is centred on the place and fills the band at the zoom", () => {
-    const band = revealBand(SIZE, CHROME.top, SHEET);
-    const box = boxForZoom(SABANETA, 16, band);
-    close(boxZoom(box, band), 16, 9);
-    const [nw, se] = box.map(project) as [
-      { x: number; y: number },
-      { x: number; y: number },
-    ];
-    const middle = unproject({ x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 });
-    close(middle.lng, SABANETA.lng);
-    close(middle.lat, SABANETA.lat);
-    // The band's shape, so fitting never pads one side.
+describe("anchoredCenter", () => {
+  const band = revealBand(SIZE, CHROME.top, SHEET, true);
+  const aim = revealPoint(band);
+
+  for (const [name, anchor] of Object.entries(ANCHORS)) {
+    test(`lands the place on its target whatever the margins (${name})`, () => {
+      const center = anchoredCenter(SABANETA, 16, anchor, aim);
+      const landed = drawn(SABANETA, { center, zoom: 16 }, anchor);
+      close(landed.x, aim.x, 6);
+      close(landed.y, aim.y, 6);
+    });
+  }
+
+  test("a stale anchor misses by exactly how far the anchor moved", () => {
+    // Measured with the bar showing, drawn with it hidden.
+    const center = anchoredCenter(SABANETA, 16, ANCHORS.doubled ?? aim, aim);
+    const landed = drawn(
+      SABANETA,
+      { center, zoom: 16 },
+      ANCHORS.barHidden ?? aim,
+    );
     close(
-      (se.x - nw.x) / (se.y - nw.y),
-      (band.right - band.left) / (band.bottom - band.top),
-      9,
+      landed.y - aim.y,
+      (ANCHORS.barHidden?.y ?? 0) - (ANCHORS.doubled?.y ?? 0),
+      6,
     );
   });
 });
 
-describe("landing", () => {
-  const band = revealBand(SIZE, CHROME.top, SHEET);
-  const middle = bandCenter(band);
+describe("altitudeFor", () => {
+  test("halves the altitude for each zoom level in", () => {
+    expect(altitudeFor(4000, 14, 16)).toBe(1000);
+    expect(altitudeFor(1000, 16, 15)).toBe(2000);
+    expect(altitudeFor(1234, 15.5, 15.5)).toBe(1234);
+  });
+});
 
-  test("MapKit: the box fitted with band padding puts the place mid-band", () => {
-    const landed = mapKitLanding(
-      boxForZoom(SABANETA, 16, band),
-      bandPadding(band, SIZE),
+describe("measuredZoom", () => {
+  const camera: Camera = { center: SABANETA, zoom: 15.3 };
+  const aside = { lng: SABANETA.lng + 0.004, lat: SABANETA.lat };
+  const anchor = ANCHORS.doubled ?? { x: 0, y: 0 };
+
+  test("reads the zoom from two drawn places", () => {
+    const zoom = measuredZoom(
+      SABANETA,
+      aside,
+      drawn(SABANETA, camera, anchor),
+      drawn(aside, camera, anchor),
     );
-    close(landed.zoom, 16, 9);
-    const onScreen = screenPoint(SABANETA, landed.center, landed.zoom, SIZE);
-    close(onScreen.x, middle.x, 6);
-    close(onScreen.y, middle.y, 6);
+    close(zoom ?? 0, 15.3, 9);
   });
 
-  test("Google: the camera target in the padded middle puts the place mid-band", () => {
-    const padding = {
-      top: CHROME.top,
-      right: 0,
-      bottom: CHROME.bottom,
-      left: 0,
-    };
-    const target = cameraCenter(SABANETA, 16, band, SIZE, padding);
-    const landed = googleLanding(target, 16, padding);
-    const onScreen = screenPoint(SABANETA, landed.center, landed.zoom, SIZE);
-    close(onScreen.x, middle.x, 6);
-    close(onScreen.y, middle.y, 6);
+  test("holds on a turned map", () => {
+    const zoom = measuredZoom(
+      SABANETA,
+      aside,
+      drawnTurned(SABANETA, camera, anchor, 37),
+      drawnTurned(aside, camera, anchor, 37),
+    );
+    close(zoom ?? 0, 15.3, 9);
+  });
+
+  test("cannot tell from one spot", () => {
+    expect(
+      measuredZoom(SABANETA, SABANETA, anchor, { x: anchor.x, y: anchor.y }),
+    ).toBeNull();
+  });
+});
+
+describe("offTarget", () => {
+  const target = { x: 215, y: 330 };
+
+  test("corrects only past 6 pt", () => {
+    expect(offTarget({ x: 215, y: 336 }, target)).toBe(false);
+    expect(offTarget({ x: 220, y: 335 }, target)).toBe(true);
+  });
+
+  test("never corrects from an unknown position", () => {
+    expect(offTarget(null, target)).toBe(false);
+    expect(offTarget({ x: Number.NaN, y: 1 }, target)).toBe(false);
   });
 });
 
@@ -318,7 +377,8 @@ describe("revealMove", () => {
 });
 
 describe("five selections in a row", () => {
-  const band = revealBand(SIZE, CHROME.top, SHEET);
+  const band = revealBand(SIZE, CHROME.top, SHEET, true);
+  const aim = revealPoint(band);
   const places: MapPoint[] = [
     { lng: -71.3416, lat: 19.4747 },
     { lng: -71.3392, lat: 19.4761 },
@@ -327,36 +387,26 @@ describe("five selections in a row", () => {
     { lng: -71.3401, lat: 19.4733 },
   ];
 
-  for (const basemap of ["MapKit", "Google"] as const) {
-    test(`${basemap}: each lands in the band and the zoom never drifts`, () => {
+  for (const [name, anchor] of Object.entries(ANCHORS)) {
+    test(`${name}: each lands on its target and the zoom never drifts`, () => {
       let camera: Camera = { center: SABANETA, zoom: 13 };
       const zooms: number[] = [];
       for (const place of places) {
         const target = revealTarget([place], band);
         if (!target) throw new Error("expected a target");
-        const onScreen = screenPoint(place, camera.center, camera.zoom, SIZE);
+        const onScreen = drawn(place, camera, anchor);
         const move = revealMove(target, onScreen, camera.zoom, band, SIZE);
-        if (move.kind !== "none") {
-          const padding = {
-            top: CHROME.top,
-            right: 0,
-            bottom: CHROME.bottom,
-            left: 0,
+        if (move.kind !== "none")
+          camera = {
+            center: anchoredCenter(target.focus, move.zoom, anchor, aim),
+            zoom: move.zoom,
           };
-          camera =
-            basemap === "MapKit"
-              ? mapKitLanding(
-                  boxForZoom(target.focus, move.zoom, band),
-                  bandPadding(band, SIZE),
-                )
-              : googleLanding(
-                  cameraCenter(target.focus, move.zoom, band, SIZE, padding),
-                  move.zoom,
-                  padding,
-                );
+        const landed = drawn(place, camera, anchor);
+        expect(insideBand(landed, standingBand(band))).toBe(true);
+        if (move.kind !== "none") {
+          close(landed.x, aim.x, 6);
+          close(landed.y, aim.y, 6);
         }
-        const landed = screenPoint(place, camera.center, camera.zoom, SIZE);
-        expect(insideBand(landed, band)).toBe(true);
         zooms.push(camera.zoom);
       }
       for (const zoom of zooms) close(zoom, zooms[0] ?? 0, 9);

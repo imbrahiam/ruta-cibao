@@ -85,6 +85,7 @@ export default function PassportScreen() {
         />
       ) : !data ? (
         <ErrorStateView
+          layout="inline"
           offline={offline || isNetworkError(passport.error)}
           onRetry={() => void passport.refetch()}
         />
@@ -106,6 +107,7 @@ export default function PassportScreen() {
 
 const styles = StyleSheet.create({
   content: {
+    flexGrow: 1,
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",

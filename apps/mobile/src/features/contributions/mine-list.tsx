@@ -1,7 +1,14 @@
 import type { ApiOutputs } from "@ruta/contracts";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
@@ -46,9 +53,12 @@ type Contribution = ApiOutputs["places"]["contributions"][number];
 export function MineList({
   header,
   footer,
+  onScroll,
 }: {
   header: ReactNode;
   footer: ReactNode;
+  /** The header's scroll edge listens here. */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
   const t = useTranslations("contributions");
   const tn = useTranslations("consultations.statusLabel");
@@ -144,8 +154,13 @@ export function MineList({
       </View>
     ));
   } else if (list.isError) {
+    // Inline, where "En curso" would be: the ways to contribute stay below.
     body = (
-      <ErrorStateView error={list.error} onRetry={() => void list.refetch()} />
+      <ErrorStateView
+        layout="inline"
+        error={list.error}
+        onRetry={() => void list.refetch()}
+      />
     );
   } else if (list.data.length === 0) {
     // The ways to start are right below, so the empty state has no button.
@@ -187,6 +202,8 @@ export function MineList({
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.list}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={list.isRefetching}
@@ -197,7 +214,7 @@ export function MineList({
     >
       {header}
       <QueuedContributions />
-      <View style={styles.body}>{body}</View>
+      <View style={list.isError ? undefined : styles.body}>{body}</View>
       {footer}
     </ScrollView>
   );

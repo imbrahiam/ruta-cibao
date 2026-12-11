@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { isNetworkError } from "@/features/offline/fallback";
+import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { useToast } from "@/ui/toast";
 import { askPhotoSource } from "./photo-strip";
@@ -48,10 +48,18 @@ export function useAddPlacePhoto(placeId: string | null | undefined) {
         });
         void client.invalidateQueries({ queryKey: ["map", "places"] });
       } catch (error) {
-        toast.show({
-          title: isNetworkError(error) ? tc("offline") : t("photoFailed"),
-          tone: "error",
-        });
+        const problem = await transportProblem(error);
+        toast.show(
+          problem === "offline"
+            ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
+            : problem === "serverDown"
+              ? {
+                  title: tc("serverDown"),
+                  body: tc("serverDownBody"),
+                  tone: "error",
+                }
+              : { title: t("photoFailed"), tone: "error" },
+        );
       } finally {
         setBusy(false);
       }

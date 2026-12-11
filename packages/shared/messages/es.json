@@ -983,7 +983,8 @@
     "signedOutTitle": "Entra para ver tus notificaciones",
     "signedOutBody": "Aquí verás las respuestas del ayuntamiento y la revisión de tus aportes.",
     "routePublished": "Publicamos tu ruta «{name}».",
-    "routeRejected": "No publicamos tu ruta «{name}». Toca para ver por qué."
+    "routeRejected": "No publicamos tu ruta «{name}». Toca para ver por qué.",
+    "markRead": "Marcar como leída"
   },
   "reports": {
     "title": "Informes semanales",
@@ -1168,7 +1169,9 @@
     "dictateHint": "Puedes dictar con el micrófono del teclado.",
     "viewMine": "Ver mi consulta",
     "markOnMap": "Marcar en el mapa",
-    "noCategories": "Todavía no hay temas para elegir"
+    "noCategories": "Todavía no hay temas para elegir",
+    "unsupport": "Quitar apoyo",
+    "needConnection": "Necesitamos conexión para la primera consulta"
   },
   "directions": {
     "crossesClosure": "La ruta pasa por una vía que reportaron cerrada.",
@@ -1243,7 +1246,9 @@
       "failed": "{count, plural, one {Una foto no se pudo subir} other {# fotos no se pudieron subir}}",
       "helperRequired": "Necesitas al menos una, hasta {max}. Se revisan antes de publicarse y se les quita la ubicación de la cámara.",
       "deniedRequired": "Puedes darlo en Ajustes. Para sugerir un lugar hace falta al menos una foto.",
-      "deniedSettings": "Puedes darlo en Ajustes."
+      "deniedSettings": "Puedes darlo en Ajustes.",
+      "rule": "Opcional, hasta {max}",
+      "ruleRequired": "Al menos una, hasta {max}"
     },
     "traffic": {
       "title": "Reportar la vía",
@@ -1308,13 +1313,24 @@
       "body": "Guarda lo que escribiste como borrador para seguir después, o descártalo.",
       "keep": "Seguir escribiendo",
       "save": "Guardar y salir",
-      "confirm": "Borrar lo escrito"
+      "confirm": "Borrar lo escrito",
+      "kept": "Lo que escribiste se queda guardado en este teléfono."
     },
     "draft": {
       "title": "Recuperamos lo que escribiste",
       "body": "Guardamos en este teléfono lo que habías escrito.",
       "keep": "Seguir",
       "restart": "Empezar de nuevo"
+    },
+    "missing": {
+      "photo": "foto",
+      "name": "nombre",
+      "description": "descripción",
+      "category": "categoría",
+      "location": "ubicación",
+      "sign": "qué pasa",
+      "evidence": "cómo demostrarlo",
+      "title": "título"
     }
   },
   "contributions": {
@@ -1398,7 +1414,8 @@
     "signOutConfirmBody": "Podrás volver a entrar con tu celular o tu correo.",
     "signOutConfirmUnsent": "Tienes {count, plural, one {# aporte} other {# aportes}} sin enviar en este teléfono. Si cierras sesión, se quedarán aquí hasta que vuelvas a entrar.",
     "passportEmptyTitle": "Visita un lugar y sella tu pasaporte",
-    "passportExplore": "Explorar lugares"
+    "passportExplore": "Explorar lugares",
+    "signOutConfirmDrafts": "También se borrará lo que dejaste a medias."
   },
   "appearance": {
     "title": "Apariencia",
@@ -1633,7 +1650,9 @@
     },
     "noPhoto": "Todavía sin foto",
     "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}",
-    "offlineOffer": "Guarda la provincia para usarla sin señal"
+    "offlineOffer": "Guarda la provincia para usarla sin señal",
+    "offlineOfferTitle": "Mapa sin señal",
+    "placesFailedTitle": "No pudimos cargar los lugares"
   },
   "routes": {
     "missing": "No encontramos esta ruta",
@@ -1768,7 +1787,9 @@
     },
     "more": "Más",
     "copyAddress": "Copiar dirección",
-    "addressCopied": "Dirección copiada"
+    "addressCopied": "Dirección copiada",
+    "creditShort": "Foto: {author}{license, select, none {} other {, {license}}}",
+    "photoDetails": "Ver detalles de {name}"
   },
   "mapLayers": {
     "title": "Capas del mapa",
@@ -1873,7 +1894,12 @@
     "signInBody": "Tus preferencias se guardan en tu cuenta.",
     "signIn": "Entrar",
     "on": "Activado",
-    "off": "Desactivado"
+    "off": "Desactivado",
+    "deniedTitle": "Tu teléfono no deja que Ruta Cibao te avise",
+    "enableInSettings": "Activar en Ajustes",
+    "pushInAppOnly": "Solo dentro de la app",
+    "permissionRow": "Permiso del teléfono",
+    "permissionOff": "Desactivadas"
   },
   "auth": {
     "defaultDisplayName": "Vecino",
@@ -1899,7 +1925,12 @@
       "detailsHint": "Máximo 500 letras. No escribas datos personales.",
       "submit": "Enviar reporte",
       "sent": "Reporte enviado",
-      "sentHint": "Gracias. Lo revisará el equipo municipal; los casos de amenazas y datos personales se atienden primero."
+      "sentHint": "Gracias. Lo revisará el equipo municipal; los casos de amenazas y datos personales se atienden primero.",
+      "lede": "Lo revisa el equipo municipal. No sabrán quién reportó.",
+      "missing": {
+        "reason": "motivo",
+        "details": "detalles"
+      }
     },
     "block": {
       "action": "Ocultar a este autor",
@@ -2078,7 +2109,16 @@
     "gateCheckAuto": "La app abrirá automáticamente cuando regrese la señal.",
     "gateChecking": "Comprobando conexión…",
     "gateStillOffline": "Todavía no hay señal. Inténtalo en un momento.",
-    "snapshotTitle": "Copia de la provincia"
+    "snapshotTitle": "Copia de la provincia",
+    "cardLede": "Busca lugares y rutas sin señal.",
+    "featurePlaces": "Lugares y rutas",
+    "featurePlacesNote": "Incluidos en la copia",
+    "featureMap": "Mapa de fondo",
+    "featureMapNote": "Necesita señal",
+    "featureContributions": "Tus aportes",
+    "featureContributionsNote": "Se envían cuando haya señal",
+    "outboxStatusWaitingSignal": "En espera de señal",
+    "queuedServerBody": "Ruta Cibao no responde ahora. Lo enviaremos solo en cuanto responda."
   },
   "onboarding": {
     "locationTitle": "Lo que tienes cerca",
@@ -2163,7 +2203,19 @@
     "replyTooShort": "La respuesta necesita al menos 10 letras.",
     "staffOnly": "Esta sección es para el personal del ayuntamiento.",
     "noteMin": "Escribe al menos {count, number} letras",
-    "stepUpDone": "Verificado"
+    "stepUpDone": "Verificado",
+    "pendingUnit": "pendientes",
+    "requestedBy": "{name}: «{text}»",
+    "undo": "Deshacer",
+    "decided": {
+      "approve": "Aprobaste la solicitud de {name}",
+      "reject": "Rechazaste la solicitud de {name}",
+      "remove": "Retiraste la solicitud de {name}"
+    },
+    "stepUpTry": "Probar verificación",
+    "noteQuestion": "{action, select, reject {¿Por qué la rechazas?} dismiss {¿Por qué lo descartas?} remove {¿Por qué lo retiras?} removeTraffic {¿Por qué lo retiras?} hide {¿Por qué lo ocultas?} hideText {¿Por qué lo ocultas?} hideCase {¿Por qué lo ocultas?} other {¿Por qué lo apruebas?}}",
+    "noteLede": "{name} verá este mensaje.",
+    "noteLedeAnyone": "Quien lo envió verá este mensaje."
   },
   "reputation": {
     "rank": {
@@ -2313,5 +2365,12 @@
     "count": "{count, plural, one {# lugar} other {# lugares}}",
     "verified": "Confirmado por vecinos",
     "placeMeta": "{category} en {town}"
+  },
+  "sent": {
+    "next": "Lo que sigue",
+    "pointsGained": "{count, plural, one {+# punto} other {+# puntos}}",
+    "toldGranted": "Te avisaremos aquí y en tu teléfono.",
+    "toldConsultation": "Verás la respuesta en Notificaciones, en la campana.",
+    "toldPlace": "Verás el resultado en Notificaciones, en la campana."
   }
 }

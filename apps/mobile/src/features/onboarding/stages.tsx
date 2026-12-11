@@ -13,7 +13,7 @@ const STAGE_HEIGHT = 240;
  * screen readers, the headline says what the step is.
  */
 export function BeaconStage() {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const reduced = useReducedMotion();
   return (
     <View
@@ -29,7 +29,10 @@ export function BeaconStage() {
             {
               width: (64 + ring * 46) * SCALE,
               height: (20 + ring * 15) * SCALE,
-              borderColor: withAlpha(colors.accentInk, 0.3),
+              borderColor: withAlpha(
+                colors.accentInk,
+                scheme === "dark" ? 0.6 : 0.3,
+              ),
               bottom: (2 - ring * 7) * SCALE,
               opacity: reduced ? 0.5 : undefined,
             },

@@ -8,6 +8,7 @@ import {
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
 import { useFormDraft } from "@/features/offline/drafts";
+import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Field } from "@/ui/field";
@@ -31,6 +32,7 @@ export default function ClaimBusinessScreen() {
   }>();
   const t = useTranslations("place");
   const tc = useTranslations("common");
+  const tm = useTranslations("contribute.missing");
   const toast = useToast();
   const queryClient = useQueryClient();
   const id = useMemo(() => requestId(), []);
@@ -46,23 +48,35 @@ export default function ClaimBusinessScreen() {
           queryKey: orpc.businesses.claimState.key(),
         });
         draft.clear();
-        release();
+        guard.release();
         toast.show({ title: t("claimSent"), body: t("claimSentBody") });
         router.back();
       },
-      onError: () =>
-        toast.show({
-          title: tc("errorTitle"),
-          body: tc("errorBody"),
-          tone: "error",
-        }),
+      onError: async (error) => {
+        const transport = await transportProblem(error);
+        toast.show(
+          transport === "offline"
+            ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
+            : transport === "serverDown"
+              ? {
+                  title: tc("serverDown"),
+                  body: tc("serverDownBody"),
+                  tone: "error",
+                }
+              : {
+                  title: tc("errorTitle"),
+                  body: tc("errorBody"),
+                  tone: "error",
+                },
+        );
+      },
     }),
   );
 
   const dirty = [evidence, phone, whatsapp, hours].some(
     (text) => text.trim().length > 0,
   );
-  const release = useDiscardGuard(dirty && !claim.isPending, draft.discard);
+  const guard = useDiscardGuard(dirty && !claim.isPending, draft.discard);
 
   return (
     <FormScreen
@@ -72,6 +86,10 @@ export default function ClaimBusinessScreen() {
       submitIcon="send"
       sending={claim.isPending}
       enabled={evidence.trim().length >= 20}
+      missing={
+        dirty && evidence.trim().length < 20 ? [tm("evidence")] : undefined
+      }
+      onPullToDismiss={guard.ask}
       onSend={() =>
         claim.mutate({
           requestId: id,
@@ -82,7 +100,11 @@ export default function ClaimBusinessScreen() {
           openingHours: hours.trim() || undefined,
         })
       }
-      draft={{ restored: draft.restored, onRestart: draft.discard }}
+      draft={{
+        restored: draft.restored,
+        value: draft.value,
+        onRestart: draft.discard,
+      }}
     >
       {name ? <Text variant="heading">{name}</Text> : null}
       <Field

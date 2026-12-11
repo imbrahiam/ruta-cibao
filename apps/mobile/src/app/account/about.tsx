@@ -16,7 +16,7 @@ import { ListRow, ListSection } from "@/ui/list";
 import { Rise } from "@/ui/rise";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, spring, useTheme } from "@/ui/theme";
 
 const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL;
 const SITE = "https://rutacibao.app";
@@ -32,7 +32,7 @@ function SettlingMark() {
   useEffect(() => {
     settle.value = reduced
       ? withTiming(1, { duration: 200 })
-      : withSpring(1, { duration: 600, dampingRatio: 0.6 });
+      : withSpring(1, spring.pop);
   }, [reduced, settle]);
   const style = useAnimatedStyle(() => ({
     opacity: Math.min(1, settle.value * 1.4),

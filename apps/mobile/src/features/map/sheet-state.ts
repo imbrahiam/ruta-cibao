@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Whether the map's place sheet holds a selection. The tab bar steps aside
- * while it does, so the sheet and its actions own the bottom of the screen.
+ * Whether the map's sheet is up: from a selection until it has slid away,
+ * while Mapa is the selected tab. The tab bar steps aside while it is, so the
+ * sheet and its actions own the bottom of the screen.
  */
 let open = false;
 const listeners = new Set<() => void>();
