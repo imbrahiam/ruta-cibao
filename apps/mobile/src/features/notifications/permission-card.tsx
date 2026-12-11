@@ -28,7 +28,7 @@ import {
  * system has not asked yet (iOS reports that as undetermined; Android only
  * says whether it may still ask).
  */
-async function promptDue(): Promise<boolean> {
+export async function promptDue(): Promise<boolean> {
   try {
     if (await hasAskedForPush()) return false;
     const permission = await Notifications.getPermissionsAsync();

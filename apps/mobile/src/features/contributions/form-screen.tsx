@@ -95,7 +95,7 @@ export function RestoredNotice({ onRestart }: { onRestart: () => void }) {
       accessibilityLiveRegion="polite"
     >
       <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
-        <Icon name="rotate" size={20} color="accentInk" weight="semibold" />
+        <Icon name="rotateCcw" size={20} color="accentInk" weight="semibold" />
       </View>
       <Text variant="body" tone="secondary" style={styles.noticeText}>
         {t("title")}

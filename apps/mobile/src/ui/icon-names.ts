@@ -45,6 +45,7 @@ export const ICONS = {
   bed: symbol("bed.double", "bed", "bed.double.fill"),
   bedDouble: symbol("bed.double", "hotel", "bed.double.fill"),
   bell: symbol("bell", "notifications", "bell.fill"),
+  bellOff: symbol("bell.slash", "notifications_off", "bell.slash.fill"),
   bike: symbol("bicycle", "directions_bike"),
   binoculars: {
     ios: "binoculars",
@@ -191,6 +192,8 @@ export const ICONS = {
   plus: symbol("plus", "add"),
   refresh: symbol("arrow.triangle.2.circlepath", "sync"),
   rotate: symbol("arrow.clockwise", "refresh"),
+  /** Undo, or go back to how it was. */
+  rotateCcw: symbol("arrow.counterclockwise", "undo"),
   route: symbol("signpost.right", "route", "signpost.right.fill"),
   ruler: symbol("ruler", "straighten", "ruler.fill"),
   scale: symbol("scalemass", "balance", "scalemass.fill"),

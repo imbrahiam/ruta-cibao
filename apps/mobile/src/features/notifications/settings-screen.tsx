@@ -83,7 +83,7 @@ function PermissionWarning({ onOpen }: { onOpen: () => void }) {
     <Card style={styles.warning}>
       <View style={styles.warningLead}>
         <View style={[styles.tile, { backgroundColor: colors.warningSoft }]}>
-          <Icon name="bell" size={22} color="warningInk" weight="semibold" />
+          <Icon name="bellOff" size={22} color="warningInk" weight="semibold" />
         </View>
         <Text variant="heading" style={styles.warningTitle}>
           {t("deniedTitle")}

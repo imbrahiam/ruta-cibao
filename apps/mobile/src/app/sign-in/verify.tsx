@@ -139,7 +139,7 @@ export default function VerifyScreen() {
         />
         <PillButton
           label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
-          icon="rotate"
+          icon="rotateCcw"
           kind="quiet"
           compact
           fill={false}

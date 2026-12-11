@@ -191,19 +191,29 @@ export function ListSection({ title, footer, children }: ListSectionProps) {
 export function GroupHeader({
   title,
   first = false,
+  trailing,
 }: {
   title: string;
   /** The first group under a header needs less room above. */
   first?: boolean;
+  /** A tag or count that sits right after the title. */
+  trailing?: ReactNode;
 }) {
-  return (
-    <Text
-      variant="title"
-      accessibilityRole="header"
-      style={{ paddingTop: first ? space.sm : space.xl, paddingBottom: 12 }}
-    >
+  const spacing = {
+    paddingTop: first ? space.sm : space.xl,
+    paddingBottom: 12,
+  };
+  const heading = (
+    <Text variant="title" accessibilityRole="header">
       {title}
     </Text>
+  );
+  if (!trailing) return <View style={spacing}>{heading}</View>;
+  return (
+    <View style={[styles.groupHeader, spacing]}>
+      {heading}
+      {trailing}
+    </View>
   );
 }
 
@@ -413,6 +423,7 @@ export const ListRow = Row;
 export type ListRowProps = RowProps;
 
 const styles = StyleSheet.create({
+  groupHeader: { flexDirection: "row", alignItems: "center", gap: space.sm },
   section: { gap: space.sm + 4 },
   group: {
     borderRadius: radius.card,

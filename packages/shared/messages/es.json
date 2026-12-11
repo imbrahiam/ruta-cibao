@@ -1231,7 +1231,6 @@
     "reviewNote": "Lo revisa el equipo municipal antes de publicarlo. Te avisaremos.",
     "photos": {
       "title": "Fotos",
-      "helper": "Opcional, hasta {max}. Se revisan antes de publicarse y se les quita la ubicación de la cámara.",
       "add": "Añadir una foto",
       "addShort": "Añadir",
       "camera": "Tomar foto",
@@ -1244,7 +1243,6 @@
       "readError": "No pudimos preparar esta foto. Elige otra e inténtalo de nuevo.",
       "uploading": "Subiendo fotos ({done} de {total})",
       "failed": "{count, plural, one {Una foto no se pudo subir} other {# fotos no se pudieron subir}}",
-      "helperRequired": "Necesitas al menos una, hasta {max}. Se revisan antes de publicarse y se les quita la ubicación de la cámara.",
       "deniedRequired": "Puedes darlo en Ajustes. Para sugerir un lugar hace falta al menos una foto.",
       "deniedSettings": "Puedes darlo en Ajustes.",
       "rule": "Opcional, hasta {max}",
@@ -1295,10 +1293,6 @@
       "sent": "Lugar enviado",
       "sentBody": "Lo publicaremos cuando el equipo municipal lo revise.",
       "errors": {
-        "category": "Elige una categoría.",
-        "name": "Escribe el nombre (al menos 3 letras).",
-        "description": "Describe el lugar con al menos 20 letras.",
-        "location": "Marca la ubicación en el mapa.",
         "photo": "Agrega al menos una foto del lugar para enviarlo."
       }
     },
@@ -1310,7 +1304,6 @@
     "locationChosen": "Punto marcado en el mapa",
     "discard": {
       "title": "¿Salir?",
-      "body": "Guarda lo que escribiste como borrador para seguir después, o descártalo.",
       "keep": "Seguir escribiendo",
       "save": "Guardar y salir",
       "confirm": "Borrar lo escrito",
@@ -1318,8 +1311,6 @@
     },
     "draft": {
       "title": "Recuperamos lo que escribiste",
-      "body": "Guardamos en este teléfono lo que habías escrito.",
-      "keep": "Seguir",
       "restart": "Empezar de nuevo"
     },
     "missing": {
@@ -1722,9 +1713,7 @@
     "photoPublished": "Foto publicada",
     "photoFailed": "No pudimos subir la foto. Inténtalo de nuevo.",
     "credit": {
-      "google": "Foto de {author} en Google",
-      "googleAnonymous": "Foto de Google",
-      "commons": "Foto de {author} ({license}) en Wikimedia Commons"
+      "googleAnonymous": "Foto de Google"
     },
     "trust": {
       "new": "Recién añadido",

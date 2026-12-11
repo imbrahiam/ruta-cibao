@@ -18,7 +18,7 @@ import Svg, {
  * slow traffic, and the rest of the set ready for new categories. Ported from
  * the native `TrafficSign.swift`, on the same 100 × 100 grid.
  */
-type TrafficSignKind =
+export type TrafficSignKind =
   | "barricade"
   | "cone"
   | "pothole"

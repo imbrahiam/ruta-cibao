@@ -38,7 +38,7 @@ export default function ProfileStep() {
     orpc.me.updateProfile.mutationOptions({
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: orpc.me.get.key() });
-        toast.show({ title: tp("saved") });
+        toast.show({ title: t("welcome") });
         setSaved(true);
       },
       onError: () => setError(tc("errorBody")),

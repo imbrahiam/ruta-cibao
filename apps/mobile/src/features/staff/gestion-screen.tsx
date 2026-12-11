@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { requestId } from "@/lib/ids";
 import { Figure } from "@/ui/figure";
-import { Row, RowGroup } from "@/ui/list";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, StateView } from "@/ui/states";
@@ -270,7 +270,7 @@ export function GestionScreen() {
       title: t(`decided.${action.verdict}`, { name: item.title }),
       tone: "success",
       duration: UNDO_MS,
-      action: { label: t("undo"), icon: "rotate", onPress: () => undo(key) },
+      action: { label: t("undo"), icon: "rotateCcw", onPress: () => undo(key) },
     });
   };
 
@@ -278,6 +278,7 @@ export function GestionScreen() {
     if (action.needsNote) {
       askDecisionNote({
         title: item.title,
+        requester: item.requester,
         action,
         onSubmit: (reason) => void decide(item, action, reason),
       });
@@ -382,14 +383,15 @@ export function GestionScreen() {
         }
         renderItem={({ item: { queue, items }, index }) => (
           <>
-            <View style={[styles.section, index > 0 && styles.sectionGap]}>
-              <Text variant="title" accessibilityRole="header">
-                {t(`queue.${queue}`)}
-              </Text>
-              <StatusTag
-                label={format.number(counts?.[queue] ?? items.length)}
-              />
-            </View>
+            <GroupHeader
+              title={t(`queue.${queue}`)}
+              first={index === 0}
+              trailing={
+                <StatusTag
+                  label={format.number(counts?.[queue] ?? items.length)}
+                />
+              }
+            />
             <RowGroup>
               {items.map((item) => (
                 <Animated.View
@@ -446,11 +448,4 @@ const styles = StyleSheet.create({
   header: { gap: space.md, paddingBottom: space.lg },
   start: { alignSelf: "flex-start" },
   skeletons: { gap: space.md },
-  section: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    paddingBottom: 12,
-  },
-  sectionGap: { paddingTop: space.xl },
 });

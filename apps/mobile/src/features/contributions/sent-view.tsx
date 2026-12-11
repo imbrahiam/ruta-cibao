@@ -2,18 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import {
   TrafficBadge,
-  type trafficSignKind,
+  type TrafficSignKind,
 } from "@/features/map/traffic-signs";
-import { NotificationsPrompt } from "@/features/notifications/permission-card";
 import {
-  hasAskedForPush,
-  permissionGranted,
-} from "@/features/notifications/push";
+  NotificationsPrompt,
+  promptDue,
+} from "@/features/notifications/permission-card";
+import { permissionGranted } from "@/features/notifications/push";
 import { useReputation } from "@/features/reputation/use-reputation";
 import { orpc } from "@/lib/api";
 import { ActionBar, ActionBarHeightProvider, PillButton } from "@/ui/button";
@@ -47,7 +47,7 @@ export type SentSummary = {
   icon?: IconName;
   color?: string;
   /** Traffic: the drawn sign instead of the tile. */
-  sign?: ReturnType<typeof trafficSignKind>;
+  sign?: TrafficSignKind;
   /** The first photo, when there is one. */
   photoUri?: string | null;
   /** Traffic: when the report comes off the map. */
@@ -112,15 +112,12 @@ function usePushState(): "due" | "granted" | "off" | null {
   useEffect(() => {
     let live = true;
     void (async () => {
+      if (await promptDue()) return "due" as const;
       try {
         const permission = await Notifications.getPermissionsAsync();
-        if (permissionGranted(permission)) return "granted" as const;
-        if (await hasAskedForPush()) return "off" as const;
-        const open =
-          Platform.OS === "ios"
-            ? permission.status === "undetermined"
-            : permission.canAskAgain;
-        return open ? ("due" as const) : ("off" as const);
+        return permissionGranted(permission)
+          ? ("granted" as const)
+          : ("off" as const);
       } catch {
         return null; // expected: unreadable permission state says nothing.
       }
