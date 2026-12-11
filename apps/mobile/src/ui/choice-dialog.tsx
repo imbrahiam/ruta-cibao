@@ -71,11 +71,23 @@ export function ChoiceDialogHost() {
         onDismissRequest={() => answer(question.onDismiss)}
       >
         <AlertDialog.Title>
-          <ComposeText>{question.title}</ComposeText>
+          <ComposeText
+            style={{
+              typography: "headlineSmall",
+              fontSize: 24,
+              fontWeight: "500",
+            }}
+            color={colors.text}
+          >
+            {question.title}
+          </ComposeText>
         </AlertDialog.Title>
         {question.message ? (
           <AlertDialog.Text>
-            <ComposeText style={{ typography: "bodyLarge" }}>
+            <ComposeText
+              style={{ typography: "bodyLarge" }}
+              color={colors.textSecondary}
+            >
               {question.message}
             </ComposeText>
           </AlertDialog.Text>

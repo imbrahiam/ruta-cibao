@@ -23,7 +23,7 @@ import { useMemberAction } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Icon } from "@/ui/icon";
-import { GlassSurface, type IconButtonProps } from "@/ui/surfaces";
+import { GlassSurface, type IconButtonProps, OVER_PHOTO } from "@/ui/surfaces";
 import { floating, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { safetyErrorKey } from "./errors";
@@ -123,6 +123,8 @@ export function ContentHeaderMenu(props: {
   target: ContentTarget;
   onHidden?: () => void;
   onShare?: () => void;
+  /** Over a photo: a white glyph on the system's header button. */
+  overPhoto?: boolean;
 }) {
   return Platform.OS === "android" ? (
     <Stack.Screen options={{ headerRight: () => <ContentMenu {...props} /> }} />
@@ -135,11 +137,15 @@ function NativeContentHeaderMenu({
   target,
   onHidden,
   onShare,
+  overPhoto,
 }: Parameters<typeof ContentHeaderMenu>[0]) {
   const tu = useTranslations("safetyUi");
   const { actions } = useContentActions(target, onHidden, onShare);
   return (
-    <Stack.Toolbar placement="right">
+    <Stack.Toolbar
+      placement="right"
+      tintColor={overPhoto ? OVER_PHOTO.glyph : undefined}
+    >
       <Stack.Toolbar.Menu
         icon="ellipsis"
         accessibilityLabel={tu("menuLabel")}
@@ -176,6 +182,7 @@ export function ContentMenu({
   onShare,
   variant = "plain",
   size,
+  overPhoto,
 }: {
   target: ContentTarget;
   onHidden?: () => void;
@@ -183,6 +190,8 @@ export function ContentMenu({
   onShare?: () => void;
   variant?: IconButtonProps["variant"];
   size?: number;
+  /** On a photo: a dark disc under a white glyph (Android's floating disc). */
+  overPhoto?: boolean;
 }) {
   const tu = useTranslations("safetyUi");
   const { colors, scheme } = useTheme();
@@ -262,12 +271,18 @@ export function ContentMenu({
               onPress={() => setOpen(true)}
               style={[
                 circle,
-                variant === "glass" || variant === "floating"
-                  ? [floating(scheme), { backgroundColor: colors.card }]
-                  : { backgroundColor: colors.paper3 },
+                overPhoto
+                  ? [floating(scheme), { backgroundColor: OVER_PHOTO.tint }]
+                  : variant === "glass" || variant === "floating"
+                    ? [floating(scheme), { backgroundColor: colors.card }]
+                    : { backgroundColor: colors.paper3 },
               ]}
             >
-              <Icon name="ellipsis" size={22} color="text" />
+              <Icon
+                name="ellipsis"
+                size={22}
+                color={overPhoto ? OVER_PHOTO.glyph : "text"}
+              />
             </Pressable>
           </RNHostView>
         </DropdownMenu.Trigger>

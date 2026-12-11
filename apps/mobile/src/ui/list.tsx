@@ -273,7 +273,9 @@ export function ActivityRow({
     <View style={styles.activity}>
       {leading}
       <View style={styles.rowText}>
-        <Text variant="bodyStrong" numberOfLines={2}>
+        {/* "simple" breaks as it measures: Android's default strategy can measure
+            a title that nearly fills the line as two and leave a blank one. */}
+        <Text variant="bodyStrong" numberOfLines={2} textBreakStrategy="simple">
           {title}
         </Text>
         {meta ? (

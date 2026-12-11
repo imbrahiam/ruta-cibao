@@ -74,7 +74,7 @@ export function BeaconStage({
       ))}
       <View style={{ marginBottom: 18 * scale }}>
         <Icon
-          name="pin"
+          name="teardropPin"
           size={82 * scale}
           color={colors.accentInk}
           weight="regular"

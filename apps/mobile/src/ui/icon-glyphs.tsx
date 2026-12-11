@@ -36,6 +36,9 @@ const PATHS: Record<SvgGlyph, readonly string[]> = {
     "M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z",
     "M5 22h14",
   ],
+  teardropPin: [
+    "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0zM12 7a3 3 0 1 0 0 6a3 3 0 1 0 0-6z",
+  ],
   trafficCone: [
     "M16.05 10.966a5 2.5 0 0 1-8.1 0",
     "m16.923 14.049 4.48 2.04a1 1 0 0 1 .001 1.831l-8.574 3.9a2 2 0 0 1-1.66 0l-8.574-3.91a1 1 0 0 1 0-1.83l4.484-2.04",
@@ -77,6 +80,7 @@ export function SvgIcon({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeLinejoin="round"
+          fillRule="evenodd"
           fill={filled ? color : "none"}
         />
       ))}

@@ -7,6 +7,7 @@ export type SvgGlyph =
   | "church"
   | "crown"
   | "stamp"
+  | "teardropPin"
   | "trafficCone"
   | "wheat";
 
@@ -224,6 +225,12 @@ export const ICONS = {
   stamp: { ios: null, iosFilled: null, android: null, svg: "stamp" },
   store: symbol("storefront", "storefront", "storefront.fill"),
   sun: symbol("sun.max", "light_mode", "sun.max.fill"),
+  teardropPin: {
+    ios: null,
+    iosFilled: null,
+    android: null,
+    svg: "teardropPin",
+  },
   tent: symbol("tent", "camping", "tent.fill"),
   thumbsDown: symbol("hand.thumbsdown", "thumb_down", "hand.thumbsdown.fill"),
   thumbsUp: symbol("hand.thumbsup", "thumb_up", "hand.thumbsup.fill"),

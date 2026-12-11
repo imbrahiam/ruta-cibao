@@ -2,18 +2,26 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { createElement } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { NavButton } from "./surfaces";
+import { space } from "./theme";
 
 /** Android's back in a system bar: the same round chevron as every other page. */
 function HeaderBack() {
   const t = useTranslations("common");
-  return createElement(NavButton, {
-    icon: "chevronLeft",
-    label: t("back"),
-    onPress: () => router.back(),
-  });
+  // Flat (an elevation shadow clips to a square in the native bar), with a
+  // gap before the title.
+  return createElement(
+    View,
+    { style: { marginRight: space.md } },
+    createElement(NavButton, {
+      icon: "chevronLeft",
+      label: t("back"),
+      onPress: () => router.back(),
+      flat: true,
+    }),
+  );
 }
 
 /**

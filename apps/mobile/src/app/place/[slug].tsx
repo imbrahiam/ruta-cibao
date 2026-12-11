@@ -81,7 +81,11 @@ export default function PlaceScreen() {
         <StatusBar style={barStyle} />
       ) : null}
       {Platform.OS === "ios" && target && !place?.isMine ? (
-        <ContentHeaderMenu target={target} onHidden={close} />
+        <ContentHeaderMenu
+          target={target}
+          onHidden={close}
+          overPhoto={hasPhoto && !edge.scrolled}
+        />
       ) : null}
       {detail.isPending ? (
         <View>
@@ -200,6 +204,7 @@ export default function PlaceScreen() {
         title={place?.name ?? ""}
         scrolled={edge.scrolled}
         fallback="/"
+        overPhoto={hasPhoto}
       />
       {Platform.OS === "android" ? (
         <View
@@ -217,9 +222,15 @@ export default function PlaceScreen() {
             icon="chevronLeft"
             label={t("common.back")}
             onPress={close}
+            overPhoto={hasPhoto && !edge.scrolled}
           />
           {target && !place?.isMine ? (
-            <ContentMenu target={target} onHidden={close} variant="glass" />
+            <ContentMenu
+              target={target}
+              onHidden={close}
+              variant="glass"
+              overPhoto={hasPhoto && !edge.scrolled}
+            />
           ) : null}
         </View>
       ) : null}

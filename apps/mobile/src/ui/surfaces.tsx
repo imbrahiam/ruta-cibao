@@ -101,8 +101,18 @@ export type IconButtonProps = {
   haptic?: Haptic;
   selected?: boolean;
   disabled?: boolean;
+  /** Over a photo: a dark tint under a white glyph, in both colour schemes. */
+  overPhoto?: boolean;
+  /** No shadow: a control inside a native bar, where a shadow clips to a square. */
+  flat?: boolean;
   testID?: string;
 };
+
+/** The tint and glyph of a control that sits on a photo's dark scrim. */
+export const OVER_PHOTO = {
+  tint: "rgba(0,0,0,0.45)",
+  glyph: "#FFFFFF",
+} as const;
 
 let glassAvailable: boolean | null = null;
 function hasLiquidGlass(): boolean {
@@ -135,13 +145,17 @@ export function IconButton({
   haptic = "none",
   selected,
   disabled,
+  overPhoto,
+  flat,
   testID,
 }: IconButtonProps) {
   const { colors, scheme } = useTheme();
   const glassy = useGlass();
   const onBrand = variant === "onBrand";
   const glyphSize = onBrand ? 22 : Math.round(size * 0.45);
+  const photo = overPhoto && variant === "glass";
   const color =
+    (photo ? OVER_PHOTO.glyph : undefined) ??
     iconColor ??
     (variant === "filled"
       ? "onAccent"
@@ -174,11 +188,11 @@ export function IconButton({
         styles.round,
         disc,
         lifted && [
-          floating(scheme),
+          flat ? null : floating(scheme),
           {
-            backgroundColor: colors.card,
+            backgroundColor: photo ? OVER_PHOTO.tint : colors.card,
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: photo ? "rgba(255,255,255,0.28)" : colors.line,
           },
         ],
         variant === "plain" && { backgroundColor: colors.paper3 },
@@ -192,6 +206,7 @@ export function IconButton({
           isInteractive
           colorScheme={scheme}
           glassEffectStyle="regular"
+          tintColor={photo ? OVER_PHOTO.tint : undefined}
           style={[styles.round, disc]}
         >
           {content}
@@ -213,16 +228,22 @@ export function NavButton({
   label,
   onPress,
   size = TARGET,
+  overPhoto,
+  flat,
   testID,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   size?: number;
+  overPhoto?: boolean;
+  flat?: boolean;
   testID?: string;
 }) {
   return (
     <IconButton
+      overPhoto={overPhoto}
+      flat={flat}
       icon={icon}
       label={label}
       onPress={onPress}

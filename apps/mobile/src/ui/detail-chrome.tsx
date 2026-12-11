@@ -6,6 +6,7 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { ScrollEdge } from "./scroll-edge";
+import { OVER_PHOTO } from "./surfaces";
 import { Text } from "./text";
 import { curve, space, TOUCH, timing, useTheme } from "./theme";
 
@@ -37,6 +38,7 @@ export function DetailChrome({
   scrolled,
   height,
   fallback,
+  overPhoto = false,
 }: {
   title: string;
   scrolled: boolean;
@@ -44,18 +46,30 @@ export function DetailChrome({
   height?: number;
   /** Where the close leaves to when nothing is beneath the page. */
   fallback: Href;
+  /**
+   * The header buttons sit on a photo until the page scrolls: iOS draws their
+   * glyphs white so they read over the glass in both colour schemes.
+   */
+  overPhoto?: boolean;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const shownTitle = scrolled ? title : "";
-  const options = useMemo(() => ({ title: shownTitle }), [shownTitle]);
+  const light = overPhoto && !scrolled;
+  const options = useMemo(
+    () => ({
+      title: shownTitle,
+      headerTintColor: light ? OVER_PHOTO.glyph : undefined,
+    }),
+    [shownTitle, light],
+  );
   return (
     <>
       {Platform.OS === "ios" ? (
         <>
           <Stack.Screen options={options} />
-          <DetailClose fallback={fallback} />
+          <DetailClose fallback={fallback} light={light} />
         </>
       ) : null}
       <Animated.View
@@ -109,13 +123,19 @@ export function leaveDetail(fallback: Href) {
  * from the map still answered for the screen beneath, so the page opened with
  * a close and swapped it for the chevron on its first scroll.
  */
-export function DetailClose({ fallback }: { fallback: Href }) {
+export function DetailClose({
+  fallback,
+  light = false,
+}: {
+  fallback: Href;
+  light?: boolean;
+}) {
   const key = useRoute().key;
   const beneath = useNavigationState(
     (state) => state.routes.findIndex((route) => route.key === key) > 0,
   );
   if (Platform.OS !== "ios" || beneath) return null;
-  return <HeaderClose onPress={() => leaveDetail(fallback)} />;
+  return <HeaderClose onPress={() => leaveDetail(fallback)} light={light} />;
 }
 
 /**
@@ -125,7 +145,14 @@ export function DetailClose({ fallback }: { fallback: Href }) {
  * there. Only in screens whose native header is already shown: a toolbar on
  * the left turns the header on.
  */
-export function HeaderClose({ onPress }: { onPress: () => void }) {
+export function HeaderClose({
+  onPress,
+  light = false,
+}: {
+  onPress: () => void;
+  /** A white glyph, for a button over a photo. */
+  light?: boolean;
+}) {
   const t = useTranslations("common");
   const label = t("close");
   const press = useRef(onPress);
@@ -145,7 +172,14 @@ export function HeaderClose({ onPress }: { onPress: () => void }) {
     [label],
   );
   if (Platform.OS !== "ios") return null;
-  return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
+  return (
+    <Stack.Toolbar
+      placement="left"
+      tintColor={light ? OVER_PHOTO.glyph : undefined}
+    >
+      {button}
+    </Stack.Toolbar>
+  );
 }
 
 const styles = StyleSheet.create({
