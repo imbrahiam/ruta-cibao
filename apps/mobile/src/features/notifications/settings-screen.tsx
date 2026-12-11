@@ -7,6 +7,7 @@ import {
   Bell,
   Mail,
   MessageCircle,
+  RefreshCw,
   Settings,
   TrafficCone,
 } from "lucide-react-native";
@@ -23,12 +24,13 @@ import {
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useBoundaries } from "@/features/map/data";
+import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Button } from "@/ui/button";
 import { ListRow, type ListRowProps, ListSection } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
-import { EmptyState, Skeleton } from "@/ui/states";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
@@ -86,6 +88,7 @@ export default function NotificationSettingsScreen() {
   const queryClient = useQueryClient();
   const options = orpc.notifications.getPreferences.queryOptions();
   const preferences = useQuery({ ...options, enabled: signedIn });
+  const waitingOffline = preferences.fetchStatus === "paused";
   const boundaries = useBoundaries();
   const categories = useQuery(orpc.traffic.categories.queryOptions());
   const [permission, setPermission] = useState<Permission>("unknown");
@@ -217,7 +220,7 @@ export default function NotificationSettingsScreen() {
       id: "municipality",
       title: "municipalities",
       items: boundaries.data?.features.map(({ properties }) => properties),
-      pending: boundaries.isPending,
+      pending: boundaries.isPending && boundaries.fetchStatus !== "paused",
       failed: boundaries.isError || !boundaries.data?.features.length,
       retry: boundaries.refetch,
     },
@@ -226,8 +229,8 @@ export default function NotificationSettingsScreen() {
       id: "category",
       title: "categories",
       items: categories.data,
-      pending: categories.isPending,
-      failed: categories.isError,
+      pending: categories.isPending && categories.fetchStatus !== "paused",
+      failed: categories.isError || !categories.data,
       retry: categories.refetch,
     },
   ] as const;
@@ -235,20 +238,21 @@ export default function NotificationSettingsScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.content}
       testID="notification-settings"
     >
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
-      {sessionPending || (signedIn && preferences.isPending) ? (
+      {sessionPending ||
+      (signedIn && preferences.isPending && !waitingOffline) ? (
         <View style={styles.loading}>
           <Skeleton width="100%" height={100} />
           <Skeleton width="100%" height={150} />
         </View>
       ) : !signedIn ? (
-        <EmptyState
+        <StateView
           icon={Bell}
           title={t("signInTitle")}
           body={t("signInBody")}
@@ -258,14 +262,9 @@ export default function NotificationSettingsScreen() {
           }}
         />
       ) : !data ? (
-        <EmptyState
-          icon={Bell}
-          tone="danger"
-          title={t("loadFailed")}
-          action={{
-            label: t("retry"),
-            onPress: () => void preferences.refetch(),
-          }}
+        <ErrorStateView
+          offline={waitingOffline || isNetworkError(preferences.error)}
+          onRetry={() => void preferences.refetch()}
         />
       ) : (
         <>
@@ -316,6 +315,7 @@ export default function NotificationSettingsScreen() {
                     ) : filter.failed ? (
                       <Button
                         label={t("retry")}
+                        icon={RefreshCw}
                         variant="tertiary"
                         onPress={() => void filter.retry()}
                         accessibilityHint={t("filtersFailed")}
@@ -360,7 +360,7 @@ export default function NotificationSettingsScreen() {
           <ListSection title={t("device")} footer={t("permissionHint")}>
             <ListRow
               title={t("permission")}
-              subtitle={t(permissionLabel[permission])}
+              chip={{ label: t(permissionLabel[permission]) }}
               icon={Settings}
               testID="notifications-permission"
             />

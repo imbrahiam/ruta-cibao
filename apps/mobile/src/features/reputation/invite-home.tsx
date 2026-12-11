@@ -1,24 +1,33 @@
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { Check, Copy, Share2, UserRoundPlus, X } from "lucide-react-native";
+import { Check, Copy, LogIn, Share2, UserRoundPlus } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Share, StyleSheet, View } from "react-native";
+import { ScrollView, Share, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { haptic, PressableScale } from "@/ui/pressable";
-import { Skeleton } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
+import { useMe } from "@/features/auth/session";
+import { isNetworkError } from "@/features/offline/fallback";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
+import { SheetBar } from "@/ui/sheet-header";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { FaceRow, JoinedPeople } from "./rewards-section";
+import { useToast } from "@/ui/toast";
+import { JoinedPeople } from "./rewards-section";
 import { hostEarned, useInvite } from "./use-reputation";
 
 export function InviteHome() {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
   const tc = useTranslations("common");
-  const { reputation, message } = useInvite();
+  const ta = useTranslations("account");
+  const { signedIn, isPending } = useMe();
+  const { reputation, message, query } = useInvite();
+  const { bottom } = useSafeAreaInsets();
+  const toast = useToast();
+  const offline = query.fetchStatus === "paused";
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -30,122 +39,95 @@ export function InviteHome() {
 
   const copy = async () => {
     if (!reputation) return;
-    await Clipboard.setStringAsync(reputation.invite.code);
-    haptic("success");
-    setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), 2000);
+    try {
+      await Clipboard.setStringAsync(reputation.invite.code);
+      setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.show({ title: tc("errorTitle"), tone: "error" });
+    }
   };
 
   return (
-    <View style={{ backgroundColor: colors.grouped }}>
-      <View style={[styles.band, { backgroundColor: colors.brandSoft }]}>
-        <FaceRow size={64} />
-        <View style={styles.close}>
-          <IconButton
-            icon={X}
-            label={tc("close")}
-            onPress={() => router.back()}
-            variant="glass"
-            haptic="none"
-          />
-        </View>
-      </View>
-      <View style={styles.copy}>
-        <Text variant="largeTitle" align="center">
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
+      <SheetBar title={t("inviteAction")} />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: ACTION_BAR_SPACE + bottom + space.xxl },
+        ]}
+      >
+        <GlyphDisc icon={UserRoundPlus} tint="brand" size={48} />
+        <Text variant="headline" accessibilityRole="header">
           {t("inviteTitle")}
         </Text>
-        <Text tone="secondary" align="center">
+        <Text variant="lead">
           {reputation && hostEarned(reputation)
             ? t("invitePoints")
             : t("inviteBody")}
         </Text>
-      </View>
-      {reputation && message ? (
-        <View style={styles.actions}>
+        {reputation && message ? (
+          <>
+            <Card style={styles.code}>
+              <Text variant="label" tone="secondary">
+                {t("codeLabel")}
+              </Text>
+              <Text variant="figureSm" numberOfLines={1}>
+                {reputation.invite.code}
+              </Text>
+              <PillButton
+                label={copied ? t("codeCopied") : t("copyCode")}
+                icon={copied ? Check : Copy}
+                kind="quiet"
+                fill={false}
+                compact
+                haptic="selection"
+                onPress={() => void copy()}
+              />
+            </Card>
+            <JoinedPeople invite={reputation.invite} centered />
+          </>
+        ) : isPending || (signedIn && query.isPending && !offline) ? (
+          <Skeleton height={148} rounded={radius.card} />
+        ) : signedIn ? (
+          <ErrorStateView
+            offline={offline || isNetworkError(query.error)}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <StateView icon={LogIn} title={ta("signedOutTitle")} />
+        )}
+      </ScrollView>
+      {message ? (
+        <ActionBar
+          secondary={
+            <PillButton
+              label={t("chooseContacts")}
+              icon={UserRoundPlus}
+              kind="quiet"
+              onPress={() => router.push("/account/invite-contacts")}
+            />
+          }
+        >
           <PillButton
             label={t("shareLink")}
             icon={Share2}
-            onPress={() => void Share.share({ message })}
+            onPress={() =>
+              void Share.share({ message }).catch(() =>
+                toast.show({ title: tc("errorTitle"), tone: "error" }),
+              )
+            }
           />
-          <PillButton
-            label={t("chooseContacts")}
-            icon={UserRoundPlus}
-            kind="outline"
-            onPress={() => router.push("/account/invite-contacts")}
-          />
-          <View style={[styles.code, { backgroundColor: colors.paper2 }]}>
-            <View style={styles.codeText}>
-              <Text variant="callout" tone="tertiary">
-                {t("codeLabel")}
-              </Text>
-              <Text
-                variant="title"
-                weight="600"
-                tone="accent"
-                tabular
-                numberOfLines={1}
-              >
-                {reputation.invite.code}
-              </Text>
-            </View>
-            <View style={[styles.rule, { backgroundColor: colors.line }]} />
-            <PressableScale
-              onPress={() => void copy()}
-              accessibilityRole="button"
-              accessibilityLabel={copied ? t("codeCopied") : t("copyCode")}
-              style={styles.copyButton}
-            >
-              <Icon as={copied ? Check : Copy} size={18} color="accent" />
-              <Text variant="label" weight="600" tone="accent">
-                {copied ? t("codeCopied") : t("copy")}
-              </Text>
-            </PressableScale>
-          </View>
-          <JoinedPeople invite={reputation.invite} centered />
-        </View>
-      ) : (
-        <View style={styles.actions}>
-          <Skeleton height={52} rounded={radius.pill} />
-          <Skeleton height={52} rounded={radius.pill} />
-          <Skeleton height={64} rounded={radius.card} />
-        </View>
-      )}
+        </ActionBar>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  band: {
-    alignItems: "center",
-    paddingTop: 34,
-    paddingBottom: 26,
-  },
-  close: { position: "absolute", top: 12, right: 12 },
-  copy: { gap: 10, paddingHorizontal: space.gutter, paddingTop: 20 },
-  actions: {
-    gap: 10,
-    paddingHorizontal: space.gutter,
-    paddingTop: 22,
-    paddingBottom: space.xl,
-  },
-  code: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    paddingLeft: 16,
-    marginTop: 8,
-  },
-  codeText: { flex: 1, paddingVertical: 8, gap: 2 },
-  rule: { width: StyleSheet.hairlineWidth * 2, height: 34 },
-  copyButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minWidth: 130,
-    minHeight: 52,
-    paddingHorizontal: 12,
-  },
+  page: { flex: 1 },
+  content: { gap: space.md, padding: space.gutter },
+  code: { alignItems: "flex-start", gap: space.xs },
 });

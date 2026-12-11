@@ -4,17 +4,19 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Ellipsis, MessageCircle } from "lucide-react-native";
+import { ChevronDown, Ellipsis, MessageCircle } from "lucide-react-native";
 import { useEffect, useRef } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { PublicProfileButton } from "@/features/consultations/public-profile-button";
+import { isNetworkError } from "@/features/offline/fallback";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { PillButton } from "@/ui/button";
+import { GroupHeader, RowGroup } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
-import { Skeleton, StateView } from "@/ui/states";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
@@ -110,35 +112,38 @@ export function CommentThread({
   const items = comments.data?.pages.flatMap((page) => page.items) ?? [];
   const total = comments.data?.pages[0]?.total ?? 0;
 
+  if (
+    official &&
+    !comments.isPending &&
+    !comments.isError &&
+    items.length === 0
+  )
+    return null;
+
   return (
     <View style={styles.thread}>
-      <Text variant="title3" accessibilityRole="header">
-        {t("title")}
-      </Text>
+      <GroupHeader title={t("title")} first />
       {comments.isPending ? (
-        <View style={styles.rows}>
+        <RowGroup>
           {[0, 1, 2].map((key) => (
             <View key={key} style={styles.row}>
-              <Skeleton width={36} height={36} rounded={18} />
+              <Skeleton width={44} height={44} rounded={22} />
               <View style={styles.body}>
                 <Skeleton width="40%" height={14} />
                 <Skeleton width="90%" height={16} />
               </View>
             </View>
           ))}
-        </View>
-      ) : comments.isError ? (
-        <StateView
-          title={tc("errorTitle")}
-          tone="danger"
-          action={{ label: tc("retry"), onPress: () => void refetch() }}
+        </RowGroup>
+      ) : comments.isError && items.length === 0 ? (
+        <ErrorStateView
+          offline={isNetworkError(comments.error)}
+          onRetry={() => void refetch()}
         />
       ) : items.length === 0 ? (
-        official ? null : (
-          <StateView icon={MessageCircle} title={t("empty")} />
-        )
+        <StateView icon={MessageCircle} title={t("empty")} />
       ) : (
-        <View style={styles.rows}>
+        <RowGroup>
           {items.map((comment) => (
             <View key={comment.id} style={styles.row}>
               <PublicProfileButton
@@ -149,7 +154,7 @@ export function CommentThread({
                 <PersonAvatar
                   name={comment.author}
                   image={comment.authorImage}
-                  size={36}
+                  size={44}
                 />
               </PublicProfileButton>
               <View style={styles.body}>
@@ -161,7 +166,7 @@ export function CommentThread({
                   >
                     {comment.isMine ? tn("you") : comment.author}
                   </Text>
-                  <Text variant="callout" tone="tertiary">
+                  <Text variant="callout" tone="secondary">
                     {ago(comment.createdAt)}
                   </Text>
                 </View>
@@ -171,18 +176,18 @@ export function CommentThread({
                 icon={Ellipsis}
                 label={t("options")}
                 onPress={() => options(comment)}
-                size={36}
+                size={44}
                 haptic="selection"
               />
             </View>
           ))}
-        </View>
+        </RowGroup>
       )}
       {comments.hasNextPage && items.length < total ? (
         <PillButton
-          label={tc("seeAll")}
+          icon={ChevronDown}
+          label={comments.isFetchNextPageError ? tc("retry") : t("more")}
           kind="tonal"
-          compact
           fill={false}
           loading={comments.isFetchingNextPage}
           onPress={() => void comments.fetchNextPage()}
@@ -193,10 +198,19 @@ export function CommentThread({
 }
 
 const styles = StyleSheet.create({
-  thread: { gap: space.md },
-  rows: { gap: 18 },
-  row: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  thread: { gap: space.sm, alignSelf: "stretch" },
+  row: {
+    flexDirection: "row",
+    gap: space.sm,
+    alignItems: "flex-start",
+    padding: space.md,
+  },
   body: { flex: 1, gap: 4 },
-  head: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  head: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    columnGap: space.sm,
+  },
   name: { flexShrink: 1 },
 });

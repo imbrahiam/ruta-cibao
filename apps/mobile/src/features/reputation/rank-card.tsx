@@ -9,76 +9,13 @@ import Animated, {
   withDelay,
   withSpring,
 } from "react-native-reanimated";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
 import { RankEmblem } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
-import { RANK_TINT, rankIndex, rankProgress } from "./use-reputation";
-
-function RankLadder({
-  reputation,
-  index,
-}: {
-  reputation: ReputationOutput;
-  index: number;
-}) {
-  const { colors } = useTheme();
-  const t = useTranslations("reputation");
-  const count = reputation.ranks.length;
-  const edge = `${50 / count}%` as const;
-  const walked = count > 1 ? (index / (count - 1)) * 100 : 0;
-  return (
-    <View>
-      <View
-        style={[
-          styles.rail,
-          { left: edge, right: edge, backgroundColor: colors.paper3 },
-        ]}
-      >
-        <View
-          style={{
-            width: `${walked}%`,
-            height: "100%",
-            borderRadius: 2,
-            backgroundColor: colors.textDisabled,
-          }}
-        />
-      </View>
-      <View style={styles.stops}>
-        {reputation.ranks.map((step, i) => (
-          <View
-            key={step.id}
-            style={styles.stop}
-            accessible
-            accessibilityLabel={`${t(`rank.${step.id}`)}, ${t("rangeFrom", { min: step.min })}`}
-          >
-            <View style={styles.emblemSlot}>
-              <RankEmblem
-                rank={step.id}
-                size={i === index ? 34 : 28}
-                reached={i <= index}
-                ring
-              />
-            </View>
-            <Text
-              variant="callout"
-              weight={i === index ? "600" : "500"}
-              tone={i === index ? "primary" : "secondary"}
-              numberOfLines={1}
-            >
-              {t(`rank.${step.id}`)}
-            </Text>
-            <Text variant="callout" tone="tertiary" tabular numberOfLines={1}>
-              {t("rangeFrom", { min: step.min })}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
+import { rankIndex, rankProgress } from "./use-reputation";
 
 export function RankCard({
   reputation,
@@ -90,7 +27,7 @@ export function RankCard({
   const { colors } = useTheme();
   const t = useTranslations("reputation");
   const reduced = useReducedMotion();
-  const tint = RANK_TINT[reputation.rank];
+  const format = useFormatter();
   const next = reputation.next;
   const index = rankIndex(reputation);
   const step = reputation.ranks[index];
@@ -132,9 +69,7 @@ export function RankCard({
 
       <View style={styles.pointsRow} accessible>
         <View style={styles.points}>
-          <Text style={styles.bigNumber} weight="700" tabular>
-            {reputation.points}
-          </Text>
+          <Text variant="figure">{format.number(reputation.points)}</Text>
           <Text tone="secondary">{t("pointsLabel")}</Text>
         </View>
         {next ? (
@@ -143,7 +78,7 @@ export function RankCard({
             <Text
               variant="callout"
               weight="600"
-              style={{ color: RANK_TINT[next.id] }}
+              tone="secondary"
               numberOfLines={2}
             >
               {t("toNext", {
@@ -162,15 +97,13 @@ export function RankCard({
       >
         <View style={[styles.track, { backgroundColor: colors.paper3 }]}>
           <Animated.View
-            style={[styles.fill, { backgroundColor: tint }, fill]}
+            style={[styles.fill, { backgroundColor: colors.accent }, fill]}
           />
         </View>
         <Text variant="callout" tone="secondary" tabular>
           {progressLabel}
         </Text>
       </View>
-
-      <RankLadder reputation={reputation} index={index} />
 
       <PillButton
         label={t("knowMore")}
@@ -189,30 +122,17 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
   headText: { flex: 1, gap: 1 },
   pointsRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
+    alignItems: "flex-start",
     gap: space.sm,
   },
-  points: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-  bigNumber: { fontSize: 40, lineHeight: 46 },
+  points: { flexShrink: 1, gap: space.xs },
   toNext: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     flexShrink: 1,
-    maxWidth: "55%",
   },
   progress: { gap: 6 },
   track: { height: 8, borderRadius: radius.pill, overflow: "hidden" },
   fill: { height: "100%", borderRadius: radius.pill },
-  rail: { position: "absolute", top: 15.5, height: 3, borderRadius: 2 },
-  stops: { flexDirection: "row" },
-  stop: { flex: 1, alignItems: "center", gap: 2 },
-  emblemSlot: {
-    height: 34,
-    marginBottom: 4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

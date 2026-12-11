@@ -2,7 +2,7 @@ import { Landmark } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { GlyphDisc } from "@/ui/category-badge";
-import { dateFact, Facts } from "@/ui/facts";
+import { GroupHeader } from "@/ui/list";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
@@ -29,9 +29,7 @@ export function OfficialReplies({
   if (replies.length === 0) return null;
   return (
     <View style={styles.block}>
-      <Text variant="title3" accessibilityRole="header">
-        {t("officialReplies")}
-      </Text>
+      <GroupHeader title={t("officialReplies")} first />
       {replies.map((reply) => {
         const after = STATUS_STYLE[reply.statusAfter];
         return (
@@ -39,25 +37,22 @@ export function OfficialReplies({
             <View style={styles.head}>
               <GlyphDisc icon={Landmark} size={40} tint="brand" />
               <View style={styles.who}>
-                <Text variant="bodyStrong" numberOfLines={1}>
+                <Text variant="bodyStrong">
                   {reply.author ?? t("officialBadge")}
                 </Text>
-                <Facts
-                  variant="callout"
-                  facts={[
-                    dateFact(
-                      format.dateTime(new Date(reply.createdAt), "short"),
-                    ),
-                  ]}
-                />
+                <Text variant="callout" tone="secondary">
+                  {format.dateTime(new Date(reply.createdAt), "short")}
+                </Text>
               </View>
+            </View>
+            <Text>{reply.body}</Text>
+            <View style={styles.status}>
               <StatusTag
                 label={tn(`statusLabel.${reply.statusAfter}`)}
                 tone={after.tone}
                 icon={after.icon}
               />
             </View>
-            <Text>{reply.body}</Text>
           </Card>
         );
       })}
@@ -66,7 +61,8 @@ export function OfficialReplies({
 }
 
 const styles = StyleSheet.create({
-  block: { gap: space.sm + 4 },
+  block: { gap: space.sm },
+  status: { alignItems: "flex-start" },
   card: { gap: space.sm + 4 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
   who: { flex: 1, gap: 2 },

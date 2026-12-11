@@ -13,16 +13,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { basemapProps } from "@/features/map/basemap";
 import { routeDetailOptions, usePlaceCollection } from "@/features/map/data";
+import { ExternalDirectionsButton } from "@/features/map/external-directions";
 import { focusOnMap } from "@/features/map/focus";
 import { lineCoordinates, regionAt } from "@/features/map/geometry";
 import { RouteMapOverlay } from "@/features/map/markers";
 import { RouteContent, useTrailStops } from "@/features/map/route-panel";
 import { useShareTarget } from "@/features/map/use-share-target";
+import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { ContentMenu } from "@/features/safety/content-menu";
-import { EmptyState, Skeleton } from "@/ui/states";
+import { ACTION_BAR_SPACE, ActionBar } from "@/ui/button";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 
 const MAP_HEIGHT = 260;
@@ -49,19 +51,29 @@ export default function RouteScreen() {
     router.dismissTo("/");
   };
 
+  const published =
+    route?.status === "published" && start && route.path.length > 1;
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={[styles.bar, { paddingTop: insets.top + space.xs }]}>
+      <View
+        style={[
+          styles.bar,
+          {
+            paddingTop: insets.top + space.xs,
+            paddingLeft: insets.left + space.md,
+            paddingRight: insets.right + space.md,
+          },
+        ]}
+      >
         <IconButton
           icon={ChevronLeft}
           label={t("common.back")}
           onPress={() => router.back()}
           variant="glass"
         />
-        <Text variant="heading" style={styles.title} numberOfLines={1}>
-          {t("routes.seeRoute")}
-        </Text>
+        <View style={styles.spacer} />
         {route?.status === "published" ? (
           <>
             <IconButton
@@ -70,72 +82,92 @@ export default function RouteScreen() {
             <ContentMenu
               target={{ kind: "route", ref: route.id }}
               onHidden={() => router.back()}
+              variant="glass"
             />
           </>
         ) : null}
       </View>
       {query.isPending ? (
-        <View style={styles.content}>
-          <Skeleton height={MAP_HEIGHT} rounded={radius.card} />
-          <Skeleton width="70%" height={28} />
-          <Skeleton height={80} rounded={radius.card} />
+        <View style={styles.screen}>
+          <Skeleton height={MAP_HEIGHT} rounded={0} />
+          <View style={styles.content}>
+            <Skeleton width="70%" height={28} />
+            <Skeleton height={80} rounded={radius.card} />
+          </View>
         </View>
-      ) : route?.status !== "published" || !start || route.path.length < 2 ? (
+      ) : !published ? (
         <View style={styles.empty}>
-          <EmptyState
-            icon={Footprints}
-            tone="danger"
-            title={t("routes.missing")}
-            action={{
-              label: t("common.retry"),
-              onPress: () => void query.refetch(),
-            }}
-          />
+          {isNetworkError(query.error) ? (
+            <ErrorStateView offline onRetry={() => void query.refetch()} />
+          ) : (
+            <StateView
+              icon={Footprints}
+              title={t("routes.missing")}
+              action={{
+                label: t("common.retry"),
+                onPress: () => void query.refetch(),
+              }}
+            />
+          )}
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: insets.bottom + space.xl },
-          ]}
-        >
-          <View style={styles.map}>
-            <MapView
-              ref={map}
-              style={StyleSheet.absoluteFill}
-              {...basemapProps(scheme)}
-              initialRegion={regionAt(
-                [start.lng, start.lat],
-                13,
-                width,
-                MAP_HEIGHT,
-              )}
-              showsCompass={false}
-              showsBuildings
-              showsIndoors={false}
-              toolbarEnabled={false}
-              pitchEnabled={false}
-              rotateEnabled={false}
-              loadingEnabled
-              loadingBackgroundColor={colors.background}
-              moveOnMarkerPress={false}
-              onMapReady={() =>
-                map.current?.fitToCoordinates(lineCoordinates(route.path), {
-                  edgePadding: { top: 32, bottom: 32, left: 32, right: 32 },
-                  animated: false,
-                })
-              }
-            >
-              <RouteMapOverlay
-                path={route.path}
-                stops={stops}
-                onPlace={onPlace}
-              />
-            </MapView>
-          </View>
-          <SavedCopyNotice date={route.savedCopyAt} />
-          <RouteContent route={route} stops={stops} onPlace={onPlace} />
-        </ScrollView>
+        <>
+          <ScrollView
+            contentContainerStyle={[
+              {
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+                paddingBottom: insets.bottom + ACTION_BAR_SPACE,
+              },
+            ]}
+          >
+            <View style={styles.map}>
+              <MapView
+                ref={map}
+                style={StyleSheet.absoluteFill}
+                {...basemapProps(scheme)}
+                initialRegion={regionAt(
+                  [start.lng, start.lat],
+                  13,
+                  width - insets.left - insets.right,
+                  MAP_HEIGHT,
+                )}
+                showsCompass={false}
+                showsBuildings
+                showsIndoors={false}
+                toolbarEnabled={false}
+                pitchEnabled={false}
+                rotateEnabled={false}
+                loadingEnabled
+                loadingBackgroundColor={colors.page}
+                moveOnMarkerPress={false}
+                onMapReady={() =>
+                  map.current?.fitToCoordinates(lineCoordinates(route.path), {
+                    edgePadding: { top: 32, bottom: 32, left: 32, right: 32 },
+                    animated: false,
+                  })
+                }
+              >
+                <RouteMapOverlay
+                  path={route.path}
+                  stops={stops}
+                  onPlace={onPlace}
+                />
+              </MapView>
+            </View>
+            <View style={styles.content}>
+              <SavedCopyNotice date={route.savedCopyAt} />
+              <RouteContent route={route} stops={stops} onPlace={onPlace} />
+            </View>
+          </ScrollView>
+          <ActionBar>
+            <ExternalDirectionsButton
+              point={start}
+              name={route.name}
+              label={t("routes.toStart")}
+            />
+          </ActionBar>
+        </>
       )}
     </View>
   );
@@ -147,11 +179,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    paddingHorizontal: space.md,
     paddingBottom: space.sm,
   },
-  title: { flex: 1 },
+  spacer: { flex: 1 },
   empty: { flex: 1, justifyContent: "center" },
-  content: { paddingHorizontal: space.md, gap: space.md },
-  map: { height: MAP_HEIGHT, borderRadius: radius.card, overflow: "hidden" },
+  content: { padding: space.gutter, gap: space.md },
+  map: { height: MAP_HEIGHT, overflow: "hidden" },
 });

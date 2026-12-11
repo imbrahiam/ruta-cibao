@@ -1,8 +1,10 @@
 import type { ReportPlaceInput } from "@ruta/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { Send, X } from "lucide-react-native";
+import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe, useMemberAction } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -10,12 +12,11 @@ import { enqueueOutbox } from "@/features/offline/outbox";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { queryClient } from "@/lib/query";
-import { Button } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { IconButton } from "@/ui/surfaces";
+import { SheetHeader } from "@/ui/sheet-header";
 import { Chip } from "@/ui/tags";
-import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { metrics, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const REASONS = [
@@ -30,13 +31,13 @@ type Reason = (typeof REASONS)[number];
 export function PlaceReportForm({
   placeId,
   onSent,
-  onClose,
 }: {
   placeId: string;
   onSent: () => void;
-  onClose?: () => void;
 }) {
   const t = useTranslations();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const asMember = useMemberAction();
   const { signedIn } = useMe();
@@ -90,62 +91,76 @@ export function PlaceReportForm({
   });
 
   return (
-    <View style={styles.content}>
-      {onClose ? (
-        <View style={styles.row}>
-          <Text variant="heading" style={styles.title}>
-            {t("place.reportTitle")}
-          </Text>
-          <IconButton icon={X} label={t("common.close")} onPress={onClose} />
-        </View>
-      ) : null}
-      <View style={styles.reasons}>
-        {REASONS.map((item) => (
-          <Chip
-            key={item}
-            label={t(`place.reasons.${item}`)}
-            selected={reason === item}
-            onPress={() => setReason(item)}
-          />
-        ))}
-      </View>
-      <Field
-        label={t("place.reportDetails")}
-        helper={reason === "other" ? undefined : t("common.optional")}
-        value={details}
-        onChangeText={setDetails}
-        multiline
-        maxLength={500}
-        error={
-          attempted && invalid ? t("place.reportDetailsRequired") : undefined
-        }
-      />
-      <Button
-        label={t("common.send")}
-        icon={Send}
-        disabled={!reason}
-        loading={report.isPending}
-        onPress={() => {
-          setAttempted(true);
-          if (!reason || invalid) return;
-          const send = () =>
-            report.mutate({
-              requestId: id,
-              placeId,
-              reason,
-              details: details.trim() || undefined,
-            });
-          if (signedIn) send();
-          else asMember(send);
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <KeyboardAwareScrollView
+        bottomOffset={ACTION_BAR_SPACE}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: ACTION_BAR_SPACE + insets.bottom,
         }}
-      />
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.content}>
+          <SheetHeader title={t("place.reportTitle")} />
+          <View style={styles.reasons}>
+            {REASONS.map((item) => (
+              <Chip
+                key={item}
+                label={t(`place.reasons.${item}`)}
+                selected={reason === item}
+                onPress={() => setReason(item)}
+              />
+            ))}
+          </View>
+          <Field
+            label={t("place.reportDetails")}
+            helper={reason === "other" ? undefined : t("common.optional")}
+            value={details}
+            onChangeText={setDetails}
+            multiline
+            maxLength={500}
+            error={
+              attempted && invalid
+                ? t("place.reportDetailsRequired")
+                : undefined
+            }
+          />
+        </View>
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        <PillButton
+          label={t("common.send")}
+          icon={Send}
+          disabled={!reason}
+          loading={report.isPending}
+          onPress={() => {
+            setAttempted(true);
+            if (!reason || invalid) return;
+            const send = () =>
+              report.mutate({
+                requestId: id,
+                placeId,
+                reason,
+                details: details.trim() || undefined,
+              });
+            if (signedIn) send();
+            else asMember(send);
+          }}
+        />
+      </ActionBar>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: space.md },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  title: { flex: 1 },
+  screen: { flex: 1 },
+  content: {
+    width: "100%",
+    maxWidth: metrics.form,
+    alignSelf: "center",
+    gap: space.lg,
+    padding: space.gutter,
+  },
   reasons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 });

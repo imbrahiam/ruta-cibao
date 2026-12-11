@@ -6,7 +6,7 @@ import { type PlaceFeature, placePoint } from "@/features/map/data";
 import { focusOnMap } from "@/features/map/focus";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
-import { Button } from "@/ui/button";
+import { PillButton } from "@/ui/button";
 import { ErrorStateView, Skeleton, SkeletonLine } from "@/ui/states";
 import { radius, space } from "@/ui/theme";
 import { NearbyPlaces } from "./nearby-places";
@@ -34,70 +34,72 @@ export function PlacePanel({
 
   return (
     <View style={styles.body}>
-      <PlaceHeader
-        name={item.name}
-        category={{
-          name: item.categoryName,
-          icon: item.icon,
-          color: item.color,
-        }}
-        municipality={place?.municipality.name ?? municipality}
-        trust={place?.trust}
-        onClose={onClose}
-      />
-      <PlaceActions
-        item={item}
-        point={point}
-        saved={saved}
-        isMine={place?.isMine}
-        onClose={onClose}
-      />
+      <View style={styles.section}>
+        <PlaceHeader
+          name={item.name}
+          category={{
+            name: item.categoryName,
+            icon: item.icon,
+            color: item.color,
+          }}
+          municipality={place?.municipality.name ?? municipality}
+          trust={place?.trust}
+          onClose={onClose}
+        />
+        <PlaceActions
+          item={item}
+          saved={saved}
+          isMine={place?.isMine}
+          onClose={onClose}
+        />
+      </View>
       <PlacePhotos
         feature={feature}
         place={place}
         point={point}
         loading={detail.isPending}
       />
-      <SavedCopyNotice date={place?.savedCopyAt} />
-      {detail.isPending ? (
-        <View style={styles.body}>
-          <SkeletonLine width="70%" />
-          <Skeleton height={64} rounded={radius.card} />
-        </View>
-      ) : detail.isError ? (
-        <ErrorStateView
-          offline={isNetworkError(detail.error)}
-          onRetry={() => void detail.refetch()}
+      <View style={styles.section}>
+        <SavedCopyNotice date={place?.savedCopyAt} />
+        {detail.isPending ? (
+          <View style={styles.body}>
+            <SkeletonLine width="70%" />
+            <Skeleton height={64} rounded={radius.card} />
+          </View>
+        ) : detail.isError ? (
+          <ErrorStateView
+            offline={isNetworkError(detail.error)}
+            onRetry={() => void detail.refetch()}
+          />
+        ) : null}
+        <PlaceFacts
+          place={place}
+          contact={place?.savedCopyAt ? place.offlineBusiness : business}
         />
-      ) : null}
-      <PlaceFacts
-        place={place}
-        contact={place?.savedCopyAt ? place.offlineBusiness : business}
-        sheet
-      />
-      <PlaceVerification place={place} report />
-      <NearbyPlaces
-        slug={item.slug}
-        point={point}
-        enabled={Boolean(place && !place.savedCopyAt)}
-        onPlace={(slug) => focusOnMap("place", slug)}
-      />
-      <Button
-        label={t("map.details")}
-        icon={Info}
-        variant="secondary"
-        block
-        onPress={() =>
-          router.push({
-            pathname: "/place/[slug]",
-            params: { slug: item.slug },
-          })
-        }
-      />
+        <PlaceVerification place={place} report />
+        <NearbyPlaces
+          slug={item.slug}
+          point={point}
+          enabled={Boolean(place && !place.savedCopyAt)}
+          onPlace={(slug) => focusOnMap("place", slug)}
+        />
+        <PillButton
+          label={t("map.details")}
+          icon={Info}
+          kind="quiet"
+          onPress={() =>
+            router.push({
+              pathname: "/place/[slug]",
+              params: { slug: item.slug },
+            })
+          }
+        />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   body: { gap: space.md },
+  section: { gap: space.md, paddingHorizontal: space.gutter },
 });

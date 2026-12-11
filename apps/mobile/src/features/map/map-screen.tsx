@@ -1,4 +1,8 @@
-import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import BottomSheet, {
+  BottomSheetFooter,
+  type BottomSheetFooterProps,
+  BottomSheetScrollView,
+} from "@gorhom/bottom-sheet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
 import { useIsFocused } from "expo-router";
@@ -11,7 +15,13 @@ import {
   X,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Platform, StyleSheet, View } from "react-native";
+import {
+  BackHandler,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -20,11 +30,11 @@ import { placeDetailOptions } from "@/features/places/place-data";
 import { PlacePanel } from "@/features/places/place-panel";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { orpc } from "@/lib/api";
-import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
+import { ACTION_BAR_SPACE, ActionBar } from "@/ui/button";
 import { ErrorStateView, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { PIN_TONES, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import {
   categoriesOf,
@@ -40,6 +50,7 @@ import {
   useTraffic,
   type Viewport,
 } from "./data";
+import { ExternalDirectionsButton } from "./external-directions";
 import { useMapFocus } from "./focus";
 import { setMapThreeD, useMapThreeD } from "./map-prefs";
 import { MapSearchBar } from "./map-search-bar";
@@ -53,6 +64,7 @@ import { TrafficSummary } from "./traffic-summary";
 import { lastKnownProvincePoint } from "./use-location-permission";
 
 const EMPTY = [] as const;
+const CONTROL_SIZE = 48;
 
 type LinkedTarget =
   | { kind: "place"; place: PlaceFeature }
@@ -66,7 +78,7 @@ function routeStarts(routes: readonly EcoRoute[]) {
 export function MapScreen() {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
-  const { bottom, left, right } = useSafeAreaInsets();
+  const { top, bottom, left, right } = useSafeAreaInsets();
   const focused = useIsFocused();
   const toast = useToast();
   const client = useQueryClient();
@@ -158,7 +170,7 @@ export function MapScreen() {
   // through the safe area, including when the bar is on the side.
   const bottomInset = Platform.OS === "ios" ? bottom : 0;
   const trafficHeight = report
-    ? 180 + Math.min(4, Math.ceil((report.description?.length ?? 0) / 40)) * 22
+    ? 232 + Math.min(4, Math.ceil((report.description?.length ?? 0) / 40)) * 22
     : 0;
   const restingHeight = Math.max(
     0,
@@ -175,7 +187,45 @@ export function MapScreen() {
   );
   const sheetHeight = restingHeight + bottomInset;
   const controlsBottom = sheetHeight + space.sm;
-  const controlsFit = header + 2 * TOUCH + space.sm <= height - controlsBottom;
+  const controlsFit =
+    header + 2 * CONTROL_SIZE + space.sm <= height - controlsBottom;
+  const { lat: destinationLat, lng: destinationLng } =
+    (place ? placePoint(place) : route?.path[0]) ?? {};
+  const destinationName = place?.properties.name ?? route?.name;
+  const directionsLabel = t(place ? "place.directions" : "routes.toStart");
+  const sheetFooter = useCallback(
+    (props: BottomSheetFooterProps) =>
+      destinationLat !== undefined &&
+      destinationLng !== undefined &&
+      destinationName ? (
+        <BottomSheetFooter {...props}>
+          <View
+            style={{
+              height: space.lg + 52 + Math.max(bottom, space.md),
+              marginLeft: left,
+              marginRight: right,
+            }}
+          >
+            <ActionBar>
+              <ExternalDirectionsButton
+                point={{ lat: destinationLat, lng: destinationLng }}
+                name={destinationName}
+                label={directionsLabel}
+              />
+            </ActionBar>
+          </View>
+        </BottomSheetFooter>
+      ) : null,
+    [
+      destinationLat,
+      destinationLng,
+      destinationName,
+      directionsLabel,
+      bottom,
+      left,
+      right,
+    ],
+  );
   const snapPoints = useMemo(() => [sheetHeight, "100%"], [sheetHeight]);
   const clearSelection = useCallback(() => {
     requestVersion.current += 1;
@@ -206,12 +256,18 @@ export function MapScreen() {
 
   const lastCameraSelection = useRef<MapSelection | null>(null);
   useEffect(() => {
-    if (!focused || lastCameraSelection.current === selection) return;
+    if (
+      !focused ||
+      !header ||
+      !height ||
+      lastCameraSelection.current === selection
+    )
+      return;
     lastCameraSelection.current = selection;
     if (place) map.current?.focus(placePoint(place), { bottom: sheetHeight });
     if (route) map.current?.frame(route.path, { bottom: sheetHeight });
     if (report) map.current?.focus(report, { bottom: sheetHeight });
-  }, [focused, selection, place, route, report, sheetHeight]);
+  }, [focused, header, height, selection, place, route, report, sheetHeight]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -402,7 +458,7 @@ export function MapScreen() {
 
   return (
     <View
-      style={[styles.screen, { backgroundColor: colors.background }]}
+      style={[styles.screen, { backgroundColor: colors.page }]}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <ProvinceMap
@@ -433,7 +489,7 @@ export function MapScreen() {
             {
               top: header,
               bottom: bottomInset,
-              backgroundColor: colors.background,
+              backgroundColor: colors.page,
             },
           ]}
         >
@@ -445,71 +501,81 @@ export function MapScreen() {
       ) : null}
       <View
         pointerEvents="box-none"
+        style={[
+          styles.overlay,
+          {
+            paddingTop: top + space.sm,
+            paddingLeft: left,
+            paddingRight: right,
+          },
+        ]}
         onLayout={(event) => setHeader(event.nativeEvent.layout.height)}
       >
-        <BrandHeader
-          title={t("tabs.map")}
-          accessory={
-            <>
-              <MapSearchBar />
-              {selection ? null : (
-                <HeaderFilters>
-                  {categoryIds.length || routesOnly ? (
-                    <IconButton
-                      icon={X}
-                      label={t("map.clearFilters")}
-                      onPress={() => {
-                        setCategoryIds([]);
-                        setRoutesOnly(false);
-                      }}
-                      variant="onBrand"
-                    />
-                  ) : null}
-                  {allRoutes.length ? (
-                    <Chip
-                      label={t("map.routes")}
-                      icon={Footprints}
-                      iconColor={PIN_TONES.trail}
-                      onBrand
-                      selected={routesOnly}
-                      onPress={toggleRoutes}
-                    />
-                  ) : null}
-                  {places.isPending && !categories.length
-                    ? [0, 1, 2].map((key) => (
-                        <Skeleton
-                          key={key}
-                          width={92}
-                          height={34}
-                          rounded={radius.pill}
-                        />
-                      ))
-                    : categories.map((category) => (
-                        <Chip
-                          key={category.id}
-                          label={category.name}
-                          category={category}
-                          onBrand
-                          selected={categoryIds.includes(category.id)}
-                          onPress={() =>
-                            setCategoryIds((ids) =>
-                              ids.includes(category.id)
-                                ? ids.filter((id) => id !== category.id)
-                                : [...ids, category.id],
-                            )
-                          }
-                        />
-                      ))}
-                </HeaderFilters>
-              )}
-            </>
-          }
-        />
+        <MapSearchBar />
         {selection ? null : (
-          <SavedCopyNotice
-            date={places.data?.savedCopyAt}
-            style={[styles.savedCopy, { backgroundColor: colors.background }]}
-          />
+          <>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filters}
+              alwaysBounceHorizontal={false}
+            >
+              {categoryIds.length || routesOnly ? (
+                <IconButton
+                  icon={X}
+                  label={t("map.clearFilters")}
+                  variant="floating"
+                  onPress={() => {
+                    setCategoryIds([]);
+                    setRoutesOnly(false);
+                  }}
+                />
+              ) : null}
+              {allRoutes.length ? (
+                <Chip
+                  label={t("map.routes")}
+                  icon={Footprints}
+                  iconColor={PIN_TONES.trail}
+                  floating={!routesOnly}
+                  selected={routesOnly}
+                  onPress={toggleRoutes}
+                />
+              ) : null}
+              {places.isPending && !categories.length
+                ? [0, 1, 2].map((key) => (
+                    <Skeleton
+                      key={key}
+                      width={92}
+                      height={40}
+                      rounded={radius.pill}
+                    />
+                  ))
+                : categories.map((category) => {
+                    const selected = categoryIds.includes(category.id);
+                    return (
+                      <Chip
+                        key={category.id}
+                        label={category.name}
+                        category={category}
+                        floating={!selected}
+                        selected={selected}
+                        onPress={() =>
+                          setCategoryIds((ids) =>
+                            ids.includes(category.id)
+                              ? ids.filter((id) => id !== category.id)
+                              : [...ids, category.id],
+                          )
+                        }
+                      />
+                    );
+                  })}
+            </ScrollView>
+            <SavedCopyNotice
+              date={places.data?.savedCopyAt}
+              style={[styles.savedCopy, { backgroundColor: colors.card }]}
+            />
+          </>
         )}
       </View>
       <View
@@ -526,15 +592,18 @@ export function MapScreen() {
           icon={threeD ? MapIcon : Box}
           label={t(threeD ? "map.view2d" : "map.view3d")}
           onPress={() => setMapThreeD(!threeD)}
-          variant="glass"
+          variant="floating"
+          size={CONTROL_SIZE}
           haptic="selection"
         />
         <IconButton
           icon={following ? LocateFixed : Locate}
           label={t("map.locate")}
           selected={following}
+          iconColor={following ? "accentInk" : undefined}
           onPress={() => void locate()}
-          variant="glass"
+          variant="floating"
+          size={CONTROL_SIZE}
         />
       </View>
       {selection && restingHeight > 0 && (place || route || report) ? (
@@ -547,8 +616,9 @@ export function MapScreen() {
           enableDynamicSizing={false}
           enablePanDownToClose
           onClose={() => select(null)}
+          footerComponent={place || route ? sheetFooter : undefined}
           backgroundStyle={{
-            backgroundColor: colors.background,
+            backgroundColor: colors.page,
             borderRadius: radius.panel,
           }}
           handleIndicatorStyle={{ backgroundColor: colors.textTertiary }}
@@ -557,9 +627,10 @@ export function MapScreen() {
             contentContainerStyle={[
               styles.panel,
               {
-                paddingLeft: left + space.md,
-                paddingRight: right + space.md,
-                paddingBottom: bottomInset + space.xl,
+                paddingLeft: left + (place ? 0 : space.gutter),
+                paddingRight: right + (place ? 0 : space.gutter),
+                paddingBottom:
+                  bottomInset + (place || route ? ACTION_BAR_SPACE : space.xl),
               },
             ]}
             keyboardShouldPersistTaps="handled"
@@ -606,7 +677,20 @@ export function MapScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  savedCopy: { paddingHorizontal: space.md, paddingVertical: space.xs },
+  overlay: { gap: space.xs },
+  filters: {
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.gutter,
+    paddingTop: space.xs,
+    paddingBottom: space.sm,
+  },
+  savedCopy: {
+    marginHorizontal: space.gutter,
+    borderRadius: radius.option,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
   controls: { position: "absolute", gap: space.sm },
   failure: { position: "absolute", start: 0, end: 0, justifyContent: "center" },
   panel: {

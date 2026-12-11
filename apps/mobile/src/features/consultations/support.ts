@@ -74,6 +74,7 @@ export function useSupport() {
         });
       },
       onSuccess: (result, input) => {
+        if (result.supported) void haptic("success");
         queryClient.setQueriesData({ queryKey: key }, (data) =>
           applySupport(data, input.consultationId, result.supported, {
             count: result.supportCount,

@@ -8,12 +8,11 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
 import { acceptLink } from "@/lib/deep-links";
 import { CategoryBadge } from "@/ui/category-badge";
-import { Facts, townFact } from "@/ui/facts";
 import { Icon } from "@/ui/icon";
+import { ActivityRow } from "@/ui/list";
 import { ErrorStateView, SkeletonLine, StateView } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
-import { metrics, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 
 function openMap(slug?: string) {
   if (slug && !acceptLink(`/s/place/${slug}`)) return;
@@ -36,14 +35,13 @@ export default function SavedPlacesScreen() {
         options={{ title: t("saved"), headerLargeTitleEnabled: false }}
       />
       <FlatList
-        style={{ backgroundColor: colors.grouped }}
+        style={{ backgroundColor: colors.page }}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         data={signedIn ? (saved.data ?? []) : []}
         keyExtractor={(item) => item.id}
         refreshing={saved.isRefetching}
         onRefresh={signedIn ? () => void saved.refetch() : undefined}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
           isPending || (signedIn && saved.isPending && !waitingOffline) ? (
             <View style={styles.loading} accessibilityLabel={tc("loading")}>
@@ -75,28 +73,29 @@ export default function SavedPlacesScreen() {
             />
           )
         }
-        renderItem={({ item }) => (
-          <Card
-            style={styles.row}
-            onPress={() => openMap(item.slug)}
-            accessibilityLabel={[
-              item.name,
-              item.categoryName,
-              item.municipalityName,
-            ].join(", ")}
+        renderItem={({ item, index }) => (
+          <View
+            style={[
+              styles.row,
+              { backgroundColor: colors.card },
+              index === 0 && styles.first,
+              index === (saved.data?.length ?? 0) - 1 && styles.last,
+            ]}
           >
-            <CategoryBadge icon={item.icon} color={item.color} size={40} />
-            <View style={styles.place}>
-              <Text variant="bodyStrong">{item.name}</Text>
-              <Facts
-                facts={[
-                  { text: item.categoryName },
-                  townFact(item.municipalityName),
-                ]}
-              />
-            </View>
-            <Icon as={ArrowUpRight} color="textTertiary" size={18} />
-          </Card>
+            <ActivityRow
+              title={item.name}
+              meta={[item.categoryName, item.municipalityName]
+                .filter(Boolean)
+                .join("\n")}
+              leading={
+                <CategoryBadge icon={item.icon} color={item.color} size={48} />
+              }
+              trailing={
+                <Icon as={ArrowUpRight} color="textTertiary" size={18} />
+              }
+              onPress={() => openMap(item.slug)}
+            />
+          </View>
         )}
       />
     </>
@@ -111,8 +110,14 @@ const styles = StyleSheet.create({
     padding: space.gutter,
     paddingBottom: space.xxl,
   },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md },
-  place: { flex: 1, gap: space.xs },
-  separator: { height: space.sm },
+  row: { paddingHorizontal: space.md },
+  first: {
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+  },
+  last: {
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
   loading: { gap: space.sm },
 });

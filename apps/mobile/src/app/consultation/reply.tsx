@@ -1,23 +1,25 @@
 import { ORPCError } from "@orpc/client";
 import { MAX_COMMENT_LENGTH } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { Send } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
 import { errorReason } from "@/features/contributions/error-reason";
 import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { PillButton } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/pressable";
-import { SheetBar } from "@/ui/sheet-header";
+import { SheetHeader } from "@/ui/sheet-header";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 
 const OFFICIAL_MAX = 2_000;
 const OFFICIAL_MIN = 10;
@@ -47,6 +49,7 @@ export default function ReplyScreen() {
   const tc = useTranslations("common");
   const tn = useTranslations("consultations");
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const requireStepUp = useRequireStepUp();
   const [body, setBody] = useState("");
@@ -113,32 +116,21 @@ export default function ReplyScreen() {
   });
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <SheetBar
-        title={isOfficial ? t("officialReply") : t("replyTitle")}
-        action={
-          <PillButton
-            label={tc("send")}
-            compact
-            fill={false}
-            disabled={!ready}
-            loading={send.isPending}
-            onPress={() => {
-              setFailed(false);
-              send.mutate();
-            }}
-            testID="reply-send"
-          />
-        }
-      />
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <Stack.Screen options={{ sheetCornerRadius: radius.panel }} />
       <KeyboardAwareScrollView
-        bottomOffset={24}
-        contentContainerStyle={styles.content}
+        bottomOffset={ACTION_BAR_SPACE}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
-        <Text variant="callout" tone="secondary" numberOfLines={2}>
-          {t("replyContext")} {title}
-        </Text>
+        <SheetHeader
+          title={isOfficial ? t("officialReply") : t("replyTitle")}
+          lede={title ? `${t("replyContext")} ${title}` : undefined}
+        />
         {isOfficial ? (
           <View style={styles.statuses}>
             <Text variant="bodyStrong">{t("statusAfter")}</Text>
@@ -164,10 +156,13 @@ export default function ReplyScreen() {
           }}
           multiline
           autoFocus
-          helper={t("charactersLeft", {
-            count: Math.max(max - body.length, 0),
-          })}
-          error={long ? t("charactersLeft", { count: 0 }) : undefined}
+          editable={!send.isPending}
+          helper={
+            isOfficial && trimmed.length < OFFICIAL_MIN
+              ? t("officialMinimum", { count: OFFICIAL_MIN })
+              : t("charactersLeft", { count: Math.max(max - body.length, 0) })
+          }
+          error={long ? t("tooLong", { count: max }) : undefined}
           testID="reply-body"
         />
         {failed ? (
@@ -176,6 +171,19 @@ export default function ReplyScreen() {
           </Text>
         ) : null}
       </KeyboardAwareScrollView>
+      <ActionBar>
+        <PillButton
+          icon={Send}
+          label={tc("send")}
+          disabled={!ready}
+          loading={send.isPending}
+          onPress={() => {
+            setFailed(false);
+            send.mutate();
+          }}
+          testID="reply-send"
+        />
+      </ActionBar>
     </View>
   );
 }
@@ -184,7 +192,7 @@ class Cancelled extends Error {}
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: space.gutter, gap: space.md },
+  content: { padding: space.gutter, gap: space.lg },
   statuses: { gap: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

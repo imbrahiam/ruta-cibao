@@ -1,16 +1,19 @@
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { ChevronLeft, Send } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
+import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { metrics, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 /** "This business is mine": evidence and the contact the owner wants shown. */
@@ -22,6 +25,7 @@ export default function ClaimBusinessScreen() {
   const t = useTranslations("place");
   const tc = useTranslations("common");
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const id = useMemo(() => requestId(), []);
@@ -51,80 +55,101 @@ export default function ClaimBusinessScreen() {
   const tooShort = evidence.trim().length < 20;
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Stack.Screen
-        options={{
-          title: t("claimTitle"),
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View
+        style={{
+          paddingTop: insets.top + space.sm,
+          paddingLeft: insets.left + space.md,
         }}
-      />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button
-          accessibilityLabel={tc("cancel")}
+      >
+        <IconButton
+          icon={ChevronLeft}
+          label={tc("back")}
+          variant="glass"
           onPress={() => router.back()}
-        >
-          {tc("cancel")}
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
-      <Text variant="title2" accessibilityRole="header">
-        {name}
-      </Text>
-      <Text tone="secondary">{t("claimLede")}</Text>
-      <Field
-        label={t("claimEvidence")}
-        helper={t("claimEvidenceHelper")}
-        value={evidence}
-        onChangeText={setEvidence}
-        multiline
-        maxLength={600}
-      />
-      <Field
-        label={t("claimPhone")}
-        helper={tc("optional")}
-        prefix="+1"
-        keyboardType="phone-pad"
-        value={phone}
-        onChangeText={(text) => setPhone(formatPhoneInput(text))}
-      />
-      <Field
-        label="WhatsApp"
-        helper={tc("optional")}
-        prefix="+1"
-        keyboardType="phone-pad"
-        value={whatsapp}
-        onChangeText={(text) => setWhatsapp(formatPhoneInput(text))}
-      />
-      <Field
-        label={t("hours")}
-        helper={t("hoursHelper")}
-        value={hours}
-        onChangeText={setHours}
-        maxLength={240}
-      />
-      <Button
-        label={tc("send")}
-        disabled={tooShort}
-        loading={claim.isPending}
-        block
-        onPress={() =>
-          claim.mutate({
-            requestId: id,
-            placeId,
-            evidence: evidence.trim(),
-            contactPhone: phone,
-            whatsapp,
-            openingHours: hours.trim() || undefined,
-          })
-        }
-      />
-    </KeyboardAwareScrollView>
+        />
+      </View>
+      <KeyboardAwareScrollView
+        bottomOffset={ACTION_BAR_SPACE}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom + ACTION_BAR_SPACE,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.content}>
+          <View style={styles.intro}>
+            <Text variant="headline" accessibilityRole="header">
+              {t("claimTitle")}
+            </Text>
+            {name ? <Text variant="heading">{name}</Text> : null}
+            <Text variant="lead">{t("claimLede")}</Text>
+          </View>
+          <Field
+            label={t("claimEvidence")}
+            helper={t("claimEvidenceHelper")}
+            value={evidence}
+            onChangeText={setEvidence}
+            multiline
+            maxLength={600}
+          />
+          <Field
+            label={t("claimPhone")}
+            helper={tc("optional")}
+            prefix="+1"
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={(text) => setPhone(formatPhoneInput(text))}
+          />
+          <Field
+            label={t("whatsapp")}
+            helper={tc("optional")}
+            prefix="+1"
+            keyboardType="phone-pad"
+            value={whatsapp}
+            onChangeText={(text) => setWhatsapp(formatPhoneInput(text))}
+          />
+          <Field
+            label={t("hours")}
+            helper={t("hoursHelper")}
+            value={hours}
+            onChangeText={setHours}
+            maxLength={240}
+          />
+        </View>
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        <PillButton
+          label={t("claimSubmit")}
+          icon={Send}
+          disabled={tooShort}
+          loading={claim.isPending}
+          onPress={() =>
+            claim.mutate({
+              requestId: id,
+              placeId,
+              evidence: evidence.trim(),
+              contactPhone: phone,
+              whatsapp,
+              openingHours: hours.trim() || undefined,
+            })
+          }
+        />
+      </ActionBar>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
+  screen: { flex: 1 },
+  content: {
+    width: "100%",
+    maxWidth: metrics.form,
+    alignSelf: "center",
+    padding: space.gutter,
+    gap: space.lg,
+  },
+  intro: { gap: space.sm },
 });

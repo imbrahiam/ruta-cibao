@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, ImagePlus } from "lucide-react-native";
+import { Camera, Check, ImagePlus } from "lucide-react-native";
 import { useState } from "react";
 import {
   ActionSheetIOS,
@@ -9,17 +9,19 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button, PillButton } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { NativePicker } from "@/ui/native-picker";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { metrics, space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PhotoSource, useProfilePhoto } from "./profile-photo";
 
@@ -98,25 +100,20 @@ function PhotoRow() {
 }
 
 /**
- * Name and home municipality, and with `withPhoto` the profile photo. Used
- * after the first sign-in and from Account. The municipality is a choice, not
- * a verification.
+ * Edit the photo, display name and home municipality.
  */
 export function ProfileForm({
   initialName,
   initialMunicipality,
   onDone,
-  secondary,
-  withPhoto = false,
 }: {
   initialName: string;
   initialMunicipality: string | null;
   onDone: () => void;
-  secondary?: { label: string; onPress: () => void };
-  withPhoto?: boolean;
 }) {
   const t = useTranslations("profile");
   const tc = useTranslations("common");
+  const { bottom } = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [id] = useState(requestId);
@@ -145,74 +142,86 @@ export function ProfileForm({
     name === initialName && municipality === initialMunicipality;
 
   return (
-    <View style={styles.form}>
-      {withPhoto ? <PhotoRow /> : null}
-      <Field
-        label={t("name")}
-        helper={t("nameHelper")}
-        error={error && tooShort ? t("nameError") : undefined}
-        value={name}
-        onChangeText={setName}
-        maxLength={80}
-        autoCapitalize="words"
-        textContentType="name"
-        autoComplete="name"
-        testID="profile-name"
-      />
-      <View style={styles.group}>
-        <NativePicker
-          label={t("municipality")}
-          placeholder={tc("choose")}
-          value={municipality ?? "__none"}
-          options={[
-            { value: "__none", label: tc("notSelected") },
-            ...(municipalities.data ?? []).map((item) => ({
-              value: item.id,
-              label: item.name,
-            })),
-          ]}
-          onChange={(value) => {
-            Keyboard.dismiss();
-            setMunicipality(value === "__none" ? null : value);
+    <View style={styles.page}>
+      <KeyboardAwareScrollView
+        bottomOffset={ACTION_BAR_SPACE}
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[
+          styles.form,
+          { paddingBottom: ACTION_BAR_SPACE + bottom },
+        ]}
+      >
+        <PhotoRow />
+        <Field
+          label={t("name")}
+          helper={t("nameHelper")}
+          error={error && tooShort ? t("nameError") : undefined}
+          value={name}
+          onChangeText={setName}
+          maxLength={80}
+          autoCapitalize="words"
+          textContentType="name"
+          autoComplete="name"
+          testID="profile-name"
+        />
+        <View style={styles.group}>
+          <NativePicker
+            label={t("municipality")}
+            placeholder={tc("choose")}
+            value={municipality ?? "__none"}
+            options={[
+              { value: "__none", label: tc("notSelected") },
+              ...(municipalities.data ?? []).map((item) => ({
+                value: item.id,
+                label: item.name,
+              })),
+            ]}
+            onChange={(value) => {
+              Keyboard.dismiss();
+              setMunicipality(value === "__none" ? null : value);
+            }}
+            testID="profile-municipality"
+          />
+          <Text variant="footnote" tone="tertiary">
+            {t("municipalityHelper")}
+          </Text>
+        </View>
+        {error && !tooShort ? <Text tone="danger">{error}</Text> : null}
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        <PillButton
+          label={tc("save")}
+          icon={Check}
+          loading={save.isPending}
+          disabled={tooShort || unchanged}
+          testID="profile-save"
+          onPress={() => {
+            if (tooShort) {
+              setError(t("nameError"));
+              return;
+            }
+            save.mutate({
+              requestId: id,
+              displayName,
+              municipalityId: municipality,
+            });
           }}
-          testID="profile-municipality"
         />
-        <Text variant="footnote" tone="tertiary">
-          {t("municipalityHelper")}
-        </Text>
-      </View>
-      {error && !tooShort ? <Text tone="danger">{error}</Text> : null}
-      <Button
-        label={tc("save")}
-        loading={save.isPending}
-        disabled={withPhoto && (tooShort || unchanged)}
-        block
-        testID="profile-save"
-        onPress={() => {
-          if (tooShort) {
-            setError(t("nameError"));
-            return;
-          }
-          save.mutate({
-            requestId: id,
-            displayName,
-            municipalityId: municipality,
-          });
-        }}
-      />
-      {secondary ? (
-        <Button
-          label={secondary.label}
-          variant="tertiary"
-          onPress={secondary.onPress}
-        />
-      ) : null}
+      </ActionBar>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { gap: space.lg },
+  page: { flex: 1 },
+  form: {
+    gap: space.lg,
+    padding: space.gutter,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
+  },
   group: { gap: space.sm },
   photo: { flexDirection: "row", alignItems: "center", gap: space.md },
   photoText: { flex: 1, gap: space.sm, alignItems: "flex-start" },

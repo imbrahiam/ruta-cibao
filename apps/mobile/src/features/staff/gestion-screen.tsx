@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import {
-  ChevronRight,
+  ChevronLeft,
   CircleCheck,
   FileChartColumn,
   ShieldAlert,
@@ -13,15 +13,11 @@ import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { GlyphDisc } from "@/ui/category-badge";
-import { EdgeFadeRow } from "@/ui/edge-fade";
-import { dateFact, Facts, townFact } from "@/ui/facts";
-import { Icon } from "@/ui/icon";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, StateView } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
-import { Chip } from "@/ui/tags";
+import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { metrics, space, useTheme } from "@/ui/theme";
 import { DecisionNote } from "./decision-note";
@@ -34,9 +30,7 @@ import {
 import {
   afterDecision,
   type Decision,
-  type Queue,
   queueOrder,
-  queues,
   type ReviewItem,
   reviewKey,
   sendDecision,
@@ -68,7 +62,7 @@ export function GestionScreen() {
   });
   const { data, refetch } = desk;
   const waitingOffline = desk.fetchStatus === "paused";
-  const [filter, setFilter] = useState<Queue | null>(null);
+  const [attending, setAttending] = useState<string | null>(null);
   const [note, setNote] = useState<NoteRequest | null>(null);
   const active = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(active.current);
@@ -90,10 +84,6 @@ export function GestionScreen() {
     }
     lastTotal.current = total;
   }, [total]);
-
-  useEffect(() => {
-    if (filter && counts?.[filter] === 0) setFilter(null);
-  }, [counts, filter]);
 
   useEffect(() => {
     if (counts) queryClient.setQueryData(staffCountsKey(userId), counts);
@@ -188,8 +178,10 @@ export function GestionScreen() {
     if (action.needsNote) setNote({ item, action });
     else void decide(item, action);
   };
-  const visible =
-    data?.items.filter((item) => !filter || item.queue === filter) ?? [];
+  const sections = queueOrder.flatMap((queue) => {
+    const items = data?.items.filter((item) => item.queue === queue) ?? [];
+    return items.length ? [{ queue, items }] : [];
+  });
   const report = data?.latestReport;
   const period = report
     ? format.dateTimeRange(
@@ -200,68 +192,58 @@ export function GestionScreen() {
     : "";
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.grouped }]}>
-      <Stack.Screen options={{ title: t("title") }} />
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
+      <Stack.Screen
+        options={{
+          title: t("title"),
+          headerBackVisible: false,
+          headerLeft: router.canGoBack()
+            ? () => (
+                <IconButton
+                  icon={ChevronLeft}
+                  label={tc("back")}
+                  variant="glass"
+                  onPress={() => router.back()}
+                />
+              )
+            : undefined,
+        }}
+      />
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
-        data={visible}
-        keyExtractor={reviewKey}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        data={sections}
+        keyExtractor={({ queue }) => queue}
+        initialNumToRender={2}
         refreshing={desk.isRefetching}
         onRefresh={userId && busy.size === 0 ? () => void refetch() : undefined}
         ListHeaderComponent={
           counts ? (
             <View style={styles.header}>
-              {report ? (
-                <Card
-                  style={styles.banner}
-                  accessibilityLabel={[
-                    t("weekly"),
-                    report.municipalityName,
-                    period,
-                  ].join(", ")}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/staff/report/[id]",
-                      params: { id: report.id },
-                    })
-                  }
-                >
-                  <GlyphDisc icon={FileChartColumn} tint="brand" size={44} />
-                  <View style={styles.reportTitle}>
-                    <Text variant="bodyStrong">{t("weekly")}</Text>
-                    <Facts
-                      facts={[
-                        townFact(report.municipalityName),
-                        dateFact(period),
-                      ]}
-                    />
-                  </View>
-                  <Icon as={ChevronRight} size={18} color="textTertiary" />
-                </Card>
-              ) : null}
-              <View style={styles.chips}>
-                <EdgeFadeRow color={colors.grouped}>
-                  <Chip
-                    label={t("all")}
-                    selected={filter === null}
-                    count={total}
-                    onPress={() => setFilter(null)}
-                  />
-                  {queueOrder
-                    .filter((queue) => counts[queue] > 0)
-                    .map((queue) => (
-                      <Chip
-                        key={queue}
-                        label={t(`kind.${queues[queue].label}`)}
-                        selected={filter === queue}
-                        count={counts[queue]}
-                        onPress={() => setFilter(queue)}
-                      />
-                    ))}
-                </EdgeFadeRow>
+              <View>
+                <Text variant="figure">{format.number(total ?? 0)}</Text>
+                <Text variant="callout" tone="secondary">
+                  {t("pendingLabel")}
+                </Text>
               </View>
+              {report ? (
+                <RowGroup>
+                  <Row
+                    icon={FileChartColumn}
+                    title={t("weekly")}
+                    subtitle={[report.municipalityName, period].join("\n")}
+                    accessibilityHint={[report.municipalityName, period].join(
+                      ", ",
+                    )}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/staff/report/[id]",
+                        params: { id: report.id },
+                      })
+                    }
+                  />
+                </RowGroup>
+              ) : null}
             </View>
           ) : undefined
         }
@@ -283,21 +265,40 @@ export function GestionScreen() {
             <StateView icon={CircleCheck} title={t("empty")} />
           )
         }
-        renderItem={({ item }) => (
-          <ReviewCard
-            item={item}
-            busy={busy.has(reviewKey(item))}
-            disabled={desk.isFetching || waitingOffline}
-            onDecide={(action) => onDecide(item, action)}
-            onOpenThread={(slug) => {
-              refreshOnReturn.current = true;
-              router.push({
-                pathname: "/consultation/[slug]",
-                params: { slug },
-              });
-            }}
-            onOpenPhoto={photoViewer.open}
-          />
+        renderItem={({ item: { queue, items }, index }) => (
+          <>
+            <GroupHeader
+              first={index === 0}
+              title={t(`queue.${queue}`, {
+                count: counts?.[queue] ?? items.length,
+              })}
+            />
+            <RowGroup>
+              {items.map((item) => (
+                <ReviewCard
+                  key={reviewKey(item)}
+                  item={item}
+                  expanded={attending === reviewKey(item)}
+                  onAttend={() =>
+                    setAttending((current) =>
+                      current === reviewKey(item) ? null : reviewKey(item),
+                    )
+                  }
+                  busy={busy.has(reviewKey(item))}
+                  disabled={desk.isFetching || waitingOffline}
+                  onDecide={(action) => onDecide(item, action)}
+                  onOpenThread={(slug) => {
+                    refreshOnReturn.current = true;
+                    router.push({
+                      pathname: "/consultation/[slug]",
+                      params: { slug },
+                    });
+                  }}
+                  onOpenPhoto={photoViewer.open}
+                />
+              ))}
+            </RowGroup>
+          </>
         )}
       />
       {note ? (
@@ -326,8 +327,4 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl,
   },
   header: { gap: space.md },
-  separator: { height: space.md },
-  chips: { marginHorizontal: -space.gutter, marginBottom: space.sm },
-  banner: { flexDirection: "row", alignItems: "center", gap: space.md },
-  reportTitle: { flex: 1, gap: space.xs },
 });

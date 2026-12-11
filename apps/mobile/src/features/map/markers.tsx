@@ -138,7 +138,7 @@ export function StopDisc({
       {place ? (
         <Text
           allowFontScaling={false}
-          style={[styles.number, { fontSize: size * 0.46 }]}
+          style={[styles.number, { fontSize: Math.max(14, size * 0.46) }]}
         >
           {index}
         </Text>

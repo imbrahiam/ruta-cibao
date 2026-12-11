@@ -1,5 +1,6 @@
 import type { ApiOutputs } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import {
   ChevronDown,
   ChevronUp,
@@ -12,15 +13,14 @@ import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
-import { Button } from "@/ui/button";
+import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, TOUCH } from "@/ui/theme";
+import { radius, space, TOUCH, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PlaceInfo, placeDetailOptions } from "./place-data";
-import { PlaceReportForm } from "./place-report-form";
 
 type Place = Pick<
   ApiOutputs["places"]["detail"],
@@ -42,7 +42,7 @@ export function PlaceVerification({
 
 function Verification({ place, report }: { place: Place; report: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const [reporting, setReporting] = useState(false);
+  const { colors } = useTheme();
   const t = useTranslations();
   const toast = useToast();
   const client = useQueryClient();
@@ -104,12 +104,19 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
       {expanded ? (
         <View style={styles.answers}>
           {(["exists", "gone"] as const).map((verdict) => (
-            <View style={styles.answer} key={verdict}>
-              <Button
+            <View
+              style={[
+                styles.answer,
+                place.myVerdict === verdict && {
+                  borderColor: colors.accentInk,
+                },
+              ]}
+              key={verdict}
+            >
+              <PillButton
                 label={t(`place.${verdict}`)}
                 icon={verdict === "exists" ? CircleCheck : MapPinOff}
-                variant={place.myVerdict === verdict ? "tertiary" : "secondary"}
-                block
+                kind="quiet"
                 disabled={confirm.isPending || place.myVerdict === verdict}
                 loading={
                   confirm.isPending && confirm.variables?.verdict === verdict
@@ -123,21 +130,19 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
         </View>
       ) : null}
       {report ? (
-        reporting ? (
-          <PlaceReportForm
-            placeId={place.id}
-            onClose={() => setReporting(false)}
-            onSent={() => setReporting(false)}
-          />
-        ) : (
-          <Button
-            label={t("place.report")}
-            icon={Flag}
-            variant="secondary"
-            block
-            onPress={() => asMember(() => setReporting(true))}
-          />
-        )
+        <PillButton
+          label={t("place.report")}
+          icon={Flag}
+          kind="quiet"
+          onPress={() =>
+            asMember(() =>
+              router.push({
+                pathname: "/place/report",
+                params: { placeId: place.id },
+              }),
+            )
+          }
+        />
       ) : null}
     </Card>
   );
@@ -154,5 +159,11 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: space.xs },
   verdict: { flexDirection: "row", alignItems: "center", gap: space.xs },
   answers: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  answer: { flexGrow: 1, flexBasis: 128 },
+  answer: {
+    flexGrow: 1,
+    flexBasis: 128,
+    borderWidth: 2,
+    borderColor: "transparent",
+    borderRadius: radius.pill,
+  },
 });

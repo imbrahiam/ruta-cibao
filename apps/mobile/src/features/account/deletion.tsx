@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
+  ArrowLeft,
   Building2,
   CheckCircle2,
   CircleAlert,
   Clock,
+  RefreshCw,
   ShieldAlert,
   Trash2,
   UserRoundX,
@@ -14,13 +16,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { signOutLocally, useMe } from "@/features/auth/session";
 import { clearOutboxForUser } from "@/features/offline/outbox";
 import { api, orpc } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
@@ -153,6 +156,7 @@ export function DeleteAccountScreen() {
   const ta = useTranslations("account");
   const delErrors = useTranslations("errors.deletion");
   const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { me, signedIn, isPending: mePending } = useMe();
   const session = authClient.useSession();
@@ -335,15 +339,18 @@ export function DeleteAccountScreen() {
     errorKey === "generic" ? tc("errorBody") : errorKey && delErrors(errorKey);
 
   return (
-    <>
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
       {receipt || checkingReceipt || mePending || !signedIn ? (
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
-          style={{ backgroundColor: colors.grouped }}
-          contentContainerStyle={styles.content}
+          style={{ backgroundColor: colors.page }}
+          contentContainerStyle={[
+            styles.content,
+            receipt && { paddingBottom: ACTION_BAR_SPACE + bottom + space.xxl },
+          ]}
         >
           {receipt ? (
             <>
@@ -380,10 +387,7 @@ export function DeleteAccountScreen() {
               </View>
 
               <Card
-                style={[
-                  styles.receiptCard,
-                  { backgroundColor: colors.groupedRow },
-                ]}
+                style={[styles.receiptCard, { backgroundColor: colors.card }]}
                 testID="delete-account-receipt-card"
               >
                 <View style={styles.receiptRow}>
@@ -406,27 +410,6 @@ export function DeleteAccountScreen() {
                   {receipt.deletionId}
                 </Text>
               </Card>
-
-              <View style={styles.actions}>
-                {!completed ? (
-                  <Button
-                    label={t("checkStatusAction")}
-                    variant="secondary"
-                    size="md"
-                    loading={statusQuery.isFetching}
-                    onPress={() => void statusQuery.refetch()}
-                    testID="delete-account-refresh-status"
-                    block
-                  />
-                ) : null}
-                <Button
-                  label={t("backToAccountAction")}
-                  variant="primary"
-                  onPress={() => router.replace("/account")}
-                  testID="delete-account-done"
-                  block
-                />
-              </View>
             </>
           ) : checkingReceipt || mePending ? (
             <>
@@ -448,11 +431,14 @@ export function DeleteAccountScreen() {
         </ScrollView>
       ) : (
         <KeyboardAwareScrollView
-          bottomOffset={32}
+          bottomOffset={ACTION_BAR_SPACE}
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
-          style={{ backgroundColor: colors.grouped }}
-          contentContainerStyle={styles.content}
+          style={{ backgroundColor: colors.page }}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: ACTION_BAR_SPACE + bottom },
+          ]}
         >
           <Text tone="secondary" style={styles.body}>
             {t("lede")}
@@ -461,7 +447,7 @@ export function DeleteAccountScreen() {
           {DELETION_DETAILS.map(({ title, icon, color, bullets }) => (
             <Card
               key={title}
-              style={[styles.card, { backgroundColor: colors.groupedRow }]}
+              style={[styles.card, { backgroundColor: colors.card }]}
             >
               <View style={styles.cardHeader}>
                 <Icon as={icon} size={18} color={color} />
@@ -474,7 +460,7 @@ export function DeleteAccountScreen() {
                   tone="secondary"
                   style={styles.body}
                 >
-                  • {t(bullet)}
+                  {t(bullet)}
                 </Text>
               ))}
               {title === "keptTitle" ? (
@@ -487,7 +473,7 @@ export function DeleteAccountScreen() {
 
           {!sessionFresh ? (
             <Card
-              style={[styles.card, { backgroundColor: colors.groupedRow }]}
+              style={[styles.card, { backgroundColor: colors.card }]}
               testID="delete-account-reauth-notice"
             >
               <View style={styles.cardHeader}>
@@ -543,26 +529,51 @@ export function DeleteAccountScreen() {
             returnKeyType="done"
             onSubmitEditing={() => void handleSubmit()}
           />
-
-          <Button
+        </KeyboardAwareScrollView>
+      )}
+      {receipt ? (
+        <ActionBar
+          secondary={
+            !completed ? (
+              <PillButton
+                label={t("checkStatusAction")}
+                icon={RefreshCw}
+                kind="quiet"
+                loading={statusQuery.isFetching}
+                onPress={() => void statusQuery.refetch()}
+                testID="delete-account-refresh-status"
+              />
+            ) : undefined
+          }
+        >
+          <PillButton
+            label={t("backToAccountAction")}
+            icon={ArrowLeft}
+            onPress={() => router.replace("/account")}
+            testID="delete-account-done"
+          />
+        </ActionBar>
+      ) : !checkingReceipt && !mePending && signedIn ? (
+        <ActionBar>
+          <PillButton
             testID="delete-account-submit"
             label={
               sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
             }
-            variant="destructive"
+            kind="danger"
             icon={Trash2}
             loading={submitting}
             disabled={!confirmed || submitting}
             onPress={() => void handleSubmit()}
-            block
           />
-        </KeyboardAwareScrollView>
-      )}
-    </>
+        </ActionBar>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: {
     padding: space.md,
     gap: space.md,
@@ -611,9 +622,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
-  },
-  actions: {
-    gap: space.sm,
-    paddingTop: space.sm,
   },
 });

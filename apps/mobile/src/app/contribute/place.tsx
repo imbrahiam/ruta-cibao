@@ -1,15 +1,18 @@
 import { submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { CircleAlert, Clock } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { errorReason } from "@/features/contributions/error-reason";
-import { FormScreen, SentView } from "@/features/contributions/form-screen";
+import {
+  CloseBar,
+  FormScreen,
+  SentView,
+} from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
@@ -28,7 +31,6 @@ import { PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
-import { SheetBar } from "@/ui/sheet-header";
 import { StateView } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
@@ -45,7 +47,6 @@ export default function SubmitPlaceScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [id] = useState(requestId);
@@ -154,6 +155,7 @@ export default function SubmitPlaceScreen() {
   if (sent) {
     return (
       <SentView
+        queued={sent === "queued"}
         title={sent === "queued" ? to("queuedToast") : t("place.sent")}
         message={
           sent === "queued" ? to("queuedToastBody") : t("place.sentBody")
@@ -164,18 +166,14 @@ export default function SubmitPlaceScreen() {
 
   if (hasPending || limited) {
     return (
-      <View
-        style={[
-          styles.screen,
-          { backgroundColor: colors.background, paddingTop: insets.top },
-        ]}
-      >
+      <View style={[styles.screen, { backgroundColor: colors.page }]}>
         <Stack.Screen options={{ headerShown: false }} />
-        <SheetBar title={t("place.title")} />
+        <CloseBar />
         <StateView
           icon={Clock}
           title={t("place.pendingTitle")}
           body={t("place.pendingBody")}
+          action={{ label: tc("done"), onPress: () => router.back() }}
         />
       </View>
     );
@@ -219,7 +217,8 @@ export default function SubmitPlaceScreen() {
 
   return (
     <FormScreen
-      title={t("place.title")}
+      title={t("place.question")}
+      lead={t("place.lede")}
       submit={
         progress
           ? t("photos.uploading", {
@@ -288,7 +287,7 @@ export default function SubmitPlaceScreen() {
 
       {kind === "business" ? (
         <View style={styles.group}>
-          <Text variant="title3">{t("place.businessContact")}</Text>
+          <Text variant="title">{t("place.businessContact")}</Text>
           <Field
             label={t("place.phone")}
             helper={tc("optional")}
@@ -364,7 +363,7 @@ export default function SubmitPlaceScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  group: { gap: space.sm },
+  group: { gap: space.md },
   line: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failed: { gap: space.sm },
 });

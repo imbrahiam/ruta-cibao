@@ -13,11 +13,11 @@ import {
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { PillButton } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { curve, metrics, space, useTheme, withAlpha } from "@/ui/theme";
+import { curve, metrics, space, useTheme } from "@/ui/theme";
 import {
   BeaconStage,
   CommunityStage,
@@ -38,25 +38,28 @@ const SLIDES = [
   { id: "location", Stage: BeaconStage },
 ] as const;
 
-function Pill({ current, past }: { current: boolean; past: boolean }) {
+/** How far along the steps are: a slim bar that fills as you go. */
+function Progress({ step }: { step: number }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   return (
-    <Animated.View
-      style={{
-        width: current ? 26 : 7,
-        height: 7,
-        borderRadius: 4,
-        backgroundColor: current
-          ? colors.brand
-          : past
-            ? withAlpha(colors.brand, 0.45)
-            : colors.line,
-        transitionProperty: ["width", "backgroundColor"],
-        transitionDuration: reduced ? 0 : 320,
-        transitionTimingFunction: curve.out,
-      }}
-    />
+    <View
+      style={[styles.track, { backgroundColor: colors.paper3 }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Animated.View
+        style={{
+          height: "100%",
+          borderRadius: 2,
+          width: `${((step + 1) / SLIDES.length) * 100}%`,
+          backgroundColor: colors.brand,
+          transitionProperty: "width",
+          transitionDuration: reduced ? 0 : 320,
+          transitionTimingFunction: curve.out,
+        }}
+      />
+    </View>
   );
 }
 
@@ -145,22 +148,13 @@ export function WelcomeScreen() {
       style={[
         styles.screen,
         {
-          backgroundColor: colors.background,
+          backgroundColor: colors.page,
           paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, 10),
         },
       ]}
     >
       <View style={styles.top}>
-        <View
-          style={styles.pills}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {SLIDES.map(({ id }, index) => (
-            <Pill key={id} current={index === step} past={index < step} />
-          ))}
-        </View>
+        <Progress step={step} />
         {onLocation ? null : (
           <PillButton
             label={t("skip")}
@@ -194,29 +188,29 @@ export function WelcomeScreen() {
             <ScrollView
               alwaysBounceVertical={false}
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.slide}
+              contentContainerStyle={[
+                styles.slide,
+                { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+              ]}
             >
               <View style={styles.column}>
                 <View style={styles.stage}>
                   <Stage />
                 </View>
-                <Text variant="label" tone="accent" weight="600">
-                  {t(`${id}Eyebrow`)}
-                </Text>
-                <Text
-                  variant="display"
-                  accessibilityRole="header"
-                  style={styles.title}
-                >
+                <Text variant="headline" accessibilityRole="header">
                   {t(`${id}Title`)}
                 </Text>
-                <Text tone="secondary" style={styles.body}>
+                <Text variant="lead" style={styles.body}>
                   {t(id === "welcome" ? "exploreBody" : `${id}Body`)}
                 </Text>
                 {id === "location" ? (
                   <View style={styles.footnote}>
-                    <Icon as={ShieldCheck} size={16} color="brandDeep" />
-                    <Text variant="callout" tone="tertiary" style={styles.note}>
+                    <Icon as={ShieldCheck} size={18} color="accent" />
+                    <Text
+                      variant="callout"
+                      tone="secondary"
+                      style={styles.note}
+                    >
                       {t("locationPrivacy")}
                     </Text>
                   </View>
@@ -227,7 +221,19 @@ export function WelcomeScreen() {
         ))}
       </ScrollView>
 
-      <View style={styles.controls}>
+      <ActionBar
+        secondary={
+          onLocation ? (
+            <PillButton
+              label={t("notNow")}
+              kind="quiet"
+              haptic="none"
+              disabled={working}
+              onPress={next}
+            />
+          ) : null
+        }
+      >
         <PillButton
           label={
             step === 0
@@ -241,23 +247,7 @@ export function WelcomeScreen() {
           haptic="none"
           onPress={() => (onLocation ? void allowLocation() : next())}
         />
-        <View
-          style={onLocation ? null : styles.hidden}
-          pointerEvents={onLocation ? "auto" : "none"}
-          accessibilityElementsHidden={!onLocation}
-          importantForAccessibility={
-            onLocation ? "auto" : "no-hide-descendants"
-          }
-        >
-          <PillButton
-            label={t("notNow")}
-            kind="quiet"
-            haptic="none"
-            disabled={working}
-            onPress={next}
-          />
-        </View>
-      </View>
+      </ActionBar>
     </View>
   );
 }
@@ -268,11 +258,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: space.md,
     minHeight: 48,
     paddingHorizontal: space.gutter,
     paddingTop: 8,
   },
-  pills: { flexDirection: "row", alignItems: "center", gap: 6 },
+  track: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
   pager: { flex: 1 },
   slide: { flexGrow: 1, justifyContent: "center", alignItems: "center" },
   column: {
@@ -282,27 +273,17 @@ const styles = StyleSheet.create({
     paddingVertical: space.lg,
   },
   stage: {
-    alignItems: "center",
+    alignItems: "flex-start",
     minHeight: 210,
     justifyContent: "center",
-    marginBottom: 20,
+    marginBottom: space.lg,
   },
-  title: { marginTop: 8 },
-  body: { marginTop: 10 },
+  body: { marginTop: space.md },
   footnote: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
-    marginTop: 14,
+    marginTop: space.md,
   },
   note: { flex: 1 },
-  controls: {
-    width: "100%",
-    maxWidth: metrics.form,
-    alignSelf: "center",
-    paddingHorizontal: space.gutter,
-    paddingTop: 6,
-    gap: 8,
-  },
-  hidden: { opacity: 0 },
 });

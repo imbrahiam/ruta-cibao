@@ -1,4 +1,4 @@
-import { BadgeCheck } from "lucide-react-native";
+import { BadgeCheck, UserRound } from "lucide-react-native";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -8,10 +8,13 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
+import { useMe } from "@/features/auth/session";
+import { isNetworkError } from "@/features/offline/fallback";
 import { haptic } from "@/ui/pressable";
 import { type BadgeId, BadgeSeal } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
@@ -22,7 +25,11 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
   const reduced = useReducedMotion();
-  const { data: reputation } = useReputation();
+  const ta = useTranslations("account");
+  const { signedIn, isPending } = useMe();
+  const query = useReputation();
+  const { data: reputation } = query;
+  const offline = query.fetchStatus === "paused";
   const badge = reputation?.badges.find((entry) => entry.id === id);
   const earned = badge?.earned ?? false;
 
@@ -52,7 +59,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
     : undefined;
 
   return (
-    <View style={[sheetContent, { backgroundColor: colors.grouped }]}>
+    <View style={[sheetContent, { backgroundColor: colors.page }]}>
       <SheetHeader title={t("badgesTitle")} />
       <View style={styles.body}>
         <Animated.View style={seal}>
@@ -64,34 +71,44 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
         <Text tone="secondary" align="center" style={styles.how}>
           {t(`badge.${id}.how`)}
         </Text>
-        {earned ? (
-          <View style={[styles.chip, { backgroundColor: colors.brandSoft }]}>
-            <Icon as={BadgeCheck} size={18} color="accent" />
-            <Text variant="label" weight="600" tone="accent">
-              {t("badgeEarned")}
+        {badge ? (
+          <>
+            <Text
+              variant="figure"
+              align="center"
+              accessibilityLabel={progressLabel}
+            >
+              {badge.current}/{badge.target}
             </Text>
-          </View>
-        ) : badge ? (
-          <View
-            style={styles.progress}
-            accessible
-            accessibilityLabel={progressLabel}
-          >
-            <View style={[styles.track, { backgroundColor: colors.paper3 }]}>
-              <View
-                style={[
-                  styles.fill,
-                  {
-                    width: `${fraction * 100}%`,
-                    backgroundColor: colors.accent,
-                  },
-                ]}
+            {earned ? (
+              <StatusTag
+                icon={BadgeCheck}
+                tone="success"
+                label={t("badgeEarned")}
               />
-            </View>
-            <Text variant="callout" weight="500" tone="secondary" tabular>
-              {progressLabel}
-            </Text>
-          </View>
+            ) : (
+              <View style={[styles.track, { backgroundColor: colors.paper3 }]}>
+                <View
+                  style={[
+                    styles.fill,
+                    {
+                      width: `${fraction * 100}%`,
+                      backgroundColor: colors.accent,
+                    },
+                  ]}
+                />
+              </View>
+            )}
+          </>
+        ) : isPending || (signedIn && query.isPending && !offline) ? (
+          <Skeleton width={120} height={56} />
+        ) : !signedIn ? (
+          <StateView icon={UserRound} title={ta("signedOutTitle")} />
+        ) : !reputation ? (
+          <ErrorStateView
+            offline={offline || isNetworkError(query.error)}
+            onRetry={() => void query.refetch()}
+          />
         ) : null}
       </View>
     </View>
@@ -101,15 +118,6 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
 const styles = StyleSheet.create({
   body: { alignItems: "center", gap: space.md - 2 },
   how: { paddingHorizontal: space.md },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-  },
-  progress: { alignItems: "center", gap: 6, alignSelf: "stretch" },
   track: {
     width: 180,
     height: 8,

@@ -57,7 +57,6 @@ export function DiscoverScreen() {
           <Chip
             label={t("all")}
             selected={town === null}
-            onBrand
             onPress={() => setTown(null)}
           />
           {feed.towns.map((item) => (
@@ -65,7 +64,6 @@ export function DiscoverScreen() {
               key={item.id}
               label={item.name}
               selected={town === item.id}
-              onBrand
               onPress={() => setTown(item.id)}
             />
           ))}
@@ -113,7 +111,7 @@ export function DiscoverScreen() {
         {feed.categories.length > 0 ? (
           <Rise order={0} style={styles.section}>
             <SectionTitle title={t("categories")} />
-            <ShelfRow itemWidth={CATEGORY_TILE.width} gap={6}>
+            <ShelfRow itemWidth={CATEGORY_TILE.width} gap={8}>
               {feed.categories.map((category) => (
                 <CategoryTile
                   key={category.id}
@@ -128,7 +126,6 @@ export function DiscoverScreen() {
           <Rise order={1} style={styles.section}>
             <SectionTitle
               title={t("routes")}
-              subtitle={t("routesBody")}
               icon={Footprints}
               tone={PIN_TONES.trail}
             />
@@ -170,7 +167,7 @@ export function DiscoverScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
       {header}
       <SafeAreaView edges={["left", "right"]} style={styles.screen}>
         {body}
@@ -181,6 +178,6 @@ export function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingTop: 18, paddingBottom: 32, gap: 30 },
-  section: { gap: 12 },
+  content: { paddingTop: 12, paddingBottom: 32, gap: 32 },
+  section: { gap: 14 },
 });

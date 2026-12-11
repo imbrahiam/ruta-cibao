@@ -4,11 +4,12 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { setAppearance } from "@/features/appearance/theme-store";
 import { Icon } from "@/ui/icon";
-import { ListRow, ListSection } from "@/ui/list";
-import { haptic } from "@/ui/pressable";
+import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
 import {
   type AppearanceChoice,
+  metrics,
+  palettes,
   radius,
   space,
   useAppearance,
@@ -19,10 +20,7 @@ const CHOICES = [
   { id: "system", icon: Smartphone },
   { id: "light", icon: Sun },
   { id: "dark", icon: Moon },
-] as const satisfies ReadonlyArray<{
-  id: AppearanceChoice;
-  icon: typeof Sun;
-}>;
+] as const satisfies ReadonlyArray<{ id: AppearanceChoice; icon: typeof Sun }>;
 
 export default function AppearanceScreen() {
   const t = useTranslations("appearance");
@@ -32,60 +30,131 @@ export default function AppearanceScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.content}
       testID="appearance-screen"
     >
-      <Stack.Screen
-        options={{ title: t("title"), headerLargeTitleEnabled: false }}
-      />
-      <ListSection>
-        {CHOICES.map(({ id, icon }) => (
-          <ListRow
+      <Stack.Screen options={{ title: t("title") }} />
+      {CHOICES.map(({ id, icon }) => {
+        const checked = selected === id;
+        const samples =
+          id === "system" ? [palettes.light, palettes.dark] : [palettes[id]];
+        return (
+          <PressableScale
             key={id}
             testID={`appearance-${id}`}
-            icon={icon}
-            title={t(id)}
-            subtitle={t(`${id}Body`)}
-            selected={selected === id}
-            onPress={() => {
-              setAppearance(id);
-              void haptic("selection");
-            }}
-            accessory={
+            accessibilityLabel={t(id)}
+            accessibilityHint={t(`${id}Body`)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked }}
+            haptic="selection"
+            onPress={() => setAppearance(id)}
+            style={[
+              styles.choice,
+              {
+                backgroundColor: colors.card,
+                borderColor: checked ? colors.accentInk : colors.line,
+              },
+            ]}
+          >
+            <View style={styles.copy}>
+              <Icon as={icon} size={20} />
+              <View style={styles.label}>
+                <Text variant="bodyStrong">{t(id)}</Text>
+                <Text variant="callout" tone="secondary">
+                  {t(`${id}Body`)}
+                </Text>
+              </View>
               <View
                 style={[
-                  styles.check,
+                  styles.radio,
                   {
-                    backgroundColor:
-                      selected === id ? colors.accent : "transparent",
-                    borderColor:
-                      selected === id ? colors.accent : colors.textDisabled,
+                    borderColor: checked
+                      ? colors.accentInk
+                      : colors.textDisabled,
+                    backgroundColor: checked ? colors.primary : colors.card,
                   },
                 ]}
               >
-                {selected === id ? (
-                  <Icon as={Check} size={14} color="onAccent" strokeWidth={3} />
+                {checked ? (
+                  <Icon
+                    as={Check}
+                    size={14}
+                    color="onPrimary"
+                    strokeWidth={3}
+                  />
                 ) : null}
               </View>
-            }
-          />
-        ))}
-      </ListSection>
-      <Text variant="callout" tone="tertiary" style={styles.footnote}>
-        {t("systemFootnote")}
-      </Text>
+            </View>
+            <View
+              style={styles.preview}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {samples.map((sample) => (
+                <View
+                  key={sample.page}
+                  style={[styles.sample, { backgroundColor: sample.page }]}
+                >
+                  <View
+                    style={[
+                      styles.sampleTitle,
+                      { backgroundColor: sample.text },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.sampleCard,
+                      { backgroundColor: sample.card },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.sampleIcon,
+                        { backgroundColor: sample.brandSoft },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.sampleLine,
+                        { backgroundColor: sample.textSecondary },
+                      ]}
+                    />
+                  </View>
+                  <View
+                    style={[
+                      styles.samplePill,
+                      { backgroundColor: sample.primary },
+                    ]}
+                  />
+                </View>
+              ))}
+            </View>
+          </PressableScale>
+        );
+      })}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    padding: space.md,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
+    padding: space.gutter,
+    paddingBottom: space.xxl,
     gap: space.md,
-    paddingBottom: space.xxl + space.xl,
   },
-  check: {
+  choice: { borderRadius: radius.option, borderWidth: 2, overflow: "hidden" },
+  copy: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    padding: space.md,
+  },
+  label: { flex: 1, gap: space.xxs },
+  radio: {
     width: 24,
     height: 24,
     borderRadius: radius.pill,
@@ -93,5 +162,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  footnote: { paddingHorizontal: space.sm },
+  preview: { flexDirection: "row", minHeight: 84 },
+  sample: { flex: 1, gap: space.xs, padding: space.sm },
+  sampleTitle: { width: "42%", height: 5, borderRadius: radius.pill },
+  sampleCard: {
+    minHeight: 24,
+    borderRadius: radius.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    padding: space.xs,
+  },
+  sampleIcon: { width: 14, height: 14, borderRadius: radius.pill },
+  sampleLine: { width: "48%", height: 4, borderRadius: radius.pill },
+  samplePill: { width: "50%", height: 10, borderRadius: radius.pill },
 });

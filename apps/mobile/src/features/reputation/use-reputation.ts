@@ -14,7 +14,6 @@ import {
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
-import type { RankId } from "@/ui/reputation";
 
 /** Points, rank, badges and invite for the signed-in person. */
 export function useReputation() {
@@ -24,11 +23,12 @@ export function useReputation() {
 
 export function useInvite() {
   const t = useTranslations("reputation");
-  const { data: reputation } = useReputation();
+  const query = useReputation();
+  const { data: reputation } = query;
   const message = reputation
     ? t("message", { code: reputation.invite.code, url: reputation.invite.url })
     : null;
-  return { reputation, message };
+  return { reputation, message, query };
 }
 
 export function rankIndex(reputation: ReputationOutput): number {
@@ -63,12 +63,4 @@ export const KIND_GLYPHS: Record<
   stamp: Stamp,
   support: ThumbsUp,
   invite: UserPlus,
-};
-
-/** Each rank's own colour, as `RankEmblem` paints it. */
-export const RANK_TINT: Record<RankId, string> = {
-  vecino: "#C0623A",
-  explorador: "#A9740F",
-  guia: "#28594A",
-  leyenda: "#6A4A9E",
 };

@@ -1,9 +1,16 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { ChevronRight, Footprints, Plus, Search } from "lucide-react-native";
-import { useMemo, useState } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { ChevronRight, Footprints, Plus, Search, X } from "lucide-react-native";
+import { useMemo, useRef, useState } from "react";
+import {
+  Keyboard,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import {
   categoriesOf,
@@ -19,18 +26,16 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { offlineSearch } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
-import { Button } from "@/ui/button";
-import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
-import { Facts, townFact } from "@/ui/facts";
-import { Field } from "@/ui/field";
+import { PillButton } from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
+import { ActivityRow, GroupHeader } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
-import { PressableScale } from "@/ui/pressable";
-import { SheetHeader } from "@/ui/sheet-header";
-import { ErrorStateView, Skeleton } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { IconButton } from "@/ui/surfaces";
+import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { PIN_TONES, radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { PIN_TONES, radius, space, TOUCH, type, useTheme } from "@/ui/theme";
 
 function fold(text: string) {
   return text
@@ -65,10 +70,13 @@ type Row =
   | { place: PlaceFeature }
   | { route: EcoRoute };
 const EMPTY = [] as const;
+let recents: string[] = [];
 
 export default function SearchScreen() {
   const t = useTranslations();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const input = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
   const places = usePlaceCollection();
   const routes = useMapRoutes();
@@ -126,26 +134,88 @@ export default function SearchScreen() {
     router.back();
   };
 
+  const rememberQuery = () => {
+    const term = query.trim();
+    if (term)
+      recents = [
+        term,
+        ...recents.filter((item) => fold(item) !== needle),
+      ].slice(0, 5);
+  };
+  const pending =
+    places.isPending || routes.isPending || savedSearch.isFetching;
+  const failed = [places, routes].find(
+    (source) => source.isError && !source.data,
+  );
+  const hasSuggestions = Boolean(allRoutes.length || categories.length);
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={styles.header}>
-        <SheetHeader title={t("search.title")} onClose={close} />
-        <Field
-          label={t("map.searchLabel")}
-          placeholder={t("search.placeholder")}
-          autoFocus
-          autoCorrect={false}
-          returnKeyType="search"
-          value={query}
-          onChangeText={setQuery}
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <Stack.Screen
+        options={{
+          headerShown: false,
+          sheetCornerRadius: radius.panel,
+          statusBarStyle: scheme === "dark" ? "light" : "dark",
+        }}
+      />
+      <View
+        style={[
+          styles.header,
+          {
+            paddingLeft: insets.left + space.gutter,
+            paddingRight: insets.right + space.gutter,
+          },
+        ]}
+      >
+        <IconButton
+          icon={X}
+          label={t("common.close")}
+          onPress={close}
+          variant="floating"
+          size={TOUCH}
         />
+        <View style={[styles.field, { backgroundColor: colors.paper3 }]}>
+          <Icon as={Search} size={18} color="textSecondary" />
+          <TextInput
+            ref={input}
+            accessibilityLabel={t("map.searchLabel")}
+            placeholder={t("map.searchPlaceholder")}
+            placeholderTextColor={colors.textTertiary}
+            selectionColor={colors.fieldFocus}
+            autoFocus
+            autoCorrect={false}
+            returnKeyType="search"
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={rememberQuery}
+            style={[type.body, styles.input, { color: colors.text }]}
+          />
+          {query ? (
+            <IconButton
+              icon={X}
+              label={t("search.clear")}
+              onPress={() => {
+                setQuery("");
+                input.current?.focus();
+              }}
+              size={TOUCH}
+            />
+          ) : null}
+        </View>
       </View>
       <FlashList
         data={rows}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[
+          styles.list,
+          {
+            paddingLeft: insets.left + space.gutter,
+            paddingRight: insets.right + space.gutter,
+            paddingBottom: insets.bottom + space.lg,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        getItemType={(row) => ("title" in row ? "header" : "result")}
         keyExtractor={(row) =>
           "title" in row
             ? row.title
@@ -154,134 +224,142 @@ export default function SearchScreen() {
               : `place-${row.place.properties.id}`
         }
         ListHeaderComponent={
-          <View style={styles.gridHeader}>
+          <>
             <SavedCopyNotice date={places.data?.savedCopyAt} />
-            {!needle && (allRoutes.length > 0 || categories.length > 0) ? (
-              <View style={styles.grid}>
-                {allRoutes.length > 0 ? (
-                  <View style={styles.tile}>
-                    <Card
-                      style={styles.tileContent}
-                      accessibilityLabel={t("map.routes")}
-                      onPress={() => {
-                        filterMap({ kind: "routes" });
-                        close();
-                      }}
-                    >
-                      <GlyphDisc icon={Footprints} tone={PIN_TONES.trail} />
-                      <Text variant="heading">{t("map.routes")}</Text>
-                      <Text variant="callout" tone="secondary">
-                        {t("map.routesCount", { count: allRoutes.length })}
-                      </Text>
-                    </Card>
-                  </View>
+            {!needle ? (
+              <>
+                <Text tone="secondary" align="center" style={styles.prompt}>
+                  {t("search.prompt")}
+                </Text>
+                {recents.length ? (
+                  <>
+                    <GroupHeader title={t("search.recent")} first />
+                    <View style={styles.chips}>
+                      {recents.map((term) => (
+                        <Chip
+                          key={term}
+                          label={term}
+                          icon={Search}
+                          onPress={() => setQuery(term)}
+                        />
+                      ))}
+                    </View>
+                  </>
                 ) : null}
-                {categories.map((category) => (
-                  <View key={category.id} style={styles.tile}>
-                    <Card
-                      style={styles.tileContent}
-                      accessibilityLabel={category.name}
-                      onPress={() => {
-                        filterMap({ kind: "category", ref: category.id });
-                        close();
-                      }}
-                    >
-                      <CategoryBadge
-                        icon={category.icon}
-                        color={category.color}
-                      />
-                      <Text variant="heading">{category.name}</Text>
-                      <Text variant="callout" tone="secondary">
-                        {t("explore.placesCount", { count: category.count })}
-                      </Text>
-                    </Card>
-                  </View>
-                ))}
-              </View>
+                {hasSuggestions ? (
+                  <>
+                    <GroupHeader
+                      title={t("map.filterPlaces")}
+                      first={!recents.length}
+                    />
+                    <View style={styles.chips}>
+                      {allRoutes.length ? (
+                        <Chip
+                          label={t("map.routes")}
+                          icon={Footprints}
+                          iconColor={PIN_TONES.trail}
+                          count={allRoutes.length}
+                          onPress={() => {
+                            filterMap({ kind: "routes" });
+                            close();
+                          }}
+                        />
+                      ) : null}
+                      {categories.map((category) => (
+                        <Chip
+                          key={category.id}
+                          label={category.name}
+                          category={category}
+                          count={category.count}
+                          onPress={() => {
+                            filterMap({ kind: "category", ref: category.id });
+                            close();
+                          }}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+              </>
             ) : null}
-          </View>
+          </>
         }
         ListEmptyComponent={
-          !needle &&
-          (allRoutes.length || categories.length) ? null : places.isPending ? (
-            <Skeleton height={80} rounded={radius.card} />
-          ) : places.isError && !places.data && !allRoutes.length ? (
+          pending ? (
+            <View style={styles.skeletons}>
+              {[0, 1, 2].map((key) => (
+                <Skeleton key={key} height={64} rounded={radius.card} />
+              ))}
+            </View>
+          ) : failed ? (
             <ErrorStateView
-              offline={isNetworkError(places.error)}
-              onRetry={() => void places.refetch()}
+              offline={isNetworkError(failed.error)}
+              onRetry={() => {
+                if (places.isError) void places.refetch();
+                if (routes.isError) void routes.refetch();
+              }}
             />
-          ) : savedSearch.isFetching ? (
-            <Skeleton height={80} rounded={radius.card} />
-          ) : (
+          ) : needle ? (
             <View style={styles.empty}>
-              <GlyphDisc icon={Search} size={56} />
-              <Text variant="title3" align="center">
-                {t("search.emptyTitle")}
-              </Text>
-              <Text tone="secondary" align="center">
-                {t("search.emptyBody")}
-              </Text>
-              <Button
+              <StateView
+                icon={Search}
+                title={t("search.emptyTitle")}
+                body={t("search.emptyBody")}
+              />
+              <PillButton
                 label={t("contributions.examplePlaceTitle")}
                 icon={Plus}
+                kind="quiet"
+                fill={false}
                 onPress={() => {
                   Keyboard.dismiss();
                   router.dismissTo("/contributions");
                 }}
               />
             </View>
-          )
+          ) : null
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           if ("title" in item)
-            return (
-              <Text
-                variant="heading"
-                accessibilityRole="header"
-                style={styles.section}
-              >
-                {t(item.title)}
-              </Text>
-            );
+            return <GroupHeader title={t(item.title)} first={index === 0} />;
           const place = "place" in item ? item.place.properties : null;
           const route = "route" in item ? item.route : null;
           const name = place?.name ?? route?.name ?? "";
           const town = place
             ? towns.get(place.municipality)
             : route?.municipalityName;
+          const category = place?.categoryName ?? route?.categoryName;
           return (
-            <PressableScale
+            <ActivityRow
+              title={name}
+              meta={[category, town].filter(Boolean).join("\n")}
+              leading={
+                place ? (
+                  <PlaceThumb
+                    thumbnailUrl={place.thumbnailUrl ?? place.thumb}
+                    source={place.thumbnailSource}
+                    icon={place.icon}
+                    color={place.color}
+                    size={48}
+                  />
+                ) : (
+                  <GlyphDisc
+                    icon={Footprints}
+                    tone={PIN_TONES.trail}
+                    size={48}
+                  />
+                )
+              }
+              trailing={
+                <Icon as={ChevronRight} size={18} color="textSecondary" />
+              }
               onPress={() => {
+                rememberQuery();
                 if (place) focusOnMap("place", place.slug);
                 if (route) focusOnMap("route", route.id);
                 close();
               }}
-              accessibilityRole="button"
-              accessibilityLabel={name}
-              style={styles.row}
-            >
-              {place ? (
-                <PlaceThumb
-                  thumbnailUrl={place.thumbnailUrl ?? place.thumb}
-                  source={place.thumbnailSource}
-                  icon={place.icon}
-                  color={place.color}
-                  size={44}
-                />
-              ) : (
-                <GlyphDisc icon={Footprints} tone={PIN_TONES.trail} size={44} />
-              )}
-              <View style={styles.copy}>
-                <Text variant="bodyStrong">{name}</Text>
-                <Facts
-                  facts={[
-                    { text: place?.categoryName ?? route?.categoryName ?? "" },
-                    town ? townFact(town) : null,
-                  ]}
-                />
-              </View>
-              <Icon as={ChevronRight} size={18} color="textTertiary" />
-            </PressableScale>
+            />
           );
         }}
       />
@@ -291,20 +369,30 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: space.md, paddingTop: space.md, gap: space.md },
-  list: { paddingHorizontal: space.md, paddingBottom: space.xl },
-  gridHeader: { paddingTop: space.md },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  tile: { flexBasis: "46%", flexGrow: 1 },
-  tileContent: { gap: space.xs },
-  section: { marginTop: space.md, marginBottom: space.xs },
-  row: {
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: space.md,
+    gap: space.sm,
+  },
+  field: {
+    flex: 1,
     minHeight: TOUCH,
+    paddingStart: space.md,
+    borderRadius: radius.pill,
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    paddingVertical: space.sm,
   },
-  copy: { flex: 1, gap: space.xs },
-  empty: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
+  input: {
+    flex: 1,
+    paddingVertical: space.sm,
+    paddingEnd: space.sm,
+    minHeight: TOUCH,
+  },
+  list: { paddingTop: space.md },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  prompt: { paddingVertical: space.md },
+  skeletons: { gap: space.sm },
+  empty: { alignItems: "center", gap: space.sm },
 });

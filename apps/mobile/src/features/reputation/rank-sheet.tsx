@@ -1,121 +1,108 @@
+import { router } from "expo-router";
+import { UserRound } from "lucide-react-native";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
-import { RowGroup } from "@/ui/list";
+import { useFormatter, useTranslations } from "use-intl";
+import { useMe } from "@/features/auth/session";
+import { isNetworkError } from "@/features/offline/fallback";
+import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
-import { Skeleton } from "@/ui/states";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
 import { KIND_GLYPHS, rankIndex, useReputation } from "./use-reputation";
 
-/**
- * How the ranks work: each one with its emblem and where it starts, and what
- * earns points with your own count beside it.
- */
 export function RankSheet() {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
-  const { data: reputation } = useReputation();
-  const index = reputation ? rankIndex(reputation) : 0;
+  const ta = useTranslations("account");
+  const tc = useTranslations("common");
+  const format = useFormatter();
+  const { signedIn, isPending } = useMe();
+  const query = useReputation();
+  const reputation = query.data;
+  const offline = query.fetchStatus === "paused";
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={sheetContent}
     >
       <SheetHeader title={t("rankSheetTitle")} />
-      <Text tone="secondary">{t("rankSheetBody")}</Text>
       {reputation ? (
         <>
+          <View>
+            <Text variant="figure">{format.number(reputation.points)}</Text>
+            <Text variant="callout" tone="secondary">
+              {t("pointsLabel")}
+            </Text>
+          </View>
+          <Text variant="lead">{t("rankSheetBody")}</Text>
           <RowGroup>
-            {reputation.ranks.map((step, i) => (
-              <View
-                key={step.id}
-                style={styles.row}
-                accessible
-                accessibilityLabel={`${t(`rank.${step.id}`)}, ${t(`rankLine.${step.id}`)}, ${t("rangeFrom", { min: step.min })}`}
-              >
-                <RankEmblem rank={step.id} size={34} reached={i <= index} />
-                <View style={styles.rowText}>
-                  <Text
-                    variant={
-                      step.id === reputation.rank ? "bodyStrong" : "body"
-                    }
-                  >
-                    {t(`rank.${step.id}`)}
-                  </Text>
-                  <Text variant="callout" tone="tertiary">
-                    {t(`rankLine.${step.id}`)}
-                  </Text>
-                </View>
-                <Text variant="callout" weight="500" tone="tertiary" tabular>
-                  {t("rangeFrom", { min: step.min })}
-                </Text>
-              </View>
-            ))}
+            <View style={styles.ranks}>
+              {reputation.ranks.map((step, i) => (
+                <ActivityRow
+                  key={step.id}
+                  title={t(`rank.${step.id}`)}
+                  meta={t(`rankLine.${step.id}`)}
+                  leading={
+                    <RankEmblem
+                      rank={step.id}
+                      size={40}
+                      reached={i <= rankIndex(reputation)}
+                    />
+                  }
+                  trailing={
+                    <StatusTag
+                      label={t("rangeFrom", { min: step.min })}
+                      tone={step.id === reputation.rank ? "accent" : "neutral"}
+                    />
+                  }
+                />
+              ))}
+            </View>
           </RowGroup>
+          <GroupHeader title={t("contributions")} first />
           <RowGroup>
             {reputation.breakdown.map((line) => (
-              <View
+              <Row
                 key={line.kind}
-                style={styles.row}
-                accessible
-                accessibilityLabel={`${t(`kind.${line.kind}`)}, ${t("yours", { count: line.count })}, ${t("pointsEach", { points: line.each })}`}
-              >
-                <View style={styles.glyph}>
-                  <Icon
-                    as={KIND_GLYPHS[line.kind]}
-                    size={20}
-                    strokeWidth={1.75}
-                  />
-                </View>
-                <View style={styles.rowText}>
-                  <Text>{t(`kind.${line.kind}`)}</Text>
-                  <Text variant="callout" tone="tertiary">
-                    {t("yours", { count: line.count })}
-                  </Text>
-                </View>
-                <View
-                  style={[styles.points, { backgroundColor: colors.brandSoft }]}
-                >
-                  <Text variant="callout" weight="700" tone="accent" tabular>
-                    {t("pointsEach", { points: line.each })}
-                  </Text>
-                </View>
-              </View>
+                icon={KIND_GLYPHS[line.kind]}
+                title={t(`kind.${line.kind}`)}
+                subtitle={t("yours", { count: line.count })}
+                chip={{ label: t("pointsEach", { points: line.each }) }}
+              />
             ))}
           </RowGroup>
         </>
-      ) : (
-        <View style={styles.loading}>
+      ) : isPending || (signedIn && query.isPending && !offline) ? (
+        <View accessibilityLabel={tc("loading")} style={styles.loading}>
+          <Skeleton width="35%" height={56} />
           <Skeleton height={176} rounded={radius.card} />
-          <Skeleton height={300} rounded={radius.card} />
         </View>
+      ) : signedIn ? (
+        <ErrorStateView
+          offline={offline || isNetworkError(query.error)}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <StateView
+          icon={UserRound}
+          title={ta("signedOutTitle")}
+          body={ta("signedOutBody")}
+          action={{
+            label: ta("signIn"),
+            onPress: () => router.push("/sign-in"),
+          }}
+        />
       )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.md - 4,
-    minHeight: 56,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  rowText: { flex: 1, gap: 1 },
-  glyph: { width: 34, alignItems: "center" },
-  points: {
-    minWidth: 44,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  ranks: { paddingHorizontal: space.md },
   loading: { gap: space.md },
 });

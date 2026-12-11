@@ -2,25 +2,33 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Heart, MessageCircle } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { useReducedMotion } from "react-native-reanimated";
+import { useFormatter, useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
 import { API_ORIGIN } from "@/lib/config";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { useTheme } from "@/ui/theme";
+import { palettes, radius, space, useTheme } from "@/ui/theme";
 import type { FeedItem } from "./feed";
 import { STATUS_STYLE } from "./status";
 
 export const FEATURE_WIDTH = 276;
 export const FEATURE_HEIGHT = 260;
-const FEATURE_RADIUS = 22;
 
 /** A case with photos, large: the first photo, a scrim, the title and the numbers. */
-export function FeatureCard({ item }: { item: FeedItem }) {
+export function FeatureCard({
+  item,
+  width,
+}: {
+  item: FeedItem;
+  width: number;
+}) {
   const t = useTranslations("consultations");
   const ago = useAgo();
+  const format = useFormatter();
+  const reduced = useReducedMotion();
   const { colors } = useTheme();
   const photo = item.photos?.[0];
   const status = STATUS_STYLE[item.status];
@@ -29,8 +37,8 @@ export function FeatureCard({ item }: { item: FeedItem }) {
       onPress={() => router.push(`/consultation/${item.slug}`)}
       scaleTo={0.98}
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}. ${item.categoryName}, ${item.municipalityName}. ${t(`statusLabel.${item.status}`)}`}
-      style={[styles.card, { backgroundColor: colors.paper3 }]}
+      accessibilityLabel={`${item.title}. ${item.categoryName}, ${item.municipalityName}. ${t(`statusLabel.${item.status}`)}. ${t("supports", { count: item.supportCount })}`}
+      style={[styles.card, { width, backgroundColor: palettes.dark.page }]}
       testID={`consultation-feature-${item.slug}`}
     >
       {photo ? (
@@ -39,7 +47,7 @@ export function FeatureCard({ item }: { item: FeedItem }) {
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           recyclingKey={photo.url}
-          transition={150}
+          transition={reduced ? 0 : 150}
           accessible={false}
         />
       ) : null}
@@ -62,14 +70,14 @@ export function FeatureCard({ item }: { item: FeedItem }) {
         />
       </View>
       <View style={styles.caption}>
-        <Text variant="heading" tone="onInk" numberOfLines={3}>
+        <Text variant="title3" weight="700" tone="onInk" numberOfLines={3}>
           {item.title}
         </Text>
         <View style={styles.line}>
           <Icon
             as={categoryIcon(item.categoryIcon)}
             size={14}
-            color="#FFFFFF"
+            color="onAccent"
           />
           <Text
             variant="callout"
@@ -81,27 +89,25 @@ export function FeatureCard({ item }: { item: FeedItem }) {
           </Text>
         </View>
         <View style={styles.line}>
-          <Text variant="caption" tone="onInk" style={styles.flex}>
+          <Text variant="callout" tone="onInk" style={styles.flex}>
             {ago(item.createdAt)}
           </Text>
-          {item.supportCount > 0 ? (
-            <View style={styles.count}>
-              <Icon
-                as={Heart}
-                size={14}
-                color={item.supported ? colors.heart : "#FFFFFF"}
-                fill={item.supported ? colors.heart : undefined}
-              />
-              <Text variant="callout" tone="onInk" tabular>
-                {item.supportCount}
-              </Text>
-            </View>
-          ) : null}
+          <View style={styles.count}>
+            <Icon
+              as={Heart}
+              size={14}
+              color="onAccent"
+              fill={item.supported ? colors.onAccent : undefined}
+            />
+            <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
+              {format.number(item.supportCount)}
+            </Text>
+          </View>
           {item.responseCount > 0 ? (
             <View style={styles.count}>
-              <Icon as={MessageCircle} size={14} color="#FFFFFF" />
-              <Text variant="callout" tone="onInk" tabular>
-                {item.responseCount}
+              <Icon as={MessageCircle} size={14} color="onAccent" />
+              <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
+                {format.number(item.responseCount)}
               </Text>
             </View>
           ) : null}
@@ -113,16 +119,15 @@ export function FeatureCard({ item }: { item: FeedItem }) {
 
 const styles = StyleSheet.create({
   card: {
-    width: FEATURE_WIDTH,
-    height: FEATURE_HEIGHT,
-    borderRadius: FEATURE_RADIUS,
+    minHeight: FEATURE_HEIGHT,
+    borderRadius: radius.hero,
     borderCurve: "continuous",
     overflow: "hidden",
     justifyContent: "flex-end",
   },
   scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "75%" },
-  status: { position: "absolute", top: 12, left: 12 },
-  caption: { padding: 16, gap: 6 },
+  status: { alignSelf: "flex-start", margin: space.md, marginBottom: "auto" },
+  caption: { padding: space.md, gap: space.xs },
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
   flex: { flex: 1 },
   count: { flexDirection: "row", alignItems: "center", gap: 4 },

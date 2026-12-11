@@ -1,11 +1,10 @@
 import { formatPhone } from "@ruta/shared/phone";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, RotateCw } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { AuthStep } from "@/features/auth/auth-step";
 import {
   markCodeSpent,
   requestCode,
@@ -17,19 +16,17 @@ import { closeSignIn, needsName } from "@/features/auth/session";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
-import { Button } from "@/ui/button";
-import { OtpInput } from "@/ui/field";
+import { ActionBar, PillButton } from "@/ui/button";
+import { SegmentedField } from "@/ui/field";
 import { haptic } from "@/ui/pressable";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 export default function VerifyScreen() {
   const t = useTranslations("signIn");
   const tc = useTranslations("common");
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const { method, destination } = useLocalSearchParams<{
     method: SignInMethod;
@@ -88,96 +85,77 @@ export default function VerifyScreen() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.back, { top: insets.top + space.sm }]}>
+    <AuthStep
+      title={t("verifyTitle")}
+      lead={t("verifyLede", { destination: shown })}
+      busy={verifying}
+      corner={
         <IconButton
           icon={ChevronLeft}
           label={tc("back")}
+          variant="glass"
           onPress={() => router.back()}
           haptic="none"
         />
-      </View>
-      <KeyboardAwareScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + space.xxl + space.md },
-        ]}
-      >
-        <View style={styles.heading}>
-          <Text variant="largeTitle" accessibilityRole="header">
-            {t("verifyTitle")}
-          </Text>
-          <Text variant="callout" tone="secondary">
-            {t("verifyLede", { destination: shown })}{" "}
-            <Text
-              variant="callout"
-              tone="accent"
-              weight="600"
-              accessibilityRole="link"
-              onPress={() => router.back()}
-            >
-              {t("change")}
-            </Text>
-          </Text>
-        </View>
-
-        <OtpInput
+      }
+      actions={
+        <ActionBar
+          secondary={
+            wait > 0 ? (
+              <Text variant="callout" tone="secondary" align="center" tabular>
+                {t("resendIn", { seconds: wait })}
+              </Text>
+            ) : (
+              <PillButton
+                label={t("resend")}
+                icon={RotateCw}
+                kind="quiet"
+                onPress={resend}
+              />
+            )
+          }
+        >
+          <PillButton
+            testID="sign-in-verify"
+            label={t("verify")}
+            onPress={() => verify(code)}
+            disabled={code.length !== 6}
+          />
+        </ActionBar>
+      }
+    >
+      <View style={styles.field}>
+        <SegmentedField
           testID="sign-in-code"
           label={t("codeLabel")}
+          pattern="######"
+          slot="0"
+          oneTimeCode
           value={code}
           error={Boolean(error)}
           autoFocus
           onChange={(next) => {
             setCode(next);
             if (error) setError(null);
-            if (next.length === 6 && !verifying) verify(next);
+          }}
+          onComplete={(done) => {
+            if (!verifying) void verify(done);
           }}
         />
         {error && !(error === "rateLimited" && wait === 0) ? (
           <Text
             tone="danger"
-            variant="subhead"
-            align="center"
+            variant="callout"
             accessibilityLiveRegion="assertive"
           >
             {t(error)}
           </Text>
         ) : null}
-
-        <Button
-          testID="sign-in-verify"
-          label={t("verify")}
-          onPress={() => verify(code)}
-          loading={verifying}
-          disabled={code.length !== 6}
-          block
-        />
-
-        {wait > 0 ? (
-          <Text variant="subhead" tone="tertiary" align="center" tabular>
-            {t("resendIn", { seconds: wait })}
-          </Text>
-        ) : (
-          <Button
-            label={t("resend")}
-            variant="tertiary"
-            size="md"
-            onPress={resend}
-          />
-        )}
-      </KeyboardAwareScrollView>
-    </View>
+      </View>
+    </AuthStep>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  back: { position: "absolute", left: space.md, zIndex: 2 },
-  content: {
-    paddingHorizontal: space.lg,
-    gap: space.lg,
-    paddingBottom: space.xl,
-  },
-  heading: { gap: space.sm },
+  field: { gap: space.sm },
 });

@@ -7,6 +7,7 @@ import {
   Footprints,
   Gauge,
   Map as MapIcon,
+  MapPin,
   ParkingCircle,
   Ruler,
   ShieldAlert,
@@ -17,17 +18,16 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
-import { Button } from "@/ui/button";
+import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { Facts, townFact } from "@/ui/facts";
 import { Icon } from "@/ui/icon";
-import { PressableScale } from "@/ui/pressable";
+import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Card } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { PIN_TONES, radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import { type EcoRoute, type PlaceFeature, placePoint } from "./data";
-import { ExternalDirectionsButton } from "./external-directions";
 import { StopDisc } from "./markers";
 import { type TrailStop, trailStops } from "./trail-stops";
 
@@ -74,64 +74,41 @@ export function RouteContent({
 }) {
   const t = useTranslations("routes");
   const preview = Boolean(onClose);
-  const facts = (
-    <Facts
-      facts={[{ text: route.categoryName }, townFact(route.municipalityName)]}
-    />
+  const tags = (
+    <View style={styles.row}>
+      <StatusTag label={route.categoryName} icon={Footprints} tone="accent" />
+      <StatusTag label={route.municipalityName} icon={MapPin} />
+    </View>
   );
-  const start = route.path[0];
   const placesCount = stops.length - 2;
   const services = <RouteServices route={route} />;
 
   const content = (
     <>
       {onClose ? (
-        <>
-          <SheetHeader
-            title={route.name}
-            onClose={onClose}
-            leading={
-              <GlyphDisc icon={Footprints} tint={PIN_TONES.trail} size={44} />
-            }
-          />
-          {facts}
-        </>
+        <SheetHeader title={route.name} onClose={onClose} />
       ) : (
-        <View style={styles.block}>
-          <Text variant="title1" accessibilityRole="header">
-            {route.name}
-          </Text>
-          {facts}
-        </View>
+        <Text variant="sheetTitle" accessibilityRole="header">
+          {route.name}
+        </Text>
       )}
+      {tags}
       <RouteFacts route={route} />
-      {start ? (
-        <ExternalDirectionsButton
-          point={start}
-          name={route.name}
-          label={t("toStart")}
-        />
-      ) : null}
       {preview ? services : null}
       {stops.length ? (
         <View style={styles.block}>
-          <View style={styles.heading}>
-            <Text variant="title3" accessibilityRole="header">
-              {t("stops")}
+          <GroupHeader title={t("stops")} first />
+          {placesCount > 0 ? (
+            <Text variant="callout" tone="secondary">
+              {t("stopsCount", { count: placesCount })}
             </Text>
-            {placesCount > 0 ? (
-              <Text variant="callout" tone="secondary">
-                {t("stopsCount", { count: placesCount })}
-              </Text>
-            ) : null}
-          </View>
+          ) : null}
           <StopTimeline stops={stops} preview={preview} onPlace={onPlace} />
           {preview ? (
-            <Button
+            <PillButton
               label={t("seeRoute")}
               icon={MapIcon}
-              variant="secondary"
-              block
+              kind="quiet"
               onPress={() =>
                 router.push({
                   pathname: "/route/[id]",
@@ -146,14 +123,12 @@ export function RouteContent({
       {route.description ? (
         <Text tone="secondary">{route.description}</Text>
       ) : null}
-      <Card style={styles.block}>
-        <Facts
-          facts={[{ icon: ShieldAlert, text: t("safetyTitle") }]}
-          variant="heading"
-          tone="primary"
-        />
-        <Text tone="secondary">{t("safetyBody")}</Text>
-      </Card>
+      <RowGroup>
+        <Row icon={ShieldAlert} title={t("safetyTitle")} />
+        <Text tone="secondary" style={styles.safety}>
+          {t("safetyBody")}
+        </Text>
+      </RowGroup>
     </>
   );
   return onClose ? (
@@ -174,8 +149,9 @@ export function RouteContent({
 function RouteFacts({ route }: { route: EcoRoute }) {
   const t = useTranslations();
   const format = useFormatter();
-  const hours = Math.floor(route.durationMinutes / 60);
-  const minutes = Math.round(route.durationMinutes - hours * 60);
+  const rounded = Math.round(route.durationMinutes);
+  const hours = Math.floor(rounded / 60);
+  const minutes = rounded % 60;
   const facts = [
     {
       icon: Ruler,
@@ -189,6 +165,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
     },
     {
       icon: Clock,
+      figure: true,
       label: t("routes.duration"),
       value: hours
         ? t("explore.duration", { hours, minutes }).trim()
@@ -202,15 +179,23 @@ function RouteFacts({ route }: { route: EcoRoute }) {
   ];
   return (
     <Card style={styles.facts}>
-      {facts.map(({ icon, label, value }) => (
+      {facts.map(({ icon, label, value, figure }) => (
         <View
           key={label}
           style={styles.fact}
           accessible
           accessibilityLabel={`${label}, ${value}`}
         >
-          <Icon as={icon} size={19} color="accent" />
-          <Text variant="heading">{value}</Text>
+          <GlyphDisc icon={icon} tint="brand" />
+          <Text
+            variant={figure ? "figureSm" : "heading"}
+            tabular
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            {value}
+          </Text>
           <Text variant="callout" tone="secondary" align="center">
             {label}
           </Text>
@@ -222,24 +207,17 @@ function RouteFacts({ route }: { route: EcoRoute }) {
 
 function RouteServices({ route }: { route: EcoRoute }) {
   const t = useTranslations("routes");
-  const { colors } = useTheme();
   if (!route.services.length) return null;
   return (
     <View style={styles.block}>
-      <Text variant="heading" accessibilityRole="header">
-        {t("services")}
-      </Text>
-      <View style={styles.facts}>
+      <GroupHeader title={t("services")} first />
+      <View style={styles.row}>
         {route.services.map((service) => (
-          <View
+          <StatusTag
             key={service}
-            style={[styles.service, { backgroundColor: colors.paper2 }]}
-          >
-            <Icon as={SERVICES[service]} size={23} color="accent" />
-            <Text variant="callout" align="center">
-              {t(`service.${service}`)}
-            </Text>
-          </View>
+            icon={SERVICES[service]}
+            label={t(`service.${service}`)}
+          />
         ))}
       </View>
     </View>
@@ -257,7 +235,6 @@ function StopTimeline({
 }) {
   const t = useTranslations();
   const format = useFormatter();
-  const { colors } = useTheme();
   const shown = stops
     .map((stop, index) => ({ stop, index }))
     .filter(
@@ -269,8 +246,8 @@ function StopTimeline({
     );
 
   return (
-    <View>
-      {shown.map(({ stop, index }, row) => {
+    <RowGroup>
+      {shown.map(({ stop, index }) => {
         const name =
           stop.name ?? t(stop.kind === "start" ? "routes.start" : "routes.end");
         const distance =
@@ -290,82 +267,44 @@ function StopTimeline({
             : stop.name
               ? t("routes.start")
               : null;
-        const content = (
-          <>
-            <View style={styles.rail}>
-              <StopDisc stop={stop} index={index} size={30} />
-              {row < shown.length - 1 ? (
-                <View
-                  style={[styles.line, { backgroundColor: colors.paper3 }]}
-                />
-              ) : null}
-            </View>
-            <View style={styles.stopCopy}>
-              <Text variant="bodyStrong">{name}</Text>
-              {caption ? (
-                <Text variant="callout" tone="secondary">
-                  {caption}
-                </Text>
-              ) : null}
-            </View>
-            {stop.placeId ? (
-              <Icon as={ChevronRight} size={18} color="textTertiary" />
-            ) : null}
-          </>
-        );
         const placeId = stop.placeId;
-        return placeId ? (
-          <PressableScale
-            key={stop.id}
-            onPress={() => onPlace(placeId)}
-            accessibilityRole="button"
-            accessibilityLabel={[name, caption].filter(Boolean).join(", ")}
-            style={styles.stop}
-          >
-            {content}
-          </PressableScale>
-        ) : (
+        return (
           <View key={stop.id} style={styles.stop}>
-            {content}
+            <ActivityRow
+              title={name}
+              meta={caption ?? undefined}
+              leading={<StopDisc stop={stop} index={index} size={48} />}
+              trailing={
+                placeId ? (
+                  <Icon as={ChevronRight} size={18} color="textSecondary" />
+                ) : undefined
+              }
+              onPress={placeId ? () => onPlace(placeId) : undefined}
+            />
           </View>
         );
       })}
-    </View>
+    </RowGroup>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: space.md },
   block: { gap: space.sm },
-  facts: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  fact: { flexGrow: 1, minWidth: 72, alignItems: "center", gap: space.xs },
-  service: {
-    minWidth: 82,
-    padding: space.sm,
-    borderRadius: radius.card,
-    alignItems: "center",
-    gap: space.xs,
-  },
-  heading: {
+  row: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: space.sm,
   },
-  stop: {
-    minHeight: TOUCH,
+  facts: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "flex-start",
     gap: space.sm,
   },
-  rail: { alignItems: "center", alignSelf: "stretch" },
-  line: { width: 2, flex: 1 },
-  stopCopy: {
-    flex: 1,
-    gap: space.xs,
-    paddingTop: space.xs,
-    paddingBottom: space.md,
-  },
+  fact: { flexGrow: 1, minWidth: 72, alignItems: "center", gap: space.xs },
+  stop: { paddingHorizontal: space.md },
+  safety: { paddingHorizontal: space.md, paddingBottom: space.md },
   menu: { alignSelf: "flex-end" },
 });

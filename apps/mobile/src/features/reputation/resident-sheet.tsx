@@ -15,7 +15,7 @@ export function ResidentSheet() {
   const ta = useTranslations("account");
   const place = useHomeTownName();
   return (
-    <View style={[sheetContent, { backgroundColor: colors.grouped }]}>
+    <View style={[sheetContent, { backgroundColor: colors.page }]}>
       <SheetHeader title={ta("residentVerified")} />
       <View style={styles.body}>
         <Icon as={BadgeCheck} size={56} strokeWidth={1.5} color="accent" />

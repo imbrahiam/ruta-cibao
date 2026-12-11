@@ -1,34 +1,31 @@
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
-import { Stack, useLocalSearchParams, useNavigation } from "expo-router";
+import {
+  router,
+  Stack,
+  useLocalSearchParams,
+  useNavigation,
+} from "expo-router";
 import * as Sharing from "expo-sharing";
 import {
-  Download,
+  ChevronLeft,
+  Eye,
   FileText,
-  Hourglass,
-  MapPin,
-  MessageSquare,
   Share2,
   ShieldAlert,
-  TriangleAlert,
 } from "lucide-react-native";
 import { useRef, useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { type ApiOutputs, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { API_ORIGIN } from "@/lib/config";
-import { PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { RowGroup } from "@/ui/list";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { ErrorStateView, SkeletonLine, StateView } from "@/ui/states";
 import { Card, IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
@@ -55,6 +52,7 @@ export function WeeklyReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const validId = typeof id === "string" && REPORT_ID.test(id);
   const navigation = useNavigation();
+  const { bottom } = useSafeAreaInsets();
   const report = useQuery({
     queryKey: ["staff", userId, "weekly-report", id],
     queryFn: async () => {
@@ -126,73 +124,90 @@ export function WeeklyReportScreen() {
     report.error instanceof ORPCError && report.error.code === "FORBIDDEN";
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.grouped }}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
-    >
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
       <Stack.Screen
         options={{
           title: tg("weekly"),
-          headerRight: data
+          headerBackVisible: false,
+          headerLeft: router.canGoBack()
             ? () => (
                 <IconButton
-                  icon={Share2}
-                  label={tc("share")}
-                  onPress={() => void exportPdf("share")}
-                  disabled={preparing}
+                  icon={ChevronLeft}
+                  label={tc("back")}
+                  variant="glass"
+                  onPress={() => router.back()}
                 />
               )
             : undefined,
+          headerRight:
+            userId && data && !forbidden
+              ? () => (
+                  <IconButton
+                    icon={Share2}
+                    variant="glass"
+                    label={tc("share")}
+                    onPress={() => void exportPdf("share")}
+                    disabled={preparing}
+                  />
+                )
+              : undefined,
         }}
       />
-      {notFound ? (
-        <StateView icon={FileText} title={t("notFound")} />
-      ) : isPending || (userId && report.isPending && !waitingOffline) ? (
-        <View style={styles.skeleton} accessibilityLabel={tc("loading")}>
-          <SkeletonLine width="64%" lineHeight={42} barHeight={24} />
-          <SkeletonLine width="78%" lineHeight={24} />
-          <Card>
-            <SkeletonLine width="88%" lineHeight={72} barHeight={56} />
-          </Card>
-          <Card>
-            <SkeletonLine width="75%" lineHeight={72} barHeight={56} />
-          </Card>
-        </View>
-      ) : !userId || forbidden ? (
-        <StateView icon={ShieldAlert} title={t("forbidden")} />
-      ) : !data ? (
-        <ErrorStateView
-          offline={waitingOffline || isNetworkError(report.error)}
-          onRetry={() => void report.refetch()}
-        />
-      ) : (
-        <>
-          <View style={styles.heading}>
-            <Text variant="display" accessibilityRole="header">
-              {data.municipalityName}
-            </Text>
-            <Text tone="secondary">
-              {t("week", {
-                start: format.dateTime(new Date(data.periodStart), WEEK_DATE),
-                end: format.dateTime(new Date(data.periodEnd), WEEK_DATE),
-              })}
-            </Text>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[
+          styles.content,
+          data && { paddingBottom: ACTION_BAR_SPACE + bottom },
+        ]}
+      >
+        {notFound ? (
+          <StateView icon={FileText} title={t("notFound")} />
+        ) : isPending || (userId && report.isPending && !waitingOffline) ? (
+          <View style={styles.skeleton} accessibilityLabel={tc("loading")}>
+            <SkeletonLine width="64%" lineHeight={42} barHeight={24} />
+            <SkeletonLine width="78%" lineHeight={24} />
+            <Card>
+              <SkeletonLine width="88%" lineHeight={72} barHeight={56} />
+            </Card>
+            <Card>
+              <SkeletonLine width="75%" lineHeight={72} barHeight={56} />
+            </Card>
           </View>
-          {data.metrics ? (
-            <ReportMetrics values={data.metrics} />
-          ) : (
-            <StateView
-              icon={FileText}
-              title={data.status === "ready" ? t("unreadable") : t(data.status)}
-            />
-          )}
-          <PillButton
-            label={preparing ? t("preparingPdf") : t("downloadPdf")}
-            icon={Download}
-            loading={preparing}
-            onPress={() => void exportPdf("preview")}
+        ) : !userId || forbidden ? (
+          <StateView icon={ShieldAlert} title={t("forbidden")} />
+        ) : !data ? (
+          <ErrorStateView
+            offline={waitingOffline || isNetworkError(report.error)}
+            onRetry={() => void report.refetch()}
           />
+        ) : (
+          <>
+            <View style={styles.heading}>
+              <Text variant="headline" accessibilityRole="header">
+                {data.municipalityName}
+              </Text>
+              <Text tone="secondary">
+                {t("week", {
+                  start: format.dateTime(new Date(data.periodStart), WEEK_DATE),
+                  end: format.dateTime(new Date(data.periodEnd), WEEK_DATE),
+                })}
+              </Text>
+            </View>
+            {data.metrics ? (
+              <ReportMetrics values={data.metrics} />
+            ) : (
+              <StateView
+                icon={FileText}
+                title={
+                  data.status === "ready" ? t("unreadable") : t(data.status)
+                }
+              />
+            )}
+          </>
+        )}
+      </ScrollView>
+      {userId && data && !notFound && !forbidden ? (
+        <ActionBar>
           {exportError ? (
             <Text tone="danger" align="center" accessibilityLiveRegion="polite">
               {exportError === "unavailable"
@@ -202,9 +217,15 @@ export function WeeklyReportScreen() {
                   : t("pdfFailed")}
             </Text>
           ) : null}
-        </>
-      )}
-    </ScrollView>
+          <PillButton
+            label={preparing ? t("preparingPdf") : t("previewPdf")}
+            icon={Eye}
+            loading={preparing}
+            onPress={() => void exportPdf("preview")}
+          />
+        </ActionBar>
+      ) : null}
+    </View>
   );
 }
 
@@ -231,7 +252,6 @@ async function downloadPdf(reportId: string, title: string, signedUrl: string) {
 function ReportMetrics({ values }: { values: Metrics }) {
   const t = useTranslations("reports");
   const f = useFormatter();
-  const { width, fontScale } = useWindowDimensions();
   const { colors } = useTheme();
   const {
     places,
@@ -242,32 +262,6 @@ function ReportMetrics({ values }: { values: Metrics }) {
     people,
     topCategories,
   } = values;
-  const headline = [
-    {
-      value: places.published,
-      label: "placesPublished",
-      area: "places",
-      icon: MapPin,
-    },
-    {
-      value: consultations.opened,
-      label: "consultationsOpened",
-      area: "consultations",
-      icon: MessageSquare,
-    },
-    {
-      value: consultations.stillOpen,
-      label: "consultationsStillOpen",
-      area: "consultations",
-      icon: Hourglass,
-    },
-    {
-      value: traffic.reported,
-      label: "trafficReported",
-      area: "traffic",
-      icon: TriangleAlert,
-    },
-  ] as const;
   const median = consultations.medianResponseHours;
   const sections = [
     {
@@ -328,44 +322,27 @@ function ReportMetrics({ values }: { values: Metrics }) {
     },
   ] as const;
   const most = Math.max(1, ...topCategories.map((category) => category.count));
-  const twoColumns = width / fontScale >= 340;
 
   return (
     <>
-      <View style={styles.grid}>
-        {headline.map(({ value, label, area, icon }) => (
-          <Card
-            key={label}
-            style={[styles.tile, { flexBasis: twoColumns ? "46%" : "100%" }]}
-          >
-            <View style={styles.figure}>
-              <Text variant="display">{f.number(value)}</Text>
-              <Icon as={icon} color="textTertiary" size={20} />
-            </View>
-            <Text variant="bodyStrong">{t(`metrics.${label}`)}</Text>
-            <Text tone="secondary" variant="callout">
-              {t(`sections.${area}`)}
-            </Text>
-          </Card>
-        ))}
+      <View>
+        <Text variant="figure">{f.number(consultations.opened)}</Text>
+        <Text variant="callout" tone="secondary">
+          {t("metrics.consultationsOpened")}
+        </Text>
       </View>
       {sections.map(({ key, rows }) => (
         <View style={styles.section} key={key}>
-          <Text variant="title3" accessibilityRole="header">
-            {t(`sections.${key}`)}
-          </Text>
+          <GroupHeader title={t(`sections.${key}`)} first />
           <RowGroup>
             {rows.map(([label, value]) => (
-              <View
-                style={[styles.figure, styles.metric]}
+              <Row
                 key={label}
-                accessible
-              >
-                <Text style={styles.metricLabel}>{t(`metrics.${label}`)}</Text>
-                <Text variant="bodyStrong">
-                  {typeof value === "number" ? f.number(value) : value}
-                </Text>
-              </View>
+                title={t(`metrics.${label}`)}
+                chip={{
+                  label: typeof value === "number" ? f.number(value) : value,
+                }}
+              />
             ))}
           </RowGroup>
         </View>
@@ -404,7 +381,7 @@ function ReportMetrics({ values }: { values: Metrics }) {
 
 const styles = StyleSheet.create({
   content: {
-    gap: space.lg,
+    gap: space.md,
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",
@@ -413,20 +390,14 @@ const styles = StyleSheet.create({
   },
   heading: { gap: space.xs },
   skeleton: { gap: space.md },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  tile: { flexGrow: 1, gap: space.xs },
   figure: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.md,
   },
+  page: { flex: 1 },
   section: { gap: space.sm },
-  metric: {
-    minHeight: 48,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-  },
   metricLabel: { flexShrink: 1 },
   category: { gap: space.xs },
   track: { height: space.sm, borderRadius: radius.pill },

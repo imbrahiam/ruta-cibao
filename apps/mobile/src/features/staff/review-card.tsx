@@ -1,7 +1,10 @@
 import { Image } from "expo-image";
 import {
+  ChevronDown,
+  ChevronUp,
   CircleCheck,
   ClipboardCheck,
+  Clock,
   EyeOff,
   FileCheck,
   Image as ImageIcon,
@@ -21,7 +24,8 @@ import { useAgo } from "@/i18n/ago";
 import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
-import { Facts, timeFact, townFact } from "@/ui/facts";
+import { GlyphDisc } from "@/ui/category-badge";
+import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { SkeletonLine } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
@@ -31,7 +35,6 @@ import { space, useTheme } from "@/ui/theme";
 import {
   type Decision,
   type Queue,
-  queues,
   type ReviewItem,
   reviewActions,
   reviewStatus,
@@ -64,6 +67,8 @@ const actionIcons: Record<Decision["label"] | "respond", LucideIcon> = {
 
 export function ReviewCard({
   item,
+  expanded,
+  onAttend,
   busy,
   disabled,
   onDecide,
@@ -71,6 +76,8 @@ export function ReviewCard({
   onOpenPhoto,
 }: {
   item: ReviewItem;
+  expanded: boolean;
+  onAttend: () => void;
   busy: boolean;
   disabled: boolean;
   onDecide: (decision: Decision) => void;
@@ -81,74 +88,90 @@ export function ReviewCard({
   const tp = useTranslations("place");
   const { colors } = useTheme();
   const ago = useAgo();
-  const queue = queues[item.queue];
+  const tc = useTranslations("common");
   const status = reviewStatus(item);
   const photos = [...new Set(item.photos)];
 
   return (
-    <Card padded={false} style={styles.card}>
+    <View>
       <View style={styles.details}>
+        <ActivityRow
+          title={item.title}
+          meta={item.municipalityName}
+          leading={
+            <GlyphDisc icon={queueIcons[item.queue]} tint="neutral" size={48} />
+          }
+          trailing={
+            <PillButton
+              label={expanded ? tc("close") : t("attend")}
+              icon={expanded ? ChevronUp : ChevronDown}
+              kind="quiet"
+              compact
+              fill={false}
+              onPress={onAttend}
+            />
+          }
+        />
         <View style={styles.metadata}>
-          <Facts
-            facts={[
-              { text: t(`kind.${queue.label}`), icon: queueIcons[item.queue] },
-              timeFact(ago(item.createdAt)),
-            ]}
-          />
+          <StatusTag icon={Clock} label={ago(item.createdAt)} />
           {status ? (
             <StatusTag label={t(`state.${status}`)} tone="warning" />
           ) : null}
         </View>
-        <Text variant="title3" accessibilityRole="header">
-          {item.title}
-        </Text>
-        {item.snippet ? <Text tone="secondary">{item.snippet}</Text> : null}
       </View>
-      {photos.length ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photos}
-        >
-          {photos.map((photo, index) => (
-            <PressableScale
-              key={photo}
-              accessibilityRole="button"
-              accessibilityLabel={tp("photoOpen")}
-              onPress={() => onOpenPhoto(photos, index)}
+      {expanded ? (
+        <View style={styles.expanded}>
+          {item.snippet ? (
+            <Text tone="secondary" style={styles.details}>
+              {item.snippet}
+            </Text>
+          ) : null}
+          {photos.length ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.photos}
             >
-              <Image
-                source={mediaUrl(photo, API_ORIGIN)}
-                contentFit="cover"
-                style={[styles.photo, { backgroundColor: colors.fill }]}
-                accessible={false}
-              />
-            </PressableScale>
-          ))}
-        </ScrollView>
-      ) : null}
-      <View style={styles.details}>
-        <Facts facts={[townFact(item.municipalityName)]} />
-        <View style={styles.actions}>
-          {reviewActions(item).map((action) => (
-            <PillButton
-              key={action.label}
-              label={t(`action.${action.label}`)}
-              icon={actionIcons[action.label]}
-              kind={action.primary ? "ink" : "outline"}
-              compact
-              fill={false}
-              loading={action.primary && busy}
-              disabled={disabled || busy}
-              onPress={() => {
-                if ("slug" in action) onOpenThread(action.slug);
-                else onDecide(action);
-              }}
-            />
-          ))}
+              {photos.map((photo, index) => (
+                <PressableScale
+                  key={photo}
+                  accessibilityRole="button"
+                  accessibilityLabel={tp("photoOpen")}
+                  onPress={() => onOpenPhoto(photos, index)}
+                >
+                  <Image
+                    source={mediaUrl(photo, API_ORIGIN)}
+                    contentFit="cover"
+                    style={[styles.photo, { backgroundColor: colors.fill }]}
+                    accessible={false}
+                  />
+                </PressableScale>
+              ))}
+            </ScrollView>
+          ) : null}
+          <View style={styles.details}>
+            <View style={styles.actions}>
+              {reviewActions(item).map((action) => (
+                <PillButton
+                  key={action.label}
+                  label={t(`action.${action.label}`)}
+                  icon={actionIcons[action.label]}
+                  kind={action.primary ? "ink" : "outline"}
+                  compact
+                  fill={false}
+                  loading={action.primary && busy}
+                  disabled={disabled || busy}
+                  onPress={() => {
+                    if ("slug" in action) onOpenThread(action.slug);
+                    else onDecide(action);
+                  }}
+                />
+              ))}
+            </View>
+          </View>
         </View>
-      </View>
-    </Card>
+      ) : null}
+    </View>
   );
 }
 
@@ -170,17 +193,17 @@ export function ReviewSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  card: { paddingVertical: space.md, gap: space.sm, overflow: "hidden" },
+  expanded: { gap: space.md, paddingTop: space.sm, paddingBottom: space.md },
   skeleton: { gap: space.sm },
   details: { paddingHorizontal: space.md, gap: space.xs },
   metadata: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "space-between",
+    paddingBottom: space.sm,
     gap: space.xs,
   },
-  photos: { paddingHorizontal: space.md, gap: space.sm },
+  photos: { gap: space.xs },
   photo: { width: 168, height: 132 },
   actions: {
     flexDirection: "row",

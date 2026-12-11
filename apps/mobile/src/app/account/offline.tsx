@@ -7,7 +7,6 @@ import {
   CloudDownload,
   Footprints,
   HardDrive,
-  MapPin,
   RefreshCw,
   Route,
   Send,
@@ -18,7 +17,8 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFormatter, useTranslations } from "use-intl";
 import {
   type OutboxItem,
   type OutboxProcedure,
@@ -26,14 +26,14 @@ import {
 } from "@/features/offline/outbox";
 import { useOfflineStatus } from "@/features/offline/store";
 import { api } from "@/lib/api";
-import { Button } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, Button, PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ListRow, ListSection } from "@/ui/list";
 import { Skeleton } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { Badge } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const PROCEDURE_KEY: Record<
@@ -76,6 +76,8 @@ function formatDate(iso: string): string {
 export default function OfflineScreen() {
   const t = useTranslations("offline");
   const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  const format = useFormatter();
   const toast = useToast();
   const offline = useOfflineStatus();
   const outbox = useOutbox();
@@ -147,81 +149,202 @@ export default function OfflineScreen() {
   const percent = Math.round((offline.progress?.fraction ?? 0) * 100);
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
-      contentContainerStyle={styles.content}
-    >
-      <Stack.Screen options={{ title: t("title") }} />
-
-      <Card
-        style={[styles.heroCard, { backgroundColor: colors.groupedRow }]}
-        testID="offline-status-card"
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: colors.page }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: ACTION_BAR_SPACE + bottom },
+        ]}
       >
-        <View style={styles.badgeRow}>
-          <Badge
-            tone={offline.ready ? "success" : "neutral"}
-            icon={offline.ready ? CircleCheck : CloudDownload}
-            label={offline.ready ? t("readyBadge") : t("notDownloadedBadge")}
-          />
-          <Badge
-            tone={
-              offline.isOffline
-                ? "warning"
-                : offline.isMetered
-                  ? "neutral"
-                  : "accent"
-            }
-            icon={
-              offline.isOffline
-                ? WifiOff
-                : offline.isMetered
-                  ? Smartphone
-                  : Wifi
-            }
-            label={
-              offline.isOffline
-                ? t("offlineBadge")
-                : offline.isMetered
-                  ? t("onlineCellular")
-                  : t("onlineWifi")
-            }
-          />
-        </View>
+        <Stack.Screen options={{ title: t("title") }} />
 
-        <Text variant="title2">{t("provinceTitle")}</Text>
-        <Text tone="secondary">{t("lede")}</Text>
-        <Text variant="footnote" tone="tertiary">
-          {t("mapNote")}
-        </Text>
-
-        {offline.downloading && offline.progress ? (
-          <View style={styles.progressBox} testID="offline-progress">
-            <View style={styles.progressHeader}>
-              <Text variant="subhead" weight="600">
-                {t(`progressStage.${offline.progress.stage}`, { percent })}
-              </Text>
-              <Text variant="footnote" tone="secondary" tabular>
-                {percent}%
-              </Text>
-            </View>
-            <View
-              style={[styles.progressTrack, { backgroundColor: colors.fill }]}
-            >
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    backgroundColor: colors.accent,
-                    width: `${Math.max(4, Math.min(100, percent))}%`,
-                  },
-                ]}
-              />
-            </View>
+        <Card
+          style={[styles.heroCard, { backgroundColor: colors.card }]}
+          testID="offline-status-card"
+        >
+          <View style={styles.badgeRow}>
+            <Badge
+              tone={offline.ready ? "success" : "neutral"}
+              icon={offline.ready ? CircleCheck : CloudDownload}
+              label={offline.ready ? t("readyBadge") : t("notDownloadedBadge")}
+            />
+            <Badge
+              tone={
+                offline.isOffline
+                  ? "warning"
+                  : offline.isMetered
+                    ? "neutral"
+                    : "accent"
+              }
+              icon={
+                offline.isOffline
+                  ? WifiOff
+                  : offline.isMetered
+                    ? Smartphone
+                    : Wifi
+              }
+              label={
+                offline.isOffline
+                  ? t("offlineBadge")
+                  : offline.isMetered
+                    ? t("onlineCellular")
+                    : t("onlineWifi")
+              }
+            />
           </View>
+
+          <Text variant="title">{t("provinceTitle")}</Text>
+          {offline.snapshot && !offline.downloading ? (
+            <View accessible>
+              <Text variant="figure">
+                {format.number(offline.snapshot.placeCount)}
+              </Text>
+              <Text variant="callout" tone="secondary">
+                {t("placesRowTitle")}
+              </Text>
+            </View>
+          ) : null}
+          <Text tone="secondary">{t("lede")}</Text>
+          <Text variant="footnote" tone="tertiary">
+            {t("mapNote")}
+          </Text>
+
+          {offline.downloading && offline.progress ? (
+            <View style={styles.progressBox} testID="offline-progress">
+              <Text variant="figure">
+                {format.number(percent / 100, { style: "percent" })}
+              </Text>
+              <View style={styles.progressHeader}>
+                <Text variant="subhead" weight="600">
+                  {t(`progressStage.${offline.progress.stage}`, { percent })}
+                </Text>
+              </View>
+              <View
+                style={[styles.progressTrack, { backgroundColor: colors.fill }]}
+              >
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      backgroundColor: colors.accent,
+                      width: `${Math.max(4, Math.min(100, percent))}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : null}
+        </Card>
+
+        {activeError ? (
+          <Card
+            style={[
+              styles.noticeCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.hairline,
+              },
+            ]}
+            testID="offline-error-card"
+          >
+            <View style={styles.noticeHeader}>
+              <Icon as={CircleAlert} size={20} color="dangerInk" />
+              <Text
+                variant="subhead"
+                weight="600"
+                style={{ color: colors.dangerInk, flex: 1 }}
+              >
+                {t(`errors.${activeError}`)}
+              </Text>
+            </View>
+            {offline.snapshot ? (
+              <Text variant="footnote" style={{ color: colors.dangerInk }}>
+                {t("keptPreviousNote", {
+                  date: formatDate(offline.snapshot.generatedAt),
+                })}
+              </Text>
+            ) : null}
+          </Card>
         ) : null}
 
-        <Button
+        {offline.loading ? (
+          <Skeleton height={160} rounded={radius.card} />
+        ) : offline.snapshot ? (
+          <>
+            <ListSection title={t("snapshotSection")}>
+              <ListRow
+                title={t("versionDate")}
+                chip={{ label: formatDate(offline.snapshot.generatedAt) }}
+                icon={Clock}
+                testID="offline-version-date"
+              />
+              <ListRow
+                title={t("sizeLabel")}
+                chip={{ label: formatBytes(offline.snapshot.sizeBytes) }}
+                icon={HardDrive}
+                testID="offline-version-size"
+              />
+              <ListRow
+                title={t("routesRowTitle")}
+                chip={{ label: format.number(offline.snapshot.routeCount) }}
+                icon={Footprints}
+              />
+              <ListRow
+                title={t("roadsRowTitle")}
+                chip={{ label: format.number(offline.snapshot.roadCount) }}
+                icon={Route}
+              />
+            </ListSection>
+
+            <ListSection footer={t("removeHint")}>
+              <ListRow
+                title={t("removeAction")}
+                icon={Trash2}
+                destructive
+                onPress={() => void handleRemove()}
+                testID="offline-remove"
+              />
+            </ListSection>
+          </>
+        ) : null}
+
+        <ListSection title={t("outboxSection")}>
+          {outbox.items.length === 0 ? (
+            <ListRow title={t("outboxEmpty")} icon={Send} />
+          ) : (
+            outbox.items.map((item) => (
+              <OutboxRowItem
+                key={item.requestId}
+                item={item}
+                onRetry={() => void outbox.retry(item.requestId)}
+                onRemove={async () => {
+                  await outbox.remove(item.requestId);
+                  toast.show({ title: t("outboxRemovedToast"), tone: "info" });
+                }}
+              />
+            ))
+          )}
+        </ListSection>
+
+        {outbox.pendingCount > 0 ? (
+          <Button
+            label={
+              outbox.flushing ? t("outboxFlushing") : t("outboxFlushAction")
+            }
+            icon={Send}
+            variant="secondary"
+            loading={outbox.flushing}
+            disabled={outbox.flushing || offline.isOffline}
+            onPress={() => void handleFlushOutbox()}
+            testID="offline-outbox-flush"
+            block
+          />
+        ) : null}
+      </ScrollView>
+      <ActionBar>
+        <PillButton
           label={
             offline.downloading
               ? t("downloadingAction")
@@ -230,123 +353,13 @@ export default function OfflineScreen() {
                 : t("downloadAction")
           }
           icon={offline.ready ? RefreshCw : CloudDownload}
-          variant={offline.ready ? "secondary" : "primary"}
           loading={offline.downloading || checkingNetwork}
           disabled={offline.downloading || checkingNetwork}
           onPress={() => void handleRequestDownload()}
           testID="offline-download-button"
-          block
         />
-      </Card>
-
-      {activeError ? (
-        <Card
-          style={[
-            styles.noticeCard,
-            {
-              backgroundColor: colors.groupedRow,
-              borderColor: colors.hairline,
-            },
-          ]}
-          testID="offline-error-card"
-        >
-          <View style={styles.noticeHeader}>
-            <Icon as={CircleAlert} size={20} color="dangerInk" />
-            <Text
-              variant="subhead"
-              weight="600"
-              style={{ color: colors.dangerInk, flex: 1 }}
-            >
-              {t(`errors.${activeError}`)}
-            </Text>
-          </View>
-          {offline.snapshot ? (
-            <Text variant="footnote" style={{ color: colors.dangerInk }}>
-              {t("keptPreviousNote", {
-                date: formatDate(offline.snapshot.generatedAt),
-              })}
-            </Text>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {offline.loading ? (
-        <Skeleton height={160} rounded={radius.card} />
-      ) : offline.snapshot ? (
-        <>
-          <ListSection title={t("snapshotSection")}>
-            <ListRow
-              title={t("versionDate")}
-              value={formatDate(offline.snapshot.generatedAt)}
-              icon={Clock}
-              testID="offline-version-date"
-            />
-            <ListRow
-              title={t("sizeLabel")}
-              value={formatBytes(offline.snapshot.sizeBytes)}
-              icon={HardDrive}
-              testID="offline-version-size"
-            />
-            <ListRow
-              title={t("placesRowTitle")}
-              value={offline.snapshot.placeCount.toLocaleString("es-DO")}
-              icon={MapPin}
-            />
-            <ListRow
-              title={t("routesRowTitle")}
-              value={offline.snapshot.routeCount.toLocaleString("es-DO")}
-              icon={Footprints}
-            />
-            <ListRow
-              title={t("roadsRowTitle")}
-              value={offline.snapshot.roadCount.toLocaleString("es-DO")}
-              icon={Route}
-            />
-          </ListSection>
-
-          <ListSection footer={t("removeHint")}>
-            <ListRow
-              title={t("removeAction")}
-              icon={Trash2}
-              destructive
-              onPress={() => void handleRemove()}
-              testID="offline-remove"
-            />
-          </ListSection>
-        </>
-      ) : null}
-
-      <ListSection title={t("outboxSection")}>
-        {outbox.items.length === 0 ? (
-          <ListRow title={t("outboxEmpty")} icon={Send} />
-        ) : (
-          outbox.items.map((item) => (
-            <OutboxRowItem
-              key={item.requestId}
-              item={item}
-              onRetry={() => void outbox.retry(item.requestId)}
-              onRemove={async () => {
-                await outbox.remove(item.requestId);
-                toast.show({ title: t("outboxRemovedToast"), tone: "info" });
-              }}
-            />
-          ))
-        )}
-      </ListSection>
-
-      {outbox.pendingCount > 0 ? (
-        <Button
-          label={outbox.flushing ? t("outboxFlushing") : t("outboxFlushAction")}
-          icon={Send}
-          variant="secondary"
-          loading={outbox.flushing}
-          disabled={outbox.flushing || offline.isOffline}
-          onPress={() => void handleFlushOutbox()}
-          testID="offline-outbox-flush"
-          block
-        />
-      ) : null}
-    </ScrollView>
+      </ActionBar>
+    </View>
   );
 }
 
@@ -399,6 +412,7 @@ function OutboxRowItem({
         {item.errorReason !== "stale_report" ? (
           <Button
             label={t("outboxRetryAction")}
+            icon={RefreshCw}
             variant="secondary"
             size="sm"
             onPress={onRetry}
@@ -407,6 +421,7 @@ function OutboxRowItem({
         ) : null}
         <Button
           label={t("outboxRemoveAction")}
+          icon={Trash2}
           variant="destructive"
           size="sm"
           onPress={onRemove}
@@ -418,10 +433,13 @@ function OutboxRowItem({
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   content: {
-    padding: space.md,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
+    padding: space.gutter,
     gap: space.lg,
-    paddingBottom: space.xxl + space.xl,
   },
   heroCard: {
     gap: space.md,
@@ -473,6 +491,7 @@ const styles = StyleSheet.create({
   },
   outboxActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: space.sm,
     marginTop: space.xxs,
   },

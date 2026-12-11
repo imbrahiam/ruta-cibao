@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { useState } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
-import { ListRow, ListSection } from "@/ui/list";
+import { PillButton } from "@/ui/button";
+import { GroupHeader, RowGroup } from "@/ui/list";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
@@ -27,53 +27,52 @@ export default function PrivacyScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.content}
     >
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
       <Text tone="secondary">{t("lede")}</Text>
-      <ListSection>
+      <RowGroup>
         {SUMMARY_SECTIONS.map((section) => (
-          <ListRow
-            key={section}
-            title={t(`${section}.title`)}
-            subtitle={t(`${section}.summary`)}
-          />
+          <View key={section} style={styles.entry}>
+            <Text variant="bodyStrong">{t(`${section}.title`)}</Text>
+            <Text variant="callout" tone="secondary">
+              {t(`${section}.summary`)}
+            </Text>
+          </View>
         ))}
-      </ListSection>
-      <ListSection>
-        <ListRow
-          title={t(detailsVisible ? "hideDetails" : "showDetails")}
-          accessibilityHint={t(
-            detailsVisible ? "hideDetailsHint" : "showDetailsHint",
-          )}
-          onPress={() => setDetailsVisible((visible) => !visible)}
-          accessory={
-            <Icon
-              as={detailsVisible ? ChevronUp : ChevronDown}
-              size={18}
-              color="textDisabled"
-            />
-          }
-        />
-      </ListSection>
+      </RowGroup>
+      <PillButton
+        label={t(detailsVisible ? "hideDetails" : "showDetails")}
+        accessibilityHint={t(
+          detailsVisible ? "hideDetailsHint" : "showDetailsHint",
+        )}
+        icon={detailsVisible ? ChevronUp : ChevronDown}
+        kind="quiet"
+        onPress={() => setDetailsVisible((visible) => !visible)}
+      />
       {detailsVisible ? (
-        <ListSection title={t("detailsTitle")}>
-          {DETAIL_SECTIONS.map((section) => (
-            <ListRow
-              key={section}
-              title={t(`${section}.title`)}
-              subtitle={t(`${section}.body`)}
-            />
-          ))}
-        </ListSection>
+        <View>
+          <GroupHeader title={t("detailsTitle")} first />
+          <RowGroup>
+            {DETAIL_SECTIONS.map((section) => (
+              <View key={section} style={styles.entry}>
+                <Text variant="bodyStrong">{t(`${section}.title`)}</Text>
+                <Text variant="callout" tone="secondary">
+                  {t(`${section}.body`)}
+                </Text>
+              </View>
+            ))}
+          </RowGroup>
+        </View>
       ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  entry: { padding: space.md, gap: space.xs },
   content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
 });

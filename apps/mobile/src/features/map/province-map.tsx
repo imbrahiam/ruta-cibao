@@ -311,7 +311,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         rotateEnabled
         moveOnMarkerPress={false}
         loadingEnabled
-        loadingBackgroundColor={colors.background}
+        loadingBackgroundColor={colors.page}
         loadingIndicatorColor={colors.textTertiary}
         onMapReady={() => {
           ready.current = true;

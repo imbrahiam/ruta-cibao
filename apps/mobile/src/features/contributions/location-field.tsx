@@ -20,6 +20,7 @@ import {
   metrics,
   palettes,
   radius,
+  raised,
   space,
   useTheme,
 } from "@/ui/theme";
@@ -72,7 +73,7 @@ export function LocationField({
         accessibilityRole="button"
         accessibilityLabel={`${title}. ${t("changeLocation")}`}
         testID="location-field"
-        style={[styles.preview, { borderColor: colors.line }]}
+        style={styles.preview}
       >
         <MapView
           style={StyleSheet.absoluteFill}
@@ -134,16 +135,19 @@ export function LocationField({
         testID="location-field"
         style={[
           styles.row,
+          raised(scheme),
           {
             backgroundColor: colors.card,
-            borderColor: error ? colors.danger : colors.line,
+            borderColor: error ? colors.danger : "transparent",
           },
         ]}
       >
-        <View style={styles.glyph}>
-          <Icon as={MapPin} size={20} color="accent" strokeWidth={2.2} />
+        <View style={[styles.glyph, { backgroundColor: colors.brandSoft }]}>
+          <Icon as={MapPin} size={20} color="accentInk" strokeWidth={2.2} />
         </View>
-        <Text style={styles.title}>{title}</Text>
+        <Text variant="bodyStrong" style={styles.title}>
+          {title}
+        </Text>
         {required ? null : (
           <Text variant="label" tone="tertiary">
             {tc("optional")}
@@ -166,7 +170,6 @@ const styles = StyleSheet.create({
     height: PREVIEW_HEIGHT,
     borderRadius: radius.card,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
   pinSlot: {
@@ -194,15 +197,22 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   row: {
-    minHeight: 56,
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 14,
-    borderRadius: radius.input,
+    paddingHorizontal: space.md,
+    borderRadius: radius.card,
     borderCurve: "continuous",
-    borderWidth: 1,
+    borderWidth: 2,
   },
-  glyph: { width: 32, alignItems: "center" },
+  glyph: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   title: { flex: 1 },
 });

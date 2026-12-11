@@ -4,16 +4,15 @@ import { TrafficSign, trafficSignKind } from "@/features/map/traffic-signs";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { useTheme } from "@/ui/theme";
+import { radius, raised, useTheme } from "@/ui/theme";
 
-const DISC = 76;
-const SIGN = 42;
+const SIGN = 44;
 
 type Category = { id: string; name: string; icon?: string | null };
 
 /**
  * What is on the road, as a grid of the same signs the map draws: three across,
- * the pick ringed in the accent with a check, so it reads without colour too.
+ * the pick outlined in pine with a check, so it reads without colour too.
  */
 export function SignGrid({
   categories,
@@ -24,7 +23,7 @@ export function SignGrid({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   return (
     <View style={styles.grid} accessibilityRole="radiogroup">
       {categories.map((category) => {
@@ -44,10 +43,11 @@ export function SignGrid({
           >
             <View
               style={[
-                styles.disc,
+                styles.tile,
+                raised(scheme),
                 {
-                  backgroundColor: colors.paper2,
-                  borderColor: picked ? colors.accent : "transparent",
+                  backgroundColor: colors.card,
+                  borderColor: picked ? colors.accentInk : "transparent",
                 },
               ]}
             >
@@ -57,26 +57,20 @@ export function SignGrid({
               />
               {picked ? (
                 <View
-                  style={[
-                    styles.check,
-                    {
-                      backgroundColor: colors.accent,
-                      borderColor: colors.background,
-                    },
-                  ]}
+                  style={[styles.check, { backgroundColor: colors.accent }]}
                 >
-                  <Icon as={Check} size={13} color="onAccent" strokeWidth={3} />
+                  <Icon as={Check} size={14} color="onAccent" strokeWidth={3} />
                 </View>
               ) : null}
+              <Text
+                variant="callout"
+                weight={picked ? "700" : "500"}
+                align="center"
+                numberOfLines={2}
+              >
+                {category.name}
+              </Text>
             </View>
-            <Text
-              variant="callout"
-              weight={picked ? "600" : "400"}
-              align="center"
-              numberOfLines={2}
-            >
-              {category.name}
-            </Text>
           </PressableScale>
         );
       })}
@@ -85,25 +79,32 @@ export function SignGrid({
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 14 },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    rowGap: 8,
+    marginHorizontal: -4,
+  },
   cell: { width: "33.333%", paddingHorizontal: 4 },
-  item: { alignItems: "center", gap: 8 },
-  disc: {
-    width: DISC,
-    height: DISC,
-    borderRadius: DISC / 2,
-    borderWidth: 3,
+  item: { alignSelf: "stretch" },
+  tile: {
+    minHeight: 112,
     alignItems: "center",
     justifyContent: "center",
+    gap: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 14,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+    borderWidth: 2,
   },
   check: {
     position: "absolute",
-    top: -4,
-    right: -4,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
   },

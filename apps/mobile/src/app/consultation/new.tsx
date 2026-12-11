@@ -1,11 +1,19 @@
 import { ORPCError } from "@orpc/client";
 import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, Stack } from "expo-router";
-import { MapPin } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { router, Stack, useFocusEffect } from "expo-router";
+import {
+  ArrowRight,
+  ChevronLeft,
+  CircleCheck,
+  CloudOff,
+  MapPin,
+  Send,
+} from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { uploadConsultationPhoto } from "@/features/consultations/photos";
@@ -19,17 +27,17 @@ import { PhotoStrip } from "@/features/places/photo-strip";
 import { type LocalPhoto, pickPhoto } from "@/features/places/photos";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
-import { StateView } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const MAX_PHOTOS = 4;
+const STEPS = ["category", "municipality", "title", "body", "photos"] as const;
 
 /**
  * Opening a case: what, where (municipality is required, a pin is optional),
@@ -42,6 +50,7 @@ export default function NewConsultationScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const id = useMemo(() => requestId(), []);
@@ -49,11 +58,11 @@ export default function NewConsultationScreen() {
   const municipalities = useQuery(orpc.municipalities.list.queryOptions());
   const picked = usePickedLocation();
 
+  const [step, setStep] = useState(0);
   const [category, setCategory] = useState<string | null>(null);
   const [municipality, setMunicipality] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [queued, setQueued] = useState(false);
@@ -123,6 +132,7 @@ export default function NewConsultationScreen() {
         error instanceof ORPCError &&
         error.code === "MUNICIPALITY_MISMATCH"
       ) {
+        setStep(1);
         setServerError(t("mismatch"));
         return;
       }
@@ -136,7 +146,7 @@ export default function NewConsultationScreen() {
       if (result.status === "denied") {
         toast.show({
           title: tp("photos.denied"),
-          body: tp("photos.deniedBody"),
+          body: t("photoPermission"),
           tone: "info",
         });
       } else if (result.status === "picked") {
@@ -147,24 +157,42 @@ export default function NewConsultationScreen() {
     }
   };
 
-  const errors = {
-    category: submitted && !category ? t("errors.category") : undefined,
-    municipality:
-      submitted && !municipality ? t("errors.municipality") : undefined,
-    title: submitted && title.trim().length < 8 ? t("errors.title") : undefined,
-    body: submitted && body.trim().length < 40 ? t("errors.body") : undefined,
+  const current = STEPS[step] ?? "category";
+  const last = step === STEPS.length - 1;
+  const valid = {
+    category: !!category,
+    municipality: !!municipality,
+    title: title.trim().length >= 8,
+    body: body.trim().length >= 40,
+    photos: true,
   };
 
-  const submit = () => {
-    setSubmitted(true);
+  const goBack = useCallback(() => {
+    if (open.isPending) return true;
+    if (queued || step === 0) return false;
     setServerError(null);
-    if (
-      !category ||
-      !municipality ||
-      title.trim().length < 8 ||
-      body.trim().length < 40
-    )
+    setStep((current) => current - 1);
+    return true;
+  }, [open.isPending, queued, step]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        goBack,
+      );
+      return () => subscription.remove();
+    }, [goBack]),
+  );
+
+  const next = () => {
+    if (open.isPending || !valid[current]) return;
+    setServerError(null);
+    if (!last) {
+      setStep(step + 1);
       return;
+    }
+    if (!category || !municipality || !valid.title || !valid.body) return;
     open.mutate({
       requestId: id,
       categoryId: category,
@@ -175,155 +203,237 @@ export default function NewConsultationScreen() {
     });
   };
 
-  if (queued) {
-    return (
-      <View style={[styles.sent, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ title: t("newTitle") }} />
-        <StateView
-          title={to("queuedToast")}
-          body={to("queuedToastBody")}
-          action={{ label: tc("done"), onPress: () => router.back() }}
-          prominent
-        />
-      </View>
-    );
-  }
+  const options = current === "category" ? categories : municipalities;
+  const selection = current === "category" || current === "municipality";
+  const ready =
+    valid[current] && (!selection || options.isSuccess || !!options.data);
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <Stack.Screen
         options={{
-          title: t("newTitle"),
+          headerShown: false,
+          gestureEnabled: (step === 0 || queued) && !open.isPending,
         }}
       />
-      {Platform.OS === "ios" ? (
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button
-            accessibilityLabel={tc("cancel")}
-            onPress={() => router.back()}
+      {queued ? (
+        <>
+          <View
+            style={[
+              styles.sent,
+              { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+            ]}
           >
-            {tc("cancel")}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      ) : null}
-      <Text tone="secondary">{t("newLede")}</Text>
-
-      <NativePicker
-        label={t("category")}
-        placeholder={tc("choose")}
-        value={category}
-        options={(categories.data ?? []).map((item) => ({
-          value: item.id,
-          label: item.name,
-        }))}
-        onChange={setCategory}
-        error={errors.category}
-        testID="consultation-category"
-      />
-      <NativePicker
-        label={t("municipality")}
-        placeholder={tc("choose")}
-        value={municipality}
-        options={(municipalities.data ?? []).map((item) => ({
-          value: item.id,
-          label: item.name,
-        }))}
-        onChange={setMunicipality}
-        error={errors.municipality}
-        testID="consultation-municipality"
-      />
-
-      <Field
-        label={t("titleLabel")}
-        helper={t("titleHelper")}
-        error={errors.title}
-        value={title}
-        onChangeText={setTitle}
-        maxLength={120}
-        testID="consultation-title"
-      />
-      <Field
-        label={t("bodyLabel")}
-        helper={t("bodyHelper", { count: body.trim().length })}
-        error={errors.body}
-        value={body}
-        onChangeText={setBody}
-        multiline
-        maxLength={2000}
-        testID="consultation-body"
-      />
-
-      <PhotoStrip
-        photos={photos}
-        max={MAX_PHOTOS}
-        onAdd={(source) => void addPhoto(source)}
-        onRemove={(photo) =>
-          setPhotos((current) =>
-            current.filter((item) => item.requestId !== photo.requestId),
-          )
-        }
-        disabled={open.isPending}
-      />
-
-      <Card style={styles.location}>
-        <Icon
-          as={MapPin}
-          size={20}
-          color={picked ? "accent" : "textTertiary"}
-        />
-        <View style={styles.flex}>
-          <Text variant="heading">{t("location")}</Text>
-          <Text variant="footnote" tone="tertiary">
-            {picked
-              ? t("locationSet", {
-                  place: picked.municipalityName ?? t("pinned"),
-                })
-              : t("locationOptional")}
-          </Text>
-        </View>
-        <Button
-          label={picked ? t("changeLocation") : t("addLocation")}
-          variant="secondary"
-          size="sm"
-          onPress={() =>
-            router.push({
-              pathname: "/pick-location",
-              params: picked
-                ? { lng: String(picked.lng), lat: String(picked.lat) }
-                : {},
-            })
-          }
-        />
-      </Card>
-
-      {serverError ? (
-        <Text tone="danger" accessibilityLiveRegion="assertive">
-          {serverError}
-        </Text>
-      ) : null}
-
-      <Button
-        label={open.isError ? tc("retry") : t("submit")}
-        loading={open.isPending}
-        onPress={submit}
-        block
-        testID="consultation-submit"
-      />
-      <Text variant="footnote" tone="tertiary" align="center">
-        {t("publicNote")}
-      </Text>
-    </KeyboardAwareScrollView>
+            <StateView
+              icon={CloudOff}
+              title={to("queuedToast")}
+              body={to("queuedToastBody")}
+            />
+          </View>
+          <ActionBar>
+            <PillButton
+              icon={CircleCheck}
+              label={tc("done")}
+              onPress={() => router.back()}
+            />
+          </ActionBar>
+        </>
+      ) : (
+        <>
+          <View
+            style={[
+              styles.top,
+              {
+                paddingTop: insets.top + space.sm,
+                paddingLeft: insets.left + space.gutter,
+                paddingRight: insets.right + space.gutter,
+              },
+            ]}
+          >
+            <View style={[styles.progress, { backgroundColor: colors.paper3 }]}>
+              <View
+                style={{
+                  width: `${((step + 1) / STEPS.length) * 100}%`,
+                  height: "100%",
+                  backgroundColor: colors.accentInk,
+                }}
+              />
+            </View>
+            <View style={styles.nav}>
+              <IconButton
+                icon={ChevronLeft}
+                label={tc("back")}
+                variant="glass"
+                disabled={open.isPending}
+                onPress={() => {
+                  if (!goBack()) router.back();
+                }}
+              />
+              <Text
+                variant="callout"
+                tone="secondary"
+                accessibilityLiveRegion="polite"
+              >
+                {t("step", { current: step + 1, total: STEPS.length })}
+              </Text>
+            </View>
+          </View>
+          <KeyboardAwareScrollView
+            key={current}
+            bottomOffset={ACTION_BAR_SPACE}
+            contentContainerStyle={[
+              styles.content,
+              {
+                paddingBottom: ACTION_BAR_SPACE + insets.bottom,
+                paddingLeft: insets.left + space.gutter,
+                paddingRight: insets.right + space.gutter,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            <View style={styles.form}>
+              <Text variant="headline" accessibilityRole="header">
+                {t(`steps.${current}`)}
+              </Text>
+              {current === "category" ? (
+                <Text variant="lead">{t("newLede")}</Text>
+              ) : null}
+              {selection ? (
+                options.isPending ? (
+                  <Skeleton height={52} rounded={radius.field} />
+                ) : options.isError && !options.data ? (
+                  <ErrorStateView
+                    offline={isNetworkError(options.error)}
+                    onRetry={() => void options.refetch()}
+                  />
+                ) : (
+                  <NativePicker
+                    label={t(current)}
+                    placeholder={tc("choose")}
+                    value={current === "category" ? category : municipality}
+                    options={(options.data ?? []).map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                    }))}
+                    onChange={
+                      current === "category" ? setCategory : setMunicipality
+                    }
+                    testID={`consultation-${current}`}
+                  />
+                )
+              ) : null}
+              {current === "municipality" ? (
+                <View style={styles.location}>
+                  <Text variant="callout" tone="secondary">
+                    {picked
+                      ? t("locationSet", {
+                          place: picked.municipalityName ?? t("pinned"),
+                        })
+                      : t("locationOptional")}
+                  </Text>
+                  <PillButton
+                    icon={MapPin}
+                    label={picked ? t("changeLocation") : t("addLocation")}
+                    kind="tonal"
+                    fill={false}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/pick-location",
+                        params: picked
+                          ? { lng: String(picked.lng), lat: String(picked.lat) }
+                          : {},
+                      })
+                    }
+                  />
+                </View>
+              ) : null}
+              {current === "title" ? (
+                <Field
+                  label={t("titleLabel")}
+                  helper={t("errors.title")}
+                  value={title}
+                  onChangeText={setTitle}
+                  autoFocus
+                  maxLength={120}
+                  returnKeyType="next"
+                  onSubmitEditing={next}
+                  testID="consultation-title"
+                />
+              ) : null}
+              {current === "body" ? (
+                <Field
+                  label={t("bodyLabel")}
+                  helper={t("bodyHelper", { count: body.trim().length })}
+                  value={body}
+                  onChangeText={setBody}
+                  autoFocus
+                  multiline
+                  maxLength={2000}
+                  testID="consultation-body"
+                />
+              ) : null}
+              {last ? (
+                <>
+                  <PhotoStrip
+                    photos={photos}
+                    max={MAX_PHOTOS}
+                    onAdd={(source) => void addPhoto(source)}
+                    onRemove={(photo) =>
+                      setPhotos((current) =>
+                        current.filter(
+                          (item) => item.requestId !== photo.requestId,
+                        ),
+                      )
+                    }
+                    disabled={open.isPending}
+                  />
+                  <Text variant="callout" tone="secondary">
+                    {t("publicNote")}
+                  </Text>
+                </>
+              ) : null}
+              {serverError ? (
+                <Text tone="danger" accessibilityLiveRegion="assertive">
+                  {serverError}
+                </Text>
+              ) : null}
+            </View>
+          </KeyboardAwareScrollView>
+          <ActionBar>
+            <PillButton
+              icon={last ? Send : ArrowRight}
+              label={
+                last
+                  ? serverError
+                    ? tc("retry")
+                    : t("submit")
+                  : tc("continue")
+              }
+              disabled={!ready}
+              loading={open.isPending}
+              onPress={next}
+              testID={last ? "consultation-submit" : "consultation-next"}
+            />
+          </ActionBar>
+        </>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
-  flex: { flex: 1 },
+  screen: { flex: 1 },
+  top: { gap: space.sm },
+  progress: { height: space.xs, borderRadius: radius.pill, overflow: "hidden" },
+  nav: { flexDirection: "row", alignItems: "center", gap: space.md },
+  content: { paddingTop: space.xxl },
+  form: {
+    width: "100%",
+    maxWidth: metrics.form,
+    alignSelf: "center",
+    gap: space.lg,
+  },
   sent: { flex: 1, justifyContent: "center" },
-  location: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
+  location: { alignItems: "flex-start", gap: space.sm },
 });

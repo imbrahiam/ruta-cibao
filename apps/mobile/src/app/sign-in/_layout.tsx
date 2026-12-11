@@ -25,7 +25,7 @@ export default function SignInLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: colors.background },
+        contentStyle: { backgroundColor: colors.page },
       }}
     />
   );

@@ -2,6 +2,8 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
+import { useReducedMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { basemapProps } from "@/features/map/basemap";
 import type { PlaceFeature } from "@/features/map/data";
@@ -50,7 +52,10 @@ function Hero({
   place: Place;
   thumbnail: string | null;
 }) {
-  const { width } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const width = window.width - insets.left - insets.right;
+  const reduced = useReducedMotion();
   const { colors, scheme } = useTheme();
   const t = useTranslations("place");
   const [page, setPage] = useState(0);
@@ -65,7 +70,7 @@ function Hero({
   ].map(imageUri);
   const heroImage = {
     contentFit: "cover",
-    transition: 200,
+    transition: reduced ? 0 : 200,
     style: { width, height: PLACE_HERO_HEIGHT, backgroundColor: colors.fill },
     accessibilityIgnoresInvertColors: true,
   } as const;
@@ -193,7 +198,7 @@ function PanelPhotos({
           accessibilityLabel={t("photoOpen")}
         >
           {loaded !== first ? (
-            <Skeleton height={MEDIA_HEIGHT} rounded={radius.card} />
+            <Skeleton height={MEDIA_HEIGHT} rounded={0} />
           ) : null}
           <Image
             key={first}
@@ -211,7 +216,7 @@ function PanelPhotos({
       </View>
     );
   }
-  if (loading) return <Skeleton height={MEDIA_HEIGHT} rounded={radius.card} />;
+  if (loading) return <Skeleton height={MEDIA_HEIGHT} rounded={0} />;
 
   const center = { latitude: point.lat, longitude: point.lng };
   return (
@@ -283,7 +288,7 @@ const styles = StyleSheet.create({
   pager: {
     position: "absolute",
     right: space.md,
-    bottom: space.xl + space.md,
+    bottom: space.md,
     backgroundColor: "rgba(18,18,17,0.6)",
     borderRadius: radius.pill,
     paddingHorizontal: space.sm + 2,
@@ -294,7 +299,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: space.md,
     right: space.md,
-    bottom: space.xl + space.sm,
+    bottom: space.md,
     alignItems: "flex-start",
   },
   creditPill: {
@@ -307,8 +312,7 @@ const styles = StyleSheet.create({
   },
   media: {
     height: MEDIA_HEIGHT,
-    borderRadius: radius.card,
     overflow: "hidden",
   },
-  attribution: { marginTop: space.xs },
+  attribution: { marginTop: space.xs, marginHorizontal: space.gutter },
 });

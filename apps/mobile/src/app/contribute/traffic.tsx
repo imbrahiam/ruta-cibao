@@ -103,6 +103,7 @@ export default function ReportTrafficScreen() {
   if (sent) {
     return (
       <SentView
+        queued={sent === "queued"}
         title={sent === "queued" ? to("queuedToast") : t("traffic.sent")}
         message={
           sent === "queued" ? to("queuedToastBody") : t("traffic.sentBody")
@@ -127,7 +128,8 @@ export default function ReportTrafficScreen() {
 
   return (
     <FormScreen
-      title={t("traffic.title")}
+      title={t("traffic.question")}
+      lead={t("traffic.body")}
       submit={t("traffic.submit")}
       sending={report.isPending}
       enabled={Boolean(category && point)}
@@ -140,8 +142,8 @@ export default function ReportTrafficScreen() {
             <Skeleton
               key={key}
               width="31.5%"
-              height={110}
-              rounded={radius.card}
+              height={112}
+              rounded={radius.option}
             />
           ))}
         </View>

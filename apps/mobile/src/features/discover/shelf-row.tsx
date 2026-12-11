@@ -51,7 +51,7 @@ export function ShelfRow({
       >
         {children}
       </ScrollView>
-      <EdgeFades color={colors.background} width={space.gutter} {...edges} />
+      <EdgeFades color={colors.page} width={space.gutter} {...edges} />
     </View>
   );
 }

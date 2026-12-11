@@ -28,7 +28,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.content}
       refreshControl={
         member ? (

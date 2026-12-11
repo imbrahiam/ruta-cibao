@@ -1,11 +1,16 @@
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
-import { MessageSquareText } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { MessageSquareText, Plus } from "lucide-react-native";
+import { useMemo, useState } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { useMe } from "@/features/auth/session";
+import { useMe, useMemberAction } from "@/features/auth/session";
 import {
   FEATURE_HEIGHT,
   FEATURE_WIDTH,
@@ -23,9 +28,9 @@ import {
 import { useSupport } from "@/features/consultations/support";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
-import { usePhotoViewer } from "@/ui/photo-viewer";
-import { SectionHeader } from "@/ui/section-header";
+import { GroupHeader, RowGroup } from "@/ui/list";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { radius, space, useTheme } from "@/ui/theme";
 
@@ -36,112 +41,144 @@ export default function ConsultationsScreen() {
   const te = useTranslations("explore");
   const { colors } = useTheme();
   const { left, right } = useSafeAreaInsets();
-  const sideInsets = { marginLeft: left, marginRight: right };
-  const carouselInsets = {
+  const { width } = useWindowDimensions();
+  const featureWidth = Math.max(
+    1,
+    Math.min(FEATURE_WIDTH, width - left - right - space.gutter * 2),
+  );
+  const gutters = {
     paddingLeft: left + space.gutter,
     paddingRight: right + space.gutter,
   };
   const { me } = useMe();
+  const asMember = useMemberAction();
   const canFilter = !!me && me.staffRole !== "none";
   const [status, setStatus] = useState<ConsultationStatus | null>(null);
-  const feed = useConsultationFeed(status);
+  const selected = canFilter ? status : null;
+  const feed = useConsultationFeed(selected);
   const { toggle } = useSupport();
-  const photos = usePhotoViewer();
 
-  // The newest cases with photos lead the unfiltered page; the list skips them.
-  const featured =
-    status === null
-      ? feed.items
-          .filter((item) => (item.photos?.length ?? 0) > 0)
-          .slice(0, FEATURED_MAX)
-      : [];
-  const shown = new Set(featured.map((item) => item.id));
-  const listed = feed.items.filter((item) => !shown.has(item.id));
-
-  const filters = canFilter ? (
-    <HeaderFilters>
-      <Chip
-        label={t("allTab")}
-        selected={status === null}
-        onPress={() => setStatus(null)}
-        onBrand
-      />
-      {STATUSES.map((item) => (
-        <Chip
-          key={item}
-          label={t(`statusLabel.${item}`)}
-          selected={status === item}
-          onPress={() => setStatus(item)}
-          onBrand
-        />
-      ))}
-    </HeaderFilters>
-  ) : undefined;
-
-  const header = (
-    <>
-      {featured.length > 0 ? (
-        <View>
-          <View style={sideInsets}>
-            <SectionHeader title={te("highlights")} />
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.featured, carouselInsets]}
-            decelerationRate="fast"
-            snapToInterval={FEATURE_WIDTH + 14}
-          >
-            {featured.map((item) => (
-              <FeatureCard key={item.id} item={item} />
-            ))}
-          </ScrollView>
-          <View style={sideInsets}>
-            <SectionHeader title={t("more")} />
-          </View>
-        </View>
-      ) : null}
-    </>
+  const featured = useMemo(
+    () =>
+      selected === null
+        ? feed.items
+            .filter((item) => (item.photos?.length ?? 0) > 0)
+            .slice(0, FEATURED_MAX)
+        : [],
+    [feed.items, selected],
   );
+  const groups = useMemo(() => {
+    const featuredIds = new Set(featured.map((item) => item.id));
+    const byStatus = new Map<ConsultationStatus, FeedItem[]>();
+    for (const item of feed.items) {
+      if (featuredIds.has(item.id)) continue;
+      const group = byStatus.get(item.status);
+      if (group) group.push(item);
+      else byStatus.set(item.status, [item]);
+    }
+    return STATUSES.flatMap((status) => {
+      const items = byStatus.get(status);
+      return items ? [{ status, items }] : [];
+    });
+  }, [feed.items, featured]);
 
-  let empty = null;
-  if (feed.isPending) {
-    empty = <FeedSkeleton withFeatured={status === null} />;
-  } else if (feed.isError) {
-    empty = (
-      <ErrorStateView
-        offline={isNetworkError(feed.error)}
-        onRetry={() => void feed.refetch()}
-      />
-    );
-  } else {
-    empty = (
-      <StateView
-        icon={MessageSquareText}
-        title={t("empty")}
-        body={t("emptyBody")}
-        action={{
-          label: t("new"),
-          onPress: () => router.navigate("/contributions"),
-        }}
-      />
-    );
-  }
+  const contribute = () => asMember(() => router.push("/consultation/new"));
+  const fetchMore = () => {
+    if (feed.hasNextPage && !feed.isFetching) void feed.fetchNextPage();
+  };
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <BrandHeader title={t("title")} accessory={filters} />
-      <FlashList<FeedItem>
-        data={listed}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={header}
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <BrandHeader
+        title={t("title")}
+        trailing={
+          <IconButton
+            icon={Plus}
+            label={t("new")}
+            onPress={contribute}
+            variant="floating"
+          />
+        }
+        accessory={
+          canFilter ? (
+            <HeaderFilters>
+              <Chip
+                label={t("allTab")}
+                selected={selected === null}
+                onPress={() => setStatus(null)}
+              />
+              {STATUSES.map((item) => (
+                <Chip
+                  key={item}
+                  label={t(`statusLabel.${item}`)}
+                  selected={selected === item}
+                  onPress={() => setStatus(item)}
+                />
+              ))}
+            </HeaderFilters>
+          ) : undefined
+        }
+      />
+      <FlashList
+        data={groups}
+        keyExtractor={(group) => group.status}
+        ListHeaderComponent={
+          featured.length ? (
+            <>
+              <View style={gutters}>
+                <GroupHeader title={te("highlights")} first />
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={[styles.carousel, gutters]}
+                decelerationRate="fast"
+                snapToInterval={featureWidth + space.md}
+              >
+                {featured.map((item) => (
+                  <FeatureCard key={item.id} item={item} width={featureWidth} />
+                ))}
+              </ScrollView>
+            </>
+          ) : null
+        }
         ListEmptyComponent={
-          featured.length > 0 ? null : <View style={sideInsets}>{empty}</View>
+          featured.length ? null : (
+            <View style={gutters}>
+              {feed.isPending ? (
+                <FeedSkeleton
+                  featureWidth={featureWidth}
+                  withFeatured={selected === null}
+                />
+              ) : feed.isError ? (
+                <ErrorStateView
+                  offline={isNetworkError(feed.error)}
+                  onRetry={() => void feed.refetch()}
+                />
+              ) : (
+                <StateView
+                  icon={MessageSquareText}
+                  title={t("empty")}
+                  body={t("emptyBody")}
+                  action={{ label: t("new"), onPress: contribute }}
+                />
+              )}
+            </View>
+          )
         }
         ListFooterComponent={
           feed.isFetchingNextPage ? (
-            <View style={sideInsets}>
-              <RowSkeleton count={1} showsStatus={status === null} />
+            <View style={[styles.footer, gutters]}>
+              <RowGroup>
+                <RowSkeleton />
+              </RowGroup>
+            </View>
+          ) : feed.isFetchNextPageError && feed.items.length > 0 ? (
+            <View style={gutters}>
+              <ErrorStateView
+                offline={isNetworkError(feed.error)}
+                onRetry={fetchMore}
+              />
             </View>
           ) : null
         }
@@ -149,97 +186,81 @@ export default function ConsultationsScreen() {
         refreshing={feed.isRefetching && !feed.isFetchingNextPage}
         onRefresh={() => void feed.refetch()}
         onEndReachedThreshold={0.5}
-        onEndReached={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage)
-            void feed.fetchNextPage();
-        }}
-        renderItem={({ item }) => (
-          <View style={sideInsets}>
-            <FeedRow
-              item={item}
-              showsStatus={status === null}
-              onSupport={() => toggle(item)}
-              onOpenPhotos={photos.open}
+        onEndReached={fetchMore}
+        renderItem={({ item: group, index }) => (
+          <View style={gutters}>
+            <GroupHeader
+              title={t(`groups.${group.status}`)}
+              first={index === 0 && featured.length === 0}
             />
+            <RowGroup>
+              {group.items.map((item) => (
+                <FeedRow
+                  key={item.id}
+                  item={item}
+                  onSupport={() => toggle(item)}
+                />
+              ))}
+            </RowGroup>
           </View>
         )}
       />
-      {photos.viewer}
     </View>
   );
 }
 
-function RowSkeleton({
-  count,
-  showsStatus,
+function RowSkeleton() {
+  return (
+    <View style={styles.skeletonRow}>
+      <Skeleton width={48} height={48} rounded={radius.pill} />
+      <View style={styles.skeletonText}>
+        <Skeleton width="75%" height={18} />
+        <Skeleton width="48%" height={14} />
+      </View>
+      <Skeleton width={36} height={18} />
+    </View>
+  );
+}
+
+function FeedSkeleton({
+  featureWidth,
+  withFeatured,
 }: {
-  count: number;
-  showsStatus: boolean;
+  featureWidth: number;
+  withFeatured: boolean;
 }) {
   return (
-    <View accessibilityLabel="" style={styles.skeletonRows}>
-      {Array.from({ length: count }, (_, at) => `row-${at}`).map((key) => (
-        <View key={key} style={styles.skeletonRow}>
-          <Skeleton width={40} height={40} rounded={20} />
-          <View style={styles.skeletonText}>
-            <Skeleton width="45%" height={16} />
-            <Skeleton width="35%" height={13} />
-            <Skeleton width="85%" height={16} />
-            {showsStatus ? (
-              <Skeleton width={96} height={22} rounded={11} />
-            ) : null}
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function FeedSkeleton({ withFeatured }: { withFeatured: boolean }) {
-  return (
-    <View>
+    <View style={styles.skeleton}>
       {withFeatured ? (
         <>
-          <SectionHeaderPlaceholder />
-          <View style={[styles.featured, styles.skeletonCarousel]}>
-            {[0, 1].map((key) => (
-              <Skeleton
-                key={key}
-                width={FEATURE_WIDTH}
-                height={FEATURE_HEIGHT}
-                rounded={22}
-              />
-            ))}
-          </View>
+          <Skeleton width={140} height={24} />
+          <Skeleton
+            width={featureWidth}
+            height={FEATURE_HEIGHT}
+            rounded={radius.hero}
+          />
         </>
       ) : null}
-      <RowSkeleton count={4} showsStatus={withFeatured} />
-    </View>
-  );
-}
-
-function SectionHeaderPlaceholder() {
-  return (
-    <View style={styles.sectionPlaceholder}>
-      <Skeleton width={140} height={20} rounded={radius.sm} />
+      <Skeleton width={156} height={24} />
+      <RowGroup>
+        <RowSkeleton />
+        <RowSkeleton />
+        <RowSkeleton />
+      </RowGroup>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  featured: { gap: 14, paddingBottom: 6 },
-  skeletonCarousel: { flexDirection: "row", paddingHorizontal: space.gutter },
-  skeletonRows: { gap: 18, paddingTop: 14 },
+  carousel: { gap: space.md },
+  footer: { paddingTop: space.md },
+  skeleton: { paddingTop: space.sm, gap: space.md },
   skeletonRow: {
     flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: space.gutter,
+    gap: space.md,
+    alignItems: "center",
+    padding: space.md,
   },
-  skeletonText: { flex: 1, gap: 8 },
-  sectionPlaceholder: {
-    paddingHorizontal: space.gutter,
-    paddingTop: 26,
-    paddingBottom: 12,
-  },
+  skeletonText: { flex: 1, gap: space.sm },
 });

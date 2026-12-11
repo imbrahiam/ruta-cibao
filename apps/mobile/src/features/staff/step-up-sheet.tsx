@@ -1,18 +1,25 @@
 import { ORPCError } from "@orpc/client";
 import { router, useNavigation } from "expo-router";
-import { CircleAlert, KeyRound, ShieldCheck } from "lucide-react-native";
+import {
+  CircleAlert,
+  KeyRound,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import { PillButton } from "@/ui/button";
-import { Field, OtpInput } from "@/ui/field";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { Field, SegmentedField } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
-import { SheetHeader } from "@/ui/sheet-header";
+import { SheetBar } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import {
@@ -30,6 +37,7 @@ export function StepUpSheet() {
   const tc = useTranslations("common");
   const ts = useTranslations("signIn");
   const { colors } = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const prompt = useStepUpPrompt();
   const navigation = useNavigation();
   const [recovery, setRecovery] = useState(false);
@@ -111,54 +119,49 @@ export function StepUpSheet() {
   if (!prompt) return null;
 
   return (
-    <KeyboardAwareScrollView
-      style={{ backgroundColor: colors.grouped }}
-      contentContainerStyle={styles.sheet}
-      keyboardShouldPersistTaps="handled"
-    >
-      <SheetHeader title={t("stepUpTitle")} />
-      {prompt.mode === "enroll" ? (
-        <View style={styles.body}>
-          <Icon as={ShieldCheck} size={32} strokeWidth={1.5} color="accent" />
-          <Text tone="secondary">{t("enrollOnWeb")}</Text>
-          <PillButton
-            label={tc("close")}
-            kind="quiet"
-            onPress={() => router.back()}
-          />
-        </View>
-      ) : (
-        <View style={styles.body}>
-          <Text tone="secondary">{t("stepUpBody")}</Text>
-          <View style={[styles.entry, busy && styles.busy]}>
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
+      <SheetBar title={t("stepUpTitle")} />
+      <KeyboardAwareScrollView
+        bottomOffset={ACTION_BAR_SPACE}
+        contentContainerStyle={[
+          styles.sheet,
+          { paddingBottom: ACTION_BAR_SPACE + bottom },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {prompt.mode === "enroll" ? (
+          <View style={styles.body}>
+            <Icon as={ShieldCheck} size={48} color="accentInk" />
+            <Text variant="lead">{t("enrollOnWeb")}</Text>
+          </View>
+        ) : (
+          <View style={styles.body}>
+            <Text variant="headline" accessibilityRole="header">
+              {recovery ? t("recoveryCode") : t("totpCode")}
+            </Text>
+            <Text variant="lead">{t("stepUpBody")}</Text>
             {recovery ? (
-              <>
-                <Field
-                  label={t("recoveryCode")}
-                  value={code}
-                  onChangeText={(value) => {
-                    setCode(value);
-                    setFailure(null);
-                  }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={32}
-                  editable={!busy}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void verify(code, true)}
-                  testID="step-up-recovery"
-                />
-                <PillButton
-                  label={tc("continue")}
-                  icon={KeyRound}
-                  loading={busy}
-                  disabled={code.trim().length < RECOVERY_MIN}
-                  onPress={() => void verify(code, true)}
-                />
-              </>
+              <Field
+                label={t("recoveryCode")}
+                value={code}
+                onChangeText={(value) => {
+                  setCode(value);
+                  setFailure(null);
+                }}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={32}
+                editable={!busy}
+                returnKeyType="done"
+                onSubmitEditing={() => void verify(code, true)}
+                testID="step-up-recovery"
+              />
             ) : (
-              <OtpInput
+              <SegmentedField
                 label={t("totpCode")}
+                pattern="######"
+                slot="–"
+                oneTimeCode
                 value={code}
                 error={failure !== null}
                 autoFocus
@@ -171,43 +174,60 @@ export function StepUpSheet() {
                 testID="step-up-code"
               />
             )}
+            {failureText ? (
+              <View style={styles.failure} accessibilityLiveRegion="polite">
+                <Icon as={CircleAlert} size={18} color="dangerInk" />
+                <Text
+                  variant="callout"
+                  tone="danger"
+                  style={styles.failureText}
+                >
+                  {failureText}
+                </Text>
+              </View>
+            ) : null}
+            <PillButton
+              label={recovery ? t("useAuthenticator") : t("useRecovery")}
+              icon={recovery ? Smartphone : KeyRound}
+              kind="quiet"
+              disabled={busy}
+              onPress={() => {
+                setCode("");
+                setFailure(null);
+                setRecovery(!recovery);
+              }}
+            />
           </View>
-          {failureText ? (
-            <View style={styles.failure} accessibilityLiveRegion="polite">
-              <Icon as={CircleAlert} size={18} color="dangerInk" />
-              <Text variant="callout" tone="danger" style={styles.failureText}>
-                {failureText}
-              </Text>
-            </View>
-          ) : null}
+        )}
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        {prompt.mode === "enroll" ? (
           <PillButton
-            label={recovery ? t("useAuthenticator") : t("useRecovery")}
-            kind="outline"
-            compact
-            fill={false}
-            disabled={busy}
-            onPress={() => {
-              setCode("");
-              setFailure(null);
-              setRecovery(!recovery);
-            }}
+            label={tc("close")}
+            icon={X}
+            kind="quiet"
+            onPress={() => router.back()}
           />
-        </View>
-      )}
-    </KeyboardAwareScrollView>
+        ) : (
+          <PillButton
+            label={tc("continue")}
+            icon={ShieldCheck}
+            loading={busy}
+            disabled={
+              recovery ? code.trim().length < RECOVERY_MIN : code.length !== 6
+            }
+            onPress={() => void verify(code, recovery)}
+          />
+        )}
+      </ActionBar>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    padding: space.gutter,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    gap: space.md,
-  },
-  body: { gap: space.md, alignItems: "flex-start" },
-  entry: { alignSelf: "stretch", gap: space.md },
-  busy: { opacity: 0.5 },
+  page: { flex: 1 },
+  sheet: { padding: space.gutter },
+  body: { gap: space.md },
   failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failureText: { flexShrink: 1 },
 });

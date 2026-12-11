@@ -23,6 +23,7 @@ import { BrandMark } from "@/ui/brand";
 import { Icon } from "@/ui/icon";
 import { ListRow, ListSection } from "@/ui/list";
 import { Rise } from "@/ui/rise";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 
@@ -57,7 +58,7 @@ export default function AboutScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: colors.grouped }}
+      style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.content}
     >
       <Stack.Screen
@@ -66,7 +67,7 @@ export default function AboutScreen() {
       <View style={styles.hero}>
         <SettlingMark />
         <Rise order={1}>
-          <Text variant="largeTitle">Ruta Cibao</Text>
+          <Text variant="largeTitle">{ta("about")}</Text>
         </Rise>
         <Rise order={2}>
           <Text tone="secondary" align="center">
@@ -74,14 +75,12 @@ export default function AboutScreen() {
           </Text>
         </Rise>
         <Rise order={3}>
-          <View style={[styles.version, { backgroundColor: colors.paper2 }]}>
-            <Text variant="callout" weight="500" tone="secondary" tabular>
-              {t("version", {
-                version: Application.nativeApplicationVersion ?? "",
-                build: Application.nativeBuildVersion ?? "",
-              })}
-            </Text>
-          </View>
+          <StatusTag
+            label={t("version", {
+              version: Application.nativeApplicationVersion ?? "",
+              build: Application.nativeBuildVersion ?? "",
+            })}
+          />
         </Rise>
       </View>
 
@@ -111,7 +110,7 @@ export default function AboutScreen() {
       <Rise order={5}>
         <ListSection>
           <ListRow
-            title="rutacibao.app"
+            title={t("website")}
             icon={Globe}
             onPress={() => void Linking.openURL(SITE)}
           />
@@ -125,7 +124,11 @@ export default function AboutScreen() {
             subtitle={t("mapsCredit")}
             icon={MapIcon}
           />
-          <ListRow title={t("license")} subtitle="MIT" icon={Scale} />
+          <ListRow
+            title={t("license")}
+            chip={{ label: t("licenseName") }}
+            icon={Scale}
+          />
           {SOURCE_URL ? (
             <ListRow
               title={t("source")}
@@ -149,12 +152,6 @@ export default function AboutScreen() {
 const styles = StyleSheet.create({
   content: { padding: space.md, gap: space.md, paddingBottom: space.xxl },
   hero: { alignItems: "center", gap: space.sm + 2, paddingVertical: space.lg },
-  version: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    justifyContent: "center",
-  },
   towns: { flexDirection: "row", gap: space.sm },
   town: {
     flex: 1,

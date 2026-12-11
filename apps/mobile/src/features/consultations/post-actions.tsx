@@ -1,11 +1,12 @@
 import { Heart, MessageCircle, Share2 } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
+import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { useTheme } from "@/ui/theme";
+import { radius, space, TOUCH, useTheme } from "@/ui/theme";
 import { shareConsultation } from "./share";
 
 type PostActionsProps = {
@@ -15,17 +16,8 @@ type PostActionsProps = {
   replies: number;
   onSupport: () => void;
   onReply: () => void;
-  /** After the author is hidden from the menu. */
-  onHidden?: () => void;
-  /** The case is the viewer's own: no hide or report in the menu. */
-  isMine?: boolean;
 };
 
-/**
- * Support, replies, share and the safety menu, in one row under a case. The
- * count beside each glyph is display-sized and never the only sign of state:
- * the heart fills and its label says whether you support.
- */
 export function PostActions({
   slug,
   supported,
@@ -33,12 +25,12 @@ export function PostActions({
   replies,
   onSupport,
   onReply,
-  onHidden,
-  isMine = false,
 }: PostActionsProps) {
   const t = useTranslations("consultations");
   const tc = useTranslations("common");
+  const format = useFormatter();
   const { colors } = useTheme();
+  const share = () => void shareConsultation(slug);
   return (
     <View style={styles.row}>
       <PressableScale
@@ -46,64 +38,64 @@ export function PostActions({
         accessibilityRole="button"
         accessibilityState={{ selected: supported }}
         accessibilityLabel={`${supported ? t("supported") : t("support")}, ${t("supports", { count: supportCount })}`}
-        style={styles.action}
+        style={[
+          styles.action,
+          {
+            backgroundColor: supported ? colors.brandSoft : colors.paper3,
+            borderColor: supported ? colors.accentInk : "transparent",
+          },
+        ]}
         testID="post-support"
       >
         <Icon
           as={Heart}
-          size={22}
-          color={supported ? colors.heart : "textSecondary"}
-          fill={supported ? colors.heart : undefined}
+          size={18}
+          color={supported ? "accentInk" : "textSecondary"}
+          fill={supported ? colors.accentInk : undefined}
         />
-        <Text
-          variant="bodyStrong"
-          tone={supported ? "primary" : "secondary"}
-          tabular
-        >
-          {supportCount}
+        <Text variant="label" tabular numberOfLines={1}>
+          {format.number(supportCount)}
         </Text>
       </PressableScale>
       <PressableScale
         onPress={onReply}
         accessibilityRole="button"
-        accessibilityLabel={`${t("responses", { count: replies })}`}
-        style={styles.action}
+        accessibilityLabel={t("responses", { count: replies })}
+        style={[styles.action, { backgroundColor: colors.paper3 }]}
         testID="post-reply"
       >
-        <Icon as={MessageCircle} size={22} color="textSecondary" />
-        <Text variant="bodyStrong" tone="secondary" tabular>
-          {replies}
+        <Icon as={MessageCircle} size={18} color="textSecondary" />
+        <Text variant="label" tabular numberOfLines={1}>
+          {format.number(replies)}
         </Text>
       </PressableScale>
-      <PressableScale
-        onPress={() => void shareConsultation(slug)}
-        accessibilityRole="button"
-        accessibilityLabel={tc("share")}
-        style={styles.action}
-      >
-        <Icon as={Share2} size={22} color="textSecondary" />
-      </PressableScale>
+      <IconButton icon={Share2} label={tc("share")} onPress={share} />
       <View style={styles.spacer} />
-      {isMine ? null : (
-        <ContentMenu
-          target={{ kind: "consultation", ref: slug }}
-          onShare={() => void shareConsultation(slug)}
-          onHidden={onHidden}
-        />
-      )}
+      <ContentMenu
+        target={{ kind: "consultation", ref: slug }}
+        onShare={share}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 6 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: space.xs,
+    paddingHorizontal: space.md,
+  },
   action: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    minHeight: 44,
-    minWidth: 44,
-    paddingRight: 10,
+    gap: space.xs,
+    minHeight: TOUCH,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
   spacer: { flex: 1 },
 });

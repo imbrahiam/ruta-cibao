@@ -1,12 +1,13 @@
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
-import { X } from "lucide-react-native";
+import { ChevronLeft } from "lucide-react-native";
 import type { ReactElement } from "react";
 import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { largeTitleOptions } from "@/ui/navigation";
 import { IconButton } from "@/ui/surfaces";
+import { radius, useTheme } from "@/ui/theme";
 
 export const unstable_settings = { anchor: "index" };
 
@@ -17,7 +18,7 @@ function sheet(detents: number[] | "fitToContents") {
     headerShown: false,
     sheetAllowedDetents: detents,
     sheetGrabberVisible: true,
-    sheetCornerRadius: 24,
+    sheetCornerRadius: radius.panel,
   } as const;
 }
 
@@ -44,15 +45,30 @@ function AccountSheetContent({
 /**
  * Your account lives behind the avatar in every tab's header, not in a tab:
  * a sheet with its own stack. The root page closes the sheet; the pages
- * pushed from it have the system back. The reputation sheets (ranks, a badge,
+ * pushed from it have a back button. The reputation sheets (ranks, a badge,
  * the resident seal, inviting, entering a code) are sheets of their own.
  */
 export default function AccountLayout() {
-  const t = useTranslations("tabs");
+  const { colors } = useTheme();
   const tc = useTranslations("common");
   return (
     <Stack
-      screenOptions={largeTitleOptions()}
+      screenOptions={({ navigation }) => ({
+        ...largeTitleOptions(),
+        headerLargeTitleEnabled: false,
+        contentStyle: { backgroundColor: colors.page },
+        headerBackVisible: false,
+        headerLeft: navigation.canGoBack()
+          ? () => (
+              <IconButton
+                icon={ChevronLeft}
+                label={tc("back")}
+                variant="glass"
+                onPress={navigation.goBack}
+              />
+            )
+          : undefined,
+      })}
       screenLayout={({ children, options, route }) =>
         Platform.OS === "android" && options.presentation === "formSheet" ? (
           <AccountSheetContent routeKey={route.key}>
@@ -63,24 +79,11 @@ export default function AccountLayout() {
         )
       }
     >
-      <Stack.Screen
-        name="index"
-        options={{
-          title: t("account"),
-          headerRight: () => (
-            <IconButton
-              icon={X}
-              label={tc("close")}
-              variant="glass"
-              onPress={() => router.back()}
-            />
-          ),
-        }}
-      />
+      <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="rank" options={sheet([0.65, 1])} />
       <Stack.Screen name="badge/[id]" options={sheet("fitToContents")} />
       <Stack.Screen name="resident" options={sheet("fitToContents")} />
-      <Stack.Screen name="invite" options={sheet("fitToContents")} />
+      <Stack.Screen name="invite" options={sheet([0.7, 1])} />
       <Stack.Screen name="redeem" options={sheet([0.7, 1])} />
       <Stack.Screen
         name="invite-contacts"

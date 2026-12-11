@@ -1,8 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
+import { UserRound } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { PersonAvatar } from "@/ui/people";
-import { SheetHeader } from "@/ui/sheet-header";
+import { SheetBar } from "@/ui/sheet-header";
+import { StateView } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 
@@ -24,16 +26,20 @@ export default function PersonSheet() {
   const name = params.name?.trim() ?? "";
 
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.grouped }]}>
-      <SheetHeader title={t("profile")} />
+    <View style={[styles.sheet, { backgroundColor: colors.page }]}>
+      <View style={styles.bar}>
+        <SheetBar title={t("profile")} />
+      </View>
       {name ? (
         <View style={styles.person} accessible accessibilityLabel={name}>
-          <PersonAvatar name={name} image={params.image || null} size={64} />
-          <Text variant="title" style={styles.name}>
+          <PersonAvatar name={name} image={params.image || null} size={76} />
+          <Text variant="headline" style={styles.name}>
             {name}
           </Text>
         </View>
-      ) : null}
+      ) : (
+        <StateView icon={UserRound} title={t("profileUnavailable")} />
+      )}
     </View>
   );
 }
@@ -41,10 +47,10 @@ export default function PersonSheet() {
 const styles = StyleSheet.create({
   sheet: {
     padding: space.gutter,
-    paddingTop: space.lg,
     paddingBottom: space.xl,
     gap: space.lg,
   },
-  person: { flexDirection: "row", alignItems: "center", gap: space.md },
+  bar: { marginHorizontal: -space.gutter },
+  person: { alignItems: "flex-start", gap: space.md },
   name: { flexShrink: 1 },
 });

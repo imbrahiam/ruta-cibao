@@ -1,7 +1,7 @@
 import { municipalityAt } from "@ruta/shared/boundaries";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { LocateFixed, X } from "lucide-react-native";
+import { ChevronLeft, LocateFixed, MapPin } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView from "react-native-maps";
@@ -22,7 +22,7 @@ import {
   lastKnownProvincePoint,
   useLocationPermission,
 } from "@/features/map/use-location-permission";
-import { Button } from "@/ui/button";
+import { ActionBar, PillButton } from "@/ui/button";
 import { haptic } from "@/ui/pressable";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
@@ -50,7 +50,9 @@ export default function PickLocationScreen() {
   const dragging = useRef(false);
   const reduced = useReducedMotion();
   const lift = useSharedValue(0);
-  const [cardHeight, setCardHeight] = useState(220);
+  const [summaryHeight, setSummaryHeight] = useState(100);
+  const actionHeight = 52 + Math.max(insets.bottom, space.md);
+  const cardHeight = summaryHeight + actionHeight;
 
   const where = municipalityAt(
     { lng: center[0], lat: center[1] },
@@ -121,7 +123,7 @@ export default function PickLocationScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -138,7 +140,7 @@ export default function PickLocationScreen() {
         rotateEnabled={false}
         loadingEnabled
         onMapReady={() => setReady(true)}
-        loadingBackgroundColor={colors.background}
+        loadingBackgroundColor={colors.page}
         onPanDrag={pan}
         onTouchMove={usesGoogleMaps() ? undefined : pan}
         onRegionChangeStart={(_region, details) => {
@@ -177,10 +179,19 @@ export default function PickLocationScreen() {
         </Animated.View>
       </View>
 
-      <View style={[styles.top, { top: insets.top + space.sm }]}>
+      <View
+        style={[
+          styles.top,
+          {
+            top: insets.top + space.sm,
+            left: insets.left + space.md,
+            right: insets.right + space.md,
+          },
+        ]}
+      >
         <IconButton
-          icon={X}
-          label={tc("close")}
+          icon={ChevronLeft}
+          label={tc("back")}
           variant="glass"
           onPress={() => router.back()}
           haptic="none"
@@ -195,32 +206,38 @@ export default function PickLocationScreen() {
 
       <View
         onLayout={(event) =>
-          setCardHeight(Math.round(event.nativeEvent.layout.height))
+          setSummaryHeight(Math.round(event.nativeEvent.layout.height))
         }
         style={[
           styles.card,
           floating(scheme),
           {
-            backgroundColor: colors.surface,
-            paddingBottom: insets.bottom + space.md,
+            backgroundColor: colors.page,
+            bottom: actionHeight,
+            paddingLeft: insets.left + space.gutter,
+            paddingRight: insets.right + space.gutter,
           },
         ]}
       >
-        <Text variant="footnote" tone="tertiary" uppercase>
-          {t("title")}
-        </Text>
-        <Text variant="title3" accessibilityLiveRegion="polite">
+        <Text
+          variant="sheetTitle"
+          accessibilityRole="header"
+          accessibilityLiveRegion="polite"
+        >
           {where.state === "inside"
             ? where.municipality.name
             : where.state === "outside"
               ? t("outside")
               : t("moveHint")}
         </Text>
-        <Text variant="subhead" tone="secondary">
+        <Text variant="body" tone="secondary">
           {where.state === "outside" ? t("outsideBody") : t("hint")}
         </Text>
-        <Button
+      </View>
+      <ActionBar>
+        <PillButton
           label={t("confirm")}
+          icon={MapPin}
           disabled={where.state === "outside"}
           testID="pick-confirm"
           onPress={() => {
@@ -235,9 +252,8 @@ export default function PickLocationScreen() {
             });
             router.back();
           }}
-          block
         />
-      </View>
+      </ActionBar>
     </View>
   );
 }
@@ -246,8 +262,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   top: {
     position: "absolute",
-    left: space.md,
-    right: space.md,
     flexDirection: "row",
     justifyContent: "space-between",
   },
@@ -278,10 +292,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 0,
-    paddingHorizontal: space.md,
-    paddingTop: space.md + 4,
-    gap: space.xs + 2,
+    paddingTop: space.gutter,
+    paddingBottom: space.lg,
+    gap: space.sm,
     borderTopLeftRadius: radius.panel,
     borderTopRightRadius: radius.panel,
   },

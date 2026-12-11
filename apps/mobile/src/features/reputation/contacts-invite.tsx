@@ -7,6 +7,7 @@ import {
   Lock,
   MessageSquare,
   Search,
+  Settings,
   Share2,
   UserRound,
   X,
@@ -25,12 +26,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { PillButton } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
-import { Row, RowGroup } from "@/ui/list";
+import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { initialsOf } from "@/ui/people";
-import { PressableScale } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
@@ -196,19 +196,13 @@ export function ContactsInvite() {
     }
   };
 
-  const shareLink = (compact: boolean) =>
-    message ? (
-      <PillButton
-        label={t("shareLink")}
-        icon={Share2}
-        kind="outline"
-        compact={compact}
-        fill={!compact}
-        onPress={() => void shareInvitation()}
-      />
-    ) : null;
-
-  const renderContact = ({ item }: { item: InviteContact }) => {
+  const renderContact = ({
+    item,
+    index,
+  }: {
+    item: InviteContact;
+    index: number;
+  }) => {
     const done = invited.has(item.id);
     const first = item.numbers[0];
     const label = done
@@ -217,63 +211,52 @@ export function ContactsInvite() {
         ? t("inviteBySms")
         : t("prepareMessage");
     return (
-      <View style={[styles.row, styles.contact]}>
-        <ContactFace contact={item} />
-        <View style={styles.contactText}>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {item.name}
-          </Text>
-          <View style={styles.inlineRow}>
-            <Text variant="callout" tone="tertiary" tabular>
-              {first ? displayPhone(first.value) : ""}
-            </Text>
-            {item.numbers.length > 1 ? (
-              <View style={[styles.more, { backgroundColor: colors.paper2 }]}>
-                <Text variant="callout" weight="600" tone="tertiary">
-                  +{item.numbers.length - 1}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-        <PressableScale
-          onPress={() => invite(item)}
-          disabled={!message}
-          haptic="light"
-          accessibilityRole="button"
-          accessibilityLabel={`${label}, ${item.name}`}
-          accessibilityState={{ selected: done }}
-          style={[
-            styles.pill,
-            {
-              backgroundColor: done ? colors.paper2 : colors.brandSoft,
-            },
-          ]}
-        >
-          <Icon
-            as={done ? Check : MessageSquare}
-            size={15}
-            color={done ? "textSecondary" : "accent"}
-          />
-          <Text
-            variant="callout"
-            weight="600"
-            tone={done ? "secondary" : "accent"}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-        </PressableScale>
+      <View
+        style={[
+          styles.contact,
+          { backgroundColor: colors.card },
+          index === 0 && styles.first,
+          index === shown.length - 1 && styles.last,
+        ]}
+      >
+        <ActivityRow
+          title={item.name}
+          meta={first ? displayPhone(first.value) : undefined}
+          leading={<ContactFace contact={item} />}
+          trailing={
+            <PillButton
+              label={done ? label : t("inviteAction")}
+              icon={done ? Check : MessageSquare}
+              kind="quiet"
+              compact
+              fill={false}
+              disabled={!message}
+              accessibilityHint={`${label}, ${item.name}`}
+              onPress={() => invite(item)}
+            />
+          }
+        />
       </View>
     );
   };
+  const denied = !failed && contacts === "denied";
+  const empty = !failed && Array.isArray(contacts) && contacts.length === 0;
+  const share =
+    message && (denied || empty) ? (
+      <PillButton
+        label={t("shareLink")}
+        icon={Share2}
+        kind={denied ? "quiet" : "ink"}
+        onPress={() => void shareInvitation()}
+      />
+    ) : undefined;
 
   return (
     <View
       style={[
         styles.screen,
         {
-          backgroundColor: colors.grouped,
+          backgroundColor: colors.page,
           paddingTop: Math.max(insets.top, 16),
         },
       ]}
@@ -322,19 +305,26 @@ export function ContactsInvite() {
           )}
         </View>
       ) : contacts === "denied" ? (
-        <View style={[styles.padded, styles.denied]}>
-          <Text variant="title">{t("contactsDeniedTitle")}</Text>
-          <Text tone="secondary">{t("contactsDeniedBody")}</Text>
-          <PillButton
-            label={t("openSettings")}
-            onPress={() => void Linking.openSettings()}
+        <View
+          style={[
+            styles.empty,
+            { paddingBottom: ACTION_BAR_SPACE + insets.bottom + space.xxl },
+          ]}
+        >
+          <StateView
+            icon={Lock}
+            title={t("contactsDeniedTitle")}
+            body={t("contactsDeniedBody")}
           />
-          {shareLink(false)}
         </View>
       ) : contacts.length === 0 ? (
-        <View style={styles.empty}>
+        <View
+          style={[
+            styles.empty,
+            { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+          ]}
+        >
           <StateView icon={UserRound} title={t("contactsEmpty")} />
-          {shareLink(true)}
         </View>
       ) : (
         <>
@@ -363,11 +353,13 @@ export function ContactsInvite() {
               paddingHorizontal: space.gutter,
               paddingBottom: insets.bottom + space.lg,
             }}
+            ListHeaderComponent={
+              shown.length ? (
+                <GroupHeader title={t("contactsSection")} first />
+              ) : null
+            }
             ListEmptyComponent={
-              <View style={styles.noMatches}>
-                <Icon as={Search} size={20} color="textTertiary" />
-                <Text tone="tertiary">{t("noMatches")}</Text>
-              </View>
+              <StateView icon={Search} title={t("noMatches")} />
             }
             renderItem={renderContact}
           />
@@ -380,7 +372,7 @@ export function ContactsInvite() {
           >
             <View
               accessibilityViewIsModal
-              style={[styles.picker, { backgroundColor: colors.grouped }]}
+              style={[styles.picker, { backgroundColor: colors.page }]}
             >
               <ScrollView
                 contentContainerStyle={[
@@ -411,6 +403,19 @@ export function ContactsInvite() {
           </View>
         </Modal>
       ) : null}
+      {denied || share ? (
+        <ActionBar secondary={denied ? share : undefined}>
+          {denied ? (
+            <PillButton
+              label={t("openSettings")}
+              icon={Settings}
+              onPress={() => void Linking.openSettings()}
+            />
+          ) : (
+            share
+          )}
+        </ActionBar>
+      ) : null}
     </View>
   );
 }
@@ -431,7 +436,6 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
   },
   padded: { padding: space.gutter, gap: space.md - 4 },
-  denied: { alignItems: "stretch", gap: space.md },
   empty: {
     flex: 1,
     alignItems: "center",
@@ -443,38 +447,25 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingBottom: space.sm,
   },
-  noMatches: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    paddingVertical: space.lg,
-  },
   row: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
   skeletonRow: { minHeight: 56 },
   skeletonText: { flex: 1, gap: 6 },
-  contact: { minHeight: 60, paddingVertical: 6 },
+  contact: { paddingHorizontal: space.sm },
+  first: {
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+  },
+  last: {
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
   face: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
-  contactText: { flex: 1, gap: 2 },
-  inlineRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  more: {
-    height: 22,
-    paddingHorizontal: 7,
-    borderRadius: radius.pill,
-    justifyContent: "center",
-  },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-  },
+  inlineRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
 });

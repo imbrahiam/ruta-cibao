@@ -23,5 +23,5 @@ export default function SharedTarget() {
     }
   }, [kind, ref]);
 
-  return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  return <View style={{ flex: 1, backgroundColor: colors.page }} />;
 }

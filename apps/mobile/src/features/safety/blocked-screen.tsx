@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { EyeOff, UserRound } from "lucide-react-native";
+import { Eye, EyeOff, UserRound } from "lucide-react-native";
 import { Alert, RefreshControl, ScrollView, StyleSheet } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button } from "@/ui/button";
-import { ListRow, ListSection } from "@/ui/list";
-import { EmptyState, Skeleton } from "@/ui/states";
+import { PillButton } from "@/ui/button";
+import { ListSection, Row } from "@/ui/list";
+import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { refreshHiddenTargets } from "./hidden-targets";
@@ -70,7 +71,7 @@ export function BlockedScreen() {
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: colors.grouped }}
+        style={{ backgroundColor: colors.page }}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -80,36 +81,37 @@ export function BlockedScreen() {
           />
         }
       >
-        {blocks.isPending ? (
-          <Skeleton height={56} />
-        ) : blocks.isError ? (
-          <EmptyState
+        {!signedIn ? (
+          <StateView
             icon={EyeOff}
-            tone="danger"
-            title={tc("errorTitle")}
-            body={tc("errorBody")}
-            action={{
-              label: tc("retry"),
-              onPress: () => void blocks.refetch(),
-            }}
+            title={t("blocks.title")}
+            body={t("blocks.signIn")}
+          />
+        ) : blocks.isPending ? (
+          <Skeleton height={56} />
+        ) : blocks.isError && !blocks.data ? (
+          <ErrorStateView
+            offline={isNetworkError(blocks.error)}
+            onRetry={() => void blocks.refetch()}
           />
         ) : items.length === 0 ? (
-          <EmptyState icon={EyeOff} title={t("blocks.empty")} />
+          <StateView icon={EyeOff} title={t("blocks.empty")} />
         ) : (
           <ListSection footer={t("blocks.intro")}>
             {items.map((item) => {
               const name = item.displayName ?? t("blocks.unnamed");
               return (
-                <ListRow
+                <Row
                   key={item.id}
                   title={name}
                   icon={UserRound}
                   testID={`blocked-${item.id}`}
                   accessory={
-                    <Button
+                    <PillButton
+                      icon={Eye}
                       label={t("blocks.unblock")}
-                      variant="secondary"
-                      size="sm"
+                      kind="quiet"
+                      fill={false}
                       disabled={unblock.isPending}
                       testID={`unblock-${item.id}`}
                       onPress={() => confirmUnblock(item.id, name)}

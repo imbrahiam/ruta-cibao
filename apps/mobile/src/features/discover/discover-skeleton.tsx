@@ -11,7 +11,6 @@ const SLOTS = ["a", "b", "c", "d", "e", "f"] as const;
 const CARDS = [
   {
     title: "routes",
-    subtitle: "routesBody",
     size: ROUTE_CARD,
     lines: [164, 142, 96],
   },
@@ -29,7 +28,7 @@ export function DiscoverSkeleton() {
         width,
         height,
         borderRadius: height / 2,
-        backgroundColor: colors.paper2,
+        backgroundColor: colors.paper3,
       }}
     />
   );
@@ -57,10 +56,7 @@ export function DiscoverSkeleton() {
       </View>
       {CARDS.map((card) => (
         <View key={card.title} style={styles.section}>
-          <SectionTitle
-            title={t(card.title)}
-            subtitle={"subtitle" in card ? t(card.subtitle) : undefined}
-          />
+          <SectionTitle title={t(card.title)} />
           <View style={styles.row}>
             {SLOTS.slice(0, 2).map((slot) => (
               <View key={slot} style={styles.slab}>
@@ -84,8 +80,8 @@ export function DiscoverSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingTop: 18, paddingBottom: 32, gap: 30 },
-  section: { gap: 12 },
+  content: { paddingTop: 12, paddingBottom: 32, gap: 32 },
+  section: { gap: 14 },
   row: { flexDirection: "row", gap: 12, paddingHorizontal: space.gutter },
   tile: { width: CATEGORY_TILE.width, alignItems: "center", gap: 7 },
   slab: { borderRadius: radius.card },

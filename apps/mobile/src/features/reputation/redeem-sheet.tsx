@@ -1,22 +1,24 @@
 import { ORPCError } from "@orpc/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { BadgeCheck, CircleAlert } from "lucide-react-native";
+import { BadgeCheck, Ticket, X } from "lucide-react-native";
 import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { PillButton } from "@/ui/button";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
-import { SheetHeader } from "@/ui/sheet-header";
+import { SheetBar } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
-import { radius, space, type, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
 import { useReputation } from "./use-reputation";
 
@@ -58,7 +60,7 @@ export function RedeemSheet() {
   const { me } = useMe();
   const { data: reputation } = useReputation();
   const [code, setCode] = useState("");
-  const [focused, setFocused] = useState(false);
+  const { bottom } = useSafeAreaInsets();
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
@@ -112,112 +114,93 @@ export function RedeemSheet() {
     : null;
 
   return (
-    <KeyboardAwareScrollView
-      bottomOffset={24}
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: colors.grouped }}
-      contentContainerStyle={sheetContent}
-    >
-      <SheetHeader title={t("haveCode")} />
-      {inviter ? (
-        <View style={styles.done}>
-          <View>
-            <PersonAvatar
-              name={inviter}
-              image={reputation?.invite.invitedBy?.image}
-              size={76}
-            />
-            <View style={[styles.seal, { backgroundColor: colors.accent }]}>
-              <Icon as={BadgeCheck} size={20} color="onAccent" />
+    <View style={[styles.page, { backgroundColor: colors.page }]}>
+      <SheetBar title={t("haveCode")} />
+      <KeyboardAwareScrollView
+        bottomOffset={ACTION_BAR_SPACE}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          sheetContent,
+          { paddingBottom: ACTION_BAR_SPACE + bottom },
+        ]}
+      >
+        {inviter ? (
+          <View style={styles.done}>
+            <View>
+              <PersonAvatar
+                name={inviter}
+                image={reputation?.invite.invitedBy?.image}
+                size={76}
+              />
+              <View style={[styles.seal, { backgroundColor: colors.accent }]}>
+                <Icon as={BadgeCheck} size={20} color="onAccent" />
+              </View>
             </View>
-          </View>
-          <View style={styles.doneName}>
-            <Text variant="callout" tone="tertiary" align="center">
-              {t("invitedBy")}
-            </Text>
-            <Text variant="title" align="center">
-              {inviter}
-            </Text>
-          </View>
-          <Text tone="secondary" align="center">
-            {t("redeemedThanks", { name: inviter })}
-          </Text>
-          <PillButton label={tc("close")} onPress={() => router.back()} />
-        </View>
-      ) : (
-        <View style={styles.form}>
-          <Text variant="title">{t("redeemTitle")}</Text>
-          <Text tone="secondary">{t("redeemBody")}</Text>
-          <TextInput
-            value={code}
-            onChangeText={(value) => {
-              setCode(
-                value
-                  .toUpperCase()
-                  .replace(/[^0-9A-Z]/g, "")
-                  .slice(0, 8),
-              );
-              setFailure(null);
-            }}
-            placeholder={t("redeemPlaceholder")}
-            placeholderTextColor={colors.textTertiary}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoFocus
-            editable={!working}
-            returnKeyType="done"
-            onSubmitEditing={() => void submit()}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            accessibilityLabel={t("redeemPlaceholder")}
-            selectionColor={colors.accentInk}
-            style={[
-              styles.input,
-              {
-                color: colors.text,
-                backgroundColor: colors.paper2,
-                borderColor: failure
-                  ? colors.danger
-                  : focused
-                    ? colors.accentInk
-                    : "transparent",
-              },
-            ]}
-          />
-          {failureText ? (
-            <View style={styles.failure} accessibilityLiveRegion="polite">
-              <Icon as={CircleAlert} size={18} color="dangerInk" />
-              <Text variant="callout" tone="danger" style={styles.failureText}>
-                {failureText}
+            <View style={styles.doneName}>
+              <Text variant="callout" tone="tertiary" align="center">
+                {t("invitedBy")}
+              </Text>
+              <Text variant="title" align="center">
+                {inviter}
               </Text>
             </View>
-          ) : null}
+            <Text tone="secondary" align="center">
+              {t("redeemedThanks", { name: inviter })}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.form}>
+            <Text variant="headline" accessibilityRole="header">
+              {t("redeemTitle")}
+            </Text>
+            <Text variant="lead">{t("redeemBody")}</Text>
+            <Field
+              label={t("redeemPlaceholder")}
+              value={code}
+              onChangeText={(value) => {
+                setCode(
+                  value
+                    .toUpperCase()
+                    .replace(/[^0-9A-Z]/g, "")
+                    .slice(0, 8),
+                );
+                setFailure(null);
+              }}
+              error={failureText ?? undefined}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              autoFocus
+              editable={!working}
+              returnKeyType="done"
+              onSubmitEditing={() => void submit()}
+            />
+          </View>
+        )}
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        {inviter ? (
+          <PillButton
+            label={tc("close")}
+            icon={X}
+            onPress={() => router.back()}
+          />
+        ) : (
           <PillButton
             label={t("redeemAction")}
+            icon={Ticket}
             loading={working}
-            disabled={code.length < 8}
+            disabled={me?.kind !== "member" || code.length < 8}
             onPress={() => void submit()}
           />
-        </View>
-      )}
-    </KeyboardAwareScrollView>
+        )}
+      </ActionBar>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { gap: space.md - 2 },
-  input: {
-    ...type.title,
-    minHeight: 56,
-    paddingHorizontal: 16,
-    borderRadius: radius.input,
-    borderCurve: "continuous",
-    borderWidth: 1.5,
-    letterSpacing: 3,
-    fontVariant: ["tabular-nums"],
-  },
-  failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  failureText: { flexShrink: 1 },
+  page: { flex: 1 },
+  form: { gap: space.md },
   done: { alignItems: "center", gap: space.md },
   doneName: { gap: 2, alignItems: "center" },
   seal: {

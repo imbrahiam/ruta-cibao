@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import {
   CircleCheck,
   Clock,
+  MapPin,
   Ruler,
   ShieldCheck,
   ThumbsDown,
@@ -17,14 +18,15 @@ import { useMemberAction } from "@/features/auth/session";
 import { ContentMenu } from "@/features/safety/content-menu";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
-import { Button } from "@/ui/button";
-import { Facts, timeFact, townFact } from "@/ui/facts";
+import { PillButton } from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
+import { Facts } from "@/ui/facts";
 import { haptic } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Card, IconButton } from "@/ui/surfaces";
 import { Badge } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import type { TrafficReport } from "./data";
 import { TrafficBadge, trafficSignKind } from "./traffic-signs";
@@ -63,6 +65,7 @@ export function TrafficSummary({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const { colors } = useTheme();
   const ago = useAgo();
   const shareTarget = useShareTarget();
   const toast = useToast();
@@ -145,12 +148,14 @@ export function TrafficSummary({
           />
         }
       />
-      <Facts
-        facts={[
-          townFact(report.municipalityName),
-          timeFact(ago(report.createdAt)),
-        ]}
-      />
+      <View style={styles.actions}>
+        <Badge label={report.municipalityName} icon={MapPin} />
+        <Badge label={ago(report.createdAt)} icon={Clock} />
+        <Badge
+          label={t(`traffic.severity.${report.severity ?? "minor"}`)}
+          tone={blocking ? "danger" : "warning"}
+        />
+      </View>
       {description &&
       (report.isMine || report.descriptionModerationStatus === "published") ? (
         <Text>{description}</Text>
@@ -167,14 +172,19 @@ export function TrafficSummary({
           {answers.map(({ verdict, label, count, icon }) => {
             const chosen = shown.myVerdict === verdict;
             return (
-              <View style={styles.answer} key={verdict}>
-                <Button
+              <View
+                key={verdict}
+                style={[
+                  styles.answer,
+                  chosen && { borderColor: colors.accentInk },
+                ]}
+              >
+                <PillButton
                   label={
                     count > 0 ? `${label}  ${format.number(count)}` : label
                   }
                   icon={chosen ? CircleCheck : icon}
-                  variant={chosen ? "tertiary" : "secondary"}
-                  block
+                  kind="quiet"
                   disabled={confirm.isPending || chosen}
                   haptic="none"
                   onPress={() =>
@@ -233,17 +243,22 @@ export function TrafficSummary({
           />
         </Card>
       ) : null}
+      {report.lengthMeters ? (
+        <Card style={styles.measure}>
+          <GlyphDisc icon={Ruler} tint="brand" />
+          <View style={styles.measureCopy}>
+            <Text variant="figureSm" numberOfLines={1}>
+              {t("directions.distanceMeters", {
+                distance: report.lengthMeters,
+              })}
+            </Text>
+            <Text variant="callout" tone="secondary">
+              {t("traffic.segment")}
+            </Text>
+          </View>
+        </Card>
+      ) : null}
       <View style={styles.actions}>
-        <Badge
-          label={t(`traffic.severity.${report.severity ?? "minor"}`)}
-          tone={blocking ? "danger" : "warning"}
-        />
-        {report.lengthMeters ? (
-          <Badge
-            label={t("traffic.length", { meters: report.lengthMeters })}
-            icon={Ruler}
-          />
-        ) : null}
         <Badge
           icon={Clock}
           label={t("traffic.expires", {
@@ -291,6 +306,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
   },
-  answer: { flexGrow: 1, flexBasis: 140 },
+  answer: {
+    flexGrow: 1,
+    flexBasis: 140,
+    borderWidth: 2,
+    borderColor: "transparent",
+    borderRadius: radius.pill,
+  },
+  measure: { flexDirection: "row", alignItems: "center", gap: space.md },
+  measureCopy: { flex: 1 },
   tools: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },
 });

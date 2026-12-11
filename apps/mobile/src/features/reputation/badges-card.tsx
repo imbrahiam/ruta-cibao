@@ -1,38 +1,37 @@
 import type { ReputationOutput } from "@ruta/contracts";
 import { router } from "expo-router";
 import { BadgeCheck } from "lucide-react-native";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { BadgeSeal } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 
 /** Seven seals in a grid; each opens its own sheet. */
 export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
-  const { colors } = useTheme();
   const t = useTranslations("reputation");
+  const { width, fontScale } = useWindowDimensions();
+  const cellWidth = width / fontScale < 380 ? "33.333%" : "25%";
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
-        <Text variant="heading" accessibilityRole="header">
+        <Text variant="title" accessibilityRole="header">
           {t("badgesTitle")}
         </Text>
-        <View style={[styles.count, { backgroundColor: colors.brandSoft }]}>
-          <Icon as={BadgeCheck} size={16} color="accent" />
-          <Text variant="callout" weight="600" tone="accent">
-            {t("badgesCount", {
-              earned: reputation.badges.filter((badge) => badge.earned).length,
-              total: reputation.badges.length,
-            })}
-          </Text>
-        </View>
+        <StatusTag
+          icon={BadgeCheck}
+          label={t("badgesCount", {
+            earned: reputation.badges.filter((badge) => badge.earned).length,
+            total: reputation.badges.length,
+          })}
+        />
       </View>
       <View style={styles.grid}>
         {reputation.badges.map((badge) => (
-          <View key={badge.id} style={styles.cell}>
+          <View key={badge.id} style={[styles.cell, { width: cellWidth }]}>
             <PressableScale
               haptic="selection"
               onPress={() =>
@@ -80,19 +79,12 @@ const styles = StyleSheet.create({
   card: { gap: space.md, padding: 18 },
   head: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
   },
-  count: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
-  },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  cell: { width: "25%", paddingHorizontal: 2 },
+  cell: { paddingHorizontal: 2 },
   badge: { alignItems: "center", gap: 6, minHeight: 44 },
 });

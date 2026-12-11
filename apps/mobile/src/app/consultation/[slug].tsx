@@ -1,10 +1,17 @@
 import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { MessageSquareText, PenLine } from "lucide-react-native";
+import {
+  ChevronLeft,
+  Heart,
+  HeartHandshake,
+  MapPin,
+  MessageSquareText,
+  PenLine,
+  Share2,
+} from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
-  Platform,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
@@ -13,37 +20,40 @@ import {
   View,
 } from "react-native";
 import MapView, { Marker } from "react-native-maps";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { ConsultationPhotos } from "@/features/consultations/consultation-photos";
 import { OfficialReplies } from "@/features/consultations/official-replies";
-import { PostActions } from "@/features/consultations/post-actions";
 import { PublicProfileButton } from "@/features/consultations/public-profile-button";
 import { shareConsultation } from "@/features/consultations/share";
-import { STATUS_STYLE } from "@/features/consultations/status";
+import {
+  type ConsultationStatus,
+  STATUS_STYLE,
+} from "@/features/consultations/status";
 import { useSupport } from "@/features/consultations/support";
 import { basemapProps } from "@/features/map/basemap";
 import { regionAt } from "@/features/map/geometry";
 import { isNetworkError } from "@/features/offline/fallback";
-import { ContentHeaderMenu } from "@/features/safety/content-menu";
+import { ContentMenu } from "@/features/safety/content-menu";
 import { useStaffRole } from "@/features/staff/step-up";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
-import { Facts, timeFact, townFact } from "@/ui/facts";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
 import { categoryIcon, Icon } from "@/ui/icon";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { usePhotoViewer } from "@/ui/photo-viewer";
-import { PressableScale } from "@/ui/pressable";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
+import { Card, IconButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 
 const MAP_HEIGHT = 180;
-const BAR_HEIGHT = 56;
 
 export default function ConsultationScreen() {
   const { slug, official } = useLocalSearchParams<{
@@ -55,22 +65,27 @@ export default function ConsultationScreen() {
   const tm = useTranslations("comments");
   const tt = useTranslations("traffic");
   const tg = useTranslations("gestion");
-  const tcontribute = useTranslations("contribute");
+  const tp = useTranslations("contribute");
+  const format = useFormatter();
   const ago = useAgo();
+  const reduced = useReducedMotion();
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const asMember = useMemberAction();
-  const staffRole = useStaffRole();
-  const isStaff = staffRole !== null;
-  const { toggle } = useSupport();
+  const isStaff = useStaffRole() !== null;
+  const { toggle, pending } = useSupport();
   const photos = usePhotoViewer();
   const detail = useQuery(
     orpc.consultations.detail.queryOptions({ input: { slug } }),
   );
   const data = detail.data;
+  const published = data?.publicationStatus === "published";
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/consultations");
+  };
 
-  // Opened from a reply notice: land on the official replies.
   const scroller = useRef<ScrollViewInstance>(null);
   const [repliesAt, setRepliesAt] = useState<number | null>(null);
   const scrolled = useRef(false);
@@ -78,317 +93,387 @@ export default function ConsultationScreen() {
     if (official !== "1" || repliesAt === null || scrolled.current) return;
     scrolled.current = true;
     scroller.current?.scrollTo({
-      y: Math.max(repliesAt - 12, 0),
-      animated: true,
+      y: Math.max(repliesAt - space.sm, 0),
+      animated: !reduced,
     });
-  }, [official, repliesAt]);
+  }, [official, repliesAt, reduced]);
 
-  if (detail.isPending) {
-    return (
-      <View
-        style={[
-          styles.screen,
-          styles.pad,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <Stack.Screen options={{ title: "" }} />
-        <View style={styles.byline}>
-          <Skeleton width={40} height={40} rounded={20} />
-          <View style={styles.flex}>
-            <Skeleton width="40%" height={16} />
-          </View>
-        </View>
-        <Skeleton width="80%" height={30} />
-        <Skeleton height={120} rounded={radius.card} />
-      </View>
+  const share = () => {
+    if (data) void shareConsultation(data.slug);
+  };
+  const reply = () => {
+    if (!data) return;
+    asMember(() =>
+      router.push({
+        pathname: "/consultation/reply",
+        params: {
+          id: data.id,
+          slug: data.slug,
+          title: data.title,
+          ...(isStaff ? { official: "1" } : {}),
+        },
+      }),
     );
-  }
-  if (!data) {
-    const missing =
-      detail.error instanceof ORPCError && detail.error.code === "NOT_FOUND";
-    return (
-      <View
-        style={[
-          styles.screen,
-          styles.center,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <Stack.Screen options={{ title: "" }} />
-        {missing ? (
-          <StateView icon={MessageSquareText} title={t("missing")} />
-        ) : (
-          <ErrorStateView
-            offline={isNetworkError(detail.error)}
-            onRetry={() => void detail.refetch()}
-          />
-        )}
-      </View>
-    );
-  }
+  };
 
-  const status = STATUS_STYLE[data.status];
-  const published = data.publicationStatus === "published";
-  const canReply = published || isStaff;
-  const replies = data.responseCount;
-
-  const openReply = (asOfficial: boolean) =>
-    router.push({
-      pathname: "/consultation/reply",
-      params: {
-        id: data.id,
-        slug: data.slug,
-        title: data.title,
-        ...(asOfficial ? { official: "1" } : {}),
-      },
-    });
-  const reply = () => asMember(() => openReply(isStaff));
-
-  const share = () => void shareConsultation(data.slug);
+  const missing =
+    detail.error instanceof ORPCError && detail.error.code === "NOT_FOUND";
+  const horizontal = {
+    paddingLeft: insets.left + space.gutter,
+    paddingRight: insets.right + space.gutter,
+  };
+  const paddingBottom =
+    insets.bottom + (published ? ACTION_BAR_SPACE + 52 + space.sm : space.xl);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ title: "" }} />
-      {published ? (
-        data.isMine ? (
-          <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button
-              icon={Platform.OS === "ios" ? "square.and.arrow.up" : undefined}
-              accessibilityLabel={tc("share")}
-              onPress={share}
-            >
-              {tc("share")}
-            </Stack.Toolbar.Button>
-          </Stack.Toolbar>
-        ) : (
-          <ContentHeaderMenu
-            target={{ kind: "consultation", ref: data.slug }}
-            onShare={share}
-            onHidden={() => router.back()}
-          />
-        )
-      ) : null}
-      <ScrollView
-        ref={scroller}
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={
-          <RefreshControl
-            refreshing={detail.isRefetching}
-            onRefresh={() => void detail.refetch()}
-          />
-        }
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + BAR_HEIGHT + space.xl },
-        ]}
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View
+        style={[styles.nav, horizontal, { paddingTop: insets.top + space.sm }]}
       >
-        <View style={styles.inset}>
-          <View style={styles.byline}>
-            <PublicProfileButton
-              id={data.id}
-              name={data.openedBy}
-              image={data.openedByImage}
-            >
-              <PersonAvatar
-                name={data.openedBy}
-                image={data.openedByImage}
-                size={44}
+        <IconButton
+          icon={ChevronLeft}
+          label={tc("back")}
+          onPress={back}
+          variant="glass"
+        />
+        {published && data && !data.isMine ? (
+          <ContentMenu
+            target={{ kind: "consultation", ref: data.slug }}
+            onHidden={back}
+            variant="glass"
+          />
+        ) : null}
+      </View>
+      {data ? (
+        <ScrollView
+          ref={scroller}
+          contentInsetAdjustmentBehavior="never"
+          refreshControl={
+            <RefreshControl
+              refreshing={detail.isRefetching}
+              onRefresh={() => void detail.refetch()}
+              tintColor={colors.accentInk}
+            />
+          }
+          contentContainerStyle={[styles.content, { paddingBottom }]}
+        >
+          <View style={horizontal}>
+            <View style={[styles.column, styles.intro]}>
+              <GlyphDisc
+                icon={categoryIcon(data.categoryIcon)}
+                size={48}
+                tint="brand"
               />
-            </PublicProfileButton>
-            <View style={styles.flex}>
-              <Text variant="bodyStrong" numberOfLines={1}>
-                {data.isMine ? t("you") : (data.openedBy ?? tt("resident"))}
+              <Text variant="headline" accessibilityRole="header">
+                {data.title}
               </Text>
-              <Facts
-                facts={[
-                  townFact(data.municipalityName),
-                  timeFact(ago(data.createdAt)),
-                ]}
-              />
+              <View style={styles.byline}>
+                <PublicProfileButton
+                  id={data.id}
+                  name={data.openedBy}
+                  image={data.openedByImage}
+                >
+                  <PersonAvatar
+                    name={data.openedBy}
+                    image={data.openedByImage}
+                    size={44}
+                  />
+                </PublicProfileButton>
+                <View style={styles.bylineText}>
+                  <Text variant="bodyStrong">
+                    {data.isMine ? t("you") : (data.openedBy ?? tt("resident"))}
+                  </Text>
+                  <Text variant="callout" tone="secondary">
+                    {ago(data.createdAt)}
+                  </Text>
+                </View>
+              </View>
+              <Text variant="lead">{data.body}</Text>
             </View>
           </View>
-          <Text variant="title1" accessibilityRole="header">
-            {data.title}
-          </Text>
-          <Text style={styles.body}>{data.body}</Text>
-          <View style={styles.facts}>
-            <View style={styles.category}>
-              <Icon
-                as={categoryIcon(data.categoryIcon)}
-                size={16}
-                color="textSecondary"
+          {data.photos?.length ? (
+            <ConsultationPhotos photos={data.photos} onOpen={photos.open} />
+          ) : null}
+
+          <View style={horizontal}>
+            <View style={styles.column}>
+              <GroupHeader title={t("progress")} first />
+              <StatusTimeline
+                status={data.status}
+                answered={data.responses.some(
+                  (response) => response.statusAfter === "answered",
+                )}
               />
-              <Text variant="callout" tone="secondary">
-                {data.categoryName}
-              </Text>
+
+              <GroupHeader title={t("details")} />
+              <RowGroup>
+                <Row
+                  icon={MapPin}
+                  title={t("municipality")}
+                  subtitle={data.municipalityName}
+                />
+                <Row
+                  icon={categoryIcon(data.categoryIcon)}
+                  title={t("category")}
+                  subtitle={data.categoryName}
+                />
+                <View
+                  style={styles.supportFigure}
+                  accessible
+                  accessibilityLabel={t("supports", {
+                    count: data.supportCount,
+                  })}
+                >
+                  <Icon as={HeartHandshake} size={24} color="accentInk" />
+                  <Text variant="figure" numberOfLines={1}>
+                    {format.number(data.supportCount)}
+                  </Text>
+                  <Text variant="callout" tone="secondary">
+                    {t("supportLabel")}
+                  </Text>
+                </View>
+              </RowGroup>
+
+              {data.location ? (
+                <View style={styles.map} pointerEvents="none">
+                  <MapView
+                    style={StyleSheet.absoluteFill}
+                    {...basemapProps(scheme)}
+                    initialRegion={regionAt(
+                      [data.location.lng, data.location.lat],
+                      15.5,
+                      Math.min(
+                        metrics.readable,
+                        width - insets.left - insets.right - space.gutter * 2,
+                      ),
+                      MAP_HEIGHT,
+                    )}
+                    scrollEnabled={false}
+                    zoomEnabled={false}
+                    rotateEnabled={false}
+                    pitchEnabled={false}
+                    showsCompass={false}
+                    showsBuildings={false}
+                    toolbarEnabled={false}
+                    loadingEnabled
+                    loadingBackgroundColor={colors.page}
+                  >
+                    <Marker
+                      coordinate={{
+                        longitude: data.location.lng,
+                        latitude: data.location.lat,
+                      }}
+                      pinColor={colors.pin}
+                      tracksViewChanges={false}
+                    />
+                  </MapView>
+                </View>
+              ) : null}
+
+              {!published ? (
+                <Card
+                  style={styles.notice}
+                  testID="consultation-publication-notice"
+                >
+                  <Text variant="callout" tone="secondary">
+                    {tp("reviewNote")}
+                  </Text>
+                </Card>
+              ) : null}
             </View>
-            <StatusTag
-              label={t(`statusLabel.${data.status}`)}
-              tone={status.tone}
-              icon={status.icon}
-            />
+          </View>
+
+          {data.responses.length > 0 ? (
+            <View
+              style={horizontal}
+              onLayout={(event) => setRepliesAt(event.nativeEvent.layout.y)}
+            >
+              <View style={styles.column}>
+                <OfficialReplies replies={data.responses} />
+              </View>
+            </View>
+          ) : null}
+
+          {published || isStaff ? (
+            <View style={horizontal}>
+              <View style={[styles.column, styles.discussion]}>
+                {published ? (
+                  <CommentThread
+                    key={data.slug}
+                    slug={data.slug}
+                    official={data.responses.length > 0}
+                  />
+                ) : null}
+                <PillButton
+                  icon={PenLine}
+                  kind="tonal"
+                  fill={false}
+                  label={isStaff ? tg("replyTitle") : tm("replyTitle")}
+                  onPress={reply}
+                  testID="consultation-reply"
+                />
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+      ) : detail.isPending ? (
+        <View style={[styles.loading, horizontal]}>
+          <View style={[styles.column, styles.intro]}>
+            <Skeleton width={48} height={48} rounded={radius.pill} />
+            <Skeleton width="85%" height={40} />
+            <Skeleton width="44%" height={20} />
+            <Skeleton height={112} rounded={radius.card} />
           </View>
         </View>
-
-        {data.photos && data.photos.length > 0 ? (
-          <ConsultationPhotos photos={data.photos} onOpen={photos.open} />
-        ) : null}
-
-        {data.location ? (
-          <View style={styles.map}>
-            <MapView
-              style={StyleSheet.absoluteFill}
-              {...basemapProps(scheme)}
-              initialRegion={regionAt(
-                [data.location.lng, data.location.lat],
-                15.5,
-                width - space.gutter * 2,
-                MAP_HEIGHT,
-              )}
-              scrollEnabled={false}
-              zoomEnabled={false}
-              rotateEnabled={false}
-              pitchEnabled={false}
-              showsCompass={false}
-              showsBuildings={false}
-              toolbarEnabled={false}
-              loadingEnabled
-              loadingBackgroundColor={colors.background}
-            >
-              <Marker
-                coordinate={{
-                  longitude: data.location.lng,
-                  latitude: data.location.lat,
-                }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                tracksViewChanges={false}
-              >
-                <View
-                  style={[
-                    styles.caseDot,
-                    {
-                      backgroundColor: colors.pin,
-                      borderColor: colors.background,
-                    },
-                  ]}
-                />
-              </Marker>
-            </MapView>
-          </View>
-        ) : null}
-
-        <View style={styles.inset}>
-          {published ? (
-            <PostActions
-              slug={data.slug}
-              supported={data.supported}
-              supportCount={data.supportCount}
-              replies={replies}
-              onSupport={() => toggle(data)}
-              onReply={reply}
-              isMine
-            />
+      ) : (
+        <View style={styles.center}>
+          {missing ? (
+            <StateView icon={MessageSquareText} title={t("missing")} />
           ) : (
-            <Card testID="consultation-publication-notice">
-              <Text variant="callout" tone="secondary">
-                {tcontribute("reviewNote")}
-              </Text>
-            </Card>
+            <ErrorStateView
+              offline={isNetworkError(detail.error)}
+              onRetry={() => void detail.refetch()}
+            />
           )}
         </View>
-
-        {data.responses.length > 0 ? (
+      )}
+      {photos.viewer}
+      {published && data ? (
+        <ActionBar
+          secondary={
+            <PillButton
+              icon={Share2}
+              kind="quiet"
+              label={tc("share")}
+              onPress={share}
+            />
+          }
+        >
           <View
-            style={styles.inset}
-            onLayout={(event) => setRepliesAt(event.nativeEvent.layout.y)}
+            style={[
+              styles.supportButton,
+              {
+                borderColor: data.supported ? colors.accentInk : "transparent",
+              },
+            ]}
           >
-            <OfficialReplies replies={data.responses} />
-          </View>
-        ) : null}
-
-        {published ? (
-          <View style={styles.inset}>
-            <CommentThread
-              slug={data.slug}
-              official={data.responses.length > 0}
+            <PillButton
+              icon={Heart}
+              label={data.supported ? t("supported") : t("support")}
+              kind={data.supported ? "tonal" : "ink"}
+              accessibilityHint={t("supports", { count: data.supportCount })}
+              disabled={pending}
+              onPress={() => toggle(data)}
+              testID="post-support"
             />
           </View>
-        ) : null}
-      </ScrollView>
-
-      {canReply ? (
-        <View
-          style={[
-            styles.barWrap,
-            {
-              paddingBottom: insets.bottom + space.sm,
-              backgroundColor: colors.background,
-            },
-          ]}
-        >
-          <PressableScale
-            onPress={reply}
-            haptic="light"
-            accessibilityRole="button"
-            accessibilityLabel={isStaff ? tg("replyTitle") : tm("placeholder")}
-            style={[
-              styles.bar,
-              { backgroundColor: colors.card, borderColor: colors.line },
-            ]}
-            testID="consultation-reply"
-          >
-            <Icon as={PenLine} size={18} color="textSecondary" />
-            <Text tone="secondary" numberOfLines={1} style={styles.flex}>
-              {isStaff ? tg("replyTitle") : tm("placeholder")}
-            </Text>
-          </PressableScale>
-        </View>
+        </ActionBar>
       ) : null}
-      {photos.viewer}
     </View>
+  );
+}
+
+function StatusTimeline({
+  status,
+  answered,
+}: {
+  status: ConsultationStatus;
+  answered: boolean;
+}) {
+  const t = useTranslations("consultations");
+  const { colors } = useTheme();
+  const steps: ConsultationStatus[] = ["open", "in_review"];
+  if (answered || status === "answered") steps.push("answered");
+  steps.push(status === "rejected" ? "rejected" : "resolved");
+  const style = STATUS_STYLE[status];
+
+  return (
+    <Card style={styles.timeline}>
+      <View style={styles.currentStatus}>
+        <StatusTag
+          label={t(`statusLabel.${status}`)}
+          tone={style.tone}
+          icon={style.icon}
+        />
+      </View>
+      <View style={styles.steps}>
+        {steps.map((step) => {
+          const active = step === status;
+          const label = t(`statusLabel.${step}`);
+          return (
+            <View
+              key={step}
+              style={styles.step}
+              accessible
+              accessibilityLabel={
+                active ? t("currentStatus", { status: label }) : label
+              }
+            >
+              <View
+                style={[
+                  styles.stepIcon,
+                  {
+                    backgroundColor: active ? colors.brandSoft : colors.paper3,
+                  },
+                ]}
+              >
+                <Icon
+                  as={STATUS_STYLE[step].icon}
+                  size={18}
+                  color={active ? "accentInk" : "textSecondary"}
+                />
+              </View>
+              <Text
+                variant={active ? "label" : "callout"}
+                tone={active ? "accent" : "secondary"}
+                align="center"
+              >
+                {label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { justifyContent: "center" },
-  pad: { padding: space.gutter, gap: space.md, paddingTop: 120 },
-  flex: { flex: 1 },
-  content: { gap: space.lg },
-  inset: { paddingHorizontal: space.gutter, gap: space.md },
-  byline: { flexDirection: "row", alignItems: "center", gap: 12 },
-  body: { lineHeight: 25 },
-  facts: {
+  center: { flex: 1, justifyContent: "center" },
+  nav: {
     flexDirection: "row",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: space.sm + 4,
+    justifyContent: "space-between",
+    paddingBottom: space.sm,
   },
-  category: { flexDirection: "row", alignItems: "center", gap: 6 },
-  caseDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
+  content: { gap: space.lg, paddingTop: space.sm },
+  column: { width: "100%", maxWidth: metrics.readable, alignSelf: "center" },
+  intro: { gap: space.md },
+  byline: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  bylineText: { flex: 1 },
+  loading: { paddingTop: space.sm },
+  timeline: { gap: space.md },
+  currentStatus: { alignItems: "flex-start" },
+  steps: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  step: { flexGrow: 1, flexBasis: 70, alignItems: "center", gap: space.xs },
+  stepIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  supportFigure: { gap: space.xs, alignItems: "flex-start", padding: space.md },
   map: {
     height: MAP_HEIGHT,
-    marginHorizontal: space.gutter,
+    marginTop: space.md,
     borderRadius: radius.card,
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  barWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: space.gutter,
-    paddingTop: space.sm,
-  },
-  bar: {
-    minHeight: BAR_HEIGHT,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 18,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  notice: { marginTop: space.md },
+  supportButton: { borderRadius: radius.pill, borderWidth: 2 },
+  discussion: { gap: space.md, alignItems: "flex-start" },
 });
