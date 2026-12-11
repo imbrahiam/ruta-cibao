@@ -4,9 +4,18 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { API_ORIGIN } from "@/lib/config";
 import { Icon, type IconName } from "./icon";
-import { badgeColors, PIN_TONES, pinTone, timing, useTheme } from "./theme";
+import {
+  badgeColors,
+  PIN_TONES,
+  pinTone,
+  timing,
+  useTheme,
+  withAlpha,
+} from "./theme";
 
 const HEX = /^#[0-9a-f]{6}$/i;
+/** In dark, a category colour washes the card this lightly (as a place with no photo does). */
+const DARK_WASH = 0.16;
 
 /** A stored path or a full URL as the address an image loads from. */
 export function photoUri(source: string | null | undefined): string | null {
@@ -154,13 +163,20 @@ export function PhotoFallback({
           } as const))}
     >
       {/* The wash sits on an opaque surface so it reads the same over a map. */}
+      {!solid && tone && scheme === "dark" ? (
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]}
+        />
+      ) : null}
       <View
         style={[
           StyleSheet.absoluteFill,
           {
             backgroundColor: solid
               ? (tone ?? PIN_TONES.slate)
-              : (look?.wash ?? colors.paper3),
+              : tone && scheme === "dark"
+                ? withAlpha(tone, DARK_WASH)
+                : (look?.wash ?? colors.paper3),
           },
         ]}
       />

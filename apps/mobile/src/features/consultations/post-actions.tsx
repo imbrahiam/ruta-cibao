@@ -15,7 +15,7 @@ import { Icon } from "@/ui/icon";
 import { ICONS } from "@/ui/icon-names";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { CONTROL_CAP, radius, space, TOUCH, useTheme } from "@/ui/theme";
 import { shareConsultation } from "./share";
 
 type PostActionsProps = {
@@ -121,6 +121,7 @@ function SupportPill({
         value={count}
         id={id}
         size="inline"
+        maxScale={CONTROL_CAP}
         tone={supported ? "accent" : "default"}
       />
     </PressableScale>

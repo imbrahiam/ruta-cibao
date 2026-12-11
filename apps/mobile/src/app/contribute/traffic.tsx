@@ -227,6 +227,7 @@ export default function ReportTrafficScreen() {
           set((value) => ({ ...value, description: next }))
         }
         multiline
+        minHeight={88}
         maxLength={280}
       />
       {problem === "duplicate" ? (

@@ -70,6 +70,7 @@ export function Figure({
   tone = "default",
   accessibilityLabel,
   style,
+  maxScale = MAX_SCALE,
 }: {
   value: number;
   unit?: string;
@@ -80,6 +81,8 @@ export function Figure({
   tone?: FigureTone;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Ceiling for Dynamic Type; defaults to a little growth only. */
+  maxScale?: number;
 }) {
   const format = useFormatter();
   const { colors } = useTheme();
@@ -108,7 +111,7 @@ export function Figure({
   }
 
   const base = STYLE[size];
-  const lineHeight = base.lineHeight * Math.min(fontScale, MAX_SCALE);
+  const lineHeight = base.lineHeight * Math.min(fontScale, maxScale);
   const travel = base.fontSize * TRAVEL;
   const duration = reduced ? REDUCED : size === "inline" ? 280 : 450;
   const frames = useRollFrames(travel, reduced);
@@ -157,7 +160,7 @@ export function Figure({
                 {rolling && old ? (
                   <Animated.Text
                     key={`out-${shown.version}`}
-                    maxFontSizeMultiplier={MAX_SCALE}
+                    maxFontSizeMultiplier={maxScale}
                     style={[
                       digitStyle,
                       styles.leaving,
@@ -173,7 +176,7 @@ export function Figure({
                 ) : null}
                 <Animated.Text
                   key={rolling ? `in-${shown.version}` : "still"}
-                  maxFontSizeMultiplier={MAX_SCALE}
+                  maxFontSizeMultiplier={maxScale}
                   style={[
                     digitStyle,
                     rolling
@@ -197,7 +200,7 @@ export function Figure({
             weight="500"
             tone="secondary"
             numberOfLines={1}
-            maxFontSizeMultiplier={MAX_SCALE}
+            maxFontSizeMultiplier={maxScale}
             style={[styles.unit, onFill && { color: ink }]}
           >
             {unit}

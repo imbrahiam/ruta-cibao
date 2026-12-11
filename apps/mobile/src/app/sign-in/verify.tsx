@@ -18,9 +18,7 @@ import { queryClient } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
 import { OtpInput } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
-import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -142,27 +140,16 @@ export default function VerifyScreen() {
             if (next.length === 6 && !verifying) void verify(next);
           }}
         />
-        {wait > 0 ? (
-          <View
-            style={styles.countdown}
-            accessible
-            accessibilityLabel={t("resendIn", { seconds: wait })}
-          >
-            <Icon name="clock" size={18} color="textSecondary" />
-            <Text weight="600" tone="secondary" tabular>
-              {t("resendIn", { seconds: wait })}
-            </Text>
-          </View>
-        ) : (
-          <PillButton
-            label={t("resend")}
-            icon="rotateCcw"
-            kind="quiet"
-            compact
-            fill={false}
-            onPress={resend}
-          />
-        )}
+        <PillButton
+          label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
+          icon={wait > 0 ? "clock" : "rotateCcw"}
+          kind="quiet"
+          compact
+          fill={false}
+          tabular
+          disabled={wait > 0}
+          onPress={resend}
+        />
       </View>
     </FormStep>
   );
@@ -170,10 +157,4 @@ export default function VerifyScreen() {
 
 const styles = StyleSheet.create({
   field: { gap: space.md },
-  countdown: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: 44,
-  },
 });

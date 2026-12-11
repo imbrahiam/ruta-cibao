@@ -1,5 +1,12 @@
 import type { ContentTarget } from "@ruta/contracts";
-import { Children, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Children,
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type LayoutChangeEvent,
   Linking,
@@ -305,7 +312,6 @@ function DirectionsTile({ destination }: { destination: Destination }) {
         <DirectionsMenu
           destination={destination}
           label={t("directions")}
-          look="overlay"
           testID="place-directions"
         />
       </View>
@@ -447,9 +453,12 @@ export function RouteActions({
 export function PlaceFacts({
   place,
   contact,
+  fill,
 }: {
   place: PlaceInfo;
   contact: Place["offlineBusiness"] | undefined;
+  /** The rows' card: `paper3` on the map sheet, where white would vanish in light. */
+  fill?: ComponentProps<typeof RowGroup>["fill"];
 }) {
   const t = useTranslations();
   const toast = useToast();
@@ -466,7 +475,7 @@ export function PlaceFacts({
     <>
       {place?.description ? <Text>{place.description}</Text> : null}
       {address || hours || phone || whatsapp ? (
-        <RowGroup>
+        <RowGroup fill={fill}>
           {address ? (
             <Row icon="pin" title={t("place.address")} subtitle={address} />
           ) : null}

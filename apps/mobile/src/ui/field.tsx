@@ -48,6 +48,11 @@ type FieldProps = Omit<TextInputProps, "style"> & {
    */
   lines?: number;
   /**
+   * Multiline only: the box starts this high (pt) instead of 120 plus its
+   * padding, and still grows with the text.
+   */
+  minHeight?: number;
+  /**
    * The label is spoken but not drawn: only where the screen's title already
    * names the one field on it (a compose sheet).
    */
@@ -56,6 +61,8 @@ type FieldProps = Omit<TextInputProps, "style"> & {
 
 /** Multi-line text grows to this share of the window, then scrolls inside. */
 const MULTILINE_MAX = 0.4;
+/** A multi-line box's padding (16 + 14) and its two 2 pt borders, around the text. */
+const MULTILINE_CHROME = 34;
 
 /**
  * The one label above a field or a group of fields (photos, a location):
@@ -92,6 +99,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
     prefix,
     fill = false,
     lines,
+    minHeight,
     labelHidden = false,
     onFocus,
     onBlur,
@@ -144,6 +152,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
         style={[
           styles.box,
           multiline && styles.multiline,
+          multiline && minHeight ? { minHeight } : null,
           grow && styles.grow,
           {
             borderColor: border,
@@ -187,6 +196,8 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             multiline && styles.inputMultiline,
             multiline &&
               !grow && { maxHeight: Math.round(windowHeight * MULTILINE_MAX) },
+            multiline &&
+              !!minHeight && { minHeight: minHeight - MULTILINE_CHROME },
             multiline &&
               !!lines && {
                 minHeight: 0,

@@ -154,6 +154,7 @@ export function TrafficSheetHeader({
         <ContentMenu
           target={{ kind: "traffic", ref: report.id }}
           onHidden={onClose}
+          variant="glass"
         />
       )}
     </>

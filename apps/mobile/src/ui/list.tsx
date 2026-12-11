@@ -150,12 +150,27 @@ export function Row({
   );
 }
 
-/** Rows that belong together, on one white card with no rule between them. */
-export function RowGroup({ children }: { children: ReactNode }) {
+/**
+ * Rows that belong together, on one white card with no rule between them.
+ * `fill` swaps the card for the quiet grey (`paper3`) in light, where the
+ * group sits on a card or a sheet and a white one would not stand out.
+ */
+export function RowGroup({
+  children,
+  fill = "card",
+}: {
+  children: ReactNode;
+  fill?: "card" | "paper3";
+}) {
   const { colors, scheme } = useTheme();
+  const soft = fill === "paper3" && scheme === "light";
   return (
     <View
-      style={[styles.group, raised(scheme), { backgroundColor: colors.card }]}
+      style={[
+        styles.group,
+        !soft && raised(scheme),
+        { backgroundColor: soft ? colors.paper3 : colors.card },
+      ]}
     >
       {children}
     </View>

@@ -121,6 +121,7 @@ export function PlacePanel({
         <PlaceFacts
           place={place}
           contact={place?.savedCopyAt ? place.offlineBusiness : business}
+          fill="paper3"
         />
         <PlaceVerification place={place} report />
         <NearbyPlaces

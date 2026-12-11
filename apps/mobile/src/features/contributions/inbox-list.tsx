@@ -1,8 +1,10 @@
 import { parseAppTarget } from "@ruta/shared/app-target";
 import { renderNotification } from "@ruta/shared/open-keys";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { type ReactNode, useState } from "react";
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -75,6 +77,8 @@ export function InboxList() {
   const ago = useAgo();
   const list = useNotices();
   const markRead = useMarkRead();
+  const headerHeight = useHeaderHeight();
+  const [frame, setFrame] = useState(0);
 
   const open = (item: Notice) => {
     if (!item.readAt) markRead.mutate({ id: item.id });
@@ -203,6 +207,7 @@ export function InboxList() {
     );
   };
 
+  const empty = list.isSuccess && list.data.items.length === 0;
   let body: ReactNode;
   if (list.isPending) {
     body = (
@@ -263,7 +268,15 @@ export function InboxList() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.page }}
-      contentContainerStyle={styles.list}
+      onLayout={(event) => setFrame(event.nativeEvent.layout.height)}
+      contentContainerStyle={[
+        styles.list,
+        // The automatic inset hides the top of the content under the large
+        // title, so the empty state centres in what is left below it.
+        empty && Platform.OS === "ios" && frame > 0
+          ? { minHeight: frame - headerHeight }
+          : null,
+      ]}
       refreshControl={
         <RefreshControl
           refreshing={list.isRefetching}

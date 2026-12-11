@@ -95,6 +95,8 @@ type PillButtonProps = {
   /** The main action in the colour of what it acts on (a place's tone), not the brand's. */
   tint?: string;
   icon?: IconName;
+  /** Tabular digits, for a label that counts (a resend countdown). */
+  tabular?: boolean;
   /** Shows a spinner, keeps the width, and blocks a second press. */
   loading?: boolean;
   disabled?: boolean;
@@ -121,6 +123,7 @@ export function PillButton({
   fill = true,
   tint,
   icon,
+  tabular = false,
   loading: loadingProp = false,
   disabled = false,
   selected = false,
@@ -213,6 +216,7 @@ export function PillButton({
           style={[
             compact ? type.callout : type.heading,
             { color: foreground, fontWeight: "600" },
+            tabular && styles.tabular,
           ]}
           numberOfLines={1}
         >
@@ -392,6 +396,7 @@ export function ActionBar({
 }
 
 const styles = StyleSheet.create({
+  tabular: { fontVariant: ["tabular-nums"] },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0 },
   fade: { height: FADE_HEIGHT },
   actions: {

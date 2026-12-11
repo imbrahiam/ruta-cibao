@@ -1222,7 +1222,7 @@
     "outsideTitle": "Fuera de Santiago Rodríguez",
     "outsideMove": "Mueve el punto dentro de la provincia",
     "backToProvince": "Volver a la provincia",
-    "distance": "Estás a {distance} de la provincia",
+    "distance": "El punto está a {distance} de la provincia",
     "locationFailedBody": "Mueve el mapa a mano."
   },
   "contribute": {
