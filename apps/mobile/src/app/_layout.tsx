@@ -26,6 +26,7 @@ import { WelcomeGate } from "@/features/onboarding/welcome-gate";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
+import { ChoiceDialogHost } from "@/ui/choice-dialog";
 import { CrashView, crashHomePending, settleCrashHome } from "@/ui/crash-view";
 import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
@@ -223,7 +224,10 @@ function RootStack({ scheme }: { scheme: "light" | "dark" }) {
       />
       <Stack.Screen
         name="notifications"
-        options={{ presentation: "card", ...largeTitleOptions() }}
+        options={{
+          presentation: "card",
+          ...largeTitleOptions(palettes[scheme].page),
+        }}
       />
       <Stack.Screen name="place/[slug]" options={detail} />
       <Stack.Screen name="place/report" options={reportSheet} />
@@ -297,6 +301,7 @@ export default function RootLayout() {
                   <AppListeners />
                   <WelcomeGate step={welcomeStep} />
                   <LaunchVeil />
+                  <ChoiceDialogHost />
                 </ToastProvider>
               </BottomSheetModalProvider>
             </ThemeProvider>

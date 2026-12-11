@@ -14,6 +14,7 @@ import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { PillButton } from "./button";
 import { Icon, type IconName } from "./icon";
+import { IconButton } from "./surfaces";
 import { Text } from "./text";
 import {
   curve,
@@ -187,7 +188,15 @@ export function ErrorStateView({
       ? { label: t("retry"), icon: "rotate" as const, onPress: onRetry }
       : undefined);
   if (layout === "banner") {
-    return <StateBanner {...state} action={next} />;
+    // One line of what failed and, under a screen's own title, one short line
+    // of why; the long explanation is for the full-page states.
+    return (
+      <StateBanner
+        {...state}
+        body={titleOverride ? look[kind].title : undefined}
+        action={next}
+      />
+    );
   }
   if (layout === "inline") {
     return <StateInline {...state} action={next} />;
@@ -275,23 +284,26 @@ function StateBanner({
         <Icon name={icon} size={20} color={tile.ink} weight="semibold" />
       </View>
       <View style={styles.bannerCopy}>
-        <Text variant="bodyStrong" numberOfLines={2}>
+        <Text
+          variant="bodyStrong"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {title}
         </Text>
         {body ? (
-          <Text variant="callout" tone="secondary" numberOfLines={2}>
+          <Text variant="callout" tone="secondary" numberOfLines={1}>
             {body}
           </Text>
         ) : null}
       </View>
       {action ? (
-        <PillButton
+        <IconButton
+          icon={action.icon ?? "rotate"}
           label={action.label}
-          icon={action.icon}
           onPress={action.onPress}
-          kind="tonal"
-          compact
-          fill={false}
+          variant="tinted"
         />
       ) : null}
     </View>

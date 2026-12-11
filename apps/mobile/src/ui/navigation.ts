@@ -1,6 +1,20 @@
 import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { router } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
+import { createElement } from "react";
 import { Platform } from "react-native";
+import { useTranslations } from "use-intl";
+import { NavButton } from "./surfaces";
+
+/** Android's back in a system bar: the same round chevron as every other page. */
+function HeaderBack() {
+  const t = useTranslations("common");
+  return createElement(NavButton, {
+    icon: "chevronLeft",
+    label: t("back"),
+    onPress: () => router.back(),
+  });
+}
 
 /**
  * Tab roots and list pages use the system large title that collapses into the
@@ -11,8 +25,11 @@ import { Platform } from "react-native";
  * children from the screen: no view, header menu or banner before it), with
  * `contentInsetAdjustmentBehavior="automatic"`; otherwise the system finds no
  * content and draws neither the effect nor the collapse.
+ *
+ * On Android the bar takes the page colour (`page`) and the round chevron in
+ * place of Material's arrow.
  */
-export function largeTitleOptions(): NativeStackNavigationOptions {
+export function largeTitleOptions(page?: string): NativeStackNavigationOptions {
   const ios = Platform.OS === "ios";
   return {
     headerLargeTitleEnabled: true,
@@ -24,6 +41,11 @@ export function largeTitleOptions(): NativeStackNavigationOptions {
       ? isLiquidGlassAvailable()
         ? ({ scrollEdgeEffects: { top: "soft" } } as const)
         : ({ headerBlurEffect: "systemChromeMaterial" } as const)
-      : null),
+      : {
+          headerBackVisible: false,
+          headerLeft: ({ canGoBack }) =>
+            canGoBack ? createElement(HeaderBack) : null,
+          ...(page ? { headerStyle: { backgroundColor: page } } : null),
+        }),
   };
 }

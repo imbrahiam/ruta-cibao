@@ -51,7 +51,7 @@ export function ContributeOptions({
               <Text variant="bodyStrong" numberOfLines={1}>
                 {t(option.title)}
               </Text>
-              <Text variant="callout" tone="secondary" numberOfLines={1}>
+              <Text variant="callout" tone="secondary" numberOfLines={2}>
                 {t(option.body)}
               </Text>
             </View>

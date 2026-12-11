@@ -93,7 +93,7 @@ const RESULT_IMAGE = 40;
 /** The map's search capsule, which this field takes the place of. */
 const FIELD_HEIGHT = 48;
 const CLEAR_SIZE = 32;
-/** A suggestion cell: a 40 badge beside two lines, 60 high at every size. */
+/** A suggestion cell: a 40 badge beside the name and count, at least 60 high. */
 const CELL_HEIGHT = 60;
 const CELL_BADGE = 40;
 let recents: string[] = [];
@@ -136,11 +136,9 @@ function SuggestionCell({
         <Text
           variant="body"
           weight="600"
-          numberOfLines={1}
-          // A long category name ("Bar y vida nocturna") steps down a little
-          // before an ellipsis cuts it in a half-width cell.
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
+          // A long category name ("Cultura y monumentos") takes a second
+          // line at the size of its neighbours, never a smaller one.
+          numberOfLines={2}
           maxFontSizeMultiplier={CONTROL_CAP}
         >
           {name}
@@ -610,6 +608,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.md - 4,
     minHeight: CELL_HEIGHT,
+    paddingVertical: space.xs,
   },
   cellFull: { width: "100%" },
   result: {

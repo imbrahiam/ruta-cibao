@@ -4,7 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -27,6 +27,7 @@ const PDF_MIME = "application/pdf";
 const REPORT_ID =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const WEEK_DATE = { day: "numeric", month: "long" } as const;
+const PENDING_POLL = 5_000;
 
 export function WeeklyReportScreen() {
   const tg = useTranslations("gestion");
@@ -51,8 +52,12 @@ export function WeeklyReportScreen() {
     },
     enabled: userId !== null && validId,
     retry: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
+    // A report can be rebuilt on the server: every visit and every return to
+    // the app reads it again, and one still being built is polled until ready.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending" ? PENDING_POLL : false,
   });
   const data = report.data;
   const waitingOffline = report.fetchStatus === "paused";
@@ -142,6 +147,15 @@ export function WeeklyReportScreen() {
         )}
       </View>
       <ScrollView
+        refreshControl={
+          data ? (
+            <RefreshControl
+              refreshing={report.isRefetching}
+              onRefresh={() => void report.refetch()}
+              tintColor={colors.accentInk}
+            />
+          ) : undefined
+        }
         contentContainerStyle={[
           styles.content,
           data && { paddingBottom: ACTION_BAR_SPACE + bottom },

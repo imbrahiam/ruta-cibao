@@ -1026,7 +1026,7 @@
       "trafficCleared": "Resueltos por vecinos",
       "trafficExpired": "Vencidos solos",
       "trafficRemoved": "Retirados",
-      "consultationsOpened": "Casos abiertos",
+      "consultationsOpened": "Casos nuevos",
       "consultationsAnswered": "Respondidos",
       "consultationsResolved": "Resueltos",
       "consultationsStillOpen": "Sin responder",
@@ -1661,7 +1661,7 @@
     "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}",
     "offlineOffer": "Guarda la provincia para usarla sin señal",
     "offlineOfferTitle": "Mapa sin señal",
-    "placesFailedTitle": "No pudimos cargar los lugares",
+    "placesFailedTitle": "No cargaron los lugares",
     "searchShort": "Buscar"
   },
   "routes": {
@@ -2139,7 +2139,7 @@
     "notNow": "Ahora no",
     "skip": "Saltar",
     "welcomeTitle": "Tu provincia, en un mapa.",
-    "locationPrivacy": "Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano.",
+    "locationPrivacy": "Solo mientras usas la app.\nNunca en segundo plano.",
     "exploreTitle": "Explora",
     "askTitle": "Consulta",
     "askBody": "Pregunta y sigue la respuesta.",

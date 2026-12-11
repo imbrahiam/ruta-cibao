@@ -16,7 +16,10 @@ export function createSessionApiClient(
     origin: API_ORIGIN,
     fetch: sessionFetch as typeof globalThis.fetch,
     headers: async (): Promise<Record<string, string>> => {
-      const cookie = await authClient.getCookie();
+      // An unreadable keychain (locked, or a build without its entitlement)
+      // must not fail every call: the request goes out signed out, public
+      // procedures still answer and member ones say so.
+      const cookie = await authClient.getCookie().catch(() => "");
       return { ...(cookie ? { cookie } : {}), ...(await extra?.()) };
     },
   });

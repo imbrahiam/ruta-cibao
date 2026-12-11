@@ -1,15 +1,21 @@
 import { type Href, router, Stack, useRoute } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef } from "react";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { ScrollEdge } from "./scroll-edge";
-import { curve, timing, useTheme } from "./theme";
+import { Text } from "./text";
+import { curve, space, TOUCH, timing, useTheme } from "./theme";
 
 /** The row the system header (or Android's floating buttons) takes under the status bar. */
 export const DETAIL_HEADER_ROW = 44;
+/**
+ * Android's floating buttons sit `space.xs` below the status bar and are a
+ * 48 pt target: the band reaches past them, so nothing scrolls under a button.
+ */
+const ANDROID_BAND_ROW = TOUCH + space.xs * 2;
 
 const BAND_FADE = 16;
 
@@ -17,7 +23,8 @@ const BAND_FADE = 16;
  * What a detail page that runs its picture, map or text under the status bar
  * adds once that has scrolled away: a solid page-coloured band under the
  * clock and the header buttons with a short fade below it, and the page's
- * title in the iOS header. A page that cannot go back (the root of a modal
+ * title: in the iOS header, and on Android in the band between the floating
+ * buttons. A page that cannot go back (the root of a modal
  * stack, a cold link) gets the system close where the back chevron would be,
  * which leaves for `fallback`.
  *
@@ -56,7 +63,12 @@ export function DetailChrome({
         style={[
           styles.band,
           {
-            height: height ?? insets.top + DETAIL_HEADER_ROW,
+            height:
+              height ??
+              insets.top +
+                (Platform.OS === "android"
+                  ? ANDROID_BAND_ROW
+                  : DETAIL_HEADER_ROW),
             backgroundColor: colors.page,
             opacity: scrolled ? 1 : 0,
             transitionProperty: "opacity",
@@ -65,6 +77,13 @@ export function DetailChrome({
           },
         ]}
       >
+        {Platform.OS === "android" ? (
+          <View style={[styles.title, { top: insets.top }]}>
+            <Text variant="heading" numberOfLines={1} align="center">
+              {title}
+            </Text>
+          </View>
+        ) : null}
         <ScrollEdge visible height={BAND_FADE} />
       </Animated.View>
     </>
@@ -131,4 +150,13 @@ export function HeaderClose({ onPress }: { onPress: () => void }) {
 
 const styles = StyleSheet.create({
   band: { position: "absolute", top: 0, left: 0, right: 0 },
+  title: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: ANDROID_BAND_ROW,
+    justifyContent: "center",
+    // Clear of the floating back and menu buttons on either side.
+    paddingHorizontal: space.md + TOUCH + space.sm,
+  },
 });

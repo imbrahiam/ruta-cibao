@@ -1,7 +1,10 @@
-import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { type ReactElement, useMemo } from "react";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollViewMarker } from "react-native-screens/experimental";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -60,21 +63,22 @@ export default function PlaceScreen() {
   // Once the hero has scrolled away the page-coloured band takes the status
   // bar; until then its text is white on the photo's dark scrim.
   const edge = useScrollEdge(heroBelow - HEADER_ROW);
+  const barStyle: "light" | "dark" =
+    (hasPhoto && !edge.scrolled) || scheme === "dark" ? "light" : "dark";
+  const barOptions = useMemo(() => ({ statusBarStyle: barStyle }), [barStyle]);
   const target = place
     ? ({ kind: "place", ref: place.slug } as const)
     : undefined;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      {focused ? (
-        // The root view controller answers for the status bar on iOS, so a
-        // screen option never reaches it: the style goes through the
-        // StatusBar stack, and only while this page is the one in front.
-        <StatusBar
-          style={
-            (hasPhoto && !edge.scrolled) || scheme === "dark" ? "light" : "dark"
-          }
-        />
+      {Platform.OS === "ios" ? (
+        // The Info.plist keeps the status bar view-controller based, so on
+        // iOS the native stack's top screen answers for it and React
+        // Native's StatusBar never reaches it.
+        <Stack.Screen options={barOptions} />
+      ) : focused ? (
+        <StatusBar style={barStyle} />
       ) : null}
       {Platform.OS === "ios" && target && !place?.isMine ? (
         <ContentHeaderMenu target={target} onHidden={close} />
@@ -106,89 +110,91 @@ export default function PlaceScreen() {
           )}
         </View>
       ) : (
-        <ScrollView
-          contentInsetAdjustmentBehavior="never"
-          scrollEventThrottle={16}
-          onScroll={edge.onScroll}
-          contentContainerStyle={{
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom + space.xl,
-          }}
-        >
-          <PlacePhotos place={place} />
-          <View style={styles.body}>
-            <SavedCopyNotice date={place.savedCopyAt} />
-            <PlaceHeader
-              name={place.name}
-              category={place.category}
-              municipality={place.municipality.name}
-              trust={place.trust}
-            />
-            <PlaceActions
-              item={place}
-              saved={saved}
-              directions={{
-                point: place.location,
-                name: place.name,
-                address: place.address,
-              }}
-            />
-            <PlaceFacts
-              place={place}
-              contact={owner ?? place.offlineBusiness}
-            />
-            <PlaceVerification place={place} />
-            {owner?.claimable && !owner.claimed ? (
-              <Card style={styles.block}>
-                <View style={styles.row}>
-                  <GlyphDisc icon="store" tint="brand" />
-                  <Text variant="heading">{t("place.claimTitle")}</Text>
-                </View>
-                <Text tone="secondary">
-                  {owner.pending
-                    ? t("place.claimPending")
-                    : t("place.claimBody")}
-                </Text>
-                {owner.pending ? null : (
-                  <PillButton
-                    label={t("place.claimAction")}
-                    icon="store"
-                    kind="quiet"
-                    onPress={() =>
-                      asMember(() =>
-                        router.push({
-                          pathname: "/place/claim",
-                          params: { placeId: place.id, name: place.name },
-                        }),
-                      )
-                    }
-                  />
-                )}
-              </Card>
-            ) : null}
-            <NearbyPlaces
-              slug={place.slug}
-              point={place.location}
-              enabled={!place.savedCopyAt}
-            />
-            {place.isMine ? null : (
-              <PillButton
-                label={t("place.report")}
-                icon="flag"
-                kind="quiet"
-                onPress={() =>
-                  asMember(() =>
-                    router.push({
-                      pathname: "/place/report",
-                      params: { placeId: place.id },
-                    }),
-                  )
-                }
+        <HeroScrollMarker>
+          <ScrollView
+            contentInsetAdjustmentBehavior="never"
+            scrollEventThrottle={16}
+            onScroll={edge.onScroll}
+            contentContainerStyle={{
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+              paddingBottom: insets.bottom + space.xl,
+            }}
+          >
+            <PlacePhotos place={place} />
+            <View style={styles.body}>
+              <SavedCopyNotice date={place.savedCopyAt} />
+              <PlaceHeader
+                name={place.name}
+                category={place.category}
+                municipality={place.municipality.name}
+                trust={place.trust}
               />
-            )}
-          </View>
-        </ScrollView>
+              <PlaceActions
+                item={place}
+                saved={saved}
+                directions={{
+                  point: place.location,
+                  name: place.name,
+                  address: place.address,
+                }}
+              />
+              <PlaceFacts
+                place={place}
+                contact={owner ?? place.offlineBusiness}
+              />
+              <PlaceVerification place={place} />
+              {owner?.claimable && !owner.claimed ? (
+                <Card style={styles.block}>
+                  <View style={styles.row}>
+                    <GlyphDisc icon="store" tint="brand" />
+                    <Text variant="heading">{t("place.claimTitle")}</Text>
+                  </View>
+                  <Text tone="secondary">
+                    {owner.pending
+                      ? t("place.claimPending")
+                      : t("place.claimBody")}
+                  </Text>
+                  {owner.pending ? null : (
+                    <PillButton
+                      label={t("place.claimAction")}
+                      icon="store"
+                      kind="quiet"
+                      onPress={() =>
+                        asMember(() =>
+                          router.push({
+                            pathname: "/place/claim",
+                            params: { placeId: place.id, name: place.name },
+                          }),
+                        )
+                      }
+                    />
+                  )}
+                </Card>
+              ) : null}
+              <NearbyPlaces
+                slug={place.slug}
+                point={place.location}
+                enabled={!place.savedCopyAt}
+              />
+              {place.isMine ? null : (
+                <PillButton
+                  label={t("place.report")}
+                  icon="flag"
+                  kind="quiet"
+                  onPress={() =>
+                    asMember(() =>
+                      router.push({
+                        pathname: "/place/report",
+                        params: { placeId: place.id },
+                      }),
+                    )
+                  }
+                />
+              )}
+            </View>
+          </ScrollView>
+        </HeroScrollMarker>
       )}
       <DetailChrome
         title={place?.name ?? ""}
@@ -218,6 +224,27 @@ export default function PlaceScreen() {
         </View>
       ) : null}
     </View>
+  );
+}
+
+const NATIVE_EDGE = Platform.OS === "ios" && isLiquidGlassAvailable();
+
+/**
+ * Turns off iOS 26's scroll edge effect on the page's own scroll view. The
+ * screen option only reaches a scroll view in the screen's first-descendant
+ * chain, which this one is not (the header menu and the loading skeleton
+ * come first). Left on, the soft effect hazes the top of the photo and the
+ * status bar turns dark over it.
+ */
+function HeroScrollMarker({ children }: { children: ReactElement }) {
+  if (!NATIVE_EDGE) return children;
+  return (
+    <ScrollViewMarker
+      style={styles.screen}
+      scrollEdgeEffects={{ top: "hidden", bottom: "hidden" }}
+    >
+      {children}
+    </ScrollViewMarker>
   );
 }
 

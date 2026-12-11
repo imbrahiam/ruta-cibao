@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { useTranslations } from "use-intl";
 import { largeTitleOptions } from "@/ui/navigation";
+import { useTheme } from "@/ui/theme";
 
 /**
  * Descubrir draws its own brand header, so its root has no system bar; its
@@ -9,12 +10,13 @@ import { largeTitleOptions } from "@/ui/navigation";
  */
 export default function DiscoverLayout() {
   const t = useTranslations("tabs");
+  const { colors } = useTheme();
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" options={{ title: t("discover") }} />
       <Stack.Screen
         name="[category]"
-        options={{ headerShown: true, ...largeTitleOptions() }}
+        options={{ headerShown: true, ...largeTitleOptions(colors.page) }}
       />
     </Stack>
   );

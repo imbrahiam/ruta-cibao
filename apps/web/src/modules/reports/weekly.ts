@@ -163,7 +163,6 @@ export async function computeMetrics(
     trafficCleared,
     trafficExpired,
     trafficRemoved,
-    consultationsOpened,
     businessesClaimed,
     businessesApproved,
     peopleVerified,
@@ -177,7 +176,6 @@ export async function computeMetrics(
     countActions(municipalityId, start, end, ["traffic.cleared"]),
     countActions(municipalityId, start, end, ["traffic.expired"]),
     countActions(municipalityId, start, end, ["traffic.removed"]),
-    countActions(municipalityId, start, end, ["consultation.opened"]),
     countActions(municipalityId, start, end, ["business_claim.submitted"]),
     countActions(municipalityId, start, end, ["business_claim.approved"]),
     countActions(municipalityId, start, end, [
@@ -200,8 +198,14 @@ export async function computeMetrics(
       .from(places)
       .where(and(eq(places.municipalityId, municipalityId), onMapBy(end))),
 
+    // Every case figure comes from the cases themselves, so the week's new
+    // cases and the ones still waiting can never tell two stories.
     db
       .select({
+        opened: sql<number>`count(*) filter (
+          where ${consultations.createdAt} >= ${start}
+            and ${consultations.createdAt} < ${end}
+        )::int`,
         answered: sql<number>`count(*) filter (
           where ${consultations.answeredAt} >= ${start}
             and ${consultations.answeredAt} < ${end}
@@ -292,7 +296,7 @@ export async function computeMetrics(
       removed: trafficRemoved,
     },
     consultations: {
-      opened: consultationsOpened,
+      opened: caseCounts?.opened ?? 0,
       answered: caseCounts?.answered ?? 0,
       resolved: caseCounts?.resolved ?? 0,
       stillOpen: caseCounts?.stillOpen ?? 0,

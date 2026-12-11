@@ -77,10 +77,11 @@ export default function AccountLayout() {
   return (
     <Stack
       screenOptions={{
-        ...largeTitleOptions(),
+        ...largeTitleOptions(colors.page),
         headerLargeTitleEnabled: false,
         contentStyle: { backgroundColor: colors.page },
-        headerBackVisible: true,
+        // Android draws the round chevron in the bar's left view instead.
+        ...(Platform.OS === "ios" ? { headerBackVisible: true } : null),
       }}
       screenLayout={({ children, options, route }) =>
         Platform.OS === "android" && options.presentation === "formSheet" ? (

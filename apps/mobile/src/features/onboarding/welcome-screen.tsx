@@ -52,7 +52,7 @@ import {
   useTheme,
   withAlpha,
 } from "@/ui/theme";
-import { BeaconStage } from "./stages";
+import { BeaconStage, beaconScale } from "./stages";
 import {
   askForLocation,
   LOCATION_STEP,
@@ -218,6 +218,8 @@ export function WelcomeScreen() {
   // privacy line must end above the bar's fade, not under it.
   const [bar, setBar] = useState(0);
   const [photoBoxMeasured, setPhotoBox] = useState(0);
+  // The room the location page leaves its art once the words are placed.
+  const [stageRoom, setStageRoom] = useState(0);
   const shown = useRef(first);
   const latest = useRef(step);
   latest.current = step;
@@ -459,15 +461,26 @@ export function WelcomeScreen() {
           <ScrollView
             bounces={false}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.centred,
-              { paddingTop: topRow, paddingBottom: bottomSpace },
-            ]}
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingTop: topRow,
+              paddingBottom: bottomSpace,
+            }}
           >
+            {/* The words sit over the buttons, as on the first page; the art
+                grows into the room above them instead of floating between
+                empty bands. */}
             <View style={[styles.column, styles.location]}>
-              <Enter order={0} play={plays(1)} style={styles.stage}>
-                <BeaconStage />
-              </Enter>
+              <View
+                style={styles.stageRoom}
+                onLayout={(event) =>
+                  setStageRoom(Math.round(event.nativeEvent.layout.height))
+                }
+              >
+                <Enter order={0} play={plays(1)}>
+                  <BeaconStage scale={beaconScale(stageRoom)} />
+                </Enter>
+              </View>
               <Enter order={1} play={plays(1)}>
                 <Text
                   variant="headline"
@@ -483,8 +496,14 @@ export function WelcomeScreen() {
                 </Text>
               </Enter>
               <Enter order={3} play={plays(1)} style={styles.footnote}>
-                <Icon name="shieldCheck" size={18} color="accent" />
-                <Text variant="callout" tone="secondary" style={styles.note}>
+                <Icon name="shieldCheck" size={20} color="accent" />
+                <Text
+                  variant="body"
+                  tone="secondary"
+                  style={styles.note}
+                  textBreakStrategy="balanced"
+                  lineBreakStrategyIOS="push-out"
+                >
                   {t("locationPrivacy")}
                 </Text>
               </Enter>
@@ -614,9 +633,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowText: { flex: 1, gap: space.xxs },
-  centred: { flexGrow: 1, justifyContent: "center", alignItems: "center" },
-  location: { paddingVertical: space.lg, alignItems: "center" },
-  stage: { marginBottom: space.lg },
+  location: { flexGrow: 1, paddingVertical: space.lg, alignItems: "center" },
+  stageRoom: {
+    flexGrow: 1,
+    alignSelf: "stretch",
+    justifyContent: "center",
+    marginBottom: space.lg,
+  },
   body: { marginTop: space.md, textAlign: "center" },
   footnote: {
     justifyContent: "center",

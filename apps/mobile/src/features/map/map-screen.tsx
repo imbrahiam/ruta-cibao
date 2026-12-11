@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
 import { useFocusEffect, useIsFocused, useRoute } from "expo-router";
@@ -91,6 +92,16 @@ const LOCATE_ZOOM = 15;
 const GRANT_DELAY = 250;
 /** The first reveal waits this long at most for the tab bar to step aside. */
 const BAR_WAIT = 400;
+
+/** A linked target that exists no more, or not for this person. */
+class LinkGone extends Error {}
+
+function isGone(error: unknown): boolean {
+  return (
+    error instanceof LinkGone ||
+    (error instanceof ORPCError && error.code === "NOT_FOUND")
+  );
+}
 
 type LinkedTarget =
   | { kind: "place"; place: PlaceFeature }
@@ -495,7 +506,7 @@ export function MapScreen() {
 
       switch (kind) {
         case "place": {
-          if (hidden.places.has(ref)) throw new Error("Hidden place");
+          if (hidden.places.has(ref)) throw new LinkGone("Hidden place");
           const detail = await client.fetchQuery(placeDetailOptions(ref));
           if (!isCurrent()) return;
           setLinked({ kind, place: placeFeatureFromDetail(detail) });
@@ -503,23 +514,23 @@ export function MapScreen() {
           return;
         }
         case "route": {
-          if (hidden.routes.has(ref)) throw new Error("Hidden route");
+          if (hidden.routes.has(ref)) throw new LinkGone("Hidden route");
           const route = await client.fetchQuery(routeDetailOptions(ref));
           if (route.status !== "published" || route.path.length < 2)
-            throw new Error("Unavailable route");
+            throw new LinkGone("Unavailable route");
           if (!isCurrent()) return;
           setLinked({ kind, route });
           show({ kind, id: route.id });
           return;
         }
         case "traffic": {
-          if (hidden.traffic.has(ref)) throw new Error("Hidden report");
+          if (hidden.traffic.has(ref)) throw new LinkGone("Hidden report");
           const item = await client.fetchQuery({
             ...orpc.traffic.detail.queryOptions({ input: { id: ref } }),
             networkMode: "always",
             retry: false,
           });
-          if (item?.state !== "active") throw new Error("Inactive report");
+          if (item?.state !== "active") throw new LinkGone("Inactive report");
           if (!isCurrent()) return;
           setLinked({ kind, id: item.id });
           show({ kind, id: item.id });
@@ -527,8 +538,19 @@ export function MapScreen() {
       }
     };
 
-    void open().catch(() => {
+    void open().catch((error: unknown) => {
       if (!isCurrent()) return;
+      // Only a link to something that is gone says so; a dropped connection,
+      // a server error or an unreadable keychain must not read as "missing".
+      if (!isGone(error)) {
+        toast.show({
+          title: t(
+            isNetworkError(error) ? "common.offline" : "common.errorTitle",
+          ),
+          tone: "error",
+        });
+        return;
+      }
       const key =
         request.kind === "place"
           ? "place.missingTitle"

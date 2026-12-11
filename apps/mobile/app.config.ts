@@ -58,6 +58,20 @@ const COLLECTED_DATA: [kind: string, linked: boolean][] = [
   ["OtherUserContent", true],
 ];
 
+/**
+ * R8 rules for release builds. WorkManager (pulled in by expo-background-task
+ * and react-native-maps) creates its Room database by reflection; without
+ * these the minified APK crashes on launch with
+ * `NoSuchMethodException: WorkDatabase_Impl.<init>`.
+ */
+const ANDROID_KEEP_RULES = `
+-keep class androidx.work.impl.** { *; }
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keepclassmembers class * extends androidx.work.ListenableWorker { public <init>(...); }
+-keep class androidx.work.WorkerParameters
+-dontwarn androidx.room.paging.**
+`;
+
 /** Capabilities a free (personal) Apple team cannot sign. */
 const withoutPersonalTeamEntitlements: ConfigPlugin = (config) =>
   withEntitlementsPlist(config, (mod) => {
@@ -348,7 +362,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       "expo-background-task",
-      ["expo-build-properties", { ios: { deploymentTarget: "16.4" } }],
+      [
+        "expo-build-properties",
+        {
+          ios: { deploymentTarget: "16.4" },
+          android: { extraProguardRules: ANDROID_KEEP_RULES },
+        },
+      ],
       [
         "expo-splash-screen",
         {

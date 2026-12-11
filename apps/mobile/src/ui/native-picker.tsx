@@ -42,7 +42,7 @@ import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Icon } from "./icon";
 import { Text } from "./text";
-import { radius, space, useTheme } from "./theme";
+import { radius, space, type, useTheme } from "./theme";
 
 type NativePickerProps = {
   label: string;
@@ -184,6 +184,8 @@ export function NativePicker({
                 <ListItem.HeadlineContent>
                   <ComposeText
                     color={current ? colors.text : colors.textTertiary}
+                    // The size typed in every `Field`, value and placeholder alike.
+                    style={{ fontSize: type.lead.fontSize }}
                   >
                     {current ?? placeholder}
                   </ComposeText>

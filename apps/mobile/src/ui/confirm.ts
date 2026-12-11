@@ -5,6 +5,7 @@ import {
   Appearance,
   Platform,
 } from "react-native";
+import { showChoiceDialog } from "./choice-dialog";
 import { palettes } from "./theme";
 
 export type Choice = {
@@ -34,8 +35,9 @@ const DARK_TINT = "#47A083";
 /**
  * Asks one question with several answers, the way the system does: on iOS an
  * action sheet in the app's accent, the destructive answer in red and cancel
- * apart; on Android an alert laid out destructive, cancel, then the preferred
- * answer on the confirming side. Cancel, a tap outside and Android back all
+ * apart; on Android the app's own Material dialog (`ChoiceDialogHost`) with
+ * the preferred answer first, the destructive one in red and cancel last
+ * (the system alert if no host is mounted). Cancel, a tap outside and Android back all
  * end in the cancel choice's `onPress`, then `onDismiss`. One question at a
  * time. (The app is iPhone only; an anchor would only apply on iPad.)
  *
@@ -85,6 +87,33 @@ export function askChoice({
     );
     return;
   }
+
+  const stacked = (choice: Choice) =>
+    choice.preferred
+      ? 0
+      : choice.style === "destructive"
+        ? 2
+        : choice.style === "cancel"
+          ? 3
+          : 1;
+  const shown = showChoiceDialog({
+    title,
+    message,
+    choices: [...choices]
+      .sort((a, b) => stacked(a) - stacked(b))
+      .map((choice) => ({
+        label: choice.label,
+        tone:
+          choice.style === "destructive"
+            ? "danger"
+            : choice.style === "cancel"
+              ? "neutral"
+              : "accent",
+        onPress: () => settle(choice),
+      })),
+    onDismiss: () => settle(cancel),
+  });
+  if (shown) return;
 
   const rank = (choice: Choice) =>
     choice.style === "destructive"

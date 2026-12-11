@@ -69,7 +69,15 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
   const Frame = report ? View : Card;
   return (
     <View style={styles.block}>
-      <Frame style={styles.card}>
+      <Frame
+        style={[
+          styles.card,
+          // On the page the 44-48 pt row is the card's height; the card's own
+          // padding would stack a second band of air above and below it.
+          !report && styles.tight,
+          !report && expanded && styles.open,
+        ]}
+      >
         <PressableScale
           onPress={() => setExpanded(!expanded)}
           accessibilityRole="button"
@@ -151,6 +159,8 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
 const styles = StyleSheet.create({
   block: { gap: space.md },
   card: { gap: space.md },
+  tight: { paddingVertical: space.sm },
+  open: { paddingBottom: space.md },
   row: {
     minHeight: TOUCH,
     flexDirection: "row",

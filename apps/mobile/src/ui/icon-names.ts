@@ -186,7 +186,8 @@ export const ICONS = {
   pencil: symbol("pencil", "edit"),
   penLine: symbol("square.and.pencil", "edit_square"),
   phone: symbol("phone", "call", "phone.fill"),
-  pill: symbol("pills", "pill", "pills.fill"),
+  /** Material's "pill" capsule reads as a chain link at icon size. */
+  pill: symbol("pills", "medication", "pills.fill"),
   /** "Pick a location", at 18 pt or more; a municipality uses `building`. */
   pin: symbol("mappin", "location_on"),
   pinOff: symbol("mappin.slash", "location_off"),

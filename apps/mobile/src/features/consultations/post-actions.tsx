@@ -28,7 +28,7 @@ type PostActionsProps = {
 /**
  * The second row of a feed card, under the text column: the support pill
  * (verb, then the count at the verb's size), share, and the "..." menu at the
- * trailing edge. It wraps at large text sizes rather than clipping.
+ * trailing edge, always on one row: the pill gives way before the discs do.
  */
 export function PostActions({
   slug,
@@ -48,7 +48,6 @@ export function PostActions({
         count={supportCount}
         onPress={onSupport}
       />
-      {/* Share and "..." wrap together, so the menu never sits alone on a row. */}
       <View style={styles.trail}>
         <PressableScale
           onPress={share}
@@ -59,7 +58,10 @@ export function PostActions({
           <Icon name="share" size={glyphSize(fontScale)} color="text" />
         </PressableScale>
         <View style={styles.spacer} />
-        <ContentMenu target={{ kind: "consultation", ref: slug }} />
+        {/* A fixed slot: Compose's host on Android measures wider than its circle. */}
+        <View style={styles.disc}>
+          <ContentMenu target={{ kind: "consultation", ref: slug }} />
+        </View>
       </View>
     </View>
   );
@@ -194,13 +196,13 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    flexWrap: "wrap",
     gap: space.xs,
     paddingLeft: ACTIONS_INSET,
     paddingRight: space.md,
   },
   pill: {
     minWidth: PILL_WIDTH,
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -221,6 +223,7 @@ const styles = StyleSheet.create({
   },
   trail: {
     flexGrow: 1,
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
