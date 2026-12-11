@@ -29,9 +29,9 @@ type ChipProps = {
   category?: { icon: string | null | undefined; color?: string | null };
   /** Over the map: a white pill with a shadow, filled pine when picked. */
   floating?: boolean;
-  /** In a brand header: compact, a lighter green that turns white when picked. */
+  /** Kept for old call sites; a chip looks the same on any surface. */
   onBrand?: boolean;
-  /** A count beside the label (unread notices), in its own small pill. */
+  /** A count beside the label (unread notices), in its own pill. */
   count?: number;
   /** Off: still shown, dimmed and not tappable. */
   disabled?: boolean;
@@ -39,10 +39,10 @@ type ChipProps = {
 };
 
 /**
- * A filter or a choice. At rest a card with a hairline; the pick takes the
- * soft green fill, deep green ink and a heavier weight (so the state reads
- * without colour alone; the screen reader hears "selected"). The visible pill
- * is compact, the finger still gets 44 points.
+ * A filter or a choice. At rest a grey pill with no border; the pick takes the
+ * soft green fill, a 2 pt pine outline, deep green ink and a heavier weight
+ * (so the state reads without colour alone; the screen reader hears
+ * "selected"). The visible pill is 40 high, the finger still gets 44 points.
  */
 export function Chip({
   label,
@@ -52,7 +52,6 @@ export function Chip({
   iconColor,
   category,
   floating: lifted = false,
-  onBrand = false,
   count,
   disabled = false,
   testID,
@@ -61,35 +60,20 @@ export function Chip({
 
   const foreground = disabled
     ? colors.textTertiary
-    : onBrand
-      ? selected
-        ? colors.brand
-        : colors.onStatus
-      : selected
-        ? lifted
-          ? colors.onAccent
-          : colors.brandDeep
-        : colors.text;
+    : selected
+      ? lifted
+        ? colors.onAccent
+        : colors.brandDeep
+      : colors.text;
 
-  const surface = onBrand
+  const surface = lifted
     ? {
-        backgroundColor: selected
-          ? colors.onStatus
-          : withAlpha(colors.onStatus, 0.14),
-        borderColor: selected
-          ? "transparent"
-          : withAlpha(colors.onStatus, 0.18),
+        backgroundColor: selected ? colors.accent : colors.card,
+        borderColor: "transparent",
       }
-    : lifted
-      ? selected
-        ? { backgroundColor: colors.accent, borderColor: "transparent" }
-        : { backgroundColor: colors.card, borderColor: "transparent" }
-      : selected
-        ? {
-            backgroundColor: colors.brandSoft,
-            borderColor: withAlpha(colors.brand, 0.24),
-          }
-        : { backgroundColor: colors.card, borderColor: colors.line };
+    : selected
+      ? { backgroundColor: colors.brandSoft, borderColor: colors.accentInk }
+      : { backgroundColor: colors.paper3, borderColor: "transparent" };
 
   return (
     <PressableScale
@@ -97,64 +81,43 @@ export function Chip({
       onPress={onPress}
       disabled={disabled}
       haptic="selection"
-      hitSlop={{ top: onBrand ? 5 : 3, bottom: onBrand ? 5 : 3 }}
+      hitSlop={{ top: 2, bottom: 2 }}
       accessibilityRole="button"
       accessibilityLabel={count ? `${label}, ${count}` : label}
       accessibilityState={{ selected, disabled }}
       style={[
         styles.chip,
-        {
-          height: onBrand ? 34 : 38,
-          paddingHorizontal: onBrand ? 12 : 14,
-          gap: onBrand ? 5 : 7,
-        },
+        { height: 40, paddingHorizontal: space.md - 2, gap: space.sm },
         surface,
         lifted && !selected ? floating(scheme) : null,
         disabled && { opacity: 0.6 },
       ]}
     >
       {category ? (
-        <CategoryBadge
-          icon={category.icon}
-          color={category.color}
-          size={22}
-          onBrand={onBrand}
-        />
+        <CategoryBadge icon={category.icon} color={category.color} size={24} />
       ) : icon ? (
         <Icon
           as={icon}
-          size={onBrand ? 15 : 16}
-          color={selected || onBrand ? foreground : (iconColor ?? foreground)}
+          size={18}
+          color={selected ? foreground : (iconColor ?? foreground)}
         />
       ) : null}
       <Text
-        variant="label"
+        variant="callout"
         style={{ color: foreground }}
-        weight={selected ? "600" : "500"}
+        weight="600"
         numberOfLines={1}
         maxFontSizeMultiplier={1.6}
       >
         {label}
       </Text>
       {count && count > 0 ? (
-        <View
-          style={[
-            styles.count,
-            {
-              backgroundColor:
-                onBrand && !selected ? colors.onStatus : colors.accent,
-            },
-          ]}
-        >
+        <View style={[styles.count, { backgroundColor: colors.accent }]}>
           <Text
+            variant="callout"
             tabular
-            weight="700"
-            style={[
-              styles.countText,
-              {
-                color: onBrand && !selected ? colors.brand : colors.onAccent,
-              },
-            ]}
+            weight="600"
+            style={{ color: colors.onAccent }}
           >
             {count > 99 ? "99+" : count}
           </Text>
@@ -204,7 +167,7 @@ export function StatusTag({
     <View
       style={[
         styles.tag,
-        solid ? styles.tagSolid : { backgroundColor: withAlpha(ink, 0.13) },
+        solid ? styles.tagSolid : { backgroundColor: withAlpha(ink, 0.14) },
       ]}
       accessible
       accessibilityLabel={label}
@@ -231,13 +194,13 @@ export function StatusTag({
       {icon ? (
         <Icon
           as={icon}
-          size={13}
+          size={16}
           color={solid ? colors.onStatus : ink}
-          strokeWidth={2.4}
+          strokeWidth={2.2}
         />
       ) : null}
       <Text
-        variant="caption"
+        variant="callout"
         weight="600"
         numberOfLines={1}
         // A word on a photo stays white; on a wash it is the page's ink.
@@ -257,23 +220,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: 2,
   },
   count: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 6,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 7,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
-  countText: { fontSize: 12, lineHeight: 16 },
   tag: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    gap: 5,
-    height: 26,
+    gap: 6,
+    height: 30,
     paddingHorizontal: space.sm + 2,
     borderRadius: radius.pill,
     overflow: "hidden",

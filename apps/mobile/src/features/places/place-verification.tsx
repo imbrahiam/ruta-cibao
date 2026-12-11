@@ -80,7 +80,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
         style={styles.row}
       >
         <View style={styles.copy}>
-          <Text variant="headline">{t("place.stillThere")}</Text>
+          <Text variant="heading">{t("place.stillThere")}</Text>
           {status ? (
             <Text variant="callout" tone="secondary">
               {status}

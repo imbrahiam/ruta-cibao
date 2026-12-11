@@ -373,7 +373,7 @@ function OutboxRowItem({
     <View style={styles.outboxItem} testID={`outbox-item-${item.requestId}`}>
       <View style={styles.outboxHeader}>
         <View style={styles.outboxText}>
-          <Text variant="headline" numberOfLines={1}>
+          <Text variant="heading" numberOfLines={1}>
             {item.title}
           </Text>
           <Text variant="footnote" tone="tertiary">

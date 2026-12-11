@@ -10,9 +10,9 @@ import {
   motion,
   type Palette,
   radius,
+  raised,
   space,
   useTheme,
-  withAlpha,
 } from "./theme";
 
 type CardProps = {
@@ -20,28 +20,32 @@ type CardProps = {
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
+  /** The one big card of a screen: roomier and rounder. */
+  hero?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;
 };
 
-/** Content on paper: a card surface with a hairline, no lift. */
+/** Content on the page: a white card, no border, a faint shadow in light mode. */
 export function Card({
   children,
   onPress,
   style,
   padded = true,
+  hero = false,
   accessibilityLabel,
   accessibilityHint,
   testID,
 }: CardProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const surface = [
     styles.card,
+    raised(scheme),
     {
-      backgroundColor: colors.surface,
-      borderColor: colors.hairline,
-      padding: padded ? space.md : 0,
+      backgroundColor: colors.card,
+      borderRadius: hero ? radius.hero : radius.card,
+      padding: padded ? (hero ? space.gutter : space.md) : 0,
     },
     style,
   ];
@@ -80,7 +84,7 @@ type IconButtonVariant =
   | "glass"
   | "filled"
   | "tinted"
-  /** A plain white line glyph on the brand header, no disc. */
+  /** Kept for old call sites: a plain glyph in the page's ink, no disc. */
   | "onBrand";
 
 export type IconButtonProps = {
@@ -122,16 +126,14 @@ export function IconButton({
   const { colors, scheme } = useTheme();
   const reduceTransparency = useReduceTransparency();
   const onBrand = variant === "onBrand";
-  const glyphSize = onBrand ? 22 : Math.round(size * 0.42);
+  const glyphSize = onBrand ? 22 : Math.round(size * 0.45);
   const color =
     iconColor ??
     (variant === "filled"
       ? "onAccent"
       : variant === "tinted"
         ? "accent"
-        : onBrand
-          ? "onStatus"
-          : "text");
+        : "text");
   const disc = {
     width: size,
     height: size,
@@ -157,15 +159,8 @@ export function IconButton({
       style={[
         styles.round,
         disc,
-        lifted && [
-          floating(scheme),
-          {
-            backgroundColor: colors.card,
-            borderColor: withAlpha(colors.text, 0.07),
-            borderWidth: StyleSheet.hairlineWidth * 2,
-          },
-        ],
-        variant === "plain" && { backgroundColor: colors.paper2 },
+        lifted && [floating(scheme), { backgroundColor: colors.card }],
+        variant === "plain" && { backgroundColor: colors.paper3 },
         variant === "filled" && { backgroundColor: colors.accent },
         variant === "tinted" && { backgroundColor: colors.brandSoft },
         disabled && { opacity: 0.45 },
@@ -189,9 +184,7 @@ export function IconButton({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.card,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
   },
   round: {
     alignItems: "center",

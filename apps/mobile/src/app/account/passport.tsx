@@ -69,7 +69,7 @@ export default function PassportScreen() {
               />
             </View>
             <View style={styles.flex}>
-              <Text variant="headline">
+              <Text variant="heading">
                 {item.place?.name ?? t("passportRemoved")}
               </Text>
               <Text variant="footnote" tone="tertiary">

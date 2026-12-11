@@ -5,10 +5,10 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { curve, palettes } from "./theme";
 
 /**
- * The launch screen's last beat: white with the pine mark, held 350 ms, then
- * it fades over 400 ms while the mark swells to 1.35 (no swell with reduced
- * motion), and is gone at 800 ms. White in both appearances, like the native
- * apps' launch.
+ * The launch screen's last beat: flat pine with the white mark, held 350 ms,
+ * then it fades over 400 ms while the mark swells to 1.35 (no swell with
+ * reduced motion), and is gone at 800 ms. Pine in both appearances, the same
+ * as the native splash, so there is no flash.
  */
 export function LaunchVeil() {
   const reduced = useReducedMotion();
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   veil: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: palettes.light.background,
+    backgroundColor: palettes.light.pine,
   },
   mark: { width: 96, height: 96 },
 });

@@ -59,7 +59,7 @@ export default function RouteScreen() {
           onPress={() => router.back()}
           variant="glass"
         />
-        <Text variant="headline" style={styles.title} numberOfLines={1}>
+        <Text variant="heading" style={styles.title} numberOfLines={1}>
           {t("routes.seeRoute")}
         </Text>
         {route?.status === "published" ? (

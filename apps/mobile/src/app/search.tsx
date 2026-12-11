@@ -169,7 +169,7 @@ export default function SearchScreen() {
                       }}
                     >
                       <GlyphDisc icon={Footprints} tone={PIN_TONES.trail} />
-                      <Text variant="headline">{t("map.routes")}</Text>
+                      <Text variant="heading">{t("map.routes")}</Text>
                       <Text variant="callout" tone="secondary">
                         {t("map.routesCount", { count: allRoutes.length })}
                       </Text>
@@ -190,7 +190,7 @@ export default function SearchScreen() {
                         icon={category.icon}
                         color={category.color}
                       />
-                      <Text variant="headline">{category.name}</Text>
+                      <Text variant="heading">{category.name}</Text>
                       <Text variant="callout" tone="secondary">
                         {t("explore.placesCount", { count: category.count })}
                       </Text>
@@ -236,7 +236,7 @@ export default function SearchScreen() {
           if ("title" in item)
             return (
               <Text
-                variant="headline"
+                variant="heading"
                 accessibilityRole="header"
                 style={styles.section}
               >

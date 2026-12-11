@@ -32,7 +32,7 @@ const appIcon = canvas(mark(BRAND_COLORS.white), tile);
 await mkdir(MOBILE_OUT, { recursive: true });
 await render(appIcon, path.join(MOBILE_OUT, "icon.png"), 1024);
 await render(
-  canvas(mark(BRAND_COLORS.pine)),
+  canvas(mark(BRAND_COLORS.white)),
   path.join(MOBILE_OUT, "splash-icon.png"),
   512,
 );

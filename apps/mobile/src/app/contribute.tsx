@@ -90,7 +90,7 @@ export default function ContributeSheet() {
               tone={option.tone === "brand" ? undefined : colors[option.tone]}
             />
             <View style={styles.text}>
-              <Text variant="headline">{tc(option.title)}</Text>
+              <Text variant="heading">{tc(option.title)}</Text>
               <Text variant="subhead" tone="secondary">
                 {tc(option.body)}
               </Text>

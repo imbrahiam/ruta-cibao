@@ -112,7 +112,7 @@ export default function PlaceScreen() {
             <Card style={styles.block}>
               <View style={styles.row}>
                 <Icon as={Store} size={20} color="accent" />
-                <Text variant="headline">{t("claimTitle")}</Text>
+                <Text variant="heading">{t("claimTitle")}</Text>
               </View>
               <Text variant="subhead" tone="secondary">
                 {owner.pending ? t("claimPending") : t("claimBody")}

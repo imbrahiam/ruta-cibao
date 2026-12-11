@@ -1,14 +1,18 @@
 import type { LucideIcon } from "lucide-react-native";
+import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
-import { radius, space, type, useTheme } from "./theme";
+import { radius, space, type, useTheme, withAlpha } from "./theme";
 
 /**
- * The native `PillStyle`: `ink` is the one main action (pine, or the colour of
- * the thing it acts on), `tonal` a softer pine, `quiet` a plain slab,
- * `outline` a hairline, `danger` a slab with danger ink.
+ * The native `PillStyle`: `ink` is the one main action (pine in light, a light
+ * pill with a dark label in dark mode, or the colour of the thing it acts on),
+ * `tonal` a softer pine, `quiet` a grey slab, `outline` a ring, `danger` a
+ * slab with danger ink.
  */
 type PillKind = "ink" | "tonal" | "outline" | "quiet" | "danger";
 
@@ -57,21 +61,25 @@ export function PillButton({
   const background = off
     ? colors.paper3
     : kind === "ink"
-      ? (tint ?? colors.accent)
+      ? (tint ?? colors.primary)
       : kind === "tonal"
         ? colors.brandSoft
         : kind === "outline"
           ? "transparent"
-          : colors.paper2;
+          : colors.paper3;
   const foreground = off
     ? colors.textTertiary
     : kind === "ink"
-      ? colors.onAccent
+      ? tint
+        ? colors.onAccent
+        : colors.onPrimary
       : kind === "tonal"
         ? colors.brandDeep
-        : kind === "danger"
-          ? colors.danger
-          : colors.text;
+        : kind === "outline"
+          ? colors.accentInk
+          : kind === "danger"
+            ? colors.danger
+            : colors.text;
 
   return (
     <PressableScale
@@ -93,10 +101,7 @@ export function PillButton({
           backgroundColor: background,
           opacity: disabled && !off ? 0.4 : 1,
         },
-        kind === "outline" && {
-          borderWidth: 1,
-          borderColor: colors.textDisabled,
-        },
+        kind === "outline" && { borderWidth: 1.5, borderColor: colors.line },
       ]}
     >
       <View style={[styles.content, loading && styles.hidden]}>
@@ -105,8 +110,8 @@ export function PillButton({
         ) : null}
         <Text
           style={[
-            compact ? type.label : type.bodyStrong,
-            { color: foreground, fontWeight: kind === "ink" ? "600" : "500" },
+            compact ? type.callout : type.heading,
+            { color: foreground, fontWeight: "600" },
           ]}
           numberOfLines={1}
         >
@@ -168,7 +173,64 @@ export function Button({
   );
 }
 
+/** Room a screen's scroll content leaves for a one-button `ActionBar`, plus the bottom inset. */
+export const ACTION_BAR_SPACE = 108;
+
+/**
+ * The screen's bottom actions: full-width pills pinned to the bottom edge,
+ * stacked with the main one last (`children`) under an optional quiet one
+ * (`secondary`). It rides 16 pt above the keyboard, so a step's button never
+ * hides behind it. Place it as the last child of the screen's root view; it
+ * floats over the content, with a short fade so lists scroll under it.
+ */
+export function ActionBar({
+  children,
+  secondary,
+  onSheet = false,
+}: {
+  children: ReactNode;
+  secondary?: ReactNode;
+  /** The bar sits on a sheet's white surface, not on the page. */
+  onSheet?: boolean;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, space.md);
+  const ground = onSheet ? colors.background : colors.page;
+  return (
+    <KeyboardStickyView
+      offset={{ closed: 0, opened: bottom - space.md }}
+      style={styles.bar}
+    >
+      <View
+        pointerEvents="none"
+        style={[
+          styles.fade,
+          {
+            experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(ground, 0)}, ${ground})`,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.actions,
+          { backgroundColor: ground, paddingBottom: bottom },
+        ]}
+      >
+        {secondary}
+        {children}
+      </View>
+    </KeyboardStickyView>
+  );
+}
+
 const styles = StyleSheet.create({
+  bar: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  fade: { height: space.lg },
+  actions: {
+    gap: space.sm,
+    paddingHorizontal: space.md,
+  },
   fill: { alignSelf: "stretch" },
   pill: {
     alignItems: "center",

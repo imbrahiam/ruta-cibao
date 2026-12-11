@@ -29,11 +29,11 @@ export function SheetHeader({
     <View style={styles.row}>
       {leading}
       <View style={styles.text}>
-        <Text variant="title3" accessibilityRole="header">
+        <Text variant="sheetTitle" accessibilityRole="header">
           {title}
         </Text>
         {lede ? (
-          <Text variant="subhead" tone="secondary">
+          <Text variant="label" weight="400" tone="secondary">
             {lede}
           </Text>
         ) : null}
@@ -42,7 +42,7 @@ export function SheetHeader({
         icon={X}
         label={tc("close")}
         onPress={onClose}
-        size={32}
+        size={40}
         haptic="none"
       />
     </View>
@@ -107,5 +107,5 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.md - 4 },
-  text: { flex: 1, gap: 2, paddingTop: 2 },
+  text: { flex: 1, gap: 4 },
 });

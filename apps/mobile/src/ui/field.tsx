@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useTranslations } from "use-intl";
 import { Icon } from "./icon";
+import { haptic } from "./pressable";
 import { Text } from "./text";
 import { radius, space, type, useTheme } from "./theme";
 
@@ -30,11 +31,11 @@ type FieldProps = Omit<TextInputProps, "style"> & {
 };
 
 /**
- * A labelled text input on the card surface with a hairline that sharpens
- * into a pine focus ring while typing, and an inline clear button on
- * single-line inputs. 16pt text so iOS never zooms; the label is always
- * visible (never a placeholder standing in for it); errors are text, not just
- * a red border.
+ * A labelled text input, 52 high with a 12 pt radius: a 1 pt border that
+ * becomes a bright 2 pt one while typing (pine in light, white in dark), and
+ * an inline clear button on single-line inputs. 17pt text so iOS never zooms;
+ * the label is always visible (never a placeholder standing in for it);
+ * errors are text, not just a red border.
  */
 export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   {
@@ -79,22 +80,22 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   const border = error
     ? colors.danger
     : focused
-      ? colors.accentInk
-      : colors.line;
+      ? colors.fieldFocus
+      : colors.fieldBorder;
+  const strong = focused || !!error;
 
   return (
     <View style={styles.wrap}>
-      <Text variant="label" tone="secondary">
-        {label}
-      </Text>
+      <Text variant="label">{label}</Text>
       <View
         style={[
           styles.box,
           multiline && styles.multiline,
           {
-            backgroundColor: colors.card,
             borderColor: border,
-            borderWidth: focused || error ? 1.75 : 1,
+            borderWidth: strong ? 2 : 1,
+            // The border grows inward by 1 pt; keep the text where it was.
+            paddingHorizontal: strong ? space.md - 2 : space.md - 1,
           },
         ]}
       >
@@ -116,7 +117,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}
           placeholderTextColor={colors.textTertiary}
-          selectionColor={colors.accentInk}
+          selectionColor={colors.fieldFocus}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -126,7 +127,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             onBlur?.(event);
           }}
           style={[
-            type.body,
+            type.lead,
             styles.input,
             multiline && styles.inputMultiline,
             { color: colors.text },
@@ -144,16 +145,16 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             }}
             style={[styles.clear, { backgroundColor: colors.textDisabled }]}
           >
-            <Icon as={X} size={14} color="onStatus" strokeWidth={2.6} />
+            <Icon as={X} size={16} color="onStatus" strokeWidth={2.6} />
           </Pressable>
         ) : null}
       </View>
       {error ? (
-        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+        <Text variant="callout" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : helper ? (
-        <Text variant="footnote" tone="tertiary">
+        <Text variant="callout" tone="secondary">
           {helper}
         </Text>
       ) : null}
@@ -204,14 +205,12 @@ export function OtpInput({
             style={[
               styles.otpCell,
               {
-                backgroundColor: colors.card,
                 borderColor: error
                   ? colors.danger
                   : active
-                    ? colors.accentInk
-                    : colors.line,
+                    ? colors.fieldFocus
+                    : colors.fieldBorder,
                 borderWidth: active || error ? 2 : 1,
-                transform: [{ scale: active ? 1.04 : 1 }],
               },
             ]}
           >
@@ -243,19 +242,148 @@ export function OtpInput({
   );
 }
 
+type SegmentedFieldProps = {
+  /** Spoken by screen readers; the step's headline is the visible label. */
+  label: string;
+  /** Only the digits typed so far. */
+  value: string;
+  onChange: (digits: string) => void;
+  /**
+   * The shape of the entry, `#` for a digit and anything else literal:
+   * `######` for a code, `(###) ###-####` for a phone number.
+   */
+  pattern: string;
+  /** What an untyped digit shows. */
+  slot?: string;
+  /** Before the digits, inside the box (a country code). */
+  prefix?: string;
+  /** Takes the system's SMS autofill. */
+  oneTimeCode?: boolean;
+  /** Called, with a success haptic, when the last digit lands. */
+  onComplete?: (digits: string) => void;
+  error?: boolean;
+  autoFocus?: boolean;
+  testID?: string;
+};
+
+/**
+ * One bordered box for a number made of digits (the SMS code, a phone
+ * number): typed digits in full ink, the rest of the pattern as a grey
+ * placeholder, one real input on top so autofill, paste and backspace work.
+ * No row of separate boxes.
+ */
+export function SegmentedField({
+  label,
+  value,
+  onChange,
+  pattern,
+  slot = "0",
+  prefix,
+  oneTimeCode,
+  onComplete,
+  error,
+  autoFocus,
+  testID,
+}: SegmentedFieldProps) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const length = [...pattern].filter((char) => char === "#").length;
+  let used = 0;
+  const cells = [...pattern].map((char, index) => {
+    const digit = char === "#";
+    const typed = used < value.length;
+    const shown = digit ? (value[used] ?? slot) : char;
+    if (digit) used += 1;
+    return { key: `${index}-${char}`, shown, typed };
+  });
+  const border = error
+    ? colors.danger
+    : focused
+      ? colors.fieldFocus
+      : colors.fieldBorder;
+  const strong = focused || !!error;
+
+  return (
+    <View
+      style={[
+        styles.box,
+        styles.segmented,
+        {
+          borderColor: border,
+          borderWidth: strong ? 2 : 1,
+          paddingHorizontal: strong ? space.md - 2 : space.md - 1,
+        },
+      ]}
+    >
+      {prefix ? (
+        <Text variant="lead" weight="600" tabular>
+          {prefix}
+        </Text>
+      ) : null}
+      <Text
+        variant="lead"
+        weight="600"
+        tabular
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {cells.map((cell) => (
+          <Text
+            key={cell.key}
+            variant="lead"
+            weight="600"
+            tone={cell.typed ? "primary" : "tertiary"}
+          >
+            {cell.shown}
+          </Text>
+        ))}
+      </Text>
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={(text) => {
+          const digits = text.replace(/\D/g, "").slice(0, length);
+          onChange(digits);
+          if (digits.length === length && value.length < length) {
+            haptic("success");
+            onComplete?.(digits);
+          }
+        }}
+        keyboardType="number-pad"
+        inputMode="numeric"
+        textContentType={oneTimeCode ? "oneTimeCode" : "telephoneNumber"}
+        autoComplete={oneTimeCode ? "one-time-code" : "tel-national"}
+        maxLength={length}
+        autoFocus={autoFocus}
+        selectionColor={colors.fieldFocus}
+        accessibilityLabel={label}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={styles.segmentedInput}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { gap: space.xs + 2 },
   box: {
     minHeight: 52,
-    borderRadius: radius.input,
+    borderRadius: radius.field,
     borderCurve: "continuous",
-    paddingHorizontal: space.md - 2,
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
   },
   multiline: { alignItems: "flex-start", paddingVertical: space.sm + 4 },
   prefix: { paddingRight: space.xs },
+  segmented: { gap: space.sm },
+  /** Transparent and over the box, so a tap anywhere focuses it and the system sees a real input. */
+  segmentedInput: {
+    ...StyleSheet.absoluteFill,
+    color: "transparent",
+    opacity: 0.011,
+  },
   input: { flex: 1, paddingVertical: space.sm + 4 },
   clear: {
     width: 20,
@@ -273,7 +401,7 @@ const styles = StyleSheet.create({
   otpCell: {
     width: 48,
     height: 58,
-    borderRadius: radius.input,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",

@@ -93,7 +93,7 @@ export function PlaceReportForm({
     <View style={styles.content}>
       {onClose ? (
         <View style={styles.row}>
-          <Text variant="headline" style={styles.title}>
+          <Text variant="heading" style={styles.title}>
             {t("place.reportTitle")}
           </Text>
           <IconButton icon={X} label={t("common.close")} onPress={onClose} />

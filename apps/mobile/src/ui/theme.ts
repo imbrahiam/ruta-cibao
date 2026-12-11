@@ -20,16 +20,18 @@ import { cubicBezier, Easing } from "react-native-reanimated";
  * Every value a component uses comes from here: a one-off hex is a bug.
  */
 const light = {
-  /** The page. */
+  /** Sheets and the surface under a sheet's content. */
   background: "#FFFFFF",
+  /** The page on the tabs and pushed screens: a soft grey field cards sit on. */
+  page: "#F5F5F6",
   paper2: "#F7F7F8",
   paper3: "#EFEFF1",
   line: "#E6E6E9",
   card: "#FFFFFF",
 
   /** Inset grouped screens: the canvas, and the slab rows rest on. */
-  grouped: "#FFFFFF",
-  groupedRow: "#F7F7F8",
+  grouped: "#F5F5F6",
+  groupedRow: "#FFFFFF",
   /** Things floating over the map or content: sheets, search bar, map buttons. */
   elevated: "#FFFFFF",
   surface: "#FFFFFF",
@@ -56,6 +58,13 @@ const light = {
   /** Pine as text, a ring or a glyph on a surface. */
   accentInk: "#28594A",
   onAccent: "#FFFFFF",
+  /** The one main action's fill and its label: pine in light, a light pill in dark. */
+  primary: "#28594A",
+  primaryPressed: "#1F4739",
+  onPrimary: "#FFFFFF",
+  /** A text field's resting border, and its border while focused. */
+  fieldBorder: "#B4B6BA",
+  fieldFocus: "#28594A",
   pin: "#28594A",
   onPin: "#FFFFFF",
   pine: "#28594A",
@@ -84,13 +93,14 @@ type PaletteShape = { [K in keyof typeof light]: string };
 
 const dark: PaletteShape = {
   background: "#0F1011",
+  page: "#0F1011",
   paper2: "#1C1D1F",
   paper3: "#27282B",
   line: "#2C2D30",
   card: "#17181A",
 
   grouped: "#0F1011",
-  groupedRow: "#1C1D1F",
+  groupedRow: "#17181A",
   elevated: "#17181A",
   surface: "#17181A",
   inset: "#1C1D1F",
@@ -112,6 +122,11 @@ const dark: PaletteShape = {
   accentSoft: "#1A352B",
   accentInk: "#8ED5BA",
   onAccent: "#FFFFFF",
+  primary: "#E4F2EB",
+  primaryPressed: "#CFE6DB",
+  onPrimary: "#0F1011",
+  fieldBorder: "#4A4C50",
+  fieldFocus: "#F2F2F3",
   pin: "#28594A",
   onPin: "#FFFFFF",
   pine: "#28594A",
@@ -379,21 +394,24 @@ export const space = {
   xxl: 48,
 } as const;
 
-/** Native `Metrics`: field 14, card 18, panel 26. */
+/** Field 12, option 16, card 22, hero card 28, sheet 32. */
 export const radius = {
   sm: 8,
+  field: 12,
   input: 14,
-  card: 18,
-  panel: 26,
+  option: 16,
+  card: 22,
+  hero: 28,
+  panel: 32,
   frame: 32,
   pill: 999,
 } as const;
 
 export const metrics = {
   gutter: 20,
-  radiusField: 14,
-  radiusCard: 18,
-  radiusPanel: 26,
+  radiusField: 12,
+  radiusCard: 22,
+  radiusPanel: 32,
   /** The native tap size; the smallest visible control is 44. */
   tap: 48,
   /** Reading width on wide screens. */
@@ -405,13 +423,49 @@ export const metrics = {
 export const TOUCH = Platform.select({ ios: 44, default: 48 });
 
 /**
- * Type scale: native `TextStyle` (display 34 bold, title 22 bold, heading 17
- * semibold, body 16, callout and label 14, caption 12.5). Text scales with
- * the user's Dynamic Type setting; layouts must never assume a fixed height.
+ * Type scale: figure 56 and figureSm 40 for the one number a screen exists
+ * for, headline 34 and sheetTitle 26 for the question a step or sheet asks,
+ * title 22 for section titles, heading 17 and body 16 for rows, callout 14 for
+ * meta. Nothing is smaller than 14. Text scales with the user's Dynamic Type
+ * setting; layouts must never assume a fixed height.
  *
  * The older names stay and map onto the same scale.
  */
 export const type = {
+  /** The single big number of a screen: points, an amount, an ETA. Tabular. */
+  figure: {
+    fontSize: 56,
+    lineHeight: 60,
+    fontWeight: "600",
+    letterSpacing: -1.5,
+  },
+  figureSm: {
+    fontSize: 40,
+    lineHeight: 46,
+    fontWeight: "600",
+    letterSpacing: -1,
+  },
+  /** The question of a step or a screen. */
+  headline: {
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: "700",
+    letterSpacing: -0.8,
+  },
+  /** The title of a sheet. */
+  sheetTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: "700",
+    letterSpacing: -0.6,
+  },
+  /** The sentence under a step's headline, and the text typed in a field. */
+  lead: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "400",
+    letterSpacing: -0.2,
+  },
   display: {
     fontSize: 34,
     lineHeight: 40,
@@ -428,7 +482,7 @@ export const type = {
   title: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: "700",
+    fontWeight: "600",
     letterSpacing: -0.4,
   },
   heading: {
@@ -446,7 +500,7 @@ export const type = {
   bodyStrong: {
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: "500",
+    fontWeight: "600",
     letterSpacing: -0.1,
   },
   callout: {
@@ -456,14 +510,14 @@ export const type = {
     letterSpacing: -0.1,
   },
   label: {
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 20,
-    fontWeight: "500",
+    fontWeight: "600",
     letterSpacing: -0.1,
   },
   caption: {
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "400",
     letterSpacing: -0.1,
   },
@@ -484,7 +538,7 @@ export const type = {
   title2: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: "700",
+    fontWeight: "600",
     letterSpacing: -0.4,
   },
   title3: {
@@ -493,12 +547,6 @@ export const type = {
     fontWeight: "600",
     letterSpacing: -0.3,
   },
-  headline: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: "600",
-    letterSpacing: -0.35,
-  },
   subhead: {
     fontSize: 14,
     lineHeight: 20,
@@ -506,8 +554,8 @@ export const type = {
     letterSpacing: -0.1,
   },
   footnote: {
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "400",
     letterSpacing: -0.1,
   },
@@ -558,13 +606,25 @@ export const motion = {
   cardPressScale: 0.985,
 } as const;
 
-/** Elevation for floating things over the map: a hairline-soft drop. */
+/** Elevation for floating things over the map and the round header buttons: a wide, soft drop. */
 export function floating(scheme: Scheme) {
   return {
     shadowColor: palettes[scheme].shadow,
-    shadowOpacity: scheme === "dark" ? 0.5 : 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: scheme === "dark" ? 0.5 : 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 6,
+  } as const;
+}
+
+/** A card resting on the page: a faint ambient shadow in light, none in dark (the fill separates it). */
+export function raised(scheme: Scheme) {
+  if (scheme === "dark") return {} as const;
+  return {
+    shadowColor: palettes.light.shadow,
+    shadowOpacity: 0.06,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   } as const;
 }

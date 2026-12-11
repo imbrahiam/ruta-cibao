@@ -149,7 +149,7 @@ export function RouteContent({
       <Card style={styles.block}>
         <Facts
           facts={[{ icon: ShieldAlert, text: t("safetyTitle") }]}
-          variant="headline"
+          variant="heading"
           tone="primary"
         />
         <Text tone="secondary">{t("safetyBody")}</Text>
@@ -210,7 +210,7 @@ function RouteFacts({ route }: { route: EcoRoute }) {
           accessibilityLabel={`${label}, ${value}`}
         >
           <Icon as={icon} size={19} color="accent" />
-          <Text variant="headline">{value}</Text>
+          <Text variant="heading">{value}</Text>
           <Text variant="callout" tone="secondary" align="center">
             {label}
           </Text>
@@ -226,7 +226,7 @@ function RouteServices({ route }: { route: EcoRoute }) {
   if (!route.services.length) return null;
   return (
     <View style={styles.block}>
-      <Text variant="headline" accessibilityRole="header">
+      <Text variant="heading" accessibilityRole="header">
         {t("services")}
       </Text>
       <View style={styles.facts}>

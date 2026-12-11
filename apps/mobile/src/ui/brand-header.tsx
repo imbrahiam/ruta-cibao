@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useIsFocused } from "expo-router";
-import { StatusBar } from "expo-status-bar";
+import { router } from "expo-router";
 import { UserRound } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -14,18 +13,19 @@ import { PersonAvatar } from "./people";
 import { PressableScale } from "./pressable";
 import { RankEmblem } from "./reputation";
 import { Text } from "./text";
-import { metrics, palettes, space, TOUCH } from "./theme";
+import { floating, space, useTheme } from "./theme";
 
-/** The account button's size, and the row it sits in. */
-const ACCOUNT_SIZE = 48;
+/** The account button's size: the same round touch target as every header button. */
+const ACCOUNT_SIZE = 44;
 
 /**
- * Your account, from every header: your face on a white ring once signed in
- * with your rank's emblem on its edge, a person outline before that. Opens
+ * Your account, from every header: your face once signed in with your rank's
+ * emblem on its edge, a person glyph on a floating disc before that. Opens
  * the account stack.
  */
 function AccountButton() {
   const t = useTranslations("reputation");
+  const { colors, scheme } = useTheme();
   const { me, signedIn } = useMe();
   const reputation = useQuery({
     ...orpc.reputation.get.queryOptions(),
@@ -39,25 +39,23 @@ function AccountButton() {
       haptic="light"
       accessibilityRole="button"
       accessibilityLabel={t("account")}
-      style={styles.account}
+      style={[
+        styles.account,
+        signedIn ? null : [floating(scheme), { backgroundColor: colors.card }],
+      ]}
       testID="account-button"
     >
       {signedIn ? (
         <PersonAvatar
           name={me?.displayName}
           image={me?.image}
-          size={ACCOUNT_SIZE - 16}
+          size={ACCOUNT_SIZE}
         />
       ) : (
-        <Icon
-          as={UserRound}
-          size={20}
-          color={palettes.light.brand}
-          strokeWidth={2.2}
-        />
+        <Icon as={UserRound} size={20} color="accentInk" strokeWidth={2.2} />
       )}
       {signedIn && rank ? (
-        <View style={styles.rank}>
+        <View style={[styles.rank, { backgroundColor: colors.page }]}>
           <RankEmblem rank={rank} size={17} />
         </View>
       ) : null}
@@ -69,41 +67,33 @@ type BrandHeaderProps = {
   title: string;
   /** What you can do here (search, filters), before the account button. */
   trailing?: ReactNode;
-  /** A row under the title, usually `HeaderFilters` with chips on brand. */
+  /** A row under the title, usually `HeaderFilters` with chips. */
   accessory?: ReactNode;
 };
 
 /**
- * A tab's own header in place of the system bar: a flat pine slab from the
- * top of the screen with rounded bottom corners, the title in white (one
- * line, it shrinks before it wraps), what you can do here and your account on
- * one row, and the tab's filters below. A side status bar sits outside the
- * slab. Pushed pages keep the system bar and its back swipe.
+ * A tab's own header in place of the system bar: a large title on the page
+ * surface, what you can do here and your account button on its row, and the
+ * tab's filters below. Pushed pages keep the system bar and its back swipe.
  */
 export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
   const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
-  const sideStatusBar =
-    Platform.OS === "ios" && Math.max(insets.left, insets.right) > TOUCH;
+  const { colors } = useTheme();
   return (
     <View
       style={[
-        styles.slab,
+        styles.header,
         {
           paddingTop: insets.top + 4,
-          marginLeft: sideStatusBar ? insets.left : 0,
-          marginRight: sideStatusBar ? insets.right : 0,
-          paddingLeft: sideStatusBar ? 0 : insets.left,
-          paddingRight: sideStatusBar ? 0 : insets.right,
-          backgroundColor: palettes.light.brand,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          backgroundColor: colors.page,
         },
       ]}
     >
-      {focused ? <StatusBar style={sideStatusBar ? "auto" : "light"} /> : null}
       <View style={styles.row}>
         <Text
-          variant="header"
-          tone="onInk"
+          variant="largeTitle"
           accessibilityRole="header"
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -120,19 +110,14 @@ export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
   );
 }
 
-/** A row of filters inside a brand header, scrolling sideways with its edges faded. */
+/** A row of filters under a header, scrolling sideways with its edges faded. */
 export function HeaderFilters({ children }: { children: ReactNode }) {
-  return <EdgeFadeRow color={palettes.light.brand}>{children}</EdgeFadeRow>;
+  const { colors } = useTheme();
+  return <EdgeFadeRow color={colors.page}>{children}</EdgeFadeRow>;
 }
 
 const styles = StyleSheet.create({
-  slab: {
-    gap: 12,
-    paddingBottom: 14,
-    borderBottomLeftRadius: metrics.radiusPanel,
-    borderBottomRightRadius: metrics.radiusPanel,
-    borderCurve: "continuous",
-  },
+  header: { gap: 12, paddingBottom: 8 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -146,14 +131,12 @@ const styles = StyleSheet.create({
     borderRadius: ACCOUNT_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: palettes.light.onStatus,
   },
   rank: {
     position: "absolute",
-    right: -3,
-    bottom: -3,
-    padding: 3,
+    right: -4,
+    bottom: -4,
+    padding: 2,
     borderRadius: 14,
-    backgroundColor: palettes.light.onStatus,
   },
 });

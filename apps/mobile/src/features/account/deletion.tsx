@@ -465,7 +465,7 @@ export function DeleteAccountScreen() {
             >
               <View style={styles.cardHeader}>
                 <Icon as={icon} size={18} color={color} />
-                <Text variant="headline">{t(title)}</Text>
+                <Text variant="heading">{t(title)}</Text>
               </View>
               {bullets.map((bullet) => (
                 <Text
@@ -492,7 +492,7 @@ export function DeleteAccountScreen() {
             >
               <View style={styles.cardHeader}>
                 <Icon as={ShieldAlert} size={18} color="warningInk" />
-                <Text variant="headline">{t("reauthNoticeTitle")}</Text>
+                <Text variant="heading">{t("reauthNoticeTitle")}</Text>
               </View>
               <Text variant="subhead" tone="secondary" style={styles.body}>
                 {t("reauthNoticeBody")}

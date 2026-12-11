@@ -62,7 +62,7 @@ export function FeatureCard({ item }: { item: FeedItem }) {
         />
       </View>
       <View style={styles.caption}>
-        <Text variant="headline" tone="onInk" numberOfLines={3}>
+        <Text variant="heading" tone="onInk" numberOfLines={3}>
           {item.title}
         </Text>
         <View style={styles.line}>

@@ -38,6 +38,8 @@ export type TextProps = Omit<NativeTextProps, "style"> & {
   align?: TextStyle["textAlign"];
   /** Tabular figures, for counts and times that change in place. */
   tabular?: boolean;
+  /** A superseded value (a rejected amount), struck through. */
+  strike?: boolean;
   /** Kept for old call sites; labels are sentence case, so avoid it. */
   uppercase?: boolean;
   style?: NativeTextProps["style"];
@@ -54,6 +56,7 @@ export function Text({
   weight,
   align,
   tabular,
+  strike,
   uppercase,
   style,
   ...rest
@@ -61,13 +64,18 @@ export function Text({
   const { colors } = useTheme();
   return (
     <NativeText
+      // Figures stay on one line, so Dynamic Type may grow them only a little.
+      maxFontSizeMultiplier={variant.startsWith("figure") ? 1.2 : undefined}
       {...rest}
       style={[
         type[variant],
         { color: colors[TONE[tone]] },
         weight ? { fontWeight: weight } : null,
         align ? { textAlign: align } : null,
-        tabular ? { fontVariant: ["tabular-nums"] } : null,
+        tabular || variant.startsWith("figure")
+          ? { fontVariant: ["tabular-nums"] }
+          : null,
+        strike ? { textDecorationLine: "line-through" } : null,
         uppercase ? { textTransform: "uppercase" } : null,
         style,
       ]}

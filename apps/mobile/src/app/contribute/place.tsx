@@ -337,7 +337,7 @@ export default function SubmitPlaceScreen() {
       ) : null}
       {failed ? (
         <Card style={styles.failed}>
-          <Text variant="headline">
+          <Text variant="heading">
             {t("photos.failed", { count: failed.photos.length })}
           </Text>
           <Text variant="subhead" tone="secondary">

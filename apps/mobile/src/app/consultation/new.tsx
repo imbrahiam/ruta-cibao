@@ -277,7 +277,7 @@ export default function NewConsultationScreen() {
           color={picked ? "accent" : "textTertiary"}
         />
         <View style={styles.flex}>
-          <Text variant="headline">{t("location")}</Text>
+          <Text variant="heading">{t("location")}</Text>
           <Text variant="footnote" tone="tertiary">
             {picked
               ? t("locationSet", {

@@ -1,5 +1,11 @@
 import { CircleAlert, type LucideIcon, WifiOff } from "lucide-react-native";
-import { type DimensionValue, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  type DimensionValue,
+  Platform,
+  StyleSheet,
+  View,
+} from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { BrandMark } from "./brand";
@@ -9,14 +15,14 @@ import { Text } from "./text";
 import { radius, space, useTheme } from "./theme";
 
 type StateViewProps = {
-  /** The state's thin glyph. Without one the brand mark stands in. */
+  /** The state's glyph, on a soft tile. Without one the brand mark stands in. */
   icon?: LucideIcon;
   title: string;
   /** One line of why. */
   body?: string;
   /** The one next step, as a real button. */
   action?: { label: string; onPress: () => void };
-  /** The page's main way forward (signing in): filled instead of outlined. */
+  /** The page's main way forward (signing in): a full pill instead of a tonal one. */
   prominent?: boolean;
   /** A failure reads in danger ink. */
   tone?: "neutral" | "danger";
@@ -24,8 +30,8 @@ type StateViewProps = {
 };
 
 /**
- * Empty, offline or failed: one thin glyph, a title, a line of why and one
- * next step. Fills the space it is given and centres itself.
+ * Empty, offline or failed: a glyph on a soft tile, a title, a line of why and
+ * one next step. Fills the space it is given and centres itself.
  */
 export function StateView({
   icon,
@@ -36,6 +42,8 @@ export function StateView({
   tone = "neutral",
   testID,
 }: StateViewProps) {
+  const { colors } = useTheme();
+  const danger = tone === "danger";
   return (
     <View
       style={styles.state}
@@ -44,21 +52,28 @@ export function StateView({
       testID={testID}
     >
       {icon ? (
-        <Icon
-          as={icon}
-          size={32}
-          strokeWidth={1.5}
-          color={tone === "danger" ? "dangerInk" : "textTertiary"}
-        />
+        <View
+          style={[
+            styles.tile,
+            { backgroundColor: danger ? colors.dangerSoft : colors.brandSoft },
+          ]}
+        >
+          <Icon
+            as={icon}
+            size={28}
+            strokeWidth={2}
+            color={danger ? "dangerInk" : "accentInk"}
+          />
+        </View>
       ) : (
         <BrandMark size={44} />
       )}
       <View style={styles.copy}>
-        <Text variant="title" align="center">
+        <Text variant="title3" align="center">
           {title}
         </Text>
         {body ? (
-          <Text tone="tertiary" align="center">
+          <Text tone="secondary" align="center">
             {body}
           </Text>
         ) : null}
@@ -68,13 +83,25 @@ export function StateView({
           <PillButton
             label={action.label}
             onPress={action.onPress}
-            kind={prominent ? "ink" : "outline"}
+            kind={prominent ? "ink" : "tonal"}
             compact={!prominent}
             fill={prominent}
           />
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** The loading beat when a step is submitting: a 36 pt segmented ring in grey. */
+export function Spinner() {
+  const { colors } = useTheme();
+  return (
+    <ActivityIndicator
+      size={Platform.OS === "android" ? 36 : "large"}
+      color={colors.textSecondary}
+      accessibilityRole="progressbar"
+    />
   );
 }
 
@@ -133,7 +160,7 @@ export function Skeleton({
         width,
         height,
         borderRadius: rounded,
-        backgroundColor: colors.line,
+        backgroundColor: colors.paper3,
         overflow: "hidden",
       }}
     >
@@ -185,6 +212,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: space.xl,
     gap: 14,
+  },
+  tile: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
   },
   copy: { gap: 6, alignItems: "center", maxWidth: 320 },
   prominent: {

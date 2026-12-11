@@ -1,10 +1,10 @@
 import { ChevronRight, type LucideIcon } from "lucide-react-native";
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "./icon";
 import { type BadgeTone, StatusTag } from "./tags";
 import { Text } from "./text";
-import { radius, space, useTheme } from "./theme";
+import { radius, raised, space, useTheme } from "./theme";
 
 export type RowProps = {
   title: string;
@@ -28,8 +28,8 @@ export type RowProps = {
 };
 
 /**
- * One line of a group: a thin glyph, a title, an optional value or chip and
- * where it leads. A pressed row tints to `paper3`.
+ * One line of a group: a glyph on a soft tile, a semibold title, an optional
+ * value or chip and where it leads. A pressed row tints to `paper3`.
  */
 export function Row({
   title,
@@ -52,19 +52,28 @@ export function Row({
   const body = (
     <View style={styles.row}>
       {icon ? (
-        <View style={styles.iconSlot}>
+        <View
+          style={[
+            styles.tile,
+            {
+              backgroundColor: destructive ? colors.dangerSoft : colors.paper3,
+            },
+          ]}
+        >
           <Icon
             as={icon}
             size={20}
-            strokeWidth={1.75}
+            strokeWidth={2}
             color={destructive ? colors.danger : colors.text}
           />
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <Text tone={destructive ? "danger" : "primary"}>{title}</Text>
+        <Text variant="bodyStrong" tone={destructive ? "danger" : "primary"}>
+          {title}
+        </Text>
         {subtitle ? (
-          <Text variant="callout" tone="tertiary">
+          <Text variant="callout" tone="secondary" numberOfLines={2}>
             {subtitle}
           </Text>
         ) : null}
@@ -81,7 +90,7 @@ export function Row({
       ) : value ? (
         <Text
           variant="callout"
-          tone="tertiary"
+          tone="secondary"
           numberOfLines={1}
           style={styles.value}
         >
@@ -90,7 +99,12 @@ export function Row({
       ) : null}
       {accessory ??
         (showChevron ? (
-          <Icon as={ChevronRight} size={16} color="textDisabled" />
+          <Icon
+            as={ChevronRight}
+            size={18}
+            strokeWidth={2}
+            color="textTertiary"
+          />
         ) : null)}
     </View>
   );
@@ -130,28 +144,14 @@ export function Row({
   );
 }
 
-/** Rows that belong together, on one quiet slab with a hairline between them. */
+/** Rows that belong together, on one white card with no rule between them. */
 export function RowGroup({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
-  const rows = Children.toArray(children).filter(isValidElement<RowProps>);
+  const { colors, scheme } = useTheme();
   return (
-    <View style={[styles.group, { backgroundColor: colors.paper2 }]}>
-      {rows.map((row, index) => (
-        <Fragment key={row.key ?? index}>
-          {index > 0 ? (
-            <View
-              style={[
-                styles.separator,
-                {
-                  backgroundColor: colors.line,
-                  marginStart: row.props.icon ? 14 + 24 + 14 : 14,
-                },
-              ]}
-            />
-          ) : null}
-          {row}
-        </Fragment>
-      ))}
+    <View
+      style={[styles.group, raised(scheme), { backgroundColor: colors.card }]}
+    >
+      {children}
     </View>
   );
 }
@@ -162,27 +162,115 @@ type ListSectionProps = {
   children: ReactNode;
 };
 
-/** A titled `RowGroup` with an optional footnote, the way Settings lays out rows. */
+/** A titled `RowGroup` with an optional footnote. */
 export function ListSection({ title, footer, children }: ListSectionProps) {
   return (
     <View style={styles.section}>
       {title ? (
-        <Text
-          variant="label"
-          tone="secondary"
-          style={styles.sectionTitle}
-          accessibilityRole="header"
-        >
+        <Text variant="title" accessibilityRole="header">
           {title}
         </Text>
       ) : null}
       <RowGroup>{children}</RowGroup>
       {footer ? (
-        <Text variant="callout" tone="tertiary" style={styles.footer}>
+        <Text variant="callout" tone="secondary">
           {footer}
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/** A group's title in a feed: 32 above to open a gap, 12 below. Left on the gutter. */
+export function GroupHeader({
+  title,
+  first = false,
+}: {
+  title: string;
+  /** The first group under a header needs less room above. */
+  first?: boolean;
+}) {
+  return (
+    <Text
+      variant="title"
+      accessibilityRole="header"
+      style={{ paddingTop: first ? space.sm : space.xl, paddingBottom: 12 }}
+    >
+      {title}
+    </Text>
+  );
+}
+
+type ActivityRowProps = {
+  title: string;
+  /** Up to two lines of grey meta (place, author, when). */
+  meta?: string;
+  /** A 48 pt avatar or glyph tile. */
+  leading: ReactNode;
+  /** The right edge: a figure (`Text strike` when superseded), or a `StatusTag` and a time. */
+  trailing?: ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  testID?: string;
+};
+
+/**
+ * One entry of a feed or history: a 48 pt leading avatar or glyph, a semibold
+ * title, grey meta, and a trailing block on the right edge. No rule under it;
+ * the list gets its structure from `GroupHeader`s.
+ */
+export function ActivityRow({
+  title,
+  meta,
+  leading,
+  trailing,
+  onPress,
+  accessibilityLabel,
+  testID,
+}: ActivityRowProps) {
+  const { colors } = useTheme();
+  const body = (
+    <View style={styles.activity}>
+      {leading}
+      <View style={styles.rowText}>
+        <Text variant="bodyStrong" numberOfLines={2}>
+          {title}
+        </Text>
+        {meta ? (
+          <Text variant="callout" tone="secondary" numberOfLines={2}>
+            {meta}
+          </Text>
+        ) : null}
+      </View>
+      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+    </View>
+  );
+  if (!onPress) {
+    return (
+      <View
+        accessible={!!accessibilityLabel}
+        accessibilityLabel={accessibilityLabel}
+        testID={testID}
+      >
+        {body}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={
+        accessibilityLabel ?? [title, meta].filter(Boolean).join(", ")
+      }
+      style={({ pressed }) => ({
+        backgroundColor: pressed ? colors.paper3 : "transparent",
+        borderRadius: radius.option,
+      })}
+    >
+      {body}
+    </Pressable>
   );
 }
 
@@ -191,25 +279,28 @@ export const ListRow = Row;
 export type ListRowProps = RowProps;
 
 const styles = StyleSheet.create({
-  section: { gap: space.sm },
-  sectionTitle: { paddingHorizontal: 14 },
+  section: { gap: space.sm + 4 },
   group: {
     borderRadius: radius.card,
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  separator: { height: StyleSheet.hairlineWidth },
-  footer: { paddingHorizontal: 14 },
   row: {
     minHeight: 56,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: space.md,
+    paddingVertical: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
   },
-  /** Leading glyphs are thin, in ink, aligned on one column. */
-  iconSlot: { width: 24, alignItems: "center", justifyContent: "center" },
+  tile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   rowText: { flex: 1, gap: 2 },
   value: { maxWidth: "45%" },
   badge: {
@@ -220,4 +311,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  activity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: space.md,
+  },
+  trailing: { alignItems: "flex-end", gap: space.xs },
 });
