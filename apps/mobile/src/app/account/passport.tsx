@@ -5,9 +5,9 @@ import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
+import { Figure } from "@/ui/figure";
 import { Row, RowGroup } from "@/ui/list";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
 
 export default function PassportScreen() {
@@ -41,15 +41,12 @@ export default function PassportScreen() {
       <Stack.Screen options={{ title: t("passport") }} />
       {data?.items.length ? (
         <>
-          <View
-            accessible
+          <Figure
+            id="passport-total"
+            value={data.total}
+            unit={t("passportStamps")}
             accessibilityLabel={t("passportLede", { count: data.total })}
-          >
-            <Text variant="figure">{format.number(data.total)}</Text>
-            <Text tone="secondary" variant="callout">
-              {t("passportStamps")}
-            </Text>
-          </View>
+          />
           <RowGroup>
             {data.items.map(({ id, place, stampedAt }) => (
               <Row
@@ -94,8 +91,13 @@ export default function PassportScreen() {
       ) : (
         <StateView
           icon="stamp"
-          title={t("passportEmpty")}
+          title={t("passportEmptyTitle")}
           body={t("passportEmptyBody")}
+          action={{
+            label: t("passportExplore"),
+            icon: "compass",
+            onPress: () => router.dismissTo("/discover"),
+          }}
         />
       )}
     </ScrollView>

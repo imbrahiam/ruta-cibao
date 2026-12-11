@@ -47,6 +47,7 @@ function ToggleRow({
   disabled: boolean;
   onChange: (value: boolean) => void;
 }) {
+  const { colors } = useTheme();
   // The visual row is hidden from assistive tech: the Switch carries the same
   // label/hint and is the single focusable, operable element.
   return (
@@ -66,6 +67,8 @@ function ToggleRow({
           value={value}
           disabled={disabled}
           onValueChange={onChange}
+          trackColor={{ true: colors.accent }}
+          ios_backgroundColor={colors.accent}
         />
       </View>
     </View>
@@ -260,9 +263,7 @@ export default function NotificationSettingsScreen() {
         />
       ) : (
         <>
-          <Text tone="secondary" style={styles.intro}>
-            {t("intro")}
-          </Text>
+          <Text tone="secondary">{t("intro")}</Text>
           <ListSection title={t("activity")}>
             <ToggleRow
               title={t("caseUpdates")}
@@ -371,11 +372,10 @@ export default function NotificationSettingsScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    padding: space.md,
+    padding: space.gutter,
     gap: space.lg,
     paddingBottom: space.xxl + space.xl,
   },
-  intro: { paddingHorizontal: space.md },
   loading: { gap: space.lg },
   toggleRow: { flexDirection: "row", alignItems: "center" },
   rowLabel: { flex: 1 },

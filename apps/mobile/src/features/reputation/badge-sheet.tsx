@@ -9,13 +9,14 @@ import Animated, {
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
+import { Figure } from "@/ui/figure";
 import { haptic } from "@/ui/pressable";
 import { type BadgeId, BadgeSeal } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, spring, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
 import { useReputation } from "./use-reputation";
 
@@ -37,7 +38,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
     if (reduced) {
       settle.value = 1;
     } else {
-      settle.value = withSpring(1, { duration: 550, dampingRatio: 0.55 });
+      settle.value = withSpring(1, spring.pop);
     }
   }, [reduced, settle]);
   useEffect(() => {
@@ -72,13 +73,14 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
         </Text>
         {badge ? (
           <>
-            <Text
-              variant="figure"
-              align="center"
-              accessibilityLabel={progressLabel}
-            >
-              {badge.current}/{badge.target}
-            </Text>
+            <View style={styles.progress}>
+              <Figure
+                id={`badge-${id}`}
+                value={badge.current}
+                unit={t("badgeOf", { target: badge.target })}
+                accessibilityLabel={progressLabel}
+              />
+            </View>
             {earned ? (
               <StatusTag
                 icon="verified"
@@ -116,6 +118,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
 
 const styles = StyleSheet.create({
   body: { alignItems: "center", gap: space.md - 2 },
+  progress: { alignItems: "center" },
   how: { paddingHorizontal: space.md },
   track: {
     width: 180,

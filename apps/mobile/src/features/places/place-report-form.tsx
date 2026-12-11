@@ -13,8 +13,10 @@ import { requestId } from "@/lib/ids";
 import { queryClient } from "@/lib/query";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
+import type { IconName } from "@/ui/icon";
+import { OptionRow } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
-import { Chip } from "@/ui/tags";
+
 import { metrics, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -26,6 +28,14 @@ const REASONS = [
   "other",
 ] as const;
 type Reason = (typeof REASONS)[number];
+
+const REASON_ICON: Record<Reason, IconName> = {
+  incorrect_information: "pencil",
+  closed: "lock",
+  duplicate: "copy",
+  wrong_location: "pinOff",
+  other: "helpCircle",
+};
 
 export function PlaceReportForm({
   placeId,
@@ -96,7 +106,7 @@ export function PlaceReportForm({
         contentContainerStyle={{
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          paddingBottom: ACTION_BAR_SPACE + insets.bottom,
+          paddingBottom: ACTION_BAR_SPACE + insets.bottom + space.lg,
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -104,11 +114,13 @@ export function PlaceReportForm({
           <SheetHeader title={t("place.reportTitle")} />
           <View style={styles.reasons}>
             {REASONS.map((item) => (
-              <Chip
+              <OptionRow
                 key={item}
+                icon={REASON_ICON[item]}
                 label={t(`place.reasons.${item}`)}
                 selected={reason === item}
                 onPress={() => setReason(item)}
+                testID={`report-reason-${item}`}
               />
             ))}
           </View>
@@ -161,5 +173,5 @@ const styles = StyleSheet.create({
     gap: space.lg,
     padding: space.gutter,
   },
-  reasons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  reasons: { gap: space.xs },
 });

@@ -1,24 +1,65 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useRef, useState } from "react";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import type { IconName } from "@/ui/icon";
-import { Rise } from "@/ui/rise";
-import { ErrorStateView, StateView } from "@/ui/states";
+import { ErrorStateView, Reveal, StateView } from "@/ui/states";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, useTheme } from "@/ui/theme";
+import { PIN_TONES, space, useTheme } from "@/ui/theme";
 import { CATEGORY_TILE, CategoryTile } from "./category-tile";
 import { type ShelfId, useDiscoverFeed } from "./data";
 import { DiscoverSkeleton } from "./discover-skeleton";
-import { openPlaceOnMap, openRouteOnMap } from "./open-on-map";
 import { PLACE_CARD, PlaceCard } from "./place-card";
 import { ROUTE_CARD, RouteCard } from "./route-card";
 import { SectionTitle } from "./section-title";
-import { ShelfRow } from "./shelf-row";
+import { SHELF_GAP, ShelfRow } from "./shelf-row";
+
+/** Cards grow with the reader's text size, up to 1.6 times. */
+const MAX_CARD_SCALE = 1.6;
+
+/**
+ * How a shelf lays out its cards: one card takes the full width (a 16:9
+ * place card), two share the row, three or more scroll at their own width.
+ */
+function useShelfLayout() {
+  const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const row = width - insets.left - insets.right - space.gutter * 2;
+  const scale = Math.min(Math.max(fontScale, 1), MAX_CARD_SCALE);
+  return {
+    places(count: number) {
+      const height = Math.round(PLACE_CARD.height * scale);
+      if (count === 1)
+        return {
+          scroll: false,
+          width: row,
+          height: Math.round(((row * 9) / 16) * scale),
+        };
+      if (count === 2)
+        return { scroll: false, width: (row - SHELF_GAP) / 2, height };
+      return { scroll: true, width: PLACE_CARD.width, height };
+    },
+    // A route card's chips need its full width, so two still scroll.
+    routes(count: number) {
+      const height = Math.round(ROUTE_CARD.height * scale);
+      if (count === 1) return { scroll: false, width: row, height };
+      return { scroll: true, width: ROUTE_CARD.width, height };
+    },
+  };
+}
 
 const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
   todo: { icon: "sparkles", tone: PIN_TONES.ochre },
@@ -31,7 +72,7 @@ const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
 /**
  * The province without the map: a shortcut per kind of place, the eco routes
  * and shelves of cards for what you would go out for. Every card opens its
- * place or route on the map.
+ * place's or route's page.
  */
 export function DiscoverScreen() {
   const t = useTranslations("discover");
@@ -39,6 +80,10 @@ export function DiscoverScreen() {
   const [town, setTown] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
   const feed = useDiscoverFeed(town);
+  const shelf = useShelfLayout();
+  // The feed fades in only when it replaces the skeleton.
+  const waited = useRef(false);
+  if (feed.loading) waited.current = true;
 
   const header = (
     <BrandHeader
@@ -63,6 +108,10 @@ export function DiscoverScreen() {
     />
   );
 
+  const openPlace = (slug: string) =>
+    router.push({ pathname: "/place/[slug]", params: { slug } });
+  const openRoute = (id: string) =>
+    router.push({ pathname: "/route/[id]", params: { id } });
   const openCategory = (id: string) =>
     router.push({
       pathname: "/discover/[category]",
@@ -84,7 +133,8 @@ export function DiscoverScreen() {
       <StateView icon="layoutGrid" title={t("empty")} body={t("emptyBody")} />
     );
   } else {
-    body = (
+    const routes = shelf.routes(feed.routes.length);
+    const content = (
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
@@ -100,7 +150,7 @@ export function DiscoverScreen() {
         }
       >
         {feed.categories.length > 0 ? (
-          <Rise order={0} style={styles.section}>
+          <View style={styles.section}>
             <SectionTitle title={t("categories")} />
             <ShelfRow itemWidth={CATEGORY_TILE.width} gap={8}>
               {feed.categories.map((category) => (
@@ -111,49 +161,57 @@ export function DiscoverScreen() {
                 />
               ))}
             </ShelfRow>
-          </Rise>
+          </View>
         ) : null}
         {feed.routes.length > 0 ? (
-          <Rise order={1} style={styles.section}>
+          <View style={styles.section}>
             <SectionTitle
               title={t("routes")}
               icon="trail"
               tone={PIN_TONES.trail}
             />
-            <ShelfRow itemWidth={ROUTE_CARD.width}>
+            <ShelfRow itemWidth={routes.width} scroll={routes.scroll}>
               {feed.routes.map((route) => (
                 <RouteCard
                   key={route.id}
                   route={route}
-                  onPress={() => openRouteOnMap(route.id)}
+                  width={routes.width}
+                  height={routes.height}
+                  onPress={() => openRoute(route.id)}
                 />
               ))}
             </ShelfRow>
-          </Rise>
+          </View>
         ) : null}
-        {feed.shelves.map((shelf, index) => (
-          <Rise
-            key={shelf.id}
-            order={Math.min(index + 2, 5)}
-            style={styles.section}
-          >
-            <SectionTitle
-              title={t(shelf.id)}
-              icon={SHELF_LOOK[shelf.id].icon}
-              tone={SHELF_LOOK[shelf.id].tone}
-            />
-            <ShelfRow itemWidth={PLACE_CARD.width}>
-              {shelf.places.map((place) => (
-                <PlaceCard
-                  key={place.id}
-                  place={place}
-                  onPress={() => openPlaceOnMap(place.slug)}
-                />
-              ))}
-            </ShelfRow>
-          </Rise>
-        ))}
+        {feed.shelves.map((item) => {
+          const cards = shelf.places(item.places.length);
+          return (
+            <View key={item.id} style={styles.section}>
+              <SectionTitle
+                title={t(item.id)}
+                icon={SHELF_LOOK[item.id].icon}
+                tone={SHELF_LOOK[item.id].tone}
+              />
+              <ShelfRow itemWidth={cards.width} scroll={cards.scroll}>
+                {item.places.map((place) => (
+                  <PlaceCard
+                    key={place.id}
+                    place={place}
+                    width={cards.width}
+                    height={cards.height}
+                    onPress={() => openPlace(place.slug)}
+                  />
+                ))}
+              </ShelfRow>
+            </View>
+          );
+        })}
       </ScrollView>
+    );
+    body = waited.current ? (
+      <Reveal style={styles.screen}>{content}</Reveal>
+    ) : (
+      content
     );
   }
 

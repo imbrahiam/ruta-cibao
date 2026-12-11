@@ -2,6 +2,9 @@ import { parseAppTarget } from "@ruta/shared/app-target";
 import { type Href, router } from "expo-router";
 import { focusOnMap } from "@/features/map/focus";
 
+/** Declared by `app/notifications.tsx`. */
+const NOTIFICATIONS = "/notifications" as Href;
+
 /** Whether the app has a screen for a canonical link (`/s/place/…`). */
 export function canOpenTarget(href: string | null | undefined): boolean {
   if (!href) return false;
@@ -43,7 +46,8 @@ export function openTarget(
       route = `/consultation/${target.ref}`;
       break;
     case "contributions":
-      route = "/contributions?section=inbox";
+      // The inbox: Notificaciones, pushed over the tabs.
+      route = NOTIFICATIONS;
       break;
   }
   if (replace) router.replace(route);

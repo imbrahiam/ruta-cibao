@@ -1,9 +1,9 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { ExternalDirectionsButton } from "@/features/map/external-directions";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { NearbyPlaces } from "@/features/places/nearby-places";
@@ -12,25 +12,34 @@ import {
   usePlaceDetail,
   usePlaceSave,
 } from "@/features/places/place-data";
-import { PLACE_HERO_HEIGHT, PlacePhotos } from "@/features/places/place-media";
+import {
+  hasPlacePhoto,
+  PLACE_HERO_HEIGHT,
+  PlacePhotos,
+} from "@/features/places/place-media";
 import {
   PlaceActions,
   PlaceFacts,
   PlaceHeader,
 } from "@/features/places/place-sections";
 import { PlaceVerification } from "@/features/places/place-verification";
-import { ContentMenu } from "@/features/safety/content-menu";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
+import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { Card, IconButton } from "@/ui/surfaces";
+import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
+import { Card, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
 
+/**
+ * A place in full. The photo runs up under the status bar; on iOS the system
+ * header floats over it (glass back, the "more" menu), on Android two
+ * floating discs do the same.
+ */
 export default function PlaceScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const t = useTranslations();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const asMember = useMemberAction();
   const detail = usePlaceDetail(slug);
@@ -38,45 +47,39 @@ export default function PlaceScreen() {
   const saved = usePlaceSave({ id: place?.id ?? "", slug });
   const owner = usePlaceBusiness(place?.id ?? "", place);
   const close = () => router.back();
+  const heroHeight = PLACE_HERO_HEIGHT + insets.top;
+  // White status bar text while it sits on the photo's dark scrim.
+  const [onPhoto, setOnPhoto] = useState(true);
+  const hasPhoto = hasPlacePhoto(place);
+  // The first content fades in only when it replaces the skeleton.
+  const [loadedLate] = useState(detail.isPending);
+  const target = place
+    ? ({ kind: "place", ref: place.slug } as const)
+    : undefined;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View
-        style={[
-          styles.bar,
-          {
-            paddingTop: insets.top + space.xs,
-            paddingLeft: insets.left + space.md,
-            paddingRight: insets.right + space.md,
-          },
-        ]}
-      >
-        <IconButton
-          icon="chevronLeft"
-          label={t("common.back")}
-          variant="glass"
-          onPress={close}
-        />
-        {place && !place.isMine ? (
-          <ContentMenu
-            target={{ kind: "place", ref: place.slug }}
-            onHidden={close}
-            variant="glass"
-          />
-        ) : null}
-      </View>
+      <Stack.Screen
+        options={{
+          statusBarStyle:
+            (hasPhoto && onPhoto) || scheme === "dark" ? "light" : "dark",
+        }}
+      />
+      {Platform.OS === "ios" && target && !place?.isMine ? (
+        <ContentHeaderMenu target={target} onHidden={close} />
+      ) : null}
       {detail.isPending ? (
-        <>
-          <Skeleton height={PLACE_HERO_HEIGHT} rounded={0} />
+        <View>
+          <Skeleton height={heroHeight} rounded={0} />
           <View style={styles.body}>
             <Skeleton width="75%" height={32} />
             <Skeleton width="48%" height={30} rounded={radius.pill} />
+            <Skeleton height={60} rounded={radius.option} />
             <Skeleton height={80} rounded={radius.card} />
           </View>
-        </>
+        </View>
       ) : !place ? (
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingTop: insets.top }]}>
           {isNetworkError(detail.error) ? (
             <ErrorStateView offline onRetry={() => void detail.refetch()} />
           ) : (
@@ -92,12 +95,20 @@ export default function PlaceScreen() {
           )}
         </View>
       ) : (
-        <>
+        <Content reveal={loadedLate}>
           <ScrollView
+            contentInsetAdjustmentBehavior="never"
+            scrollEventThrottle={64}
+            onScroll={(event) => {
+              const next =
+                event.nativeEvent.contentOffset.y <
+                heroHeight - insets.top - space.xxl;
+              if (next !== onPhoto) setOnPhoto(next);
+            }}
             contentContainerStyle={{
               paddingLeft: insets.left,
               paddingRight: insets.right,
-              paddingBottom: ACTION_BAR_SPACE + insets.bottom,
+              paddingBottom: insets.bottom + space.xl,
             }}
           >
             <PlacePhotos place={place} />
@@ -109,7 +120,15 @@ export default function PlaceScreen() {
                 municipality={place.municipality.name}
                 trust={place.trust}
               />
-              <PlaceActions item={place} saved={saved} />
+              <PlaceActions
+                item={place}
+                saved={saved}
+                directions={{
+                  point: place.location,
+                  name: place.name,
+                  address: place.address,
+                }}
+              />
               <PlaceFacts
                 place={place}
                 contact={owner ?? place.offlineBusiness}
@@ -165,25 +184,54 @@ export default function PlaceScreen() {
               )}
             </View>
           </ScrollView>
-          <ActionBar>
-            <ExternalDirectionsButton
-              point={place.location}
-              name={place.name}
-              label={t("place.directions")}
-            />
-          </ActionBar>
-        </>
+        </Content>
       )}
+      {Platform.OS === "android" ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.discs,
+            {
+              top: insets.top + space.xs,
+              left: insets.left + space.md,
+              right: insets.right + space.md,
+            },
+          ]}
+        >
+          <NavButton
+            icon="chevronLeft"
+            label={t("common.back")}
+            onPress={close}
+          />
+          {target && !place?.isMine ? (
+            <ContentMenu target={target} onHidden={close} variant="glass" />
+          ) : null}
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+function Content({
+  reveal,
+  children,
+}: {
+  reveal: boolean;
+  children: ReactNode;
+}) {
+  return reveal ? (
+    <Reveal style={styles.screen}>{children}</Reveal>
+  ) : (
+    <View style={styles.screen}>{children}</View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  bar: {
+  discs: {
+    position: "absolute",
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingBottom: space.sm,
   },
   body: { padding: space.gutter, gap: space.lg },
   empty: { flex: 1, justifyContent: "center" },

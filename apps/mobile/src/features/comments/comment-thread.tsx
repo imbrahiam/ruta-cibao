@@ -3,13 +3,17 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { router } from "expo-router";
-import { useEffect, useRef } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import Animated, {
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
-import { PublicProfileButton } from "@/features/consultations/public-profile-button";
 import { isNetworkError } from "@/features/offline/fallback";
+import { ContentMenu } from "@/features/safety/content-menu";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
 import { PillButton } from "@/ui/button";
@@ -18,15 +22,21 @@ import { PersonAvatar } from "@/ui/people";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { space, timing } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const PAGE_SIZE = 20;
 
+/** How long the red "Eliminar" waits for its second tap. */
+const CONFIRM_WINDOW = 4000;
+
 /**
  * The public thread under a case, oldest first. More arrive on request; your
- * own comments can be taken down, anyone else's reported. `official` is true
- * when official replies already stand above, so an empty thread says nothing.
+ * own comments can be taken down (the bin turns into a red "Eliminar" that
+ * asks for a second tap), anyone else's reported or their author hidden.
+ * `official` is true when official replies already stand above, so an empty
+ * thread says nothing. Rows make room as comments come and go: a removed one
+ * fades out and the rest slide up; your new one fades in from above.
  */
 export function CommentThread({
   slug,
@@ -42,6 +52,8 @@ export function CommentThread({
   const toast = useToast();
   const queryClient = useQueryClient();
   const { signedIn } = useMe();
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const comments = useInfiniteQuery(
     orpc.comments.list.infiniteOptions({
@@ -71,6 +83,18 @@ export function CommentThread({
     void refetch();
   }, [signedIn]);
 
+  // Rows on screen when the thread first loads never animate in.
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (comments.isSuccess) loaded.current = true;
+  }, [comments.isSuccess]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(null), CONFIRM_WINDOW);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
   const remove = useMutation(
     orpc.comments.delete.mutationOptions({
       onSuccess: () => {
@@ -79,36 +103,26 @@ export function CommentThread({
           queryKey: orpc.consultations.key(),
         });
       },
-      onError: () => toast.show({ title: t("actionFailed"), tone: "error" }),
+      onError: (_error, input) => {
+        setRemoved((current) => {
+          const next = new Set(current);
+          next.delete(input.commentId);
+          return next;
+        });
+        toast.show({ title: t("actionFailed"), tone: "error" });
+      },
     }),
   );
 
-  const options = (comment: { id: string; isMine: boolean }) => {
-    if (comment.isMine) {
-      Alert.alert(t("options"), undefined, [
-        {
-          text: t("delete"),
-          style: "destructive",
-          onPress: () => remove.mutate({ commentId: comment.id }),
-        },
-        { text: tc("cancel"), style: "cancel" },
-      ]);
-      return;
-    }
-    Alert.alert(t("options"), undefined, [
-      {
-        text: t("report"),
-        onPress: () =>
-          router.push({
-            pathname: "/safety/report",
-            params: { kind: "comment", ref: comment.id },
-          }),
-      },
-      { text: tc("cancel"), style: "cancel" },
-    ]);
+  const deleteComment = (id: string) => {
+    setConfirming(null);
+    setRemoved((current) => new Set(current).add(id));
+    remove.mutate({ commentId: id });
   };
 
-  const items = comments.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = (
+    comments.data?.pages.flatMap((page) => page.items) ?? []
+  ).filter((comment) => !removed.has(comment.id));
   const total = comments.data?.pages[0]?.total ?? 0;
 
   if (
@@ -136,6 +150,7 @@ export function CommentThread({
         </RowGroup>
       ) : comments.isError && items.length === 0 ? (
         <ErrorStateView
+          error={comments.error}
           offline={isNetworkError(comments.error)}
           onRetry={() => void refetch()}
         />
@@ -144,18 +159,18 @@ export function CommentThread({
       ) : (
         <RowGroup>
           {items.map((comment) => (
-            <View key={comment.id} style={styles.row}>
-              <PublicProfileButton
-                id={comment.id}
+            <Animated.View
+              key={comment.id}
+              layout={MAKE_ROOM}
+              exiting={LEAVE}
+              entering={loaded.current && comment.isMine ? ARRIVE : undefined}
+              style={styles.row}
+            >
+              <PersonAvatar
                 name={comment.author}
                 image={comment.authorImage}
-              >
-                <PersonAvatar
-                  name={comment.author}
-                  image={comment.authorImage}
-                  size={44}
-                />
-              </PublicProfileButton>
+                size={44}
+              />
               <View style={styles.body}>
                 <View style={styles.head}>
                   <Text
@@ -171,14 +186,29 @@ export function CommentThread({
                 </View>
                 <Text>{comment.body}</Text>
               </View>
-              <IconButton
-                icon="ellipsis"
-                label={t("options")}
-                onPress={() => options(comment)}
-                size={44}
-                haptic="selection"
-              />
-            </View>
+              {!comment.isMine ? (
+                <ContentMenu
+                  target={{ kind: "comment", ref: comment.id }}
+                  onHidden={() => void refetch()}
+                />
+              ) : confirming === comment.id ? (
+                <PillButton
+                  icon="trash"
+                  label={t("delete")}
+                  kind="danger"
+                  compact
+                  fill={false}
+                  haptic="light"
+                  onPress={() => deleteComment(comment.id)}
+                />
+              ) : (
+                <IconButton
+                  icon="trash"
+                  label={t("delete")}
+                  onPress={() => setConfirming(comment.id)}
+                />
+              )}
+            </Animated.View>
           ))}
         </RowGroup>
       )}
@@ -195,6 +225,10 @@ export function CommentThread({
     </View>
   );
 }
+
+const MAKE_ROOM = LinearTransition.duration(timing.base);
+const LEAVE = FadeOut.duration(timing.fast);
+const ARRIVE = FadeInDown.duration(timing.base);
 
 const styles = StyleSheet.create({
   thread: { gap: space.sm, alignSelf: "stretch" },

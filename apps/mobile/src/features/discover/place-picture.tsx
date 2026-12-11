@@ -1,16 +1,18 @@
 import { StyleSheet, View } from "react-native";
-import { useCoverPhoto } from "@/ui/cover-photo";
+import { MissingPhotoBadge, useCoverPhoto } from "@/ui/cover-photo";
 import { categoryIcon, Icon } from "@/ui/icon";
-import { badgeColors, pinTone, toward, useTheme, withAlpha } from "@/ui/theme";
+import { badgeColors, pinTone, useTheme, withAlpha } from "@/ui/theme";
 import type { DiscoverPlace } from "./data";
 
-/** `hex` moved `black` (0 to 1) of the way toward black. */
-function darken(hex: string, black: number): string {
-  const value = Number.parseInt(hex.replace(/^#/, ""), 16);
-  const fade = (channel: number) => Math.round(channel * (1 - black));
-  return `rgb(${fade((value >> 16) & 0xff)}, ${fade((value >> 8) & 0xff)}, ${fade(value & 0xff)})`;
-}
+/** The glyph and badge inset on a card's no-photo tile. */
+const FRAMED_INSET = 16;
 
+/**
+ * A place's picture filling its parent. Without a photo, `framed` (a card)
+ * is a solid tile in the category's colour with its glyph at the top-left,
+ * clear of the name, and the add-photo badge at the top-right; a row's small
+ * slot is the soft wash with the glyph centred.
+ */
 export function PlacePicture({
   place,
   framed = false,
@@ -26,23 +28,23 @@ export function PlacePicture({
   return (
     <View style={StyleSheet.absoluteFill}>
       {framed ? (
-        <View
-          style={[
-            styles.fill,
-            styles.center,
-            {
-              experimental_backgroundImage: `linear-gradient(135deg, ${toward(tone, 0.08)}, ${darken(tone, 0.34)}), radial-gradient(circle closest-side at 50% 34%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0))`,
-            },
-          ]}
-        >
+        <View style={[styles.fill, { backgroundColor: tone }]}>
           <View style={styles.glyph}>
             <Icon
               name={categoryIcon(place.categoryIcon)}
-              size={40}
-              color="rgba(255, 255, 255, 0.9)"
-              weight="regular"
+              size={28}
+              color="rgba(255, 255, 255, 0.7)"
+              weight="semibold"
             />
           </View>
+          {place.imageUrl ? null : (
+            <MissingPhotoBadge
+              color={place.categoryColor}
+              size={28}
+              onMap
+              style={styles.badge}
+            />
+          )}
         </View>
       ) : (
         <View
@@ -67,5 +69,6 @@ export function PlacePicture({
 const styles = StyleSheet.create({
   fill: StyleSheet.absoluteFill,
   center: { alignItems: "center", justifyContent: "center" },
-  glyph: { transform: [{ translateY: -26 }] },
+  glyph: { position: "absolute", top: FRAMED_INSET, left: FRAMED_INSET },
+  badge: { position: "absolute", top: FRAMED_INSET, right: FRAMED_INSET },
 });

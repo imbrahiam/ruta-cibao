@@ -45,7 +45,8 @@ function applySupport(
  * Adds or withdraws your voice on a case from anywhere it is shown. The new
  * state lands at once in the feed and the detail and is put back if the
  * request fails; the server's count replaces ours when it answers. Signed out,
- * it asks to sign in first.
+ * it asks to sign in first. The tap that turns support on is the one haptic:
+ * none for withdrawing, none when the server answers.
  */
 export function useSupport() {
   const tc = useTranslations("common");
@@ -74,7 +75,6 @@ export function useSupport() {
         });
       },
       onSuccess: (result, input) => {
-        if (result.supported) void haptic("success");
         queryClient.setQueriesData({ queryKey: key }, (data) =>
           applySupport(data, input.consultationId, result.supported, {
             count: result.supportCount,
@@ -87,7 +87,7 @@ export function useSupport() {
   const toggle = useCallback(
     (item: Supportable) =>
       asMember(() => {
-        void haptic("light");
+        if (!item.supported) void haptic("light");
         mutation.mutate({
           consultationId: item.id,
           supported: !item.supported,

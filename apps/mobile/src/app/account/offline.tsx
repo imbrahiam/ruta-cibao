@@ -258,7 +258,7 @@ export default function OfflineScreen() {
           <Skeleton height={160} rounded={radius.card} />
         ) : offline.snapshot ? (
           <>
-            <ListSection title={t("snapshotSection")}>
+            <ListSection title={t("snapshotTitle")}>
               <ListRow
                 title={t("versionDate")}
                 chip={{ label: formatDate(offline.snapshot.generatedAt) }}

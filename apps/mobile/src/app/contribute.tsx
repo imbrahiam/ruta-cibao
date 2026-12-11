@@ -1,51 +1,19 @@
-import { type Href, router } from "expo-router";
+import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { Icon, type IconName } from "@/ui/icon";
+import { CONTRIBUTE_OPTIONS, KIND_TONE } from "@/features/contributions/status";
+import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
-import { badgeColors, PIN_TONES, radius, space, useTheme } from "@/ui/theme";
+import { badgeColors, radius, space, useTheme } from "@/ui/theme";
 
-type Option = {
-  key: "place" | "traffic" | "consultation";
-  title: "exampleCaseTitle" | "exampleTrafficTitle" | "examplePlaceTitle";
-  body: "exampleCaseBody" | "exampleTrafficBody" | "examplePlaceBody";
-  icon: IconName;
-  /** The tile's colour: pine for a case, ochre for the road, sky for a place. */
-  tone: string;
-  href: Href;
-};
-
-/** Every way to contribute, in one list: adding a kind means adding a row. */
-const OPTIONS: Option[] = [
-  {
-    key: "consultation",
-    title: "exampleCaseTitle",
-    body: "exampleCaseBody",
-    icon: "messageText",
-    tone: PIN_TONES.pine,
-    href: "/consultation/new",
-  },
-  {
-    key: "traffic",
-    title: "exampleTrafficTitle",
-    body: "exampleTrafficBody",
-    icon: "warning",
-    tone: PIN_TONES.ochre,
-    href: "/contribute/traffic",
-  },
-  {
-    key: "place",
-    title: "examplePlaceTitle",
-    body: "examplePlaceBody",
-    icon: "pinPlus",
-    tone: PIN_TONES.sky,
-    href: "/contribute/place",
-  },
-];
-
+/**
+ * Every way to contribute, one card each. The chosen form replaces this sheet,
+ * so it rises only after the sheet has left (never a dismissal and a
+ * presentation on the same tick).
+ */
 export default function ContributeSheet() {
   const t = useTranslations("contribute");
   const tc = useTranslations("contributions");
@@ -55,18 +23,15 @@ export default function ContributeSheet() {
     <View style={[styles.sheet, { backgroundColor: colors.background }]}>
       <SheetHeader title={t("title")} lede={t("lede")} />
       <View style={styles.options}>
-        {OPTIONS.map((option) => {
-          const look = badgeColors(option.tone, scheme);
+        {CONTRIBUTE_OPTIONS.map((option) => {
+          const look = badgeColors(KIND_TONE[option.key], scheme);
           return (
             <PressableScale
               key={option.key}
               testID={`contribute-${option.key}`}
               onPress={() =>
                 // Signed out, sign-in comes first and the chosen form follows it.
-                asMember(() => {
-                  router.back();
-                  router.push(option.href);
-                })
+                asMember(() => router.replace(option.href))
               }
               haptic="light"
               scaleTo={0.98}

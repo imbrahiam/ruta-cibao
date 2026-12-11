@@ -1,17 +1,21 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useOutbox } from "@/features/offline/outbox";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ActivityRow, GroupHeader } from "@/ui/list";
 import { StatusTag } from "@/ui/tags";
-import { useTheme } from "@/ui/theme";
+import { timing, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const TILE = 48;
 
-/** What is saved on this phone and still waiting for a signal. */
+/**
+ * What is saved on this phone and still waiting for a signal. A row that is
+ * sent or removed fades out and the rest close the gap.
+ */
 export function QueuedContributions() {
   const t = useTranslations("offline");
   const tc = useTranslations("common");
@@ -56,7 +60,11 @@ export function QueuedContributions() {
           ? t("outboxStatusBlocked")
           : t("outboxStatusWaiting");
         return (
-          <View key={item.requestId}>
+          <Animated.View
+            key={item.requestId}
+            layout={LinearTransition.duration(timing.base)}
+            exiting={FadeOut.duration(timing.fast)}
+          >
             <ActivityRow
               title={item.title}
               meta={explanation}
@@ -98,6 +106,7 @@ export function QueuedContributions() {
                     compact
                     fill={false}
                     icon="rotate"
+                    haptic="light"
                     disabled={locked}
                     onPress={() => void act(item.requestId, "retry")}
                   />
@@ -110,12 +119,13 @@ export function QueuedContributions() {
                   compact
                   fill={false}
                   icon="trash"
+                  haptic="light"
                   disabled={locked}
                   onPress={() => void act(item.requestId, "remove")}
                 />
               </View>
             </View>
-          </View>
+          </Animated.View>
         );
       })}
     </View>

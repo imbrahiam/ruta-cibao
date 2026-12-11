@@ -1,5 +1,7 @@
+import type { Href } from "expo-router";
 import type { IconName } from "@/ui/icon";
 import type { BadgeTone } from "@/ui/tags";
+import { PIN_TONES } from "@/ui/theme";
 
 type ContributionStatus =
   | "draft"
@@ -39,3 +41,69 @@ export const STATUS: Record<
   archived: { tone: "neutral", icon: "clock" },
   dismissed: { tone: "neutral", icon: "clock" },
 };
+
+/** The statuses a consultation has, worded as in Consultas. */
+export const CONSULTATION_STATUSES = [
+  "open",
+  "in_review",
+  "answered",
+  "resolved",
+  "rejected",
+] as const;
+
+export type ContributeKind = "consultation" | "traffic" | "place";
+
+/**
+ * One colour per kind of contribution, wherever it appears (the contribute
+ * sheet, the inline options in Aportes, the inbox glyphs): pine for a
+ * consultation, caution ochre for the road, sky for a place.
+ */
+export const KIND_TONE: Record<ContributeKind, string> = {
+  consultation: PIN_TONES.pine,
+  traffic: PIN_TONES.caution,
+  place: PIN_TONES.sky,
+};
+
+/**
+ * Every way to contribute, in one order for the sheet and for Aportes:
+ * adding a kind means adding a row here.
+ */
+export const CONTRIBUTE_OPTIONS: ReadonlyArray<{
+  key: ContributeKind;
+  title: "exampleCaseTitle" | "exampleTrafficTitle" | "examplePlaceTitle";
+  body: "exampleCaseBody" | "exampleTrafficBody" | "examplePlaceBody";
+  icon: IconName;
+  href: Href;
+}> = [
+  {
+    key: "consultation",
+    title: "exampleCaseTitle",
+    body: "exampleCaseBody",
+    icon: "messageText",
+    href: "/consultation/new",
+  },
+  {
+    key: "traffic",
+    title: "exampleTrafficTitle",
+    body: "exampleTrafficBody",
+    icon: "warning",
+    href: "/contribute/traffic",
+  },
+  {
+    key: "place",
+    title: "examplePlaceTitle",
+    body: "examplePlaceBody",
+    icon: "pinPlus",
+    href: "/contribute/place",
+  },
+];
+
+/** Which kind a notice is about, from its message key, for its glyph's tone. */
+export function noticeKind(messageKey: string): ContributeKind | null {
+  const name = messageKey.replace(/^notifications\./, "");
+  if (name.startsWith("consultation")) return "consultation";
+  if (name.startsWith("traffic")) return "traffic";
+  if (name.startsWith("place") || name.startsWith("businessClaim"))
+    return "place";
+  return null;
+}

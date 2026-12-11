@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -10,21 +10,25 @@ import { ActivityRow, GroupHeader } from "@/ui/list";
 import { ErrorStateView, Skeleton, SkeletonLine, StateView } from "@/ui/states";
 import { space, useTheme } from "@/ui/theme";
 import { type DiscoverPlace, useCategoryPlaces } from "./data";
-import { openPlaceOnMap } from "./open-on-map";
 import { PlacePicture } from "./place-picture";
 
 const SLOTS = ["a", "b", "c", "d", "e", "f"] as const;
 
 const IMAGE = 56;
 
+/** A place of the category: the kind is the screen's title, so the row says where. */
 function PlaceRow({ place }: { place: DiscoverPlace }) {
-  const t = useTranslations("discover");
   return (
     <ActivityRow
       title={place.name}
-      meta={`${place.categoryName}\n${place.municipalityName}`}
-      accessibilityLabel={`${place.name}, ${place.categoryName}, ${place.municipalityName}. ${t("openMap")}`}
-      onPress={() => openPlaceOnMap(place.slug)}
+      meta={place.municipalityName}
+      accessibilityLabel={`${place.name}, ${place.municipalityName}`}
+      onPress={() =>
+        router.push({
+          pathname: "/place/[slug]",
+          params: { slug: place.slug },
+        })
+      }
       leading={
         <View style={styles.image} accessibilityElementsHidden>
           <PlacePicture place={place} />
@@ -61,7 +65,7 @@ function byTown(places: DiscoverPlace[]) {
   return [...groups];
 }
 
-/** Every place of one kind, as rows grouped by town. Tapping one opens it on the map. */
+/** Every place of one kind, as rows grouped by town. Tapping one opens its page. */
 export function CategoryScreen({
   categoryId,
   municipalityId,

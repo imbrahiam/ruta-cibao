@@ -1,4 +1,5 @@
 import { municipalityAt } from "@ruta/shared/boundaries";
+import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -23,10 +24,51 @@ import {
 } from "@/features/map/use-location-permission";
 import { ActionBar, PillButton } from "@/ui/button";
 import { haptic } from "@/ui/pressable";
-import { IconButton } from "@/ui/surfaces";
+import { IconButton, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { floating, palettes, radius, space, useTheme } from "@/ui/theme";
+import {
+  floating,
+  palettes,
+  radius,
+  space,
+  spring,
+  useTheme,
+} from "@/ui/theme";
 import { useToast } from "@/ui/toast";
+
+type Where =
+  | { state: "loading" }
+  | { state: "outside" }
+  | { state: "inside"; municipality: { id: string; name: string } | null };
+
+/** Inside the province's rectangle: the last resort with no polygons at all. */
+function inProvinceBounds([lng, lat]: [number, number]): boolean {
+  const [west, south, east, north] = PROVINCE_BOUNDS;
+  return west <= lng && lng <= east && south <= lat && lat <= north;
+}
+
+/**
+ * Where the pin is: the town from the polygons (the API's, or the saved
+ * offline copy when there is no signal), or only inside or outside the
+ * province's rectangle when neither exists. While the API's polygons are on
+ * their way the answer is "loading", never a guess that could be sent.
+ */
+function whereIs(
+  center: [number, number],
+  boundaries: ReturnType<typeof useBoundaries>,
+): Where {
+  if (boundaries.isPending) return { state: "loading" };
+  const found = municipalityAt(
+    { lng: center[0], lat: center[1] },
+    boundaries.data,
+  );
+  if (found.state === "inside")
+    return { state: "inside", municipality: found.municipality };
+  if (found.state === "outside") return { state: "outside" };
+  return inProvinceBounds(center)
+    ? { state: "inside", municipality: null }
+    : { state: "outside" };
+}
 
 export default function PickLocationScreen() {
   const params = useLocalSearchParams<{ lng?: string; lat?: string }>();
@@ -53,10 +95,7 @@ export default function PickLocationScreen() {
   const actionHeight = 52 + Math.max(insets.bottom, space.md);
   const cardHeight = summaryHeight + actionHeight;
 
-  const where = municipalityAt(
-    { lng: center[0], lat: center[1] },
-    boundaries.data,
-  );
+  const where = whereIs(center, boundaries);
   const pinStyle = useAnimatedStyle(() => ({
     transform: [
       { translateY: -lift.get() * 10 },
@@ -90,7 +129,16 @@ export default function PickLocationScreen() {
     moved.current = true;
     if (dragging.current) return;
     dragging.current = true;
-    if (!reduced) lift.set(withSpring(1, { duration: 200, dampingRatio: 1 }));
+    if (!reduced) lift.set(withSpring(1, spring.snap));
+  };
+
+  /** Back over the capital, so the pin lands inside the province. */
+  const backToProvince = () => {
+    moved.current = true;
+    map.current?.animateToRegion(
+      regionAt([SABANETA.lng, SABANETA.lat], 14, width, height),
+      reduced ? 0 : 600,
+    );
   };
 
   const locate = async () => {
@@ -148,8 +196,7 @@ export default function PickLocationScreen() {
         onRegionChangeComplete={async () => {
           if (dragging.current) void haptic("light");
           dragging.current = false;
-          if (!reduced)
-            lift.set(withSpring(0, { duration: 350, dampingRatio: 0.6 }));
+          if (!reduced) lift.set(withSpring(0, spring.snap));
           // The camera target is the centre of the padded area, which is
           // where the crosshair sits; the region's centre is the whole view's.
           const camera = await map.current?.getCamera();
@@ -188,12 +235,10 @@ export default function PickLocationScreen() {
           },
         ]}
       >
-        <IconButton
+        <NavButton
           icon="chevronLeft"
           label={tc("back")}
-          variant="glass"
           onPress={() => router.back()}
-          haptic="none"
         />
         <IconButton
           icon="locateFixed"
@@ -224,34 +269,42 @@ export default function PickLocationScreen() {
           accessibilityLiveRegion="polite"
         >
           {where.state === "inside"
-            ? where.municipality.name
+            ? (where.municipality?.name ?? t("province"))
             : where.state === "outside"
-              ? t("outside")
-              : t("moveHint")}
+              ? t("outsideTitle")
+              : t("loadingBounds")}
         </Text>
         <Text variant="body" tone="secondary">
-          {where.state === "outside" ? t("outsideBody") : t("hint")}
+          {where.state === "outside" ? t("outsideMove") : t("hint")}
         </Text>
       </View>
       <ActionBar>
-        <PillButton
-          label={t("confirm")}
-          icon="pin"
-          disabled={where.state === "outside"}
-          testID="pick-confirm"
-          onPress={() => {
-            haptic("success");
-            setPickedLocation({
-              lng: center[0],
-              lat: center[1],
-              municipalityId:
-                where.state === "inside" ? where.municipality.id : null,
-              municipalityName:
-                where.state === "inside" ? where.municipality.name : null,
-            });
-            router.back();
-          }}
-        />
+        {where.state === "outside" ? (
+          <PillButton
+            label={t("backToProvince")}
+            icon="map"
+            onPress={backToProvince}
+            testID="pick-back-to-province"
+          />
+        ) : (
+          <PillButton
+            label={t("confirm")}
+            icon="pin"
+            disabled={where.state === "loading"}
+            testID="pick-confirm"
+            onPress={() => {
+              if (where.state !== "inside") return;
+              haptic("success");
+              setPickedLocation({
+                lng: center[0],
+                lat: center[1],
+                municipalityId: where.municipality?.id ?? null,
+                municipalityName: where.municipality?.name ?? null,
+              });
+              router.back();
+            }}
+          />
+        )}
       </ActionBar>
     </View>
   );

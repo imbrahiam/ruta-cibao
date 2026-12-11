@@ -1,10 +1,11 @@
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
 import { useAgo } from "@/i18n/ago";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
 import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
-import type { IconName } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { SkeletonLine } from "@/ui/states";
@@ -36,14 +37,30 @@ const actionIcons: Record<Decision["label"] | "respond", IconName> = {
   resolve: "checkCircle",
   dismiss: "close",
   approve: "checkCircle",
-  hide: "eyeOff",
+  hide: "close",
   remove: "trash",
   removeTraffic: "trash",
   publishText: "fileCheck",
-  hideText: "eyeOff",
-  hideCase: "eyeOff",
+  hideText: "close",
+  hideCase: "close",
   respond: "send",
 };
+
+const DESTRUCTIVE = new Set<Decision["label"]>([
+  "reject",
+  "hide",
+  "remove",
+  "removeTraffic",
+  "hideText",
+  "hideCase",
+]);
+
+/** Retirar, Rechazar and Ocultar are never the filled action of a card. */
+export function isDestructive(label: string) {
+  return (DESTRUCTIVE as ReadonlySet<string>).has(label);
+}
+
+export type ReviewFailure = { offline: boolean };
 
 export function ReviewCard({
   item,
@@ -54,6 +71,8 @@ export function ReviewCard({
   onDecide,
   onOpenThread,
   onOpenPhoto,
+  failure,
+  onRetry,
 }: {
   item: ReviewItem;
   expanded: boolean;
@@ -63,6 +82,9 @@ export function ReviewCard({
   onDecide: (decision: Decision) => void;
   onOpenThread: (slug: string) => void;
   onOpenPhoto: (photos: string[], index: number) => void;
+  /** The last decision on this card did not go through. */
+  failure?: ReviewFailure;
+  onRetry: () => void;
 }) {
   const t = useTranslations("gestion");
   const tp = useTranslations("place");
@@ -78,7 +100,18 @@ export function ReviewCard({
           title={item.title}
           meta={item.municipalityName}
           leading={
-            <GlyphDisc icon={queueIcons[item.queue]} tint="neutral" size={48} />
+            item.queue === "traffic" ? (
+              <TrafficBadge
+                kind={trafficSignKind(item.title, null)}
+                size={48}
+              />
+            ) : (
+              <GlyphDisc
+                icon={queueIcons[item.queue]}
+                tint="neutral"
+                size={48}
+              />
+            )
           }
           trailing={
             <PillButton
@@ -97,6 +130,24 @@ export function ReviewCard({
             <StatusTag label={t(`state.${status}`)} tone="warning" />
           ) : null}
         </View>
+        {failure ? (
+          <View style={styles.failure} accessibilityLiveRegion="polite">
+            <Icon name="alertCircle" size={18} color="dangerInk" />
+            <Text variant="callout" tone="danger" style={styles.failureText}>
+              {failure.offline ? tc("offlineBody") : tc("errorTitle")}
+            </Text>
+            <PillButton
+              label={tc("retry")}
+              icon="rotate"
+              kind="quiet"
+              compact
+              fill={false}
+              haptic="light"
+              disabled={disabled || busy}
+              onPress={onRetry}
+            />
+          </View>
+        ) : null}
       </View>
       {expanded ? (
         <View style={styles.expanded}>
@@ -129,22 +180,28 @@ export function ReviewCard({
           ) : null}
           <View style={styles.details}>
             <View style={styles.actions}>
-              {reviewActions(item).map((action) => (
-                <PillButton
-                  key={action.label}
-                  label={t(`action.${action.label}`)}
-                  icon={actionIcons[action.label]}
-                  kind={action.primary ? "ink" : "outline"}
-                  compact
-                  fill={false}
-                  loading={action.primary && busy}
-                  disabled={disabled || busy}
-                  onPress={() => {
-                    if ("slug" in action) onOpenThread(action.slug);
-                    else onDecide(action);
-                  }}
-                />
-              ))}
+              {reviewActions(item).map((action) => {
+                const destructive = isDestructive(action.label);
+                return (
+                  <PillButton
+                    key={action.label}
+                    label={t(`action.${action.label}`)}
+                    icon={actionIcons[action.label]}
+                    kind={
+                      destructive ? "danger" : action.primary ? "ink" : "quiet"
+                    }
+                    compact
+                    fill={false}
+                    loading={action.primary && busy}
+                    disabled={disabled || busy}
+                    haptic="light"
+                    onPress={() => {
+                      if ("slug" in action) onOpenThread(action.slug);
+                      else onDecide(action);
+                    }}
+                  />
+                );
+              })}
             </View>
           </View>
         </View>
@@ -181,6 +238,8 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
     gap: space.xs,
   },
+  failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  failureText: { flexShrink: 1 },
   photos: { gap: space.xs },
   photo: { width: 168, height: 132 },
   actions: {

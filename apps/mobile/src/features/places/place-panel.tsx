@@ -14,44 +14,63 @@ import { PlacePhotos } from "./place-media";
 import { PlaceActions, PlaceFacts, PlaceHeader } from "./place-sections";
 import { PlaceVerification } from "./place-verification";
 
-export function PlacePanel({
-  feature,
-  municipality,
-  onClose,
-}: {
+type PanelProps = {
   feature: PlaceFeature;
   municipality: string;
   onClose: () => void;
-}) {
+};
+
+/**
+ * The fixed top of a place's map sheet: its name and the way out, its
+ * category and town, then the action row with directions first. It stays in
+ * view at every detent while the rest scrolls under it.
+ */
+export function PlaceSheetHeader({
+  feature,
+  municipality,
+  onClose,
+}: PanelProps) {
+  const item = feature.properties;
+  const place = usePlaceDetail(item.slug).data;
+  const saved = usePlaceSave(item);
+  return (
+    <View style={styles.body}>
+      <PlaceHeader
+        name={item.name}
+        category={{
+          name: item.categoryName,
+          icon: item.icon,
+          color: item.color,
+        }}
+        municipality={place?.municipality.name ?? municipality}
+        trust={place?.trust}
+        onClose={onClose}
+      />
+      <PlaceActions
+        item={item}
+        saved={saved}
+        isMine={place?.isMine}
+        onClose={onClose}
+        directions={{
+          point: place?.location ?? placePoint(feature),
+          name: item.name,
+        }}
+      />
+    </View>
+  );
+}
+
+/** The rest of a place in the map sheet: photos, facts, neighbours and the way to its page. */
+export function PlacePanel({ feature }: Pick<PanelProps, "feature">) {
   const t = useTranslations();
   const item = feature.properties;
   const detail = usePlaceDetail(item.slug);
   const place = detail.data;
   const point = place?.location ?? placePoint(feature);
-  const saved = usePlaceSave(item);
   const business = usePlaceBusiness(item.id, place);
 
   return (
     <View style={styles.body}>
-      <View style={styles.section}>
-        <PlaceHeader
-          name={item.name}
-          category={{
-            name: item.categoryName,
-            icon: item.icon,
-            color: item.color,
-          }}
-          municipality={place?.municipality.name ?? municipality}
-          trust={place?.trust}
-          onClose={onClose}
-        />
-        <PlaceActions
-          item={item}
-          saved={saved}
-          isMine={place?.isMine}
-          onClose={onClose}
-        />
-      </View>
       <PlacePhotos feature={feature} place={place} loading={detail.isPending} />
       <View style={styles.section}>
         <SavedCopyNotice date={place?.savedCopyAt} />
@@ -64,6 +83,7 @@ export function PlacePanel({
           <ErrorStateView
             offline={isNetworkError(detail.error)}
             onRetry={() => void detail.refetch()}
+            layout="banner"
           />
         ) : null}
         <PlaceFacts
@@ -80,7 +100,7 @@ export function PlacePanel({
         <PillButton
           label={t("map.details")}
           icon="info"
-          kind="quiet"
+          kind="tonal"
           onPress={() =>
             router.push({
               pathname: "/place/[slug]",

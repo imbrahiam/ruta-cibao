@@ -12,10 +12,10 @@ import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { Icon } from "@/ui/icon";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { SheetBar } from "@/ui/sheet-header";
+import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
@@ -88,7 +88,6 @@ export function RedeemSheet() {
         requestId: id,
         code: clean,
       });
-      haptic("success");
       setInviter(result.inviterName);
       await queryClient.invalidateQueries({
         queryKey: orpc.reputation.get.queryKey(),
@@ -125,16 +124,12 @@ export function RedeemSheet() {
       >
         {inviter ? (
           <View style={styles.done}>
-            <View>
-              <PersonAvatar
-                name={inviter}
-                image={reputation?.invite.invitedBy?.image}
-                size={76}
-              />
-              <View style={[styles.seal, { backgroundColor: colors.accent }]}>
-                <Icon name="verified" size={20} color="onAccent" />
-              </View>
-            </View>
+            <SuccessMark />
+            <PersonAvatar
+              name={inviter}
+              image={reputation?.invite.invitedBy?.image}
+              size={64}
+            />
             <View style={styles.doneName}>
               <Text variant="callout" tone="tertiary" align="center">
                 {t("invitedBy")}
@@ -202,14 +197,4 @@ const styles = StyleSheet.create({
   form: { gap: space.md },
   done: { alignItems: "center", gap: space.md },
   doneName: { gap: 2, alignItems: "center" },
-  seal: {
-    position: "absolute",
-    right: -6,
-    bottom: -6,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

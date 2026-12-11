@@ -8,13 +8,15 @@ import { GlyphDisc } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
 import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
-import { Card } from "@/ui/surfaces";
+import { Card, IconButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { type EcoRoute, type PlaceFeature, placePoint } from "./data";
+import { ExternalDirectionsButton } from "./external-directions";
 import { StopDisc } from "./markers";
 import { type TrailStop, trailStops } from "./trail-stops";
+import { useShareTarget } from "./use-share-target";
 
 const SERVICES = {
   water: "droplets",
@@ -46,38 +48,87 @@ export function useTrailStops(
   );
 }
 
-export function RouteContent({
+/**
+ * The fixed top of a route's map sheet: its name and the way out, where it
+ * is, and what you can do (directions to the start first).
+ */
+export function RouteSheetHeader({
   route,
-  stops,
-  onPlace,
   onClose,
 }: {
   route: EcoRoute;
-  stops: readonly TrailStop[];
-  onPlace: (id: string) => void;
-  onClose?: () => void;
+  onClose: () => void;
 }) {
   const t = useTranslations("routes");
-  const preview = Boolean(onClose);
-  const tags = (
+  const shareTarget = useShareTarget();
+  const start = route.path[0];
+  return (
+    <View style={styles.content}>
+      <SheetHeader title={route.name} onClose={onClose} />
+      <RouteTags route={route} />
+      <View style={styles.actions}>
+        {start ? (
+          <View style={styles.grow}>
+            <ExternalDirectionsButton
+              point={start}
+              name={route.name}
+              label={t("toStart")}
+            />
+          </View>
+        ) : null}
+        <IconButton
+          {...shareTarget(route.name, { kind: "route", ref: route.id })}
+          size={52}
+        />
+        <ContentMenu
+          target={{ kind: "route", ref: route.id }}
+          size={52}
+          onHidden={onClose}
+        />
+      </View>
+    </View>
+  );
+}
+
+function RouteTags({ route }: { route: EcoRoute }) {
+  return (
     <View style={styles.row}>
       <StatusTag label={route.categoryName} icon="trail" tone="accent" />
       <StatusTag label={route.municipalityName} icon="pin" />
     </View>
   );
+}
+
+/**
+ * A route's facts, services, stops and safety note. On its page it starts
+ * with the name and tags; in the map sheet (`preview`) those live in the
+ * sheet's fixed header and the stops are shortened.
+ */
+export function RouteContent({
+  route,
+  stops,
+  onPlace,
+  preview = false,
+}: {
+  route: EcoRoute;
+  stops: readonly TrailStop[];
+  onPlace: (id: string) => void;
+  preview?: boolean;
+}) {
+  const t = useTranslations("routes");
   const placesCount = stops.length - 2;
   const services = <RouteServices route={route} />;
 
-  const content = (
+  return (
     <>
-      {onClose ? (
-        <SheetHeader title={route.name} onClose={onClose} />
-      ) : (
-        <Text variant="sheetTitle" accessibilityRole="header">
-          {route.name}
-        </Text>
+      {preview ? null : (
+        <>
+          <Text variant="sheetTitle" accessibilityRole="header">
+            {route.name}
+          </Text>
+          <RouteTags route={route} />
+        </>
       )}
-      {tags}
       <RouteFacts route={route} />
       {preview ? services : null}
       {stops.length ? (
@@ -93,7 +144,7 @@ export function RouteContent({
             <PillButton
               label={t("seeRoute")}
               icon="map"
-              kind="quiet"
+              kind="tonal"
               onPress={() =>
                 router.push({
                   pathname: "/route/[id]",
@@ -115,19 +166,6 @@ export function RouteContent({
         </Text>
       </RowGroup>
     </>
-  );
-  return onClose ? (
-    <View style={styles.content}>
-      {content}
-      <View style={styles.menu}>
-        <ContentMenu
-          target={{ kind: "route", ref: route.id }}
-          onHidden={onClose}
-        />
-      </View>
-    </View>
-  ) : (
-    content
   );
 }
 
@@ -291,5 +329,6 @@ const styles = StyleSheet.create({
   fact: { flexGrow: 1, minWidth: 72, alignItems: "center", gap: space.xs },
   stop: { paddingHorizontal: space.md },
   safety: { paddingHorizontal: space.md, paddingBottom: space.md },
-  menu: { alignSelf: "flex-end" },
+  actions: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  grow: { flex: 1 },
 });

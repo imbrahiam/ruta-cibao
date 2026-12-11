@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { motion, pinTone, radius, raised, toward, useTheme } from "@/ui/theme";
+import { motion, radius, raised, useTheme } from "@/ui/theme";
 import type { DiscoverPlace } from "./data";
 import { PlacePicture } from "./place-picture";
 
@@ -13,33 +13,39 @@ export const PLACE_CARD = {
   radius: radius.card,
 } as const;
 
+/** White at 85 % for the line under the name. */
+const META_INK = "rgba(255, 255, 255, 0.85)";
+
 /**
- * An editorial place card: a full-bleed picture with a scrim at the bottom so
- * the name, its kind and its town sit cleanly inside the frame.
+ * An editorial place card: a full-bleed picture with a scrim at the bottom,
+ * the name and one line saying what it is and where ("Parque o plaza en
+ * Monción"). It opens the place's page.
  */
 export function PlaceCard({
   place,
   onPress,
+  width = PLACE_CARD.width,
+  height = PLACE_CARD.height,
 }: {
   place: DiscoverPlace;
   onPress: () => void;
+  width?: number;
+  height?: number;
 }) {
   const t = useTranslations("discover");
   const { scheme } = useTheme();
-  const tone = pinTone(place.categoryColor);
+  const meta = t("placeMeta", {
+    category: place.categoryName,
+    town: place.municipalityName,
+  });
   return (
     <PressableScale
       onPress={onPress}
       scaleTo={motion.cardPressScale}
       haptic="none"
       accessibilityRole="button"
-      accessibilityLabel={`${place.name}, ${place.categoryName}, ${place.municipalityName}`}
-      accessibilityHint={t("openMap")}
-      style={[
-        styles.card,
-        raised(scheme),
-        { width: PLACE_CARD.width, height: PLACE_CARD.height },
-      ]}
+      accessibilityLabel={`${place.name}, ${meta}`}
+      style={[styles.card, raised(scheme), { width, height }]}
     >
       <View style={styles.clip}>
         <PlacePicture place={place} framed />
@@ -49,7 +55,7 @@ export function PlaceCard({
             styles.scrim,
             {
               experimental_backgroundImage:
-                "linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.86))",
+                "linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8))",
             },
           ]}
         />
@@ -67,17 +73,16 @@ export function PlaceCard({
             <Icon
               name={categoryIcon(place.categoryIcon)}
               size={16}
-              color={toward(tone, 0.45)}
+              color={META_INK}
               weight="semibold"
             />
-            <Text variant="label" tone="onInk" weight="600" numberOfLines={1}>
-              {place.categoryName}
-            </Text>
-          </View>
-          <View style={styles.line}>
-            <Icon name="pin" size={16} color="rgba(255, 255, 255, 0.85)" />
-            <Text variant="label" tone="onInk" weight="600" numberOfLines={1}>
-              {place.municipalityName}
+            <Text
+              variant="label"
+              weight="600"
+              numberOfLines={1}
+              style={[styles.meta, { color: META_INK }]}
+            >
+              {meta}
             </Text>
           </View>
         </View>
@@ -95,17 +100,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     justifyContent: "flex-end",
   },
-  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "62%" },
-  caption: { padding: 16, gap: 6 },
+  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" },
+  caption: { padding: 16, gap: 4 },
   name: { fontSize: 20, lineHeight: 25 },
-  line: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: 6,
-    height: 28,
-    paddingHorizontal: 10,
-    borderRadius: radius.pill,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-  },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
+  meta: { flexShrink: 1 },
 });

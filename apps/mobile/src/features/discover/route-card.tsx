@@ -68,14 +68,19 @@ function MetaChip({
 
 /**
  * A route as a card: its own trace on a trail-green wash, then its name, the
- * difficulty, time and distance as chips, and its town.
+ * difficulty, time and distance as chips, and its town. It opens the route's
+ * page.
  */
 export function RouteCard({
   route,
   onPress,
+  width = ROUTE_CARD.width,
+  height = ROUTE_CARD.height,
 }: {
   route: DiscoverRoute;
   onPress: () => void;
+  width?: number;
+  height?: number;
 }) {
   const t = useTranslations("discover");
   const format = useFormatter();
@@ -96,14 +101,13 @@ export function RouteCard({
       haptic="none"
       accessibilityRole="button"
       accessibilityLabel={`${route.name}, ${level}, ${t("minutes", { minutes })}, ${t("km", { km })}, ${route.municipalityName}`}
-      accessibilityHint={t("openMap")}
-      style={[styles.card, raised(scheme)]}
+      style={[styles.card, raised(scheme), { width, height }]}
     >
       <View style={[styles.clip, { backgroundColor: colors.card }]}>
         <View style={[styles.band, { backgroundColor: trail.wash }]}>
           <RouteTrace
             path={route.path}
-            width={ROUTE_CARD.width - TRACE_INSET.x * 2}
+            width={width - TRACE_INSET.x * 2}
             height={ROUTE_CARD.traceHeight - TRACE_INSET.y * 2}
             color={trail.ink}
           />
@@ -145,8 +149,6 @@ export function RouteCard({
 
 const styles = StyleSheet.create({
   card: {
-    width: ROUTE_CARD.width,
-    height: ROUTE_CARD.height,
     borderRadius: ROUTE_CARD.radius,
     borderCurve: "continuous",
   },

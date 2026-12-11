@@ -9,7 +9,8 @@ type Progress = { welcomed: boolean; locationChoice: boolean };
 
 const file = new File(Paths.document, "onboarding.json");
 
-export const LOCATION_STEP = 3;
+/** The welcome has two pages: the province, then the location pre-prompt. */
+export const LOCATION_STEP = 1;
 
 function read(): Progress {
   try {

@@ -3,8 +3,9 @@ import { router } from "expo-router";
 import { acceptLink } from "@/lib/deep-links";
 
 /**
- * Every card here ends on the map: the category page is cleared off the stack,
- * the Map tab comes forward and the pending link tells it what to open.
+ * The explicit "En el mapa" of a place or route page: the pages are cleared
+ * off the stack, the Map tab comes forward and the pending link tells it
+ * what to open. Cards open pages; only this switches tab.
  */
 function showOnMap(href: string) {
   acceptLink(href);

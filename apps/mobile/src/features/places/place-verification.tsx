@@ -64,64 +64,71 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
       : place.trust.state === "confirmed" || place.trust.state === "doubted"
         ? t(`place.trust.${place.trust.state}`)
         : null;
+  // In the map sheet the question sits straight on the sheet, never a card
+  // inside it; on the page it is a card on the grey field.
+  const Frame = report ? View : Card;
   return (
-    <Card style={styles.card}>
-      <PressableScale
-        onPress={() => setExpanded(!expanded)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        style={styles.row}
-      >
-        <View style={styles.copy}>
-          <Text variant="heading">{t("place.stillThere")}</Text>
-          {status ? (
-            <Text variant="callout" tone="secondary">
-              {status}
-            </Text>
-          ) : null}
-          {place.myVerdict ? (
-            <View style={styles.verdict}>
-              <Icon name="checkCircle" size={16} color="accent" />
-              <Text variant="callout" tone="accent">
-                {t(`place.${place.myVerdict}`)}
+    <View style={styles.block}>
+      <Frame style={styles.card}>
+        <PressableScale
+          onPress={() => setExpanded(!expanded)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          style={styles.row}
+        >
+          <View style={styles.copy}>
+            <Text variant="heading">{t("place.stillThere")}</Text>
+            {status ? (
+              <Text variant="callout" tone="secondary">
+                {status}
               </Text>
-            </View>
-          ) : null}
-        </View>
-        <Icon
-          name={expanded ? "chevronUp" : "chevronDown"}
-          size={20}
-          color="textSecondary"
-        />
-      </PressableScale>
-      {expanded ? (
-        <View style={styles.answers}>
-          {(["exists", "gone"] as const).map((verdict) => (
-            <View
-              style={[
-                styles.answer,
-                place.myVerdict === verdict && {
-                  borderColor: colors.accentInk,
-                },
-              ]}
-              key={verdict}
-            >
-              <PillButton
-                label={t(`place.${verdict}`)}
-                icon={verdict === "exists" ? "checkCircle" : "pinOff"}
-                kind="quiet"
-                disabled={confirm.isPending || place.myVerdict === verdict}
-                loading={
-                  confirm.isPending && confirm.variables?.verdict === verdict
-                }
-                onPress={() =>
-                  asMember(() => confirm.mutate({ placeId: place.id, verdict }))
-                }
-              />
-            </View>
-          ))}
-        </View>
-      ) : null}
+            ) : null}
+            {place.myVerdict ? (
+              <View style={styles.verdict}>
+                <Icon name="checkCircle" size={16} color="accent" />
+                <Text variant="callout" tone="accent">
+                  {t(`place.${place.myVerdict}`)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Icon
+            name={expanded ? "chevronUp" : "chevronDown"}
+            size={20}
+            color="textSecondary"
+          />
+        </PressableScale>
+        {expanded ? (
+          <View style={styles.answers}>
+            {(["exists", "gone"] as const).map((verdict) => (
+              <View
+                style={[
+                  styles.answer,
+                  place.myVerdict === verdict && {
+                    borderColor: colors.accentInk,
+                  },
+                ]}
+                key={verdict}
+              >
+                <PillButton
+                  label={t(`place.${verdict}`)}
+                  icon={verdict === "exists" ? "checkCircle" : "pinOff"}
+                  kind="quiet"
+                  disabled={confirm.isPending || place.myVerdict === verdict}
+                  loading={
+                    confirm.isPending && confirm.variables?.verdict === verdict
+                  }
+                  onPress={() =>
+                    asMember(() =>
+                      confirm.mutate({ placeId: place.id, verdict }),
+                    )
+                  }
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Frame>
       {report ? (
         <PillButton
           label={t("place.report")}
@@ -137,11 +144,12 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
           }
         />
       ) : null}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  block: { gap: space.md },
   card: { gap: space.md },
   row: {
     minHeight: TOUCH,

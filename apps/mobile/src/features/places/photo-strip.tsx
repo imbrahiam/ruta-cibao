@@ -1,3 +1,22 @@
+import {
+  Host,
+  Menu,
+  Button as NativeButton,
+  Image as NativeImage,
+  Text as NativeText,
+  VStack,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  contentShape,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  menuIndicator,
+  shapes,
+} from "@expo/ui/swift-ui/modifiers";
 import { Image } from "expo-image";
 import {
   ActionSheetIOS,
@@ -44,9 +63,10 @@ export function askPhotoSource(
 }
 
 /**
- * The photos chosen for a contribution, plus a tile to add one. Choosing
- * between camera and library is a native action sheet; the permission prompt
- * comes only after that choice.
+ * The photos chosen for a contribution, plus a tile to add one. On iOS the
+ * tile opens a menu anchored to it ("Tomar foto", "Elegir de la galería");
+ * Android keeps its chooser. The permission prompt comes only after that
+ * choice.
  */
 export function PhotoStrip({
   photos,
@@ -68,7 +88,7 @@ export function PhotoStrip({
 }) {
   const t = useTranslations("contribute.photos");
   const tc = useTranslations("common");
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const sourceLabels = {
     camera: t("camera"),
     library: t("library"),
@@ -110,31 +130,92 @@ export function PhotoStrip({
           </View>
         ))}
         {photos.length < max ? (
-          <PressableScale
-            onPress={choose}
-            disabled={disabled}
-            haptic="light"
-            scaleTo={0.96}
-            accessibilityRole="button"
-            accessibilityLabel={t("add")}
-            style={[
-              styles.tile,
-              styles.add,
-              {
-                borderColor: colors.separator,
-                backgroundColor: colors.surface,
-              },
-            ]}
-          >
-            <Icon
-              name={photos.length === 0 ? "camera" : "imagePlus"}
-              size={24}
-              color="accent"
-            />
-            <Text variant="caption" tone="secondary">
-              {t("addShort")}
-            </Text>
-          </PressableScale>
+          Platform.OS === "ios" ? (
+            <View
+              style={[
+                styles.tile,
+                styles.add,
+                {
+                  borderColor: colors.separator,
+                  backgroundColor: colors.surface,
+                },
+                disabled && styles.off,
+              ]}
+            >
+              <Host colorScheme={scheme} style={styles.host}>
+                <Menu
+                  label={
+                    <VStack
+                      spacing={space.xs}
+                      modifiers={[
+                        frame({ width: TILE, height: TILE }),
+                        contentShape(shapes.rectangle()),
+                      ]}
+                    >
+                      <NativeImage
+                        systemName={
+                          photos.length === 0 ? "camera" : "photo.badge.plus"
+                        }
+                        size={24}
+                        color={colors.accent}
+                      />
+                      <NativeText
+                        modifiers={[
+                          font({ textStyle: "subheadline" }),
+                          foregroundStyle(colors.textSecondary),
+                        ]}
+                      >
+                        {t("addShort")}
+                      </NativeText>
+                    </VStack>
+                  }
+                  modifiers={[
+                    buttonStyle("plain"),
+                    menuIndicator("hidden"),
+                    accessibilityLabel(t("add")),
+                    disabledModifier(!!disabled),
+                  ]}
+                >
+                  <NativeButton
+                    label={t("camera")}
+                    systemImage="camera"
+                    onPress={() => onAdd("camera")}
+                  />
+                  <NativeButton
+                    label={t("library")}
+                    systemImage="photo.on.rectangle"
+                    onPress={() => onAdd("library")}
+                  />
+                </Menu>
+              </Host>
+            </View>
+          ) : (
+            <PressableScale
+              onPress={choose}
+              disabled={disabled}
+              haptic="light"
+              scaleTo={0.96}
+              accessibilityRole="button"
+              accessibilityLabel={t("add")}
+              style={[
+                styles.tile,
+                styles.add,
+                {
+                  borderColor: colors.separator,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <Icon
+                name={photos.length === 0 ? "camera" : "imagePlus"}
+                size={24}
+                color="accent"
+              />
+              <Text variant="callout" tone="secondary">
+                {t("addShort")}
+              </Text>
+            </PressableScale>
+          )
         ) : null}
       </View>
       {error ? (
@@ -164,6 +245,8 @@ const styles = StyleSheet.create({
   remove: { position: "absolute", top: 4, right: 4 },
   error: { flexDirection: "row", alignItems: "center", gap: space.sm },
   flex: { flex: 1 },
+  host: { width: TILE, height: TILE },
+  off: { opacity: 0.45 },
   add: {
     alignItems: "center",
     justifyContent: "center",

@@ -13,18 +13,30 @@ import { space, useTheme } from "@/ui/theme";
  * A row of cards that snaps card by card. Its edges fade into the page only
  * on the side where more is hidden, so at rest the first card is whole.
  * The padding above and below leaves room for the cards' soft shadows.
+ * With `scroll` off the cards share the row as they are sized (one full
+ * width, two halves), without a scroll view.
  */
 export function ShelfRow({
   itemWidth,
-  gap = 12,
+  gap = SHELF_GAP,
+  scroll = true,
   children,
 }: {
   itemWidth: number;
   gap?: number;
+  scroll?: boolean;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
   const [edges, setEdges] = useState({ start: false, end: true });
+
+  if (!scroll) {
+    return (
+      <View style={styles.frame}>
+        <View style={[styles.content, styles.still, { gap }]}>{children}</View>
+      </View>
+    );
+  }
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -56,6 +68,9 @@ export function ShelfRow({
   );
 }
 
+/** The space between cards on a shelf. */
+export const SHELF_GAP = 12;
+
 const styles = StyleSheet.create({
   frame: { marginTop: -6, marginBottom: -18 },
   content: {
@@ -63,4 +78,5 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 18,
   },
+  still: { flexDirection: "row" },
 });

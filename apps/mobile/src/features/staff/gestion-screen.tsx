@@ -1,20 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useFormatter, useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { api } from "@/lib/api";
 import { requestId } from "@/lib/ids";
+import { Figure } from "@/ui/figure";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
-import { metrics, space, useTheme } from "@/ui/theme";
-import { DecisionNote } from "./decision-note";
+import { metrics, space, timing, useTheme } from "@/ui/theme";
+import { askDecisionNote } from "./decision-note";
 import {
   type Desk,
   loadDesk,
@@ -30,10 +31,10 @@ import {
   sendDecision,
   sortNewest,
 } from "./review";
-import { ReviewCard, ReviewSkeleton } from "./review-card";
+import { ReviewCard, type ReviewFailure, ReviewSkeleton } from "./review-card";
 import { StepUpDismissed, staffCall } from "./staff-call";
 
-type NoteRequest = { item: ReviewItem; action: Decision };
+type Failed = ReviewFailure & { action: Decision; reason?: string };
 
 export function GestionScreen() {
   const t = useTranslations("gestion");
@@ -57,7 +58,9 @@ export function GestionScreen() {
   const { data, refetch } = desk;
   const waitingOffline = desk.fetchStatus === "paused";
   const [attending, setAttending] = useState<string | null>(null);
-  const [note, setNote] = useState<NoteRequest | null>(null);
+  const [failures, setFailures] = useState<ReadonlyMap<string, Failed>>(
+    new Map(),
+  );
   const active = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(active.current);
   const attempts = useRef(new Map<string, string>());
@@ -101,6 +104,12 @@ export function GestionScreen() {
     if (!userId || active.current.has(key) || desk.isFetching) return;
     active.current.add(key);
     setBusy(new Set(active.current));
+    setFailures((current) => {
+      if (!current.has(key)) return current;
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
     const next = afterDecision(item, action.verdict);
     const attemptKey = JSON.stringify([userId, key, action.verdict, reason]);
     const id = attempts.current.get(attemptKey) ?? requestId();
@@ -152,11 +161,14 @@ export function GestionScreen() {
         1,
       );
       if (!(error instanceof StepUpDismissed)) {
-        const offline = isNetworkError(error);
-        Alert.alert(
-          offline ? tc("offline") : tc("errorTitle"),
-          offline ? tc("offlineBody") : undefined,
+        setFailures((current) =>
+          new Map(current).set(key, {
+            action,
+            reason,
+            offline: isNetworkError(error),
+          }),
         );
+        haptic("error");
       }
     } finally {
       active.current.delete(key);
@@ -169,8 +181,13 @@ export function GestionScreen() {
   };
 
   const onDecide = (item: ReviewItem, action: Decision) => {
-    if (action.needsNote) setNote({ item, action });
-    else void decide(item, action);
+    if (action.needsNote) {
+      askDecisionNote({
+        title: item.title,
+        action,
+        onSubmit: (reason) => void decide(item, action, reason),
+      });
+    } else void decide(item, action);
   };
   const sections = queueOrder.flatMap((queue) => {
     const items = data?.items.filter((item) => item.queue === queue) ?? [];
@@ -203,7 +220,8 @@ export function GestionScreen() {
             : undefined,
         }}
       />
-      <FlatList
+      <Animated.FlatList
+        itemLayoutAnimation={LinearTransition}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
         data={sections}
@@ -214,12 +232,11 @@ export function GestionScreen() {
         ListHeaderComponent={
           counts ? (
             <View style={styles.header}>
-              <View>
-                <Text variant="figure">{format.number(total ?? 0)}</Text>
-                <Text variant="callout" tone="secondary">
-                  {t("pendingLabel")}
-                </Text>
-              </View>
+              <Figure
+                value={total ?? 0}
+                id="staff-total"
+                caption={t("pendingLabel")}
+              />
               {report ? (
                 <RowGroup>
                   <Row
@@ -269,43 +286,43 @@ export function GestionScreen() {
             />
             <RowGroup>
               {items.map((item) => (
-                <ReviewCard
+                <Animated.View
                   key={reviewKey(item)}
-                  item={item}
-                  expanded={attending === reviewKey(item)}
-                  onAttend={() =>
-                    setAttending((current) =>
-                      current === reviewKey(item) ? null : reviewKey(item),
-                    )
-                  }
-                  busy={busy.has(reviewKey(item))}
-                  disabled={desk.isFetching || waitingOffline}
-                  onDecide={(action) => onDecide(item, action)}
-                  onOpenThread={(slug) => {
-                    refreshOnReturn.current = true;
-                    router.push({
-                      pathname: "/consultation/[slug]",
-                      params: { slug },
-                    });
-                  }}
-                  onOpenPhoto={photoViewer.open}
-                />
+                  layout={LinearTransition}
+                  exiting={FadeOut.duration(timing.fast)}
+                >
+                  <ReviewCard
+                    item={item}
+                    failure={failures.get(reviewKey(item))}
+                    onRetry={() => {
+                      const failed = failures.get(reviewKey(item));
+                      if (failed)
+                        void decide(item, failed.action, failed.reason);
+                    }}
+                    expanded={attending === reviewKey(item)}
+                    onAttend={() =>
+                      setAttending((current) =>
+                        current === reviewKey(item) ? null : reviewKey(item),
+                      )
+                    }
+                    busy={busy.has(reviewKey(item))}
+                    disabled={desk.isFetching || waitingOffline}
+                    onDecide={(action) => onDecide(item, action)}
+                    onOpenThread={(slug) => {
+                      refreshOnReturn.current = true;
+                      router.push({
+                        pathname: "/consultation/[slug]",
+                        params: { slug },
+                      });
+                    }}
+                    onOpenPhoto={photoViewer.open}
+                  />
+                </Animated.View>
               ))}
             </RowGroup>
           </>
         )}
       />
-      {note ? (
-        <DecisionNote
-          title={note.item.title}
-          action={note.action}
-          onClose={() => setNote(null)}
-          onSubmit={(value) => {
-            setNote(null);
-            void decide(note.item, note.action, value);
-          }}
-        />
-      ) : null}
       {photoViewer.viewer}
     </View>
   );

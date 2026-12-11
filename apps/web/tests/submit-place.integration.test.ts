@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { db } from "@/db";
 import { categories, municipalities, places, user } from "@/db/schema";
 import type { MemberViewer } from "@/modules/access/viewer";
+import { requestPhotoUpload } from "@/modules/places/photos";
 import { submitPlace } from "@/modules/places/submit-place";
 import {
   assertDedicatedLocalDatabase,

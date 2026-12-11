@@ -1,5 +1,5 @@
 import { formatPhone } from "@ruta/shared/phone";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -34,6 +34,9 @@ export default function VerifyScreen() {
   const [verifying, setVerifying] = useState(false);
   const { waitSeconds: wait } = useCodeState(method, destination);
 
+  // Going back mid-check would drop a code that is already being verified.
+  usePreventRemove(verifying, () => undefined);
+
   const shown =
     method === "phone" ? `+1 ${formatPhone(destination)}` : destination;
 
@@ -50,7 +53,7 @@ export default function VerifyScreen() {
           : await authClient.signIn.emailOtp({ email: destination, otp });
       setVerifying(false);
       if (result.error) {
-        haptic("medium");
+        void haptic("error");
         setCode("");
         const reason = signInErrorKey(result.error);
         // A spent code frees the address to ask for a new one.
@@ -61,6 +64,7 @@ export default function VerifyScreen() {
         return;
       }
       markCodeSpent(method, destination);
+      void haptic("success");
       await queryClient.invalidateQueries();
       toast.show({ title: t("welcome") });
       // A new account has a blank name; the app does not go on until it has one.

@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  RefreshControl,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -25,10 +26,9 @@ import {
   STATUSES,
 } from "@/features/consultations/status";
 import { useSupport } from "@/features/consultations/support";
-import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import { GroupHeader, RowGroup } from "@/ui/list";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { radius, space, useTheme } from "@/ui/theme";
@@ -118,40 +118,31 @@ export default function ConsultationsScreen() {
           ) : undefined
         }
       />
-      <FlashList
-        data={groups}
-        keyExtractor={(group) => group.status}
-        ListHeaderComponent={
-          featured.length ? (
-            <>
-              <View style={gutters}>
-                <GroupHeader title={te("highlights")} first />
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={[styles.carousel, gutters]}
-                decelerationRate="fast"
-                snapToInterval={featureWidth + space.md}
-              >
-                {featured.map((item) => (
-                  <FeatureCard key={item.id} item={item} width={featureWidth} />
-                ))}
-              </ScrollView>
-            </>
-          ) : null
-        }
-        ListEmptyComponent={
-          featured.length ? null : (
-            <View style={gutters}>
-              {feed.isPending ? (
-                <FeedSkeleton
-                  featureWidth={featureWidth}
-                  withFeatured={selected === null}
-                />
-              ) : feed.isError ? (
+      {feed.items.length === 0 ? (
+        // Loading, failed or empty: one state, centred in the free area,
+        // still pulled to refresh.
+        <ScrollView
+          contentContainerStyle={[styles.state, gutters]}
+          refreshControl={
+            feed.isPending ? undefined : (
+              <RefreshControl
+                refreshing={feed.isRefetching}
+                onRefresh={() => void feed.refetch()}
+                tintColor={colors.accentInk}
+              />
+            )
+          }
+        >
+          {feed.isPending ? (
+            <FeedSkeleton
+              featureWidth={featureWidth}
+              withFeatured={selected === null}
+            />
+          ) : (
+            <Reveal style={styles.fill}>
+              {feed.isError ? (
                 <ErrorStateView
-                  offline={isNetworkError(feed.error)}
+                  error={feed.error}
                   onRetry={() => void feed.refetch()}
                 />
               ) : (
@@ -159,64 +150,106 @@ export default function ConsultationsScreen() {
                   icon="messageText"
                   title={t("empty")}
                   body={t("emptyBody")}
-                  action={{ label: t("new"), onPress: contribute }}
+                  action={{
+                    label: t("new"),
+                    icon: "plus",
+                    onPress: contribute,
+                  }}
                 />
               )}
-            </View>
-          )
-        }
-        ListFooterComponent={
-          feed.isFetchingNextPage ? (
-            <View style={[styles.footer, gutters]}>
-              <RowGroup>
-                <RowSkeleton />
-              </RowGroup>
-            </View>
-          ) : feed.isFetchNextPageError && feed.items.length > 0 ? (
-            <View style={gutters}>
-              <ErrorStateView
-                offline={isNetworkError(feed.error)}
-                onRetry={fetchMore}
-              />
-            </View>
-          ) : null
-        }
-        contentContainerStyle={{ paddingBottom: space.xl }}
-        refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-        onRefresh={() => void feed.refetch()}
-        onEndReachedThreshold={0.5}
-        onEndReached={fetchMore}
-        renderItem={({ item: group, index }) => (
-          <View style={gutters}>
-            <GroupHeader
-              title={t(`groups.${group.status}`)}
-              first={index === 0 && featured.length === 0}
-            />
-            <RowGroup>
-              {group.items.map((item) => (
-                <FeedRow
-                  key={item.id}
-                  item={item}
-                  onSupport={() => toggle(item)}
+            </Reveal>
+          )}
+        </ScrollView>
+      ) : (
+        <Reveal style={styles.fill}>
+          <FlashList
+            data={groups}
+            keyExtractor={(group) => group.status}
+            ListHeaderComponent={
+              featured.length ? (
+                <>
+                  <View style={gutters}>
+                    <GroupHeader title={te("highlights")} first />
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={[styles.carousel, gutters]}
+                    decelerationRate="fast"
+                    snapToInterval={featureWidth + space.md}
+                  >
+                    {featured.map((item) => (
+                      <FeatureCard
+                        key={item.id}
+                        item={item}
+                        width={featureWidth}
+                      />
+                    ))}
+                  </ScrollView>
+                </>
+              ) : null
+            }
+            ListFooterComponent={
+              feed.isFetchingNextPage ? (
+                <View style={[styles.footer, gutters]}>
+                  <RowGroup>
+                    <RowSkeleton />
+                  </RowGroup>
+                </View>
+              ) : feed.isFetchNextPageError ? (
+                <View style={[styles.footer, gutters]}>
+                  <ErrorStateView
+                    error={feed.error}
+                    layout="banner"
+                    onRetry={fetchMore}
+                  />
+                </View>
+              ) : null
+            }
+            contentContainerStyle={{ paddingBottom: space.xl }}
+            refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+            onRefresh={() => void feed.refetch()}
+            onEndReachedThreshold={0.5}
+            onEndReached={fetchMore}
+            renderItem={({ item: group, index }) => (
+              <View style={gutters}>
+                <GroupHeader
+                  title={t(`groups.${group.status}`)}
+                  first={index === 0 && featured.length === 0}
                 />
-              ))}
-            </RowGroup>
-          </View>
-        )}
-      />
+                <RowGroup>
+                  {group.items.map((item) => (
+                    <FeedRow
+                      key={item.id}
+                      item={item}
+                      onSupport={() => toggle(item)}
+                    />
+                  ))}
+                </RowGroup>
+              </View>
+            )}
+          />
+        </Reveal>
+      )}
     </View>
   );
 }
 
+/** A feed card's shape: face, title and meta, then the support pill and menu. */
 function RowSkeleton() {
   return (
     <View style={styles.skeletonRow}>
-      <Skeleton width={48} height={48} rounded={radius.pill} />
-      <View style={styles.skeletonText}>
-        <Skeleton width="75%" height={18} />
-        <Skeleton width="48%" height={14} />
+      <View style={styles.skeletonHead}>
+        <Skeleton width={44} height={44} rounded={radius.pill} />
+        <View style={styles.skeletonText}>
+          <Skeleton width="75%" height={18} />
+          <Skeleton width="48%" height={14} />
+        </View>
       </View>
-      <Skeleton width={36} height={18} />
+      <View style={styles.skeletonHead}>
+        <Skeleton width={128} height={44} rounded={radius.pill} />
+        <Skeleton width={40} height={40} rounded={radius.pill} />
+      </View>
     </View>
   );
 }
@@ -252,14 +285,12 @@ function FeedSkeleton({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  fill: { flex: 1 },
+  state: { flexGrow: 1, paddingBottom: space.xl },
   carousel: { gap: space.md },
   footer: { paddingTop: space.md },
   skeleton: { paddingTop: space.sm, gap: space.md },
-  skeletonRow: {
-    flexDirection: "row",
-    gap: space.md,
-    alignItems: "center",
-    padding: space.md,
-  },
+  skeletonRow: { gap: space.md, padding: space.md },
+  skeletonHead: { flexDirection: "row", gap: 14, alignItems: "center" },
   skeletonText: { flex: 1, gap: space.sm },
 });

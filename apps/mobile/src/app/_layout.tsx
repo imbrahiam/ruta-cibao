@@ -162,7 +162,6 @@ function RootStack() {
       <Stack.Screen name="account" options={pageSheet} />
       <Stack.Screen name="staff/step-up" options={formSheet([1])} />
       <Stack.Screen name="staff/note" options={formSheet([1])} />
-      <Stack.Screen name="person/[id]" options={formSheet("fitToContents")} />
       <Stack.Screen
         name="search"
         options={{ ...fullScreenModal, animation: "fade" }}

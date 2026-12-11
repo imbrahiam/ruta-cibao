@@ -137,7 +137,7 @@ export default function AboutScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.md, gap: space.md, paddingBottom: space.xxl },
+  content: { padding: space.gutter, gap: space.md, paddingBottom: space.xxl },
   hero: { alignItems: "center", gap: space.sm + 2, paddingVertical: space.lg },
   towns: { flexDirection: "row", gap: space.sm },
   town: {

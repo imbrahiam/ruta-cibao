@@ -979,7 +979,9 @@
     "consultationPublished": "Tu consulta «{title}» ya es pública.",
     "consultationHidden": "No publicamos tu consulta «{title}». Toca para ver por qué.",
     "trafficTextHidden": "Quitamos el texto de tu reporte de {description}; el reporte sigue en el mapa.",
-    "contentRemoved": "Retiramos un aporte tuyo tras revisar un reporte: {title}"
+    "contentRemoved": "Retiramos un aporte tuyo tras revisar un reporte: {title}",
+    "signedOutTitle": "Entra para ver tus notificaciones",
+    "signedOutBody": "Aquí verás las respuestas del ayuntamiento y la revisión de tus aportes."
   },
   "reports": {
     "title": "Informes semanales",
@@ -1162,7 +1164,14 @@
       "title": "Escribe un título de al menos 8 caracteres.",
       "body": "Describe el caso con al menos 40 caracteres."
     },
-    "more": "Más consultas"
+    "more": "Más consultas",
+    "supportUnit": "{count, plural, one {apoyo} other {apoyos}}",
+    "seeAll": "Ver todas las consultas",
+    "lettersLeft": "{count, plural, one {Te falta # letra} other {Te faltan # letras}}",
+    "dictateHint": "Puedes dictar con el micrófono del teclado.",
+    "viewMine": "Ver mi consulta",
+    "markOnMap": "Marcar en el mapa",
+    "noCategories": "Todavía no hay temas para elegir"
   },
   "directions": {
     "crossesClosure": "La ruta pasa por una vía que reportaron cerrada.",
@@ -1205,7 +1214,12 @@
     "outsideBody": "Solo puedes marcar lugares de Santiago Rodríguez.",
     "confirm": "Usar esta ubicación",
     "locate": "Ir a mi ubicación",
-    "locationDenied": "Ubicación desactivada. Mueve el mapa para elegir el lugar."
+    "locationDenied": "Ubicación desactivada. Mueve el mapa para elegir el lugar.",
+    "province": "Santiago Rodríguez",
+    "loadingBounds": "Cargando los límites de la provincia…",
+    "outsideTitle": "Fuera de Santiago Rodríguez",
+    "outsideMove": "Mueve el punto dentro de la provincia",
+    "backToProvince": "Volver a la provincia"
   },
   "contribute": {
     "title": "Aportar",
@@ -1289,6 +1303,20 @@
     "consultation": {
       "title": "Consulta ciudadana",
       "body": "Lleva un problema del barrio al ayuntamiento y síguelo."
+    },
+    "locationPrompt": "Elegir en el mapa",
+    "locationChosen": "Punto marcado en el mapa",
+    "discard": {
+      "title": "¿Descartar?",
+      "body": "Se borrará lo que escribiste en este formulario.",
+      "keep": "Seguir editando",
+      "confirm": "Descartar"
+    },
+    "draft": {
+      "title": "Seguir donde lo dejaste",
+      "body": "Guardamos en este teléfono lo que habías escrito.",
+      "keep": "Seguir",
+      "restart": "Empezar de nuevo"
     }
   },
   "contributions": {
@@ -1368,7 +1396,12 @@
     "aboutApp": "Acerca de",
     "signOut": "Cerrar sesión",
     "signedOut": "Sesión cerrada",
-    "appearance": "Apariencia"
+    "appearance": "Apariencia",
+    "signOutConfirmTitle": "¿Cerrar sesión?",
+    "signOutConfirmBody": "Podrás volver a entrar con tu celular o tu correo.",
+    "signOutConfirmUnsent": "Tienes {count, plural, one {# aporte} other {# aportes}} sin enviar en este teléfono. Si cierras sesión, se quedarán aquí hasta que vuelvas a entrar.",
+    "passportEmptyTitle": "Visita un lugar y sella tu pasaporte",
+    "passportExplore": "Explorar lugares"
   },
   "appearance": {
     "title": "Apariencia",
@@ -1602,7 +1635,8 @@
       "bicycle": "Bicicleta"
     },
     "noPhoto": "Todavía sin foto",
-    "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}"
+    "placesHere": "{count, plural, one {Un lugar aquí} other {# lugares aquí}}",
+    "offlineOffer": "Guarda la provincia para usarla sin señal"
   },
   "routes": {
     "missing": "No encontramos esta ruta",
@@ -1734,7 +1768,10 @@
       "duplicate": "Está repetido",
       "wrong_location": "La ubicación está mal",
       "other": "Otro problema"
-    }
+    },
+    "more": "Más",
+    "copyAddress": "Copiar dirección",
+    "addressCopied": "Dirección copiada"
   },
   "mapLayers": {
     "title": "Capas del mapa",
@@ -1881,7 +1918,8 @@
       "signIn": "Entra a tu cuenta para ver a quién has ocultado.",
       "unblock": "Dejar de ocultar",
       "unblocked": "Ya verás sus aportes de nuevo",
-      "unnamed": "Vecino"
+      "unnamed": "Vecino",
+      "emptyBody": "Aquí verás a las personas que ocultes."
     },
     "publication": {
       "pending": "En revisión",
@@ -2042,7 +2080,8 @@
     "gateCheckAirplane": "Comprueba que el modo avión esté desactivado.",
     "gateCheckAuto": "La app abrirá automáticamente cuando regrese la señal.",
     "gateChecking": "Comprobando conexión…",
-    "gateStillOffline": "Todavía no hay señal. Inténtalo en un momento."
+    "gateStillOffline": "Todavía no hay señal. Inténtalo en un momento.",
+    "snapshotTitle": "Copia de la provincia"
   },
   "onboarding": {
     "locationTitle": "Lo que tienes cerca",
@@ -2069,7 +2108,9 @@
     "askTitle": "Consulta",
     "askBody": "Pregunta al ayuntamiento y sigue su respuesta.",
     "contributeTitle": "Aporta",
-    "contributeBody": "Reporta la vía o sugiere un lugar."
+    "contributeBody": "Reporta la vía o sugiere un lugar.",
+    "exploreLine": "Lugares y rutas de la provincia, en el mapa.",
+    "photoCredit": "Foto: {author}, {license}"
   },
   "gestion": {
     "title": "Gestión",
@@ -2134,7 +2175,9 @@
     "replyStatus": "Estado en que queda la consulta",
     "replySend": "Enviar respuesta",
     "replyTooShort": "La respuesta necesita al menos 10 caracteres.",
-    "staffOnly": "Esta sección es para el personal del ayuntamiento."
+    "staffOnly": "Esta sección es para el personal del ayuntamiento.",
+    "noteMin": "Escribe al menos {count, number} letras",
+    "stepUpDone": "Verificado"
   },
   "reputation": {
     "rank": {
@@ -2257,7 +2300,8 @@
     "residentBodyNoPlace": "El ayuntamiento confirmó en persona que vives en el municipio que elegiste.",
     "memberSince": "Desde {date}",
     "account": "Tu cuenta",
-    "copy": "Copiar"
+    "copy": "Copiar",
+    "badgeOf": "de {target}"
   },
   "discover": {
     "referenceImage": "Imagen de referencia",
@@ -2283,6 +2327,7 @@
     "emptyBody": "Prueba con otro municipio o mira el mapa.",
     "openMap": "Ver en el mapa",
     "count": "{count, plural, one {# lugar} other {# lugares}}",
-    "verified": "Confirmado por vecinos"
+    "verified": "Confirmado por vecinos",
+    "placeMeta": "{category} en {town}"
   }
 }

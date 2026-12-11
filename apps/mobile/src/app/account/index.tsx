@@ -2,19 +2,27 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Application from "expo-application";
 import { router } from "expo-router";
 import { useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
 import { signOutLocally, useMe } from "@/features/auth/session";
+import { useOutbox } from "@/features/offline/outbox";
 import { useOfflineStatus } from "@/features/offline/store";
 import { ProfileHero } from "@/features/reputation/profile-hero";
 import { useReputation } from "@/features/reputation/use-reputation";
 import { useStaffPending } from "@/features/staff/gestion-data";
 import { useStaffRole } from "@/features/staff/step-up";
 import { orpc } from "@/lib/api";
-import { BrandMark } from "@/ui/brand";
 import { PillButton } from "@/ui/button";
+import { Figure } from "@/ui/figure";
+import { Icon } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { SheetBar } from "@/ui/sheet-header";
@@ -37,6 +45,7 @@ export default function AccountScreen() {
   const appearance = useTranslations("appearance");
   const tc = useTranslations("common");
   const offline = useOfflineStatus();
+  const outbox = useOutbox();
   const { colors } = useTheme();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -58,6 +67,24 @@ export default function AccountScreen() {
   const signOut = async () => {
     await signOutLocally(queryClient);
     toast.show({ title: t("signedOut") });
+  };
+
+  const confirmSignOut = () => {
+    const unsent = outbox.items.length;
+    Alert.alert(
+      t("signOutConfirmTitle"),
+      unsent > 0
+        ? t("signOutConfirmUnsent", { count: unsent })
+        : t("signOutConfirmBody"),
+      [
+        { text: tc("cancel"), style: "cancel" },
+        {
+          text: t("signOut"),
+          style: "destructive",
+          onPress: () => void signOut(),
+        },
+      ],
+    );
   };
 
   const refresh = async () => {
@@ -129,12 +156,11 @@ export default function AccountScreen() {
                       {tr(`rank.${reputation.data.rank}`)}
                     </Text>
                   </View>
-                  <Text variant="figure">
-                    {format.number(reputation.data.points)}
-                  </Text>
-                  <Text tone="secondary" variant="callout">
-                    {tr("pointsLabel")}
-                  </Text>
+                  <Figure
+                    id="account-points"
+                    value={reputation.data.points}
+                    unit={tr("pointsLabel")}
+                  />
                 </>
               ) : reputation.isPending &&
                 reputation.fetchStatus !== "paused" ? (
@@ -159,13 +185,11 @@ export default function AccountScreen() {
           </View>
         ) : (
           <Card style={styles.hero}>
-            <BrandMark size={64} />
-            <Text variant="title" align="center">
-              {t("signedOutTitle")}
-            </Text>
-            <Text tone="secondary" align="center">
-              {t("signedOutBody")}
-            </Text>
+            <View style={[styles.disc, { backgroundColor: colors.brandSoft }]}>
+              <Icon name="user" size={32} color="accentInk" weight="semibold" />
+            </View>
+            <Text variant="title">{t("signedOutTitle")}</Text>
+            <Text tone="secondary">{t("signedOutBody")}</Text>
             <PillButton
               label={t("signIn")}
               icon="logIn"
@@ -181,7 +205,7 @@ export default function AccountScreen() {
               title={t("saved")}
               icon="bookmark"
               chip={
-                saved.data
+                saved.data?.length
                   ? { label: format.number(saved.data.length) }
                   : undefined
               }
@@ -191,7 +215,7 @@ export default function AccountScreen() {
               title={t("passport")}
               icon="stamp"
               chip={
-                passport.data
+                passport.data?.total
                   ? { label: format.number(passport.data.total) }
                   : undefined
               }
@@ -270,21 +294,22 @@ export default function AccountScreen() {
               <Row
                 title={t("signOut")}
                 icon="logOut"
-                destructive
-                onPress={signOut}
+                onPress={confirmSignOut}
                 testID="account-sign-out"
               />
             </RowGroup>
-            <RowGroup>
-              <Row
-                title={td("rowTitle")}
-                subtitle={td("rowHint")}
-                icon="trash"
-                destructive
-                onPress={() => router.push("/account/delete")}
-                testID="account-delete"
-              />
-            </RowGroup>
+            <View style={styles.danger}>
+              <RowGroup>
+                <Row
+                  title={td("rowTitle")}
+                  subtitle={td("rowHint")}
+                  icon="trash"
+                  destructive
+                  onPress={() => router.push("/account/delete")}
+                  testID="account-delete"
+                />
+              </RowGroup>
+            </View>
           </>
         ) : null}
       </ScrollView>
@@ -307,5 +332,13 @@ const styles = StyleSheet.create({
   actions: { alignItems: "flex-start" },
   score: { gap: space.xs, alignItems: "flex-start" },
   rank: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  hero: { alignItems: "center", gap: space.md, padding: space.lg },
+  hero: { alignItems: "flex-start", gap: space.md, padding: space.lg },
+  disc: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  danger: { marginTop: space.xl },
 });

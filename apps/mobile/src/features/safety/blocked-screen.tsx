@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { Alert, RefreshControl, ScrollView, StyleSheet } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
@@ -9,7 +10,7 @@ import { requestId } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { ListSection, Row } from "@/ui/list";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { space, useTheme } from "@/ui/theme";
+import { space, timing, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { refreshHiddenTargets } from "./hidden-targets";
 
@@ -94,29 +95,38 @@ export function BlockedScreen() {
             onRetry={() => void blocks.refetch()}
           />
         ) : items.length === 0 ? (
-          <StateView icon="eyeOff" title={t("blocks.empty")} />
+          <StateView
+            icon="eyeOff"
+            title={t("blocks.empty")}
+            body={t("blocks.emptyBody")}
+          />
         ) : (
           <ListSection footer={t("blocks.intro")}>
             {items.map((item) => {
               const name = item.displayName ?? t("blocks.unnamed");
               return (
-                <Row
+                <Animated.View
                   key={item.id}
-                  title={name}
-                  icon="user"
-                  testID={`blocked-${item.id}`}
-                  accessory={
-                    <PillButton
-                      icon="eye"
-                      label={t("blocks.unblock")}
-                      kind="quiet"
-                      fill={false}
-                      disabled={unblock.isPending}
-                      testID={`unblock-${item.id}`}
-                      onPress={() => confirmUnblock(item.id, name)}
-                    />
-                  }
-                />
+                  exiting={FadeOut.duration(timing.fast)}
+                  layout={LinearTransition.duration(timing.base)}
+                >
+                  <Row
+                    title={name}
+                    icon="user"
+                    testID={`blocked-${item.id}`}
+                    accessory={
+                      <PillButton
+                        icon="eye"
+                        label={t("blocks.unblock")}
+                        kind="quiet"
+                        fill={false}
+                        disabled={unblock.isPending}
+                        testID={`unblock-${item.id}`}
+                        onPress={() => confirmUnblock(item.id, name)}
+                      />
+                    }
+                  />
+                </Animated.View>
               );
             })}
           </ListSection>
@@ -127,5 +137,5 @@ export function BlockedScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.md, gap: space.md },
+  content: { flexGrow: 1, padding: space.gutter, gap: space.md },
 });

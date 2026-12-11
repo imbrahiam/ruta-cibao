@@ -44,7 +44,11 @@ function vote(report: TrafficReport, verdict: Verdict): TrafficReport {
   };
 }
 
-export function TrafficSummary({
+/**
+ * The fixed top of a road notice's map sheet: what and where, how fresh, how
+ * serious, and the two answers that keep it current (its actions).
+ */
+export function TrafficSheetHeader({
   report,
   onClose,
   onConfirmed,
@@ -57,7 +61,6 @@ export function TrafficSummary({
   const format = useFormatter();
   const { colors } = useTheme();
   const ago = useAgo();
-  const shareTarget = useShareTarget();
   const toast = useToast();
   const client = useQueryClient();
   const asMember = useMemberAction();
@@ -124,10 +127,9 @@ export function TrafficSummary({
       icon: "thumbsDown",
     },
   ] as const;
-  const description = report.description?.trim();
 
   return (
-    <View style={styles.wrap} testID="traffic-summary">
+    <View style={styles.wrap}>
       <SheetHeader
         title={report.categoryName}
         onClose={onClose}
@@ -146,18 +148,7 @@ export function TrafficSummary({
           tone={blocking ? "danger" : "warning"}
         />
       </View>
-      {description &&
-      (report.isMine || report.descriptionModerationStatus === "published") ? (
-        <Text>{description}</Text>
-      ) : null}
-      {report.isMine &&
-      description &&
-      report.descriptionModerationStatus !== "published" ? (
-        <Text variant="callout" tone="secondary">
-          {t(`safety.publication.${report.descriptionModerationStatus}Text`)}
-        </Text>
-      ) : null}
-      {!report.isMine ? (
+      {report.isMine ? null : (
         <View style={styles.actions}>
           {answers.map(({ verdict, label, count, icon }) => {
             const chosen = shown.myVerdict === verdict;
@@ -171,7 +162,7 @@ export function TrafficSummary({
               >
                 <PillButton
                   label={
-                    count > 0 ? `${label}  ${format.number(count)}` : label
+                    count > 0 ? `${label}  ${format.number(count)}` : label
                   }
                   icon={chosen ? "checkCircle" : icon}
                   kind="quiet"
@@ -194,29 +185,61 @@ export function TrafficSummary({
             );
           })}
         </View>
-      ) : (
+      )}
+    </View>
+  );
+}
+
+/** The rest of a road notice: its words, your answer, its length, and who reported it. */
+export function TrafficSummary({
+  report,
+  onClose,
+}: {
+  report: TrafficReport;
+  onClose: () => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const shareTarget = useShareTarget();
+  const blocking = report.severity === "blocking";
+  const description = report.description?.trim();
+
+  return (
+    <View style={styles.wrap} testID="traffic-summary">
+      {description &&
+      (report.isMine || report.descriptionModerationStatus === "published") ? (
+        <Text>{description}</Text>
+      ) : null}
+      {report.isMine &&
+      description &&
+      report.descriptionModerationStatus !== "published" ? (
+        <Text variant="callout" tone="secondary">
+          {t(`safety.publication.${report.descriptionModerationStatus}Text`)}
+        </Text>
+      ) : null}
+      {report.isMine ? (
         <Facts
           facts={[
-            shown.stillCount > 0 && {
+            report.stillCount > 0 && {
               icon: "thumbsUp",
               text: t(
                 blocking ? "traffic.stillBlockedVoices" : "traffic.stillVoices",
-                { count: shown.stillCount },
+                { count: report.stillCount },
               ),
             },
-            shown.clearedCount > 0 && {
+            report.clearedCount > 0 && {
               icon: "thumbsDown",
               text: t(
                 blocking
                   ? "traffic.goneBlockedVoices"
                   : "traffic.clearedVoices",
-                { count: shown.clearedCount },
+                { count: report.clearedCount },
               ),
             },
           ]}
         />
-      )}
-      {!confirm.isPending && report.myVerdict ? (
+      ) : null}
+      {report.myVerdict ? (
         <Card>
           <Facts
             tone="accent"

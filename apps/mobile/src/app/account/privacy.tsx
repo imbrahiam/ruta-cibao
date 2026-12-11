@@ -73,5 +73,9 @@ export default function PrivacyScreen() {
 
 const styles = StyleSheet.create({
   entry: { padding: space.md, gap: space.xs },
-  content: { padding: space.md, gap: space.lg, paddingBottom: space.xxl },
+  content: {
+    padding: space.gutter,
+    gap: space.lg,
+    paddingBottom: space.xxl,
+  },
 });

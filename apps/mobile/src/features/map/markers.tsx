@@ -7,73 +7,97 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import Svg, { Polygon } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
-import { PhotoFallback, photoUri } from "@/ui/cover-photo";
+import { MissingPhotoBadge, PhotoFallback, photoUri } from "@/ui/cover-photo";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
-import { PIN_TONES, pinTone, TOUCH, useTheme } from "@/ui/theme";
+import { ease, PIN_TONES, pinTone, spring, TOUCH, useTheme } from "@/ui/theme";
 import { lineCoordinates } from "./geometry";
 import type { LngLat } from "./trail-path";
 import type { TrailStop } from "./trail-stops";
-import { ViewMarker } from "./view-marker";
+import { SETTLE_MS, ViewMarker } from "./view-marker";
 
 /**
  * Marker bodies for the map. Plain views the native map snapshots
- * (`tracksViewChanges` only until their photo has loaded), so keep them
+ * (`tracksViewChanges` only while they load or animate), so keep them
  * static once settled. White is fixed in both schemes: on a dark map a dark
  * rim loses the marker.
  */
 const WHITE = "#FFFFFF";
-/** Room for the shadow and the marker's touch target. */
+/** Room for the shadow, the outline and the add-photo badge. */
 const PAD = 5;
 const TIP = { width: 12, height: 7 } as const;
 /** A place's photo, and the size it grows to while it is the one in hand. */
 const THUMB = 48;
 const THUMB_SELECTED = 64;
+/** A thumbnail at rest is the selected one scaled down from its tip. */
+const REST = THUMB / THUMB_SELECTED;
 /** The pine outline around the selected thumbnail. */
 const OUTLINE = 2.5;
 const STACK_CARD = 42;
 const STACK_STEP = 9;
-
-/** How a place thumbnail is drawn: its size, ring and outline. */
-type ThumbLook = { size: number; ring: number; outline: number };
+/** The add-photo badge: 16 at rest on a place, and how far it sits outside the frame. */
+const BADGE = 16;
+const BADGE_OUT = 4;
+/** Deselecting shrinks back in this long. */
+const SHRINK_MS = 180;
+/** Long enough for the selection spring to come to rest in the snapshot. */
+const SELECT_SETTLE = spring.snap.duration + SETTLE_MS;
+/** New places fade and grow in, the first time only and a few at once. */
+const ENTER_MS = 180;
+const ENTER_SCALE = 0.8;
+const ENTER_AT_ONCE = 8;
 
 /**
- * Selected grows from 48 to 64 points; with reduced motion it keeps its
- * size and shows the selection by a heavier ring instead.
+ * Every thumbnail is laid out at its selected size (the marker's bounds never
+ * change, so Android never clips the grown frame and the anchor stays put)
+ * and drawn at rest scaled to 48 from its tip.
  */
-export function thumbLook(selected: boolean, reduced: boolean): ThumbLook {
-  if (!selected) return { size: THUMB, ring: 3, outline: 0 };
-  return reduced
-    ? { size: THUMB, ring: 5, outline: OUTLINE }
-    : { size: THUMB_SELECTED, ring: 4, outline: OUTLINE };
-}
-
+const FRAME = { size: THUMB_SELECTED, ring: 4 } as const;
+const MARKER_HEIGHT = PAD * 2 + THUMB_SELECTED + TIP.height - 1;
 /** Where a thumbnail touches the ground, as a `Marker` anchor. */
-export function thumbAnchor({ size, outline }: ThumbLook) {
-  const height = PAD * 2 + size + outline * 2 + TIP.height - 1;
-  return { x: 0.5, y: (height - PAD) / height } as const;
-}
+const THUMB_ANCHOR = {
+  x: 0.5,
+  y: (MARKER_HEIGHT - PAD) / MARKER_HEIGHT,
+} as const;
 
 /** Whether a stored photo path is worth trying at all. */
 export function hasPhoto(url: string | null | undefined): url is string {
   return Boolean(url && /^(\/|https?:\/\/)/.test(url));
 }
 
+const seen = new Set<string>();
+let entering = 0;
+
+/** Whether a marker appearing now gets an entrance: first time, eight at once. */
+function claimEntrance(id: string, reduced: boolean): boolean {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  if (reduced || entering >= ENTER_AT_ONCE) return false;
+  entering += 1;
+  setTimeout(() => {
+    entering -= 1;
+  }, ENTER_MS);
+  return true;
+}
+
 /**
  * A photo in a rounded square, edge to edge, framed by a thick ring in its
- * tone. Without a photo, or when it fails, the same frame holds a wash of
- * the tone with the category glyph and, for a place, a struck-through
- * camera: a place with no photo yet, never a hidden one.
+ * tone. Without a photo, or when it fails, the frame is filled with the tone
+ * and the category glyph in white (an intentional category tile) and, for a
+ * place that has no photo yet, the add-photo badge just outside its corner.
  */
 function ThumbFrame({
   photo,
   tone,
   color,
   icon,
-  look,
+  size,
+  ring,
   missing,
+  badge = BADGE,
   ringColor,
   onSettled,
 }: {
@@ -81,14 +105,16 @@ function ThumbFrame({
   tone: string;
   color: string;
   icon: IconName;
-  look: ThumbLook;
+  size: number;
+  ring: number;
   missing: boolean;
+  badge?: number;
   ringColor?: string;
   onSettled?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const shown = photo && !failed ? photo : null;
-  const corner = Math.round(look.size * 0.3);
+  const corner = Math.round(size * 0.3);
   useEffect(() => {
     if (!shown) onSettled?.();
   }, [shown, onSettled]);
@@ -97,19 +123,16 @@ function ThumbFrame({
       style={[
         styles.frame,
         {
-          width: look.size,
-          height: look.size,
+          width: size,
+          height: size,
           borderRadius: corner,
-          padding: look.ring,
+          padding: ring,
           backgroundColor: ringColor ?? tone,
         },
       ]}
     >
       <View
-        style={[
-          styles.photo,
-          { borderRadius: Math.max(corner - look.ring, 2) },
-        ]}
+        style={[styles.photo, { borderRadius: Math.max(corner - ring, 2) }]}
       >
         {shown ? (
           <Image
@@ -126,63 +149,86 @@ function ThumbFrame({
           <PhotoFallback
             icon={icon}
             color={color}
-            missing={missing}
-            glyph={Math.round(look.size * 0.4)}
-            badge={look.size >= THUMB ? 18 : 16}
+            variant="solid"
+            glyph={Math.round(size * 0.46)}
           />
         )}
       </View>
+      {missing && !shown ? (
+        <MissingPhotoBadge
+          color={color}
+          size={badge}
+          onMap
+          style={[styles.badge, { top: -BADGE_OUT, right: -BADGE_OUT }]}
+        />
+      ) : null}
     </View>
   );
 }
 
-/** A frame standing on a short pointer in its tone, so the spot is exact. */
+/**
+ * A frame standing on a short pointer, so the spot is exact. One value
+ * scales it from the pointer's tip both ways: selecting springs it from 48
+ * to 64, deselecting shrinks it back in 180 ms. Reduced motion: the size
+ * changes without motion.
+ */
 function Standing({
-  look,
+  selected,
+  enters = false,
   tone,
   outline,
   children,
 }: {
-  look: ThumbLook;
+  selected: boolean;
+  enters?: boolean;
   tone: string;
   outline: string;
   children: ReactNode;
 }) {
   const reduced = useReducedMotion();
-  const grow = look.size > THUMB && !reduced;
-  const scale = useSharedValue(grow ? THUMB / look.size : 1);
+  const scale = useSharedValue(REST);
+  const entrance = useSharedValue(enters ? 0 : 1);
   useEffect(() => {
-    if (grow) scale.set(withSpring(1, { duration: 420, dampingRatio: 0.62 }));
-  }, [grow, scale]);
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
+    if (reduced) scale.set(selected ? 1 : REST);
+    else if (selected) scale.set(withSpring(1, spring.snap));
+    else scale.set(withTiming(REST, { duration: SHRINK_MS, easing: ease.out }));
+  }, [selected, reduced, scale]);
+  useEffect(() => {
+    if (enters)
+      entrance.set(withTiming(1, { duration: ENTER_MS, easing: ease.out }));
+  }, [enters, entrance]);
+  const animated = useAnimatedStyle(() => {
+    const enter = entrance.get();
+    return {
+      opacity: enter,
+      transform: [
+        { scale: scale.get() * (ENTER_SCALE + (1 - ENTER_SCALE) * enter) },
+      ],
+    };
+  });
   return (
-    <Animated.View
-      pointerEvents="none"
-      collapsable={false}
-      style={[styles.standing, animated]}
-    >
-      <View
-        style={
-          look.outline
-            ? {
-                padding: look.outline,
-                borderRadius: Math.round(look.size * 0.3) + look.outline,
-                backgroundColor: outline,
-              }
-            : null
-        }
-      >
-        {children}
-      </View>
-      <Svg width={TIP.width} height={TIP.height} style={styles.tip}>
-        <Polygon
-          points={`0,0 ${TIP.width},0 ${TIP.width / 2},${TIP.height}`}
-          fill={look.outline ? outline : tone}
-        />
-      </Svg>
-    </Animated.View>
+    <View pointerEvents="none" collapsable={false} style={styles.standing}>
+      <Animated.View collapsable={false} style={[styles.grows, animated]}>
+        <View>
+          <View
+            style={[
+              styles.outline,
+              {
+                borderRadius: Math.round(THUMB_SELECTED * 0.3) + OUTLINE,
+                backgroundColor: selected ? outline : "transparent",
+              },
+            ]}
+          />
+          {children}
+        </View>
+        <Svg width={TIP.width} height={TIP.height} style={styles.tip}>
+          <Polygon
+            points={`0,0 ${TIP.width},0 ${TIP.width / 2},${TIP.height}`}
+            fill={selected ? outline : tone}
+          />
+        </Svg>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -211,31 +257,39 @@ export function PlaceMarker({
   const t = useTranslations("map");
   const reduced = useReducedMotion();
   const { colors } = useTheme();
+  const [enters] = useState(() => claimEntrance(place.id, reduced));
   const [settled, setSettled] = useState(false);
   const onSettled = useCallback(() => setSettled(true), []);
-  const look = thumbLook(selected, reduced);
   const tone = pinTone(place.color);
   const photo = hasPhoto(place.photo) ? photoUri(place.photo) : null;
   return (
     <ViewMarker
       coordinate={{ latitude: place.lat, longitude: place.lng }}
-      anchor={thumbAnchor(look)}
-      opacity={dimmed && !selected ? 0.45 : 1}
+      anchor={THUMB_ANCHOR}
+      dimmed={dimmed && !selected}
+      changes={selected}
       zIndex={selected ? 15 : 8}
       accessibilityLabel={photo ? place.name : `${place.name}. ${t("noPhoto")}`}
       stopPropagation
       ready={settled}
-      settle={look.size > THUMB ? 600 : undefined}
+      settle={SELECT_SETTLE}
       onPress={onPress}
     >
-      <Standing look={look} tone={tone} outline={colors.accentInk}>
+      <Standing
+        selected={selected}
+        enters={enters}
+        tone={tone}
+        outline={colors.accentInk}
+      >
         <ThumbFrame
           photo={photo}
           tone={tone}
           color={place.color}
           icon={categoryIcon(place.icon)}
-          look={look}
+          size={FRAME.size}
+          ring={FRAME.ring}
           missing
+          badge={Math.round(BADGE / REST)}
           onSettled={onSettled}
         />
       </Standing>
@@ -261,26 +315,30 @@ export function RouteStartMarker({
 }) {
   const [settled, setSettled] = useState(false);
   const onSettled = useCallback(() => setSettled(true), []);
-  const look = thumbLook(false, true);
   const uri = hasPhoto(photo) ? photoUri(photo) : null;
   return (
     <ViewMarker
       coordinate={{ latitude: lat, longitude: lng }}
-      anchor={thumbAnchor(look)}
-      opacity={dimmed ? 0.45 : 1}
+      anchor={THUMB_ANCHOR}
+      dimmed={dimmed}
       zIndex={7}
       accessibilityLabel={name}
       stopPropagation
       ready={settled}
       onPress={onPress}
     >
-      <Standing look={look} tone={PIN_TONES.trail} outline={PIN_TONES.trail}>
+      <Standing
+        selected={false}
+        tone={PIN_TONES.trail}
+        outline={PIN_TONES.trail}
+      >
         <ThumbFrame
           photo={uri}
           tone={PIN_TONES.trail}
           color={PIN_TONES.trail}
           icon="trail"
-          look={look}
+          size={FRAME.size}
+          ring={FRAME.ring}
           missing={false}
           onSettled={onSettled}
         />
@@ -291,7 +349,9 @@ export function RouteStartMarker({
 
 /**
  * Nearby places at a low zoom: two or three of their photos fanned in a
- * stack, with how many there are. A tap brings them all into view.
+ * stack, with how many there are. A tap brings them all into view. The
+ * add-photo badge appears once, on the front card, only when it has no photo
+ * (photos sort to the front).
  */
 export function ClusterMarker({
   lng,
@@ -313,13 +373,12 @@ export function ClusterMarker({
   const shown = stack.slice(0, 3);
   const [settledCount, setSettledCount] = useState(0);
   const onSettled = useCallback(() => setSettledCount((n) => n + 1), []);
-  const look = { size: STACK_CARD, ring: 3, outline: 0 };
   const width = STACK_CARD + STACK_STEP * (shown.length - 1);
   return (
     <ViewMarker
       coordinate={{ latitude: lat, longitude: lng }}
       anchor={{ x: 0.5, y: 0.5 }}
-      opacity={dimmed ? 0.45 : 1}
+      dimmed={dimmed}
       zIndex={9}
       accessibilityLabel={t("placesHere", { count })}
       stopPropagation
@@ -354,8 +413,9 @@ export function ClusterMarker({
                   tone={pinTone(place.color)}
                   color={place.color}
                   icon={categoryIcon(place.icon)}
-                  look={look}
-                  missing
+                  size={STACK_CARD}
+                  ring={3}
+                  missing={index === 0}
                   ringColor={WHITE}
                   onSettled={onSettled}
                 />
@@ -482,6 +542,16 @@ export function RouteMapOverlay({
 
 const styles = StyleSheet.create({
   standing: { padding: PAD, alignItems: "center" },
+  grows: { alignItems: "center", transformOrigin: "50% 100%" },
+  outline: {
+    position: "absolute",
+    top: -OUTLINE,
+    right: -OUTLINE,
+    bottom: -OUTLINE,
+    left: -OUTLINE,
+    borderCurve: "continuous",
+  },
+  badge: { position: "absolute" },
   frame: {
     borderCurve: "continuous",
     shadowColor: "#000000",

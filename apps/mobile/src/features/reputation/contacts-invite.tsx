@@ -1,14 +1,31 @@
+import {
+  Host as ComposeHost,
+  RNHostView as ComposeRNHostView,
+  Text as ComposeText,
+  DropdownMenu,
+  DropdownMenuItem,
+} from "@expo/ui/jetpack-compose";
+import { semantics } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  Host,
+  Menu,
+  Button as NativeButton,
+  RNHostView,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  menuIndicator,
+  menuStyle,
+} from "@expo/ui/swift-ui/modifiers";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActionSheetIOS,
   AppState,
   Linking,
-  Modal,
   Platform,
-  ScrollView,
   Share,
   StyleSheet,
   View,
@@ -18,13 +35,12 @@ import { useTranslations } from "use-intl";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
-import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
+import { ActivityRow, GroupHeader } from "@/ui/list";
 import { initialsOf } from "@/ui/people";
-import { SheetHeader } from "@/ui/sheet-header";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { personTone, radius, space, useTheme } from "@/ui/theme";
+import { personTone, radius, space, type, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import {
   displayPhone,
@@ -64,6 +80,98 @@ function ContactFace({ contact }: { contact: InviteContact }) {
   );
 }
 
+/** The quiet compact pill, drawn as a view so a native menu can wear it. */
+function MenuPill({ label }: { label: string }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.menuPill, { backgroundColor: colors.paper3 }]}
+    >
+      <Icon name="message" size={16} color="text" weight="semibold" />
+      <Text style={[type.callout, { fontWeight: "600" }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** A contact with several numbers: the invite button opens a native menu of them. */
+function NumberMenu({
+  contact,
+  disabled,
+  onPick,
+}: {
+  contact: InviteContact;
+  disabled: boolean;
+  onPick: (number: string) => void;
+}) {
+  const t = useTranslations("reputation");
+  const { colors, scheme } = useTheme();
+  const entries = contact.numbers.map((entry) => ({
+    value: entry.value,
+    label: [entry.label, displayPhone(entry.value)].filter(Boolean).join(", "),
+  }));
+  const label = t("inviteAction");
+  if (Platform.OS === "ios") {
+    return (
+      <Host matchContents colorScheme={scheme} seedColor={colors.text}>
+        <Menu
+          label={
+            <RNHostView matchContents>
+              <MenuPill label={label} />
+            </RNHostView>
+          }
+          modifiers={[
+            menuStyle("button"),
+            buttonStyle("plain"),
+            menuIndicator("hidden"),
+            accessibilityLabel(`${label}, ${contact.name}`),
+          ]}
+        >
+          {entries.map((entry) => (
+            <NativeButton
+              key={entry.value}
+              label={entry.label}
+              systemImage="message"
+              onPress={() => !disabled && onPick(entry.value)}
+            />
+          ))}
+        </Menu>
+      </Host>
+    );
+  }
+  return (
+    <ComposeHost matchContents colorScheme={scheme} seedColor={colors.text}>
+      <DropdownMenu>
+        <DropdownMenu.Trigger>
+          <ComposeRNHostView
+            matchContents
+            modifiers={[
+              semantics({ contentDescription: `${label}, ${contact.name}` }),
+            ]}
+          >
+            <MenuPill label={label} />
+          </ComposeRNHostView>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Items>
+          {entries.map((entry) => (
+            <DropdownMenuItem
+              key={entry.value}
+              enabled={!disabled}
+              onClick={() => onPick(entry.value)}
+            >
+              <DropdownMenuItem.Text>
+                <ComposeText>{entry.label}</ComposeText>
+              </DropdownMenuItem.Text>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenu.Items>
+      </DropdownMenu>
+    </ComposeHost>
+  );
+}
+
 export function ContactsInvite() {
   const { colors } = useTheme();
   const t = useTranslations("reputation");
@@ -77,7 +185,6 @@ export function ContactsInvite() {
   const [query, setQuery] = useState("");
   const [invited, setInvited] = useState<ReadonlySet<string>>(new Set());
   const [canText, setCanText] = useState(Platform.OS === "android");
-  const [numberPicker, setNumberPicker] = useState<InviteContact | null>(null);
   const [failed, setFailed] = useState(false);
   const retryContacts = useRef<() => void>(null);
 
@@ -166,28 +273,7 @@ export function ContactsInvite() {
       return;
     }
     const [only] = contact.numbers;
-    if (contact.numbers.length === 1 && only) {
-      void composeText(contact, only.value);
-      return;
-    }
-    if (Platform.OS === "ios") {
-      const options = contact.numbers.map((entry) =>
-        [entry.label, displayPhone(entry.value)].filter(Boolean).join(", "),
-      );
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title: t("chooseNumber"),
-          options: [...options, tc("cancel")],
-          cancelButtonIndex: options.length,
-        },
-        (index) => {
-          const picked = contact.numbers[index];
-          if (picked) void composeText(contact, picked.value);
-        },
-      );
-    } else {
-      setNumberPicker(contact);
-    }
+    if (only) void composeText(contact, only.value);
   };
 
   const renderContact = ({
@@ -218,16 +304,24 @@ export function ContactsInvite() {
           meta={first ? displayPhone(first.value) : undefined}
           leading={<ContactFace contact={item} />}
           trailing={
-            <PillButton
-              label={done ? label : t("inviteAction")}
-              icon={done ? "check" : "message"}
-              kind="quiet"
-              compact
-              fill={false}
-              disabled={!message}
-              accessibilityHint={`${label}, ${item.name}`}
-              onPress={() => invite(item)}
-            />
+            !done && canText && item.numbers.length > 1 ? (
+              <NumberMenu
+                contact={item}
+                disabled={!message}
+                onPick={(number) => void composeText(item, number)}
+              />
+            ) : (
+              <PillButton
+                label={done ? label : t("inviteAction")}
+                icon={done ? "check" : "message"}
+                kind="quiet"
+                compact
+                fill={false}
+                disabled={!message}
+                accessibilityHint={`${label}, ${item.name}`}
+                onPress={() => invite(item)}
+              />
+            )
           }
         />
       </View>
@@ -359,44 +453,6 @@ export function ContactsInvite() {
           />
         </>
       )}
-      {numberPicker ? (
-        <Modal transparent onRequestClose={() => setNumberPicker(null)}>
-          <View
-            style={[styles.pickerOverlay, { backgroundColor: colors.scrim }]}
-          >
-            <View
-              accessibilityViewIsModal
-              style={[styles.picker, { backgroundColor: colors.page }]}
-            >
-              <ScrollView
-                contentContainerStyle={[
-                  styles.padded,
-                  { paddingBottom: Math.max(insets.bottom, space.gutter) },
-                ]}
-              >
-                <SheetHeader
-                  title={t("chooseNumber")}
-                  onClose={() => setNumberPicker(null)}
-                />
-                <RowGroup>
-                  {numberPicker.numbers.map((entry) => (
-                    <Row
-                      key={entry.value}
-                      title={displayPhone(entry.value)}
-                      subtitle={entry.label ?? undefined}
-                      icon="message"
-                      onPress={() => {
-                        setNumberPicker(null);
-                        void composeText(numberPicker, entry.value);
-                      }}
-                    />
-                  ))}
-                </RowGroup>
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-      ) : null}
       {denied || share ? (
         <ActionBar secondary={denied ? share : undefined}>
           {denied ? (
@@ -416,12 +472,6 @@ export function ContactsInvite() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  pickerOverlay: { flex: 1, justifyContent: "flex-end" },
-  picker: {
-    maxHeight: "72%",
-    borderTopLeftRadius: radius.panel,
-    borderTopRightRadius: radius.panel,
-  },
   bar: {
     flexDirection: "row",
     alignItems: "center",
@@ -444,6 +494,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
   skeletonRow: { minHeight: 56 },
   skeletonText: { flex: 1, gap: 6 },
+  menuPill: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+  },
   contact: { paddingHorizontal: space.sm },
   first: {
     borderTopLeftRadius: radius.card,

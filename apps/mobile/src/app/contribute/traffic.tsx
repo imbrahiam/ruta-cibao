@@ -1,18 +1,24 @@
 import { isDefinedError } from "@orpc/client";
 import { reportTrafficInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useDefaultToCurrentLocation } from "@/features/contributions/current-location";
 import { errorReason } from "@/features/contributions/error-reason";
-import { FormScreen, SentView } from "@/features/contributions/form-screen";
+import {
+  FormScreen,
+  SentView,
+  useDiscardGuard,
+} from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
 } from "@/features/contributions/location-field";
 import { SignGrid } from "@/features/contributions/sign-grid";
+import type { PickedLocation } from "@/features/map/picked-location";
+import { useFormDraft } from "@/features/offline/drafts";
 import {
   isNetworkError,
   withOfflineFallback,
@@ -31,6 +37,14 @@ import { radius, space } from "@/ui/theme";
 
 type Problem = "duplicate" | "outside" | "offline" | "error";
 
+type TrafficDraft = {
+  category: string | null;
+  description: string;
+  location: PickedLocation | null;
+};
+
+const BLANK: TrafficDraft = { category: null, description: "", location: null };
+
 /**
  * Report what is happening on a road: pick the sign, mark where, add a line if
  * it helps. Where you are standing fills in by itself when location is allowed.
@@ -41,11 +55,21 @@ export default function ReportTrafficScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const queryClient = useQueryClient();
-  const point = useFormLocation();
+  const draft = useFormDraft<TrafficDraft>("traffic", BLANK);
+  const { set } = draft;
+  const { category, description } = draft.value;
+  const point = useFormLocation(draft.value.location);
   useDefaultToCurrentLocation(point);
+  // Where you stand fills in by itself, so the point alone is not work to
+  // keep: the draft holds it only once a sign is chosen or a line typed.
+  const typed = category !== null || description.trim().length > 0;
+  useEffect(() => {
+    if (!typed) return;
+    set((value) =>
+      value.location === point ? value : { ...value, location: point },
+    );
+  }, [typed, point, set]);
   const [id, setId] = useState(requestId);
-  const [category, setCategory] = useState<string | null>(null);
-  const [description, setDescription] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sent, setSent] = useState<"sent" | "queued" | null>(null);
   const categories = useQuery({
@@ -64,6 +88,7 @@ export default function ReportTrafficScreen() {
         queryClient.invalidateQueries({
           queryKey: orpc.places.contributions.key(),
         });
+        draft.clear();
         setSent("sent");
       },
       onError: async (error, input) => {
@@ -75,6 +100,7 @@ export default function ReportTrafficScreen() {
               input: reportTrafficInput.parse(input),
               title: selected?.name,
             });
+            draft.clear();
             setSent("queued");
             return;
           } catch {
@@ -98,6 +124,9 @@ export default function ReportTrafficScreen() {
       },
     }),
   );
+
+  // Starting over keeps the point: a new report starts where you stand.
+  useDiscardGuard(!sent && typed && !report.isPending, draft.discard);
 
   if (sent) {
     return (
@@ -133,6 +162,7 @@ export default function ReportTrafficScreen() {
       sending={report.isPending}
       enabled={Boolean(category && point)}
       onSend={send}
+      draft={{ restored: draft.restored, onRestart: draft.discard }}
     >
       <SavedCopyNotice date={categories.data?.savedCopyAt} />
       {categories.isPending ? (
@@ -150,7 +180,7 @@ export default function ReportTrafficScreen() {
         <SignGrid
           categories={categories.data ?? []}
           selected={category}
-          onSelect={setCategory}
+          onSelect={(next) => set((value) => ({ ...value, category: next }))}
         />
       )}
       <LocationField point={point} title={t("place.location")} required />
@@ -158,7 +188,9 @@ export default function ReportTrafficScreen() {
         label={t("traffic.description")}
         helper={tc("optional")}
         value={description}
-        onChangeText={setDescription}
+        onChangeText={(next) =>
+          set((value) => ({ ...value, description: next }))
+        }
         multiline
         maxLength={280}
       />

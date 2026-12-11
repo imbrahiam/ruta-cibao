@@ -1,12 +1,10 @@
 import type { ApiOutputs } from "@ruta/contracts";
-import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
-import { type ReactElement, useMemo } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import type { ReactNode } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
-import { isNetworkError } from "@/features/offline/fallback";
 import { useOutbox } from "@/features/offline/outbox";
 import { useAgo } from "@/i18n/ago";
 import { orpc } from "@/lib/api";
@@ -14,32 +12,45 @@ import { canOpenTarget, openTarget } from "@/lib/targets";
 import { CategoryBadge } from "@/ui/category-badge";
 import { Icon } from "@/ui/icon";
 import { ActivityRow, GroupHeader } from "@/ui/list";
-import { Skeleton, SkeletonLine, StateView } from "@/ui/states";
+import {
+  ErrorStateView,
+  Reveal,
+  Skeleton,
+  SkeletonLine,
+  StateView,
+} from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space, timing, useTheme } from "@/ui/theme";
 import { QueuedContributions } from "./queued-list";
-import { STATUS } from "./status";
+import { CONSULTATION_STATUSES, STATUS } from "./status";
 
 const BADGE = 48;
 
 /** Still moving through the team: not yet an outcome. */
 const OPEN = new Set(["draft", "pending", "in_review", "open"]);
 
+/** Rows make room when one moves between groups or leaves. */
+const MOVE = LinearTransition.duration(timing.base);
+const LEAVE = FadeOut.duration(timing.fast);
+
 type Contribution = ApiOutputs["places"]["contributions"][number];
-type Entry =
-  | { type: "header"; key: string; title: string; first: boolean }
-  | { type: "item"; key: string; item: Contribution };
 
 /**
  * What you sent in, newest first, in two groups: what is still with the team
  * and the history. Each row is the same sign or category badge the map draws,
- * with where it stands on the right and the team's note under it when it was
- * not approved. What is saved on this phone leads the list.
+ * with where it stands on the right (a consultation in the words Consultas
+ * uses) and the team's note under it when it was not approved. What is saved
+ * on this phone leads the list; `footer` closes it.
  */
-export function MineList({ header }: { header: ReactElement }) {
+export function MineList({
+  header,
+  footer,
+}: {
+  header: ReactNode;
+  footer: ReactNode;
+}) {
   const t = useTranslations("contributions");
-  const tc = useTranslations("common");
   const tn = useTranslations("consultations.statusLabel");
   const ts = useTranslations("safety");
   const { colors } = useTheme();
@@ -47,38 +58,135 @@ export function MineList({ header }: { header: ReactElement }) {
   const list = useQuery(orpc.places.contributions.queryOptions());
   const queued = useOutbox().items.length > 0;
 
-  const entries = useMemo(() => {
-    const items = list.data ?? [];
-    const open = items.filter((item) => OPEN.has(item.status));
-    const done = items.filter((item) => !OPEN.has(item.status));
-    const out: Entry[] = [];
-    for (const [key, title, group] of [
-      ["open", t("groupOpen"), open],
-      ["done", t("groupDone"), done],
-    ] as const) {
+  const label = (item: Contribution) =>
+    item.kind === "consultation" &&
+    (CONSULTATION_STATUSES as readonly string[]).includes(item.status)
+      ? tn(item.status as (typeof CONSULTATION_STATUSES)[number])
+      : t(`status.${item.status}`);
+
+  const row = (item: Contribution) => {
+    const status = STATUS[item.status];
+    const word = label(item);
+    const withheld =
+      item.publication && item.publication !== "published"
+        ? item.kind === "consultation"
+          ? item.publication === "pending"
+            ? ts("publication.pendingCase")
+            : ts("publication.hiddenCase")
+          : item.kind === "traffic"
+            ? item.publication === "pending"
+              ? ts("publication.pendingText")
+              : ts("publication.hiddenText")
+            : null
+        : null;
+    const openable = canOpenTarget(item.href);
+    return (
+      <ActivityRow
+        title={item.name}
+        meta={t(`kind.${item.kind}`)}
+        onPress={openable ? () => openTarget(item.href) : undefined}
+        accessibilityLabel={`${t(`kind.${item.kind}`)}: ${item.name}. ${word}`}
+        leading={
+          item.kind === "traffic" ? (
+            <TrafficBadge
+              kind={trafficSignKind(item.name, item.categoryIcon)}
+              size={BADGE}
+            />
+          ) : (
+            <CategoryBadge
+              icon={item.categoryIcon}
+              color={item.categoryColor}
+              size={BADGE}
+            />
+          )
+        }
+        trailing={
+          <>
+            <StatusTag label={word} tone={status.tone} icon={status.icon} />
+            <Text variant="callout" tone="tertiary">
+              {ago(item.createdAt)}
+            </Text>
+          </>
+        }
+        noteWarning={!!withheld}
+        note={
+          withheld || item.note ? (
+            <>
+              {withheld ? (
+                <View style={styles.withheld}>
+                  <Icon name="eye" size={18} color="warningInk" />
+                  <Text variant="callout" style={styles.flex}>
+                    {withheld}
+                  </Text>
+                </View>
+              ) : null}
+              {item.note ? (
+                <Text variant="callout" tone="secondary" numberOfLines={4}>
+                  {item.note}
+                </Text>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
+    );
+  };
+
+  let body: ReactNode;
+  if (list.isPending) {
+    body = [0, 1, 2, 3].map((key) => (
+      <View key={key} style={styles.skeleton}>
+        <Skeleton width={BADGE} height={BADGE} rounded={BADGE * 0.3} />
+        <View style={styles.flex}>
+          <SkeletonLine width="60%" />
+          <SkeletonLine width="35%" lineHeight={20} />
+        </View>
+      </View>
+    ));
+  } else if (list.isError) {
+    body = (
+      <ErrorStateView error={list.error} onRetry={() => void list.refetch()} />
+    );
+  } else if (list.data.length === 0) {
+    // The ways to start are right below, so the empty state has no button.
+    body = queued ? null : (
+      <StateView icon="sparkles" title={t("empty")} body={t("emptyBody")} />
+    );
+  } else {
+    const groups = [
+      ["open", t("groupOpen"), list.data.filter((i) => OPEN.has(i.status))],
+      ["done", t("groupDone"), list.data.filter((i) => !OPEN.has(i.status))],
+    ] as const;
+    let first = true;
+    const children: ReactNode[] = [];
+    for (const [key, title, group] of groups) {
       if (group.length === 0) continue;
-      out.push({ type: "header", key, title, first: out.length === 0 });
+      children.push(
+        <Animated.View key={`group-${key}`} layout={MOVE} exiting={LEAVE}>
+          <GroupHeader title={title} first={first} />
+        </Animated.View>,
+      );
+      first = false;
       for (const item of group) {
-        out.push({ type: "item", key: `${item.kind}-${item.id}`, item });
+        children.push(
+          <Animated.View
+            key={`${item.kind}-${item.id}`}
+            layout={MOVE}
+            exiting={LEAVE}
+          >
+            {row(item)}
+          </Animated.View>,
+        );
       }
     }
-    return out;
-  }, [list.data, t]);
+    body = <Reveal>{children}</Reveal>;
+  }
 
   return (
-    <FlashList
-      data={entries}
-      keyExtractor={(entry) => entry.key}
-      getItemType={(entry) => entry.type}
+    <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.page }}
       contentContainerStyle={styles.list}
-      ListHeaderComponent={
-        <>
-          {header}
-          <QueuedContributions />
-        </>
-      }
       refreshControl={
         <RefreshControl
           refreshing={list.isRefetching}
@@ -86,142 +194,23 @@ export function MineList({ header }: { header: ReactElement }) {
           tintColor={colors.accent}
         />
       }
-      ListEmptyComponent={
-        list.isPending ? (
-          <View>
-            {[0, 1, 2, 3].map((key) => (
-              <View key={key} style={styles.skeleton}>
-                <Skeleton width={BADGE} height={BADGE} rounded={BADGE * 0.3} />
-                <View style={styles.flex}>
-                  <SkeletonLine width="60%" />
-                  <SkeletonLine width="35%" lineHeight={20} />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : list.isError ? (
-          isNetworkError(list.error) ? (
-            <StateView
-              icon="wifiOff"
-              title={tc("offline")}
-              body={tc("offlineBody")}
-              action={{
-                label: tc("retry"),
-                onPress: () => void list.refetch(),
-              }}
-            />
-          ) : (
-            <StateView
-              icon="inbox"
-              tone="danger"
-              title={tc("errorTitle")}
-              body={tc("errorBody")}
-              action={{
-                label: tc("retry"),
-                onPress: () => void list.refetch(),
-              }}
-            />
-          )
-        ) : queued ? null : (
-          <StateView
-            icon="sparkles"
-            title={t("empty")}
-            body={t("emptyBody")}
-            action={{
-              label: t("contribute"),
-              onPress: () => router.push("/contribute"),
-            }}
-          />
-        )
-      }
-      renderItem={({ item: entry }) => {
-        if (entry.type === "header") {
-          return <GroupHeader title={entry.title} first={entry.first} />;
-        }
-        const { item } = entry;
-        const status = STATUS[item.status];
-        const label =
-          item.kind === "consultation" &&
-          (item.status === "open" || item.status === "answered")
-            ? tn(item.status)
-            : t(`status.${item.status}`);
-        const withheld =
-          item.publication && item.publication !== "published"
-            ? item.kind === "consultation"
-              ? item.publication === "pending"
-                ? ts("publication.pendingCase")
-                : ts("publication.hiddenCase")
-              : item.kind === "traffic"
-                ? item.publication === "pending"
-                  ? ts("publication.pendingText")
-                  : ts("publication.hiddenText")
-                : null
-            : null;
-        const openable = canOpenTarget(item.href);
-        return (
-          <ActivityRow
-            title={item.name}
-            meta={t(`kind.${item.kind}`)}
-            onPress={openable ? () => openTarget(item.href) : undefined}
-            accessibilityLabel={`${t(`kind.${item.kind}`)}: ${item.name}. ${label}`}
-            leading={
-              item.kind === "traffic" ? (
-                <TrafficBadge
-                  kind={trafficSignKind(item.name, item.categoryIcon)}
-                  size={BADGE}
-                />
-              ) : (
-                <CategoryBadge
-                  icon={item.categoryIcon}
-                  color={item.categoryColor}
-                  size={BADGE}
-                />
-              )
-            }
-            trailing={
-              <>
-                <StatusTag
-                  label={label}
-                  tone={status.tone}
-                  icon={status.icon}
-                />
-                <Text variant="callout" tone="tertiary">
-                  {ago(item.createdAt)}
-                </Text>
-              </>
-            }
-            noteWarning={!!withheld}
-            note={
-              withheld || item.note ? (
-                <>
-                  {withheld ? (
-                    <View style={styles.withheld}>
-                      <Icon name="eye" size={18} color="warningInk" />
-                      <Text variant="callout" style={styles.flex}>
-                        {withheld}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {item.note ? (
-                    <Text variant="callout" tone="secondary" numberOfLines={4}>
-                      {item.note}
-                    </Text>
-                  ) : null}
-                </>
-              ) : undefined
-            }
-          />
-        );
-      }}
-    />
+    >
+      {header}
+      <QueuedContributions />
+      <View style={styles.body}>{body}</View>
+      {footer}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   list: {
+    flexGrow: 1,
+    gap: space.lg,
     paddingHorizontal: space.gutter,
     paddingBottom: space.xxl + space.xl,
   },
+  body: { flexGrow: 1 },
   skeleton: {
     flexDirection: "row",
     alignItems: "center",

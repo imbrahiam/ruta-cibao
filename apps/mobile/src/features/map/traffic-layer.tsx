@@ -60,7 +60,7 @@ export function TrafficLayer({
 }: {
   reports: readonly TrafficReport[];
   selectedId: string | null;
-  /** Something else is in hand: the notices step back. */
+  /** Something else is in hand: the notices step back to 0.6. */
   dimmed: boolean;
   /** Off while a route's stops take over the markers; the lines stay. */
   showMarkers: boolean;
@@ -94,10 +94,11 @@ export function TrafficLayer({
             {showMarkers
               ? trafficMarkerPoints(report).map((point) => (
                   <ViewMarker
-                    key={`${report.id}-${point.lng},${point.lat}-${kind}-${selected ? "s" : "n"}`}
+                    key={`${report.id}-${point.lng},${point.lat}-${kind}`}
                     coordinate={{ latitude: point.lat, longitude: point.lng }}
                     anchor={TRAFFIC_MARKER_ANCHOR}
-                    opacity={aside ? 0.45 : 1}
+                    dimmed={aside}
+                    changes={selected}
                     zIndex={selected ? 12 : 9}
                     accessibilityLabel={report.categoryName}
                     stopPropagation

@@ -22,7 +22,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function SignInScreen() {
   const t = useTranslations("signIn");
-  const [method, setMethod] = useState<SignInMethod>("email");
+  const [method, setMethod] = useState<SignInMethod>("phone");
   const [digits, setDigits] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<
@@ -112,8 +112,8 @@ export default function SignInScreen() {
           requestAnimationFrame(() => input.current?.focus());
         }}
         options={[
-          { value: "email", label: t("email") },
           { value: "phone", label: t("phone") },
+          { value: "email", label: t("email") },
         ]}
       />
 

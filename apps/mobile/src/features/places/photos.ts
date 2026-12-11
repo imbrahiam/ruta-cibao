@@ -50,7 +50,30 @@ export async function pickPhoto(
       : await ImagePicker.launchImageLibraryAsync(options);
   const asset = result.canceled ? null : result.assets[0];
   if (!asset) return { status: "cancelled" };
+  return { status: "picked", photo: await prepare(asset) };
+}
 
+/**
+ * A photo taken or chosen just before Android closed the app behind the
+ * camera: the picker keeps its answer, and a form that opens again picks it
+ * up. Null everywhere else, and when there is nothing waiting.
+ */
+export async function recoverPendingPhoto(): Promise<LocalPhoto | null> {
+  try {
+    const result = await ImagePicker.getPendingResultAsync();
+    if (!result || !("canceled" in result) || result.canceled) return null;
+    const asset = result.assets[0];
+    return asset ? await prepare(asset) : null;
+  } catch {
+    // expected: an unreadable pending result is the same as none.
+    return null;
+  }
+}
+
+/** Shrinks the image and drops its EXIF before it leaves the phone. */
+async function prepare(
+  asset: ImagePicker.ImagePickerAsset,
+): Promise<LocalPhoto> {
   const context = ImageManipulator.manipulate(asset.uri);
   if (Math.max(asset.width, asset.height) > MAX_EDGE) {
     context.resize(
@@ -63,13 +86,10 @@ export async function pickPhoto(
     compress: JPEG_QUALITY,
   });
   return {
-    status: "picked",
-    photo: {
-      uri: saved.uri,
-      width: saved.width,
-      height: saved.height,
-      requestId: requestId(),
-    },
+    uri: saved.uri,
+    width: saved.width,
+    height: saved.height,
+    requestId: requestId(),
   };
 }
 

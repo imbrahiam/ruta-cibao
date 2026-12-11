@@ -1,74 +1,211 @@
-import { router, Stack } from "expo-router";
-import { type ReactNode, useEffect } from "react";
-import { StyleSheet, View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
+import { useQueryClient } from "@tanstack/react-query";
+import { router, usePreventRemove } from "expo-router";
+import { type ReactNode, useEffect, useState } from "react";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { ActionBar, PillButton } from "@/ui/button";
+import { NotificationsPrompt } from "@/features/notifications/permission-card";
+import { useReputation } from "@/features/reputation/use-reputation";
+import { orpc } from "@/lib/api";
+import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { Figure } from "@/ui/figure";
 import { FormStep } from "@/ui/form-step";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { Rise } from "@/ui/rise";
+import { SuccessMark } from "@/ui/success-mark";
+import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, timing, useTheme } from "@/ui/theme";
+
+/** The sent screen's mark, and the room a second pill takes in its bar. */
+const MARK = 88;
+const SECOND_PILL = 52 + space.sm;
+
+/**
+ * Asks before a form with typed work closes (the close button, a swipe down
+ * on the sheet, Android back): "¿Descartar?" with a destructive "Descartar"
+ * that runs `onDiscard` and leaves. Returns the release to call before
+ * leaving on purpose (after a successful send).
+ */
+export function useDiscardGuard(active: boolean, onDiscard: () => void) {
+  const t = useTranslations("contribute.discard");
+  return usePreventRemove(active, ({ repeat }) => {
+    Alert.alert(t("title"), t("body"), [
+      { text: t("keep"), style: "cancel" },
+      {
+        text: t("confirm"),
+        style: "destructive",
+        onPress: () => {
+          onDiscard();
+          repeat();
+        },
+      },
+    ]);
+  });
+}
 
 /**
  * A form as one step: a close button, the question as a headline, one
  * sentence under it, the fields, and the main pill riding above the keyboard.
+ * When the form opened on a saved draft, a card on top says so, with "Seguir"
+ * and a quiet "Empezar de nuevo".
  */
 export function FormScreen({
   title,
   lead,
   submit,
+  submitIcon,
   sending = false,
   enabled = true,
   onSend,
+  draft,
   children,
 }: {
   /** The question the step asks. */
   title: string;
   lead?: string;
   submit: string;
+  submitIcon?: IconName;
   sending?: boolean;
   enabled?: boolean;
   onSend: () => void;
+  /** The form's `useFormDraft` state: whether it reopened on a draft, and how to start over. */
+  draft?: { restored: boolean; onRestart: () => void };
   children: ReactNode;
 }) {
+  const [kept, setKept] = useState(false);
   return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <FormStep
-        title={title}
-        lead={lead}
-        onExit={() => router.back()}
-        busy={sending}
-        actions={
-          <ActionBar>
-            <PillButton
-              label={submit}
-              disabled={!enabled}
-              onPress={onSend}
-              testID="form-submit"
-            />
-          </ActionBar>
-        }
-      >
-        {children}
-      </FormStep>
-    </>
+    <FormStep
+      title={title}
+      lead={lead}
+      onExit={() => router.back()}
+      busy={sending}
+      actions={
+        <ActionBar>
+          <PillButton
+            label={submit}
+            icon={submitIcon}
+            disabled={!enabled}
+            onPress={onSend}
+            haptic="light"
+            testID="form-submit"
+          />
+        </ActionBar>
+      }
+    >
+      {draft?.restored && !kept ? (
+        <DraftCard
+          onKeep={() => setKept(true)}
+          onRestart={() => {
+            setKept(true);
+            draft.onRestart();
+          }}
+        />
+      ) : null}
+      {children}
+    </FormStep>
+  );
+}
+
+/** "Seguir donde lo dejaste": the form holds what was typed last time. */
+function DraftCard({
+  onKeep,
+  onRestart,
+}: {
+  onKeep: () => void;
+  onRestart: () => void;
+}) {
+  const t = useTranslations("contribute.draft");
+  const { colors } = useTheme();
+  return (
+    <Animated.View
+      exiting={FadeOut.duration(timing.fast)}
+      layout={LinearTransition.duration(timing.base)}
+    >
+      <Card style={styles.draft}>
+        <View style={styles.draftLead}>
+          <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
+            <Icon name="rotate" size={22} color="accentInk" weight="semibold" />
+          </View>
+          <View style={styles.draftCopy}>
+            <Text variant="heading" accessibilityRole="header">
+              {t("title")}
+            </Text>
+            <Text tone="secondary">{t("body")}</Text>
+          </View>
+        </View>
+        <View style={styles.draftActions}>
+          <PillButton
+            label={t("keep")}
+            kind="tonal"
+            compact
+            fill={false}
+            onPress={onKeep}
+          />
+          <PillButton
+            label={t("restart")}
+            kind="quiet"
+            compact
+            fill={false}
+            onPress={onRestart}
+          />
+        </View>
+      </Card>
+    </Animated.View>
   );
 }
 
 /**
- * A submitted form's last word: a check (or a cloud when it is saved on the
- * phone until there is signal), what happened in one headline, and the next
- * step, to see it among your contributions or to be done.
+ * The points a send just earned: the total before it, read when the sent
+ * screen opens, and the total the server reports once it is refreshed. Null
+ * while nothing was earned (a place waits for review).
+ */
+function useEarnedPoints() {
+  const queryClient = useQueryClient();
+  const reputation = useReputation();
+  const [before] = useState(() => reputation.data?.points);
+  useEffect(() => {
+    void queryClient.invalidateQueries({
+      queryKey: orpc.reputation.get.key(),
+    });
+  }, [queryClient]);
+  const after = reputation.data?.points;
+  return before !== undefined && after !== undefined && after > before
+    ? { before, after }
+    : null;
+}
+
+/** The new total rolling up from the old one, a beat after the mark lands. */
+function EarnedPoints({ before, after }: { before: number; after: number }) {
+  const tr = useTranslations("reputation");
+  const [value, setValue] = useState(before);
+  useEffect(() => {
+    const roll = setTimeout(() => setValue(after), timing.slow);
+    return () => clearTimeout(roll);
+  }, [after]);
+  return (
+    <Rise order={2}>
+      <Figure
+        id="earned-points"
+        value={value}
+        unit={tr("pointsLabel")}
+        caption={tr("pointsEach", { points: after - before })}
+        size="figureSm"
+        tone="accent"
+        accessibilityLabel={tr("points", { count: after })}
+      />
+    </Rise>
+  );
+}
+
+/**
+ * A submitted form's last word: the success mark (or a cloud when it is
+ * saved on the phone until there is signal), what happened in one headline,
+ * the points it earned rolling up, the offer to be told when someone answers,
+ * and the next step, to see it among your contributions or to be done.
  */
 export function SentView({
   title,
@@ -85,40 +222,39 @@ export function SentView({
   const to = useTranslations("offline");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const reduced = useReducedMotion();
-  const shown = useSharedValue(reduced ? 1 : 0);
+  const earned = useEarnedPoints();
 
   useEffect(() => {
-    if (!reduced)
-      shown.set(withSpring(1, { duration: 500, dampingRatio: 0.65 }));
-    void haptic("success");
-  }, [reduced, shown]);
-
-  const mark = useAnimatedStyle(() => ({
-    opacity: shown.get(),
-    transform: [{ scale: 0.6 + 0.4 * shown.get() }],
-  }));
+    if (queued) void haptic("light");
+  }, [queued]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View
-        style={[styles.sent, { paddingTop: insets.top + space.xxl + space.xl }]}
+      <ScrollView
+        contentContainerStyle={[
+          styles.sent,
+          {
+            paddingTop: insets.top + space.xxl,
+            paddingBottom: ACTION_BAR_SPACE + SECOND_PILL + insets.bottom,
+          },
+        ]}
       >
-        <Animated.View
-          style={[
-            styles.disc,
-            { backgroundColor: queued ? colors.warningSoft : colors.accent },
-            mark,
-          ]}
-        >
-          <Icon
-            name={queued ? "cloudOff" : "check"}
-            size={36}
-            color={queued ? "warningInk" : "onAccent"}
-            weight="semibold"
-          />
-        </Animated.View>
+        {queued ? (
+          <Rise>
+            <View
+              style={[styles.disc, { backgroundColor: colors.warningSoft }]}
+            >
+              <Icon
+                name="cloudOff"
+                size={36}
+                color="warningInk"
+                weight="semibold"
+              />
+            </View>
+          </Rise>
+        ) : (
+          <SuccessMark size={MARK} />
+        )}
         <Rise order={1} style={styles.sentCopy}>
           <Text
             variant="headline"
@@ -136,7 +272,9 @@ export function SentView({
             />
           ) : null}
         </Rise>
-      </View>
+        {earned ? <EarnedPoints {...earned} /> : null}
+        <NotificationsPrompt />
+      </ScrollView>
       <ActionBar
         secondary={
           <PillButton
@@ -159,16 +297,27 @@ export function SentView({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   sent: {
-    flex: 1,
     gap: space.lg,
     paddingHorizontal: space.gutter,
   },
   disc: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: MARK,
+    height: MARK,
+    borderRadius: MARK / 2,
     alignItems: "center",
     justifyContent: "center",
   },
   sentCopy: { gap: space.sm + 4, alignItems: "flex-start" },
+  draft: { gap: space.md },
+  draftLead: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  draftCopy: { flex: 1, gap: space.xs },
+  draftActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 });

@@ -1,101 +1,36 @@
 import { StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
-import { BrandMark } from "@/ui/brand";
 import { Icon } from "@/ui/icon";
 import { curve, useTheme, withAlpha } from "@/ui/theme";
 
-const STAGE = { width: 190, height: 150 } as const;
+/** The art is drawn at 1.6 times its first sketch, centred in a 240 pt stage. */
+const SCALE = 1.6;
+const STAGE_HEIGHT = 240;
 
-/** Step 1: the mark. */
-export function HelloStage() {
-  return (
-    <View style={styles.stage}>
-      <BrandMark size={96} />
-    </View>
-  );
-}
-
-/** Step 2: a walker between the two things Discover is for. */
-export function DiscoverStage() {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.stage}>
-      <Icon name="trail" size={72} color={colors.brand} weight="regular" />
-      <View
-        style={[
-          styles.at,
-          { transform: [{ translateX: -62 }, { translateY: 34 }] },
-        ]}
-      >
-        <Icon name="utensils" size={26} color={colors.textTertiary} />
-      </View>
-      <View
-        style={[
-          styles.at,
-          { transform: [{ translateX: 62 }, { translateY: -34 }] },
-        ]}
-      >
-        <Icon name="leaf" size={26} color={colors.brandDeep} />
-      </View>
-    </View>
-  );
-}
-
-/** Step 3: a neighbour's question, the ayuntamiento's answer and a seal. */
-export function CommunityStage() {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.stage}>
-      <View
-        style={[
-          styles.at,
-          { transform: [{ translateX: -18 }, { translateY: 4 }] },
-        ]}
-      >
-        <Icon
-          name="chat"
-          size={64}
-          color={withAlpha(colors.brand, 0.3)}
-          filled
-          weight="regular"
-        />
-      </View>
-      <View
-        style={[
-          styles.at,
-          { transform: [{ translateX: 10 }, { translateY: -4 }] },
-        ]}
-      >
-        <Icon name="messages" size={72} color={colors.brand} weight="regular" />
-      </View>
-      <View
-        style={[
-          styles.at,
-          { transform: [{ translateX: 52 }, { translateY: -44 }] },
-        ]}
-      >
-        <Icon name="verified" size={28} color={colors.successInk} />
-      </View>
-    </View>
-  );
-}
-
-/** Step 4: a pin with rings going out from where it stands. */
+/**
+ * The location step: a pin with rings going out from where it stands, in
+ * `accentInk` so it stays visible in dark mode. Decorative: hidden from
+ * screen readers, the headline says what the step is.
+ */
 export function BeaconStage() {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   return (
-    <View style={[styles.stage, styles.beacon]}>
+    <View
+      style={styles.stage}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       {[0, 1, 2].map((ring) => (
         <Animated.View
           key={ring}
           style={[
             styles.ring,
             {
-              width: 64 + ring * 46,
-              height: 20 + ring * 15,
-              borderColor: withAlpha(colors.brand, 0.26),
-              bottom: 2 - ring * 7,
+              width: (64 + ring * 46) * SCALE,
+              height: (20 + ring * 15) * SCALE,
+              borderColor: withAlpha(colors.accentInk, 0.3),
+              bottom: (2 - ring * 7) * SCALE,
               opacity: reduced ? 0.5 : undefined,
             },
             reduced
@@ -114,19 +49,24 @@ export function BeaconStage() {
           ]}
         />
       ))}
-      <Icon name="pin" size={82} color={colors.brand} weight="regular" />
+      <View style={{ marginBottom: 18 * SCALE }}>
+        <Icon
+          name="pin"
+          size={82 * SCALE}
+          color={colors.accentInk}
+          weight="regular"
+        />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   stage: {
-    width: STAGE.width,
-    height: STAGE.height,
+    alignSelf: "stretch",
+    height: STAGE_HEIGHT,
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-end",
   },
-  at: { position: "absolute" },
-  beacon: { justifyContent: "flex-end", paddingBottom: 18 },
-  ring: { position: "absolute", borderRadius: 999, borderWidth: 1.2 },
+  ring: { position: "absolute", borderRadius: 999, borderWidth: 1.5 },
 });

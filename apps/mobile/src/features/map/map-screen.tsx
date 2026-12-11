@@ -1,33 +1,38 @@
-import BottomSheet, {
-  BottomSheetFooter,
-  type BottomSheetFooterProps,
-  BottomSheetScrollView,
-} from "@gorhom/bottom-sheet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Location from "expo-location";
-import { useIsFocused } from "expo-router";
+import { useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
 } from "react-native";
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { placeDetailOptions } from "@/features/places/place-data";
-import { PlacePanel } from "@/features/places/place-panel";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { orpc } from "@/lib/api";
-import { ACTION_BAR_SPACE, ActionBar } from "@/ui/button";
+import { haptic } from "@/ui/pressable";
 import { ErrorStateView, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, radius, space, useTheme } from "@/ui/theme";
-import { useToast } from "@/ui/toast";
+import { curve, PIN_TONES, radius, space, timing, useTheme } from "@/ui/theme";
+import { useToast, useToastTopInset } from "@/ui/toast";
 import {
   categoriesOf,
   type EcoRoute,
@@ -42,52 +47,83 @@ import {
   useTraffic,
   type Viewport,
 } from "./data";
-import { ExternalDirectionsButton } from "./external-directions";
 import { useMapFocus } from "./focus";
-import { setMapThreeD, useMapThreeD } from "./map-prefs";
-import { MapSearchBar } from "./map-search-bar";
+import { MapSearchBar, SEARCH_ROW_HEIGHT } from "./map-search-bar";
+import { MapSheet, type SheetItem, sheetItemKey } from "./map-sheet";
+import { OfflineOffer } from "./offline-offer";
 import {
   type MapSelection,
   ProvinceMap,
   type ProvinceMapHandle,
 } from "./province-map";
-import { RouteContent, useTrailStops } from "./route-panel";
-import { TrafficSummary } from "./traffic-summary";
-import { lastKnownProvincePoint } from "./use-location-permission";
+import { useTrailStops } from "./route-panel";
+import { setMapSheetOpen } from "./sheet-state";
+import {
+  currentProvincePoint,
+  lastKnownProvincePoint,
+  refreshLocationPermission,
+  useLocationGrant,
+  useLocationPermission,
+} from "./use-location-permission";
 
 const EMPTY = [] as const;
 const CONTROL_SIZE = 48;
+/** The locate control rides this far above the sheet's edge. */
+const CONTROL_GAP = 12;
+/** It fades out over this distance before it would reach the search row. */
+const CONTROL_FADE = 80;
+/** A filter only moves the map at or wider than street level. */
+const FILTER_MAX_ZOOM = 15;
+/** Where "my location" lands. */
+const LOCATE_ZOOM = 15;
+/** The first grant's payoff waits for the welcome to finish fading. */
+const GRANT_DELAY = 250;
 
 type LinkedTarget =
   | { kind: "place"; place: PlaceFeature }
   | { kind: "route"; route: EcoRoute }
   | { kind: "traffic"; id: string };
 
+type Point = { lat: number; lng: number };
+
 function routeStarts(routes: readonly EcoRoute[]) {
   return routes.flatMap(({ path }) => path.slice(0, 1));
+}
+
+function inViewport({ lat, lng }: Point, view: Viewport) {
+  return (
+    view.west <= lng &&
+    lng <= view.east &&
+    view.south <= lat &&
+    lat <= view.north
+  );
 }
 
 export function MapScreen() {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
   const { top, bottom, left, right } = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const focused = useIsFocused();
   const toast = useToast();
   const client = useQueryClient();
   const hidden = useHiddenTargets();
   const map = useRef<ProvinceMapHandle>(null);
-  const threeD = useMapThreeD();
+  const chipRow = useRef<ScrollViewInstance>(null);
+  const chipX = useRef(new Map<string, number>());
   const { request, consume } = useMapFocus();
   const handledRequest = useRef<typeof request>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const [header, setHeader] = useState(0);
   const [height, setHeight] = useState(0);
   const [selection, setSelection] = useState<MapSelection | null>(null);
+  const current = useRef<MapSelection | null>(null);
   const [linked, setLinked] = useState<LinkedTarget | null>(null);
   const linkedTrafficId = linked?.kind === "traffic" ? linked.id : null;
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [routesOnly, setRoutesOnly] = useState(false);
-  const [allowed, setAllowed] = useState(false);
+  const filterChanged = useRef(false);
+  const granted = useLocationGrant();
+  const location = useLocationPermission();
   const [following, setFollowing] = useState(false);
   const locating = useRef(false);
   const interacted = useRef(false);
@@ -140,6 +176,18 @@ export function MapScreen() {
           : null))
       : null;
   const stops = useTrailStops(route, allPlaces);
+  const sheetItem = useMemo<SheetItem | null>(
+    () =>
+      place
+        ? { kind: "place", place }
+        : route
+          ? { kind: "route", route, stops }
+          : report
+            ? { kind: "traffic", report }
+            : null,
+    [place, route, stops, report],
+  );
+  const sheetKey = sheetItem ? sheetItemKey(sheetItem) : null;
 
   const visiblePlaces = useMemo(() => {
     const visible = categoryIds.length
@@ -158,69 +206,38 @@ export function MapScreen() {
   );
   const visibleRoutes = !categoryIds.length || routesOnly ? allRoutes : EMPTY;
 
-  // Native tabs already inset the Android screen and expose the iOS bar
-  // through the safe area, including when the bar is on the side.
-  const bottomInset = Platform.OS === "ios" ? bottom : 0;
-  const trafficHeight = report
-    ? 232 + Math.min(4, Math.ceil((report.description?.length ?? 0) / 40)) * 22
-    : 0;
-  const restingHeight = Math.max(
-    0,
-    Math.min(
-      place
-        ? place.properties.name.length > 20
-          ? 424
-          : 392
-        : route
-          ? 360
-          : trafficHeight,
-      (height - header - bottomInset) * 0.75,
-    ),
+  // Native tabs inset the Android screen and expose the iOS bar through the
+  // safe area. The widest value is the bar's: it stays the map's bottom chrome
+  // while the bar steps aside for the sheet, so nothing moves.
+  const tabInset = Platform.OS === "ios" ? bottom : 0;
+  const [tabBarInset, setTabBarInset] = useState(tabInset);
+  useEffect(() => {
+    if (tabInset > tabBarInset) setTabBarInset(tabInset);
+  }, [tabInset, tabBarInset]);
+  const searchBottom = top + space.sm + SEARCH_ROW_HEIGHT;
+  const chrome = useMemo(
+    () => ({ top: searchBottom, bottom: tabBarInset }),
+    [searchBottom, tabBarInset],
   );
-  const sheetHeight = restingHeight + bottomInset;
-  const controlsBottom = sheetHeight + space.sm;
-  const controlsFit =
-    header + 2 * CONTROL_SIZE + space.sm <= height - controlsBottom;
-  const { lat: destinationLat, lng: destinationLng } =
-    (place ? placePoint(place) : route?.path[0]) ?? {};
-  const destinationName = place?.properties.name ?? route?.name;
-  const directionsLabel = t(place ? "place.directions" : "routes.toStart");
-  const sheetFooter = useCallback(
-    (props: BottomSheetFooterProps) =>
-      destinationLat !== undefined &&
-      destinationLng !== undefined &&
-      destinationName ? (
-        <BottomSheetFooter {...props}>
-          <View
-            style={{
-              height: space.lg + 52 + Math.max(bottom, space.md),
-              marginLeft: left,
-              marginRight: right,
-            }}
-          >
-            <ActionBar>
-              <ExternalDirectionsButton
-                point={{ lat: destinationLat, lng: destinationLng }}
-                name={destinationName}
-                label={directionsLabel}
-              />
-            </ActionBar>
-          </View>
-        </BottomSheetFooter>
-      ) : null,
-    [
-      destinationLat,
-      destinationLng,
-      destinationName,
-      directionsLabel,
-      bottom,
-      left,
-      right,
-    ],
-  );
-  const snapPoints = useMemo(() => [sheetHeight, "100%"], [sheetHeight]);
+  useToastTopInset(searchBottom);
+
+  // The tab bar steps aside while the sheet holds something.
+  const sheetOpen = focused && selection !== null;
+  useEffect(() => {
+    setMapSheetOpen(sheetOpen);
+  }, [sheetOpen]);
+  useEffect(() => () => setMapSheetOpen(false), []);
+
+  const show = useCallback((next: MapSelection) => {
+    // The camera returns here when the sheet closes.
+    if (!current.current) map.current?.rememberCamera();
+    current.current = next;
+    setSelection(next);
+  }, []);
+
   const clearSelection = useCallback(() => {
     requestVersion.current += 1;
+    current.current = null;
     setSelection(null);
     setLinked(null);
   }, []);
@@ -231,35 +248,48 @@ export function MapScreen() {
       setFollowing(false);
       if (next) {
         requestVersion.current += 1;
-        setSelection(next);
-      } else {
+        const before = current.current;
+        if (!before || before.kind !== next.kind || before.id !== next.id)
+          void haptic("selection");
+        show(next);
+      } else if (current.current) {
         clearSelection();
-        if (selection?.kind === "route" && routesOnly)
-          map.current?.frame(routeStarts(allRoutes));
+        map.current?.returnToRememberedCamera();
       }
     },
-    [allRoutes, clearSelection, routesOnly, selection?.kind],
+    [show, clearSelection],
   );
+  const dismiss = useCallback(() => select(null), [select]);
 
   // The query's hidden-target filter also invalidates an already-open sheet.
   useEffect(() => {
     if (selection && !place && !route && !report) clearSelection();
   }, [selection, place, route, report, clearSelection]);
 
-  const lastCameraSelection = useRef<MapSelection | null>(null);
+  // The camera moves once the sheet's header is measured, so the pin lands
+  // in the map the sheet leaves uncovered.
+  const [peek, setPeek] = useState<{ key: string; height: number } | null>(
+    null,
+  );
+  const revealed = useRef<string | null>(null);
   useEffect(() => {
+    if (!sheetKey) revealed.current = null;
     if (
       !focused ||
-      !header ||
-      !height ||
-      lastCameraSelection.current === selection
+      !sheetItem ||
+      !peek ||
+      peek.key !== sheetKey ||
+      revealed.current === sheetKey
     )
       return;
-    lastCameraSelection.current = selection;
-    if (place) map.current?.focus(placePoint(place), { bottom: sheetHeight });
-    if (route) map.current?.frame(route.path, { bottom: sheetHeight });
-    if (report) map.current?.focus(report, { bottom: sheetHeight });
-  }, [focused, header, height, selection, place, route, report, sheetHeight]);
+    revealed.current = sheetKey;
+    const cover = peek.height;
+    if (sheetItem.kind === "place")
+      map.current?.reveal([placePoint(sheetItem.place)], { cover });
+    else if (sheetItem.kind === "route")
+      map.current?.reveal(sheetItem.route.path, { cover, maxZoom: 16 });
+    else map.current?.reveal([sheetItem.report], { cover });
+  }, [focused, sheetItem, sheetKey, peek]);
 
   useEffect(() => {
     if (!focused || !selection) return;
@@ -269,6 +299,30 @@ export function MapScreen() {
     });
     return () => back.remove();
   }, [focused, selection, select]);
+
+  // A filter that leaves nothing in view takes the map to its results.
+  useEffect(() => {
+    if (!filterChanged.current || !focused) return;
+    const points: Point[] = [
+      ...(categoryIds.length ? visiblePlaces.map(placePoint) : []),
+      ...(routesOnly ? routeStarts(allRoutes) : []),
+    ];
+    if (!points.length) return;
+    filterChanged.current = false;
+    if (viewport && points.some((point) => inViewport(point, viewport))) return;
+    map.current?.reveal(points, {
+      cover: chrome.bottom,
+      maxZoom: FILTER_MAX_ZOOM,
+    });
+  }, [
+    focused,
+    categoryIds,
+    routesOnly,
+    visiblePlaces,
+    allRoutes,
+    viewport,
+    chrome.bottom,
+  ]);
 
   useEffect(() => {
     if (!focused || !request || handledRequest.current === request) return;
@@ -281,6 +335,7 @@ export function MapScreen() {
     const isCurrent = () => version === requestVersion.current;
     setCategoryIds(request.kind === "category" ? [request.ref] : []);
     setRoutesOnly(request.kind === "routes");
+    filterChanged.current = request.kind === "category";
 
     const open = async () => {
       if (request.kind === "category") return;
@@ -288,7 +343,11 @@ export function MapScreen() {
         const items = allRoutes.length
           ? allRoutes
           : ((await routes.refetch()).data ?? EMPTY);
-        if (isCurrent()) map.current?.frame(routeStarts(items));
+        if (isCurrent())
+          map.current?.reveal(routeStarts(items), {
+            cover: chrome.bottom,
+            maxZoom: FILTER_MAX_ZOOM,
+          });
         return;
       }
 
@@ -303,7 +362,7 @@ export function MapScreen() {
               (item) => item.id === ref,
             )?.id;
       if (knownId !== undefined) {
-        setSelection({ kind, id: knownId });
+        show({ kind, id: knownId });
         return;
       }
 
@@ -313,7 +372,7 @@ export function MapScreen() {
           const detail = await client.fetchQuery(placeDetailOptions(ref));
           if (!isCurrent()) return;
           setLinked({ kind, place: placeFeatureFromDetail(detail) });
-          setSelection({ kind, id: detail.id });
+          show({ kind, id: detail.id });
           return;
         }
         case "route": {
@@ -323,7 +382,7 @@ export function MapScreen() {
             throw new Error("Unavailable route");
           if (!isCurrent()) return;
           setLinked({ kind, route });
-          setSelection({ kind, id: route.id });
+          show({ kind, id: route.id });
           return;
         }
         case "traffic": {
@@ -336,7 +395,7 @@ export function MapScreen() {
           if (item?.state !== "active") throw new Error("Inactive report");
           if (!isCurrent()) return;
           setLinked({ kind, id: item.id });
-          setSelection({ kind, id: item.id });
+          show({ kind, id: item.id });
         }
       }
     };
@@ -358,32 +417,66 @@ export function MapScreen() {
     request,
     consume,
     clearSelection,
+    show,
     client,
     allPlaces,
     allRoutes,
     allTraffic,
     hidden,
     routes,
+    chrome.bottom,
     t,
     toast,
   ]);
 
+  // The permission is re-read on focus, so a grant on the welcome (or in
+  // Settings) shows the dot at once.
+  useFocusEffect(
+    useCallback(() => {
+      refreshLocationPermission();
+    }, []),
+  );
+  const lastGrant = useRef<boolean | null>(null);
+  const grantPayoff = useRef(false);
   useEffect(() => {
-    let active = true;
-    async function start() {
-      const permission = await Location.getForegroundPermissionsAsync();
-      if (!active || !permission.granted) return;
-      setAllowed(true);
-      const point = await lastKnownProvincePoint();
-      if (active && !interacted.current && point) {
-        map.current?.focus(point, { animated: false, zoom: 15 });
-      }
+    const before = lastGrant.current;
+    lastGrant.current = granted;
+    if (granted !== true) return;
+    if (before === null) {
+      // Already allowed at launch: open where the person is, in the province.
+      void lastKnownProvincePoint()
+        .then((point) => {
+          if (point && !interacted.current)
+            map.current?.locate(point, { zoom: LOCATE_ZOOM });
+        })
+        .catch(() => undefined); // expected: no fix yet; the map stays on the province.
+    } else if (before === false && !locating.current) {
+      grantPayoff.current = true;
     }
-    void start().catch(() => undefined);
+  }, [granted]);
+
+  // The first grant pays off once the map is in front: the dot, then the map
+  // goes to it (when the person is in the province).
+  useEffect(() => {
+    if (!focused || granted !== true || !grantPayoff.current) return;
+    let active = true;
+    const timer = setTimeout(
+      () => {
+        grantPayoff.current = false;
+        void currentProvincePoint()
+          .then((point) => {
+            if (active && point && !current.current && !interacted.current)
+              map.current?.locate(point, { zoom: LOCATE_ZOOM });
+          })
+          .catch(() => undefined); // expected: no fix yet; the dot still shows.
+      },
+      reduced ? 0 : GRANT_DELAY,
+    );
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [focused, granted, reduced]);
 
   useEffect(() => {
     if (!focused || !following) return;
@@ -417,9 +510,7 @@ export function MapScreen() {
     const version = ++requestVersion.current;
     interacted.current = true;
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      setAllowed(permission.granted);
-      if (!permission.granted) {
+      if (!(await location.request())) {
         toast.show({
           title: t("map.locationDenied"),
           body: t("map.locationDeniedBody"),
@@ -442,11 +533,67 @@ export function MapScreen() {
     }
   };
 
-  const toggleRoutes = () => {
+  const changeFilter = (update: () => void, chip?: string) => {
     interacted.current = true;
-    setRoutesOnly(!routesOnly);
-    if (!routesOnly) map.current?.frame(routeStarts(allRoutes));
+    filterChanged.current = true;
+    update();
+    const x = chip === undefined ? undefined : chipX.current.get(chip);
+    if (x !== undefined)
+      chipRow.current?.scrollTo({
+        x: Math.max(0, x - space.gutter),
+        animated: !reduced,
+      });
   };
+
+  // The search row gives way as the sheet opens over it; the locate control
+  // rides the sheet's edge and fades before it would reach the search row.
+  const animatedIndex = useSharedValue(-1);
+  const animatedPosition = useSharedValue(0);
+  const restingEdge = height - chrome.bottom;
+  const [searchCovered, setSearchCovered] = useState(false);
+  const [locateHidden, setLocateHidden] = useState(true);
+  const searchStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      animatedIndex.value,
+      [0.6, 0.95],
+      [1, 0],
+      Extrapolation.CLAMP,
+    ),
+  }));
+  useAnimatedReaction(
+    () => animatedIndex.value > 0.6,
+    (covered, before) => {
+      if (covered !== before) scheduleOnRN(setSearchCovered, covered);
+    },
+  );
+  const controlTop = useDerivedValue(
+    () =>
+      Math.min(animatedPosition.value, restingEdge) -
+      CONTROL_GAP -
+      CONTROL_SIZE,
+    [restingEdge],
+  );
+  const locateStyle = useAnimatedStyle(
+    () => ({
+      opacity: interpolate(
+        controlTop.value,
+        [searchBottom, searchBottom + CONTROL_FADE],
+        [0, 1],
+        Extrapolation.CLAMP,
+      ),
+      transform: [{ translateY: controlTop.value }],
+    }),
+    [searchBottom],
+  );
+  useAnimatedReaction(
+    () => controlTop.value < searchBottom + CONTROL_FADE / 2,
+    (hide, before) => {
+      if (hide !== before) scheduleOnRN(setLocateHidden, hide);
+    },
+    [searchBottom],
+  );
+
+  const failed = places.isError && !places.data;
 
   return (
     <View
@@ -456,9 +603,8 @@ export function MapScreen() {
       <ProvinceMap
         ref={map}
         scheme={scheme}
-        threeD={threeD}
-        showUserLocation={allowed}
-        padding={{ top: header, bottom: bottomInset }}
+        showUserLocation={granted === true}
+        chrome={chrome}
         places={visiblePlaces}
         routes={visibleRoutes}
         traffic={visibleTraffic}
@@ -474,25 +620,12 @@ export function MapScreen() {
           setFollowing(false);
         }}
       />
-      {places.isError && !places.data && !selection ? (
-        <View
-          style={[
-            styles.failure,
-            {
-              top: header,
-              bottom: bottomInset,
-              backgroundColor: colors.page,
-            },
-          ]}
-        >
-          <ErrorStateView
-            offline={isNetworkError(places.error)}
-            onRetry={() => void places.refetch()}
-          />
-        </View>
-      ) : null}
-      <View
-        pointerEvents="box-none"
+      <Animated.View
+        pointerEvents={searchCovered ? "none" : "box-none"}
+        accessibilityElementsHidden={searchCovered}
+        importantForAccessibility={
+          searchCovered ? "no-hide-descendants" : "auto"
+        }
         style={[
           styles.overlay,
           {
@@ -500,176 +633,155 @@ export function MapScreen() {
             paddingLeft: left,
             paddingRight: right,
           },
+          searchStyle,
         ]}
-        onLayout={(event) => setHeader(event.nativeEvent.layout.height)}
       >
         <MapSearchBar />
-        {selection ? null : (
-          <>
-            <ScrollView
-              horizontal
-              keyboardShouldPersistTaps="handled"
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filters}
-              alwaysBounceHorizontal={false}
-            >
-              {categoryIds.length || routesOnly ? (
-                <IconButton
-                  icon="close"
-                  label={t("map.clearFilters")}
-                  variant="floating"
-                  onPress={() => {
-                    setCategoryIds([]);
-                    setRoutesOnly(false);
-                  }}
-                />
-              ) : null}
-              {allRoutes.length ? (
+        {failed ? (
+          // The basemap still works: the failure is a row, never a cover.
+          <View style={styles.banner}>
+            <ErrorStateView
+              error={places.error}
+              layout="banner"
+              onRetry={() => void places.refetch()}
+            />
+          </View>
+        ) : null}
+        <Animated.View
+          pointerEvents={selection ? "none" : "box-none"}
+          accessibilityElementsHidden={selection !== null}
+          importantForAccessibility={selection ? "no-hide-descendants" : "auto"}
+          style={{
+            gap: space.xs,
+            opacity: selection ? 0 : 1,
+            transform: [{ translateY: selection && !reduced ? -space.sm : 0 }],
+            transitionProperty: ["opacity", "transform"],
+            transitionDuration: timing.fast,
+            transitionTimingFunction: curve.out,
+          }}
+        >
+          <ScrollView
+            ref={chipRow}
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filters}
+            alwaysBounceHorizontal={false}
+          >
+            {allRoutes.length ? (
+              <View
+                onLayout={(event) =>
+                  chipX.current.set("routes", event.nativeEvent.layout.x)
+                }
+              >
                 <Chip
                   label={t("map.routes")}
                   icon="trail"
                   iconColor={PIN_TONES.trail}
-                  floating={!routesOnly}
+                  floating
                   selected={routesOnly}
-                  onPress={toggleRoutes}
+                  onPress={() =>
+                    changeFilter(
+                      () => setRoutesOnly(!routesOnly),
+                      routesOnly ? undefined : "routes",
+                    )
+                  }
                 />
-              ) : null}
-              {places.isPending && !categories.length
-                ? [0, 1, 2].map((key) => (
-                    <Skeleton
-                      key={key}
-                      width={92}
-                      height={40}
-                      rounded={radius.pill}
-                    />
-                  ))
-                : categories.map((category) => {
-                    const selected = categoryIds.includes(category.id);
-                    return (
+              </View>
+            ) : null}
+            {places.isPending && !categories.length
+              ? [0, 1, 2].map((key) => (
+                  <Skeleton
+                    key={key}
+                    width={92}
+                    height={40}
+                    rounded={radius.pill}
+                  />
+                ))
+              : categories.map((category) => {
+                  const selected = categoryIds.includes(category.id);
+                  return (
+                    <View
+                      key={category.id}
+                      onLayout={(event) =>
+                        chipX.current.set(
+                          category.id,
+                          event.nativeEvent.layout.x,
+                        )
+                      }
+                    >
                       <Chip
-                        key={category.id}
                         label={category.name}
                         category={category}
-                        floating={!selected}
+                        floating
                         selected={selected}
                         onPress={() =>
-                          setCategoryIds((ids) =>
-                            ids.includes(category.id)
-                              ? ids.filter((id) => id !== category.id)
-                              : [...ids, category.id],
+                          changeFilter(
+                            () =>
+                              setCategoryIds((ids) =>
+                                ids.includes(category.id)
+                                  ? ids.filter((id) => id !== category.id)
+                                  : [...ids, category.id],
+                              ),
+                            selected ? undefined : category.id,
                           )
                         }
                       />
-                    );
-                  })}
-            </ScrollView>
-            <SavedCopyNotice
-              date={places.data?.savedCopyAt}
-              style={[styles.savedCopy, { backgroundColor: colors.card }]}
-            />
-          </>
-        )}
-      </View>
-      <View
-        style={[
-          styles.controls,
-          {
-            bottom: controlsBottom,
-            right: right + space.md,
-            display: controlsFit ? "flex" : "none",
-          },
-        ]}
+                    </View>
+                  );
+                })}
+          </ScrollView>
+          <SavedCopyNotice
+            date={places.data?.savedCopyAt}
+            style={[styles.savedCopy, { backgroundColor: colors.card }]}
+          />
+          <OfflineOffer
+            visible={
+              focused && Boolean(places.data) && !places.data?.savedCopyAt
+            }
+          />
+        </Animated.View>
+      </Animated.View>
+      <Animated.View
+        pointerEvents={locateHidden ? "none" : "box-none"}
+        style={[styles.locate, { right: right + space.gutter }, locateStyle]}
       >
-        <IconButton
-          icon={threeD ? "map" : "cube"}
-          label={t(threeD ? "map.view2d" : "map.view3d")}
-          onPress={() => setMapThreeD(!threeD)}
-          variant="floating"
-          size={CONTROL_SIZE}
-          haptic="selection"
-        />
         <IconButton
           icon={following ? "locateFixed" : "locate"}
           label={t("map.locate")}
           selected={following}
           iconColor={following ? "accentInk" : undefined}
           onPress={() => void locate()}
-          variant="floating"
+          variant="glass"
           size={CONTROL_SIZE}
         />
-      </View>
-      {selection && restingHeight > 0 && (place || route || report) ? (
-        <BottomSheet
-          key={selection.kind + selection.id}
-          index={0}
-          snapPoints={snapPoints}
-          topInset={header}
-          accessible={false}
-          enableDynamicSizing={false}
-          enablePanDownToClose
-          onClose={() => select(null)}
-          footerComponent={place || route ? sheetFooter : undefined}
-          backgroundStyle={{
-            backgroundColor: colors.page,
-            borderRadius: radius.panel,
-          }}
-          handleIndicatorStyle={{ backgroundColor: colors.textTertiary }}
-        >
-          <BottomSheetScrollView
-            contentContainerStyle={[
-              styles.panel,
-              {
-                paddingLeft: left + (place ? 0 : space.gutter),
-                paddingRight: right + (place ? 0 : space.gutter),
-                paddingBottom:
-                  bottomInset + (place || route ? ACTION_BAR_SPACE : space.xl),
-              },
-            ]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {place ? (
-              <PlacePanel
-                feature={place}
-                municipality={names.get(place.properties.municipality) ?? ""}
-                onClose={() => select(null)}
-              />
-            ) : route ? (
-              <RouteContent
-                route={route}
-                stops={stops}
-                onClose={() => select(null)}
-                onPlace={(id) => select({ kind: "place", id })}
-              />
-            ) : report ? (
-              <TrafficSummary
-                report={report}
-                onClose={() => select(null)}
-                onConfirmed={(update) => {
-                  if (update.state === "cleared") {
-                    setLinked((current) =>
-                      current?.kind === "traffic" && current.id === update.id
-                        ? null
-                        : current,
-                    );
-                    setSelection((current) =>
-                      current?.kind === "traffic" && current.id === update.id
-                        ? null
-                        : current,
-                    );
-                  }
-                }}
-              />
-            ) : null}
-          </BottomSheetScrollView>
-        </BottomSheet>
-      ) : null}
+      </Animated.View>
+      <MapSheet
+        item={sheetItem}
+        municipality={(id) => names.get(id) ?? ""}
+        animatedIndex={animatedIndex}
+        animatedPosition={animatedPosition}
+        onPeek={(key, height) => setPeek({ key, height })}
+        onDismiss={dismiss}
+        onPlace={(id) => select({ kind: "place", id })}
+        onTrafficConfirmed={(update) => {
+          const open = current.current;
+          if (
+            update.state === "cleared" &&
+            open?.kind === "traffic" &&
+            open.id === update.id
+          )
+            select(null);
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  overlay: { gap: space.xs },
+  overlay: { position: "absolute", top: 0, left: 0, right: 0, gap: space.xs },
+  banner: { paddingHorizontal: space.gutter, paddingTop: space.xs },
   filters: {
     alignItems: "center",
     gap: space.sm,
@@ -683,9 +795,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
   },
-  controls: { position: "absolute", gap: space.sm },
-  failure: { position: "absolute", start: 0, end: 0, justifyContent: "center" },
-  panel: {
-    paddingTop: space.xs,
-  },
+  locate: { position: "absolute", top: 0 },
 });

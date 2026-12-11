@@ -1,23 +1,33 @@
 import { MAX_SUGGESTION_PHOTOS, submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router, Stack } from "expo-router";
-import { useState } from "react";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { errorReason } from "@/features/contributions/error-reason";
-import { FormScreen, SentView } from "@/features/contributions/form-screen";
+import {
+  FormScreen,
+  SentView,
+  useDiscardGuard,
+} from "@/features/contributions/form-screen";
 import {
   LocationField,
   useFormLocation,
 } from "@/features/contributions/location-field";
+import {
+  type PickedLocation,
+  setPickedLocation,
+} from "@/features/map/picked-location";
+import { useFormDraft } from "@/features/offline/drafts";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
 import { PhotoStrip } from "@/features/places/photo-strip";
 import {
   type LocalPhoto,
   pickPhoto,
+  recoverPendingPhoto,
   uploadSuggestionPhoto,
 } from "@/features/places/photos";
 import { orpc } from "@/lib/api";
@@ -35,6 +45,30 @@ import { useToast } from "@/ui/toast";
 const MAX_PHOTOS = MAX_SUGGESTION_PHOTOS;
 const queuedInput = submitPlaceInput.omit({ photoStorageKeys: true });
 
+type PlaceDraft = {
+  category: string | null;
+  name: string;
+  description: string;
+  address: string;
+  phone: string;
+  whatsapp: string;
+  hours: string;
+  photos: LocalPhoto[];
+  location: PickedLocation | null;
+};
+
+const BLANK: PlaceDraft = {
+  category: null,
+  name: "",
+  description: "",
+  address: "",
+  phone: "",
+  whatsapp: "",
+  hours: "",
+  photos: [],
+  location: null,
+};
+
 /**
  * Suggest a place or a business. It is published after municipal review.
  * A photo comes first and is required: a place on the map is shown by it.
@@ -49,20 +83,48 @@ export default function SubmitPlaceScreen() {
   const [id] = useState(requestId);
   const categories = useQuery(orpc.places.categories.queryOptions());
   const mine = useQuery(orpc.places.contributions.queryOptions());
-  const picked = useFormLocation();
+  const draft = useFormDraft<PlaceDraft>("place", BLANK);
+  const { set } = draft;
+  const picked = useFormLocation(draft.value.location);
+  const {
+    category,
+    name,
+    description,
+    address,
+    phone,
+    whatsapp,
+    hours,
+    photos,
+  } = draft.value;
+  const edit =
+    <K extends keyof PlaceDraft>(key: K) =>
+    (next: PlaceDraft[K]) =>
+      set((value) => ({ ...value, [key]: next }));
+  const setPhotos = (next: (current: LocalPhoto[]) => LocalPhoto[]) =>
+    set((value) => ({ ...value, photos: next(value.photos) }));
 
-  const [category, setCategory] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [address, setAddress] = useState("");
-  const [phone, setPhone] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [hours, setHours] = useState("");
+  // The picker answers through its own store; the draft keeps a copy.
+  useEffect(() => {
+    set((value) =>
+      value.location === picked ? value : { ...value, location: picked },
+    );
+  }, [picked, set]);
+
+  // A photo taken just before Android closed the app comes back here.
+  useEffect(() => {
+    void recoverPendingPhoto().then((photo) => {
+      if (photo)
+        set((value) => ({
+          ...value,
+          photos: [...value.photos, photo].slice(0, MAX_PHOTOS),
+        }));
+    });
+  }, [set]);
+
   const [submitted, setSubmitted] = useState(false);
   const [problem, setProblem] = useState<"offline" | "error" | null>(null);
   const [limited, setLimited] = useState(false);
   const [sent, setSent] = useState<"sent" | "queued" | null>(null);
-  const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [photoProblem, setPhotoProblem] = useState(false);
 
@@ -75,6 +137,7 @@ export default function SubmitPlaceScreen() {
     queryClient.invalidateQueries({
       queryKey: orpc.places.contributions.key(),
     });
+    draft.clear();
     setSent("sent");
   };
 
@@ -91,6 +154,7 @@ export default function SubmitPlaceScreen() {
           requestId: photoId,
         })),
       });
+      draft.clear();
       setSent("queued");
       return true;
     } catch {
@@ -134,6 +198,22 @@ export default function SubmitPlaceScreen() {
     }
   };
   const busy = submit.isPending || progress !== undefined;
+  // Nothing to protect once sent, or when the form cannot be sent anyway.
+  const dirty =
+    !sent &&
+    !hasPending &&
+    !limited &&
+    (category !== null ||
+      photos.length > 0 ||
+      picked !== null ||
+      [name, description, address, phone, whatsapp, hours].some(
+        (text) => text.trim().length > 0,
+      ));
+  const restart = () => {
+    draft.discard();
+    setPickedLocation(null);
+  };
+  useDiscardGuard(dirty && !busy, restart);
 
   if (sent) {
     return (
@@ -149,19 +229,16 @@ export default function SubmitPlaceScreen() {
 
   if (hasPending || limited) {
     return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <FormStep
-          title={t("place.pendingTitle")}
-          lead={t("place.pendingBody")}
-          onExit={() => router.back()}
-          actions={
-            <ActionBar>
-              <PillButton label={tc("done")} onPress={() => router.back()} />
-            </ActionBar>
-          }
-        />
-      </>
+      <FormStep
+        title={t("place.pendingTitle")}
+        lead={t("place.pendingBody")}
+        onExit={() => router.back()}
+        actions={
+          <ActionBar>
+            <PillButton label={tc("done")} onPress={() => router.back()} />
+          </ActionBar>
+        }
+      />
     );
   }
 
@@ -246,6 +323,7 @@ export default function SubmitPlaceScreen() {
         picked !== null
       }
       onSend={() => void send()}
+      draft={{ restored: draft.restored, onRestart: restart }}
     >
       <PhotoStrip
         photos={photos}
@@ -266,7 +344,7 @@ export default function SubmitPlaceScreen() {
         label={t("place.name")}
         error={errors.name}
         value={name}
-        onChangeText={setName}
+        onChangeText={edit("name")}
         maxLength={100}
         editable={!busy}
       />
@@ -276,7 +354,7 @@ export default function SubmitPlaceScreen() {
         helper={t("place.descriptionHelper")}
         error={errors.description}
         value={description}
-        onChangeText={setDescription}
+        onChangeText={edit("description")}
         multiline
         maxLength={600}
         editable={!busy}
@@ -289,7 +367,7 @@ export default function SubmitPlaceScreen() {
           value: item.id,
           label: item.name,
         }))}
-        onChange={setCategory}
+        onChange={edit("category")}
         error={errors.category}
         testID="place-category"
       />
@@ -303,7 +381,7 @@ export default function SubmitPlaceScreen() {
         label={t("place.address")}
         helper={tc("optional")}
         value={address}
-        onChangeText={setAddress}
+        onChangeText={edit("address")}
         maxLength={240}
         editable={!busy}
       />
@@ -317,7 +395,7 @@ export default function SubmitPlaceScreen() {
             prefix="+1"
             keyboardType="phone-pad"
             value={phone}
-            onChangeText={(text) => setPhone(formatPhoneInput(text))}
+            onChangeText={(text) => edit("phone")(formatPhoneInput(text))}
           />
           <Field
             label="WhatsApp"
@@ -325,13 +403,13 @@ export default function SubmitPlaceScreen() {
             prefix="+1"
             keyboardType="phone-pad"
             value={whatsapp}
-            onChangeText={(text) => setWhatsapp(formatPhoneInput(text))}
+            onChangeText={(text) => edit("whatsapp")(formatPhoneInput(text))}
           />
           <Field
             label={t("place.hours")}
             helper={tc("optional")}
             value={hours}
-            onChangeText={setHours}
+            onChangeText={edit("hours")}
             maxLength={240}
           />
         </View>

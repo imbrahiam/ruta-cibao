@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { MAX_COMMENT_LENGTH } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -12,13 +12,12 @@ import { errorReason } from "@/features/contributions/error-reason";
 import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { haptic } from "@/ui/pressable";
-import { SheetHeader } from "@/ui/sheet-header";
-import { Chip } from "@/ui/tags";
+import { OptionRow } from "@/ui/list";
+import { SheetBar } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 
 const OFFICIAL_MAX = 2_000;
 const OFFICIAL_MIN = 10;
@@ -35,6 +34,9 @@ type OfficialStatus = (typeof OFFICIAL_STATUSES)[number];
  * ayuntamiento (an official reply that sets the case's status, behind the
  * second-factor gate). A retry of the same text goes out under the same request
  * id, so a reply that arrived before its answer was lost is not posted twice.
+ * Laid out like the system's compose sheets: close on the leading edge, "Enviar"
+ * on the trailing one, the text below. Staff pick the status the reply leaves
+ * the case in from a list of options above the text, so it is never missed.
  */
 export default function ReplyScreen() {
   const { id, slug, title, official } = useLocalSearchParams<{
@@ -102,7 +104,6 @@ export default function ReplyScreen() {
       }
     },
     onSuccess: () => {
-      void haptic("success");
       void queryClient.invalidateQueries({ queryKey: orpc.comments.key() });
       void queryClient.invalidateQueries({
         queryKey: orpc.consultations.key(),
@@ -114,36 +115,56 @@ export default function ReplyScreen() {
     },
   });
 
+  const submit = () => {
+    setFailed(false);
+    send.mutate();
+  };
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <Stack.Screen options={{ sheetCornerRadius: radius.panel }} />
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <SheetBar
+        title={isOfficial ? t("officialReply") : t("replyTitle")}
+        action={
+          <PillButton
+            icon="send"
+            label={tc("send")}
+            compact
+            fill={false}
+            disabled={!ready}
+            loading={send.isPending}
+            haptic="light"
+            onPress={submit}
+            testID="reply-send"
+          />
+        }
+      />
       <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
+        bottomOffset={space.md}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+          { paddingBottom: insets.bottom + space.lg },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        <SheetHeader
-          title={isOfficial ? t("officialReply") : t("replyTitle")}
-          lede={title ? `${t("replyContext")} ${title}` : undefined}
-        />
+        {title ? (
+          <Text variant="callout" tone="secondary" numberOfLines={2}>
+            {`${t("replyContext")} ${title}`}
+          </Text>
+        ) : null}
         {isOfficial ? (
-          <View style={styles.statuses}>
+          <View style={styles.statuses} accessibilityRole="radiogroup">
             <Text variant="bodyStrong">{t("statusAfter")}</Text>
-            <View style={styles.chips}>
-              {OFFICIAL_STATUSES.map((item) => (
-                <Chip
-                  key={item}
-                  label={tn(`statusLabel.${item}`)}
-                  icon={STATUS_STYLE[item].icon}
-                  selected={statusAfter === item}
-                  onPress={() => setStatusAfter(item)}
-                />
-              ))}
-            </View>
+            {OFFICIAL_STATUSES.map((item) => (
+              <OptionRow
+                key={item}
+                icon={STATUS_STYLE[item].icon}
+                label={tn(`statusLabel.${item}`)}
+                selected={statusAfter === item}
+                onPress={() => setStatusAfter(item)}
+                testID={`reply-status-${item}`}
+              />
+            ))}
           </View>
         ) : null}
         <Field
@@ -154,7 +175,8 @@ export default function ReplyScreen() {
             setFailed(false);
           }}
           multiline
-          autoFocus
+          // Staff see the statuses first; a neighbour starts typing.
+          autoFocus={!isOfficial}
           editable={!send.isPending}
           helper={
             isOfficial && trimmed.length < OFFICIAL_MIN
@@ -170,19 +192,6 @@ export default function ReplyScreen() {
           </Text>
         ) : null}
       </KeyboardAwareScrollView>
-      <ActionBar>
-        <PillButton
-          icon="send"
-          label={tc("send")}
-          disabled={!ready}
-          loading={send.isPending}
-          onPress={() => {
-            setFailed(false);
-            send.mutate();
-          }}
-          testID="reply-send"
-        />
-      </ActionBar>
     </View>
   );
 }
@@ -191,7 +200,10 @@ class Cancelled extends Error {}
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: space.gutter, gap: space.lg },
-  statuses: { gap: 10 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  content: {
+    paddingHorizontal: space.gutter,
+    paddingTop: space.xs,
+    gap: space.lg,
+  },
+  statuses: { gap: space.sm },
 });

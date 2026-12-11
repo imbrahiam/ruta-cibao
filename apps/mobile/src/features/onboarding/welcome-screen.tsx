@@ -1,28 +1,52 @@
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Image } from "expo-image";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  BackHandler,
   ScrollView,
-  type ScrollViewInstance,
+  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
-import Animated, { useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useTranslations } from "use-intl";
+import { refreshLocationPermission } from "@/features/map/use-location-permission";
+import { BrandMark } from "@/ui/brand";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
+import { releaseLaunchVeil } from "@/ui/launch-veil";
 import { haptic } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { curve, metrics, space, useTheme } from "@/ui/theme";
 import {
-  BeaconStage,
-  CommunityStage,
-  DiscoverStage,
-  HelloStage,
-} from "./stages";
+  curve,
+  metrics,
+  motion,
+  palettes,
+  radius,
+  space,
+  timing,
+  useTheme,
+  withAlpha,
+} from "@/ui/theme";
+import { BeaconStage } from "./stages";
 import {
   askForLocation,
   LOCATION_STEP,
@@ -30,77 +54,224 @@ import {
   saveProgress,
 } from "./store";
 
-const SLIDES = [
-  { id: "welcome", Stage: HelloStage },
-  { id: "discover", Stage: DiscoverStage },
-  { id: "community", Stage: CommunityStage },
-  { id: "location", Stage: BeaconStage },
-] as const;
+const PAGES = ["province", "location"] as const;
 
-/** How far along the steps are: a slim bar that fills as you go. */
+/** Presa de Monción from the air. Licence and source in `assets/images/CREDITS.md`. */
+const PHOTO = require("../../../assets/images/welcome-province.jpg");
+const PHOTO_CREDIT = { author: "Albertduraan", license: "CC BY-SA 4.0" };
+/** The photo takes the top 48 % of the window, whatever its height. */
+const PHOTO_SHARE = 0.48;
+const MARK = 64;
+/** The photo moves at half the pager's speed as the first page leaves. */
+const PARALLAX = 0.5;
+
+/** What the app is for, one row each. */
+const ROWS = [
+  { icon: "map", title: "exploreTitle", body: "exploreLine" },
+  { icon: "landmark", title: "askTitle", body: "askBody" },
+  { icon: "plus", title: "contributeTitle", body: "contributeBody" },
+] as const satisfies readonly { icon: IconName; title: string; body: string }[];
+
+const ENTRANCE = {
+  from: {
+    opacity: 0,
+    transform: [{ translateY: motion.riseOffset }, { scale: 0.9 }],
+  },
+  to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
+};
+
+/** Two segments, one per page, filled up to the current one. */
 function Progress({ step }: { step: number }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   return (
     <View
-      style={[styles.track, { backgroundColor: colors.paper3 }]}
+      style={styles.segments}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View
-        style={{
-          height: "100%",
-          borderRadius: 2,
-          width: `${((step + 1) / SLIDES.length) * 100}%`,
-          backgroundColor: colors.brand,
-          transitionProperty: "width",
-          transitionDuration: reduced ? 0 : 320,
-          transitionTimingFunction: curve.out,
-        }}
-      />
+      {PAGES.map((page, index) => (
+        <View
+          key={page}
+          style={[styles.track, { backgroundColor: colors.paper3 }]}
+        >
+          <Animated.View
+            style={{
+              height: "100%",
+              width: index <= step ? "100%" : "0%",
+              backgroundColor: colors.accentInk,
+              transitionProperty: "width",
+              transitionDuration: reduced ? 0 : timing.slow,
+              transitionTimingFunction: curve.out,
+            }}
+          />
+        </View>
+      ))}
     </View>
   );
 }
 
 /**
- * First run: four swipeable steps (the province, discovering it, the
- * ayuntamiento, location). Only the last one asks the system for anything,
- * and only while the app is in use. Notifications are asked after sign-in.
+ * A piece of a page that rises into place the first time its page comes into
+ * view: scale 0.9 to 1 and 8 pt of travel, 40 ms after the piece before it.
+ * Reduced motion: it is simply there.
+ */
+function Enter({
+  order,
+  play,
+  style,
+  children,
+}: {
+  order: number;
+  play: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      style={[
+        style,
+        reduced
+          ? null
+          : play
+            ? {
+                animationName: ENTRANCE,
+                animationDuration: `${motion.rise.duration}ms`,
+                animationDelay: `${order * motion.riseStagger}ms`,
+                animationFillMode: "backwards",
+                animationTimingFunction: curve.out,
+              }
+            : styles.waiting,
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Two controls in one place, cross-fading as the page changes. */
+function Swap({
+  shown,
+  overlay = false,
+  children,
+}: {
+  shown: boolean;
+  overlay?: boolean;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      style={[
+        overlay && StyleSheet.absoluteFill,
+        {
+          opacity: shown ? 1 : 0,
+          transitionProperty: "opacity",
+          transitionDuration: reduced ? 0 : timing.fast,
+          transitionTimingFunction: curve.out,
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * First run, two pages: the province (a photo of it and what the app is for,
+ * in three rows) and the location pre-prompt. Only the second asks the system
+ * for anything, and only while the app is in use. Android back goes from the
+ * second page to the first and never leaves the welcome unsaved.
  */
 export function WelcomeScreen() {
   const t = useTranslations("onboarding");
   const common = useTranslations("common");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const params = useLocalSearchParams<{ step?: string }>();
   const first = Math.min(
     Math.max(Number.parseInt(params.step ?? "0", 10) || 0, 0),
-    SLIDES.length - 1,
+    PAGES.length - 1,
   );
-  const pager = useRef<ScrollViewInstance>(null);
+  const pager = useAnimatedRef<Animated.ScrollView>();
   const [step, setStep] = useState(first);
+  // Pages whose entrance has played, one bit per page.
+  const [played, setPlayed] = useState(1 << first);
   const [working, setWorking] = useState(false);
+  const [topRow, setTopRow] = useState(0);
   const shown = useRef(first);
-
   const latest = useRef(step);
   latest.current = step;
 
-  // Opens on the requested step, and keeps the page in place if the width changes.
+  const offset = useSharedValue(first * width);
+  const nearest = useSharedValue(first);
+  const seen = useSharedValue(1 << first);
+
+  // The step changes at the halfway point of a swipe, and a page plays its
+  // entrance as soon as any of it shows.
+  const onScroll = useAnimatedScrollHandler(
+    (event) => {
+      const x = event.contentOffset.x;
+      offset.value = x;
+      if (width <= 0) return;
+      const last = PAGES.length - 1;
+      const page = Math.min(Math.max(x / width, 0), last);
+      const index = Math.round(page);
+      if (index !== nearest.value) {
+        nearest.value = index;
+        scheduleOnRN(setStep, index);
+      }
+      const visible = (1 << Math.floor(page)) | (1 << Math.ceil(page));
+      if ((visible & ~seen.value) !== 0) {
+        seen.value = seen.value | visible;
+        scheduleOnRN(setPlayed, seen.value);
+      }
+    },
+    [width],
+  );
+
+  const parallax = useAnimatedStyle(() => ({
+    transform: [{ translateX: reduced ? 0 : offset.value * PARALLAX }],
+  }));
+
+  // Opens on the requested page, and keeps it in place if the width changes.
   useEffect(() => {
     pager.current?.scrollTo({ x: latest.current * width, animated: false });
-  }, [width]);
+  }, [pager, width]);
 
   useEffect(() => {
     if (shown.current !== step) void haptic("selection");
     shown.current = step;
   }, [step]);
 
-  const goTo = (next: number) => {
-    setStep(next);
-    pager.current?.scrollTo({ x: next * width, animated: !reduced });
-  };
+  const goTo = useCallback(
+    (next: number) => {
+      setStep(next);
+      pager.current?.scrollTo({ x: next * width, animated: !reduced });
+    },
+    [pager, width, reduced],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (latest.current === LOCATION_STEP) goTo(0);
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [goTo]),
+  );
+
+  const release = () => releaseLaunchVeil("welcome");
 
   const finish = () => {
     saveProgress({ welcomed: true });
@@ -130,31 +301,164 @@ export function WelcomeScreen() {
     setWorking(true);
     try {
       await askForLocation();
+      refreshLocationPermission();
     } finally {
       setWorking(false);
     }
     next();
   };
 
-  const onSettle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / width);
-    setStep(Math.min(Math.max(index, 0), SLIDES.length - 1));
-  };
-
   const onLocation = step === LOCATION_STEP;
+  const photoHeight = Math.round(height * PHOTO_SHARE);
+  const bottomSpace = ACTION_BAR_SPACE + insets.bottom;
+  const hidden = (index: number) => ({
+    accessibilityElementsHidden: index !== step,
+    importantForAccessibility:
+      index === step ? ("auto" as const) : ("no-hide-descendants" as const),
+  });
+  const plays = (index: number) => (played & (1 << index)) !== 0;
+
   return (
     <View
-      style={[
-        styles.screen,
-        {
-          backgroundColor: colors.page,
-          paddingTop: insets.top,
-        },
-      ]}
+      style={[styles.screen, { backgroundColor: colors.page }]}
+      // Starting on the location page there is no photo to wait for.
+      onLayout={first === LOCATION_STEP ? release : undefined}
     >
-      <View style={styles.top}>
+      <Animated.ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        bounces={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        style={styles.pager}
+      >
+        <View style={[styles.page, { width }]} {...hidden(0)}>
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: bottomSpace }}
+          >
+            <View style={{ height: photoHeight }}>
+              <Animated.View
+                style={[StyleSheet.absoluteFill, parallax]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Image
+                  source={PHOTO}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  onDisplay={release}
+                  onError={release}
+                />
+              </Animated.View>
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(colors.page, 0)} 40%, ${withAlpha(colors.page, 0.85)} 82%, ${colors.page} 100%)`,
+                  },
+                ]}
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.topScrim,
+                  {
+                    height: topRow,
+                    experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(colors.page, 0.8)}, ${withAlpha(colors.page, 0)})`,
+                  },
+                ]}
+              />
+              <View style={[styles.column, styles.photoFoot]}>
+                <Enter order={0} play={plays(0)} style={styles.markRow}>
+                  <BrandMark size={MARK} />
+                  <Text
+                    variant="callout"
+                    numberOfLines={1}
+                    style={styles.credit}
+                  >
+                    {t("photoCredit", PHOTO_CREDIT)}
+                  </Text>
+                </Enter>
+                <Enter order={1} play={plays(0)}>
+                  <Text variant="headline" accessibilityRole="header">
+                    {t("welcomeTitle")}
+                  </Text>
+                </Enter>
+              </View>
+            </View>
+            <View style={[styles.column, styles.rows]}>
+              {ROWS.map((row, index) => (
+                <Enter
+                  key={row.title}
+                  order={index + 2}
+                  play={plays(0)}
+                  style={styles.row}
+                >
+                  <View
+                    style={[
+                      styles.tile,
+                      { backgroundColor: colors.accentSoft },
+                    ]}
+                  >
+                    <Icon name={row.icon} size={22} color="accent" />
+                  </View>
+                  <View style={styles.rowText} accessible>
+                    <Text variant="heading">{t(row.title)}</Text>
+                    <Text variant="body" tone="secondary">
+                      {t(row.body)}
+                    </Text>
+                  </View>
+                </Enter>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+
+        <View style={[styles.page, { width }]} {...hidden(1)}>
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.centred,
+              { paddingTop: topRow, paddingBottom: bottomSpace },
+            ]}
+          >
+            <View style={[styles.column, styles.location]}>
+              <Enter order={0} play={plays(1)} style={styles.stage}>
+                <BeaconStage />
+              </Enter>
+              <Enter order={1} play={plays(1)}>
+                <Text variant="headline" accessibilityRole="header">
+                  {t("locationTitle")}
+                </Text>
+              </Enter>
+              <Enter order={2} play={plays(1)}>
+                <Text variant="lead" style={styles.body}>
+                  {t("locationBody")}
+                </Text>
+              </Enter>
+              <Enter order={3} play={plays(1)} style={styles.footnote}>
+                <Icon name="shieldCheck" size={18} color="accent" />
+                <Text variant="callout" tone="secondary" style={styles.note}>
+                  {t("locationPrivacy")}
+                </Text>
+              </Enter>
+            </View>
+          </ScrollView>
+        </View>
+      </Animated.ScrollView>
+
+      <View
+        style={[styles.top, { paddingTop: insets.top + space.sm }]}
+        onLayout={(event) => setTopRow(event.nativeEvent.layout.height)}
+      >
         <Progress step={step} />
-        {onLocation ? null : (
+        <Swap shown={!onLocation}>
           <PillButton
             label={t("skip")}
             kind="quiet"
@@ -163,89 +467,45 @@ export function WelcomeScreen() {
             haptic="none"
             onPress={() => void skipToLocation()}
           />
-        )}
+        </Swap>
       </View>
-
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        onMomentumScrollEnd={onSettle}
-        style={styles.pager}
-      >
-        {SLIDES.map(({ id, Stage }, index) => (
-          <View
-            key={id}
-            style={{ width }}
-            accessibilityElementsHidden={index !== step}
-            importantForAccessibility={
-              index === step ? "auto" : "no-hide-descendants"
-            }
-          >
-            <ScrollView
-              alwaysBounceVertical={false}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={[
-                styles.slide,
-                { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
-              ]}
-            >
-              <View style={styles.column}>
-                <View style={styles.stage}>
-                  <Stage />
-                </View>
-                <Text variant="headline" accessibilityRole="header">
-                  {t(`${id}Title`)}
-                </Text>
-                <Text variant="lead" style={styles.body}>
-                  {t(id === "welcome" ? "exploreBody" : `${id}Body`)}
-                </Text>
-                {id === "location" ? (
-                  <View style={styles.footnote}>
-                    <Icon name="shieldCheck" size={18} color="accent" />
-                    <Text
-                      variant="callout"
-                      tone="secondary"
-                      style={styles.note}
-                    >
-                      {t("locationPrivacy")}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </ScrollView>
-          </View>
-        ))}
-      </ScrollView>
 
       <ActionBar
         secondary={
           onLocation ? (
-            <PillButton
-              label={t("notNow")}
-              kind="quiet"
-              haptic="none"
-              disabled={working}
-              onPress={next}
-            />
+            <Animated.View
+              entering={FadeIn.duration(timing.fast)}
+              exiting={FadeOut.duration(timing.fast)}
+            >
+              <PillButton
+                label={t("notNow")}
+                kind="quiet"
+                haptic="none"
+                disabled={working}
+                onPress={next}
+              />
+            </Animated.View>
           ) : null
         }
       >
-        <PillButton
-          label={
-            step === 0
-              ? t("start")
-              : onLocation
-                ? t("allowLocation")
-                : common("continue")
-          }
-          icon={onLocation ? undefined : "arrowRight"}
-          loading={working}
-          haptic="none"
-          onPress={() => (onLocation ? void allowLocation() : next())}
-        />
+        <View>
+          <Swap shown={!onLocation}>
+            <PillButton
+              label={common("continue")}
+              icon="arrowRight"
+              haptic="none"
+              onPress={next}
+            />
+          </Swap>
+          <Swap shown={onLocation} overlay>
+            <PillButton
+              label={t("allowLocation")}
+              loading={working}
+              haptic="none"
+              onPress={() => void allowLocation()}
+            />
+          </Swap>
+        </View>
       </ActionBar>
     </View>
   );
@@ -253,36 +513,71 @@ export function WelcomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  pager: { flex: 1 },
+  page: { overflow: "hidden" },
   top: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.md,
     minHeight: 48,
     paddingHorizontal: space.gutter,
-    paddingTop: 8,
   },
+  segments: { flex: 1, flexDirection: "row", gap: space.sm },
   track: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
-  pager: { flex: 1 },
-  slide: { flexGrow: 1, justifyContent: "center", alignItems: "center" },
+  topScrim: { position: "absolute", top: 0, left: 0, right: 0 },
   column: {
     width: "100%",
     maxWidth: metrics.form,
+    alignSelf: "center",
     paddingHorizontal: space.gutter,
-    paddingVertical: space.lg,
   },
-  stage: {
-    alignItems: "flex-start",
-    minHeight: 210,
+  photoFoot: {
+    flex: 1,
+    justifyContent: "flex-end",
+    gap: space.md,
+    paddingBottom: space.sm,
+  },
+  markRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: space.md,
+  },
+  credit: {
+    flexShrink: 1,
+    color: palettes.dark.text,
+    backgroundColor: withAlpha(palettes.dark.background, 0.72),
+    paddingHorizontal: space.sm + space.xs,
+    paddingVertical: space.xs,
+    borderRadius: radius.pill,
+    overflow: "hidden",
+  },
+  rows: { gap: space.md, paddingTop: space.lg },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    alignItems: "center",
     justifyContent: "center",
-    marginBottom: space.lg,
   },
+  rowText: { flex: 1, gap: space.xxs },
+  centred: { flexGrow: 1, justifyContent: "center" },
+  location: { paddingVertical: space.lg },
+  stage: { marginBottom: space.lg },
   body: { marginTop: space.md },
   footnote: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 8,
+    gap: space.sm,
     marginTop: space.md,
   },
   note: { flex: 1 },
+  waiting: { opacity: 0 },
 });

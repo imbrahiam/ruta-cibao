@@ -13,6 +13,7 @@ import { Field, SegmentedField } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { SheetBar } from "@/ui/sheet-header";
+import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
 import {
@@ -24,6 +25,8 @@ import {
 type Failure = "invalid" | "offline" | "rateLimited";
 
 const RECOVERY_MIN = 6;
+/** How long the success mark stays before the sheet closes. */
+const DONE_HOLD = 900;
 
 export function StepUpSheet() {
   const t = useTranslations("gestion");
@@ -36,6 +39,7 @@ export function StepUpSheet() {
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -77,12 +81,18 @@ export function StepUpSheet() {
       if (!mounted.current || !navigation.isFocused()) return;
       const sameSession = prompt.session === (await authClient.getCookie());
       if (!mounted.current || !navigation.isFocused()) return;
-      if (sameSession) {
-        markStepUpFresh(prompt.session, grant.verifiedUntil);
-        haptic("success");
+      if (!sameSession) {
+        router.back();
+        settleStepUp(prompt, false);
+        return;
       }
-      router.back();
-      settleStepUp(prompt, sameSession);
+      markStepUpFresh(prompt.session, grant.verifiedUntil);
+      // The parked request replays now; the sheet shows the mark, then closes.
+      setDone(true);
+      settleStepUp(prompt, true);
+      setTimeout(() => {
+        if (mounted.current) router.back();
+      }, DONE_HOLD);
     } catch (error) {
       if (!mounted.current) return;
       haptic("error");
@@ -109,6 +119,18 @@ export function StepUpSheet() {
           ? t("stepUpInvalid")
           : null;
 
+  if (done) {
+    return (
+      <View
+        style={[styles.page, styles.done, { backgroundColor: colors.page }]}
+      >
+        <SuccessMark />
+        <Text variant="headline" accessibilityRole="header">
+          {t("stepUpDone")}
+        </Text>
+      </View>
+    );
+  }
   if (!prompt) return null;
 
   return (
@@ -221,6 +243,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   sheet: { padding: space.gutter },
   body: { gap: space.md },
+  done: { alignItems: "center", justifyContent: "center", gap: space.md },
   failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
   failureText: { flexShrink: 1 },
 });

@@ -11,16 +11,24 @@ import { PillButton } from "@/ui/button";
 import { PhotoFallback } from "@/ui/cover-photo";
 import { categoryIcon } from "@/ui/icon";
 import { usePhotoViewer } from "@/ui/photo-viewer";
-import { PressableScale } from "@/ui/pressable";
+import { haptic, PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space } from "@/ui/theme";
+import { space, timing } from "@/ui/theme";
 import { useAddPlacePhoto } from "./add-photo";
 import { photoCreditOf, useCreditLine } from "./photo-credit";
 import type { PlaceInfo } from "./place-data";
 
+/** The hero's height below the status bar; it also runs up under it. */
 export const PLACE_HERO_HEIGHT = 340;
 const MEDIA_HEIGHT = 150;
+/** The top scrim under the header's glass buttons: 35 % black fading out. */
+const SCRIM_HEIGHT = 120;
+const SCRIM_OPACITY = 0.35;
+const STORY_HEIGHT = 3;
+const STORY_BOTTOM = 12;
+const STORY_REST_OPACITY = 0.4;
 
 const imageUri = (url: string) => mediaUrl(url, API_ORIGIN);
 const isStored = (url: string | null | undefined): url is string =>
@@ -48,6 +56,11 @@ function storedPhotos(
   return [...new Set([...own, ...extra])];
 }
 
+/** Whether the place page opens on a photo (else on the no-photo slot). */
+export function hasPlacePhoto(place: PlaceInfo | undefined): boolean {
+  return storedPhotos(place).length > 0;
+}
+
 export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
   return "feature" in props ? (
     <PanelPhotos {...props} />
@@ -58,18 +71,21 @@ export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
 
 /**
  * A place with no photo yet keeps its photo slot: the frame in its category
- * colour, a struck-through camera, a short line and a button to add one.
+ * colour with the add-photo badge, a short line and a button to add one.
  */
 function NoPhoto({
   placeId,
   icon,
   color,
   height,
+  top = 0,
 }: {
   placeId: string | null | undefined;
   icon: string;
   color: string;
   height: number;
+  /** Room left for the status bar when the slot runs under it. */
+  top?: number;
 }) {
   const t = useTranslations("place");
   const photo = useAddPlacePhoto(placeId);
@@ -82,7 +98,7 @@ function NoPhoto({
         missing
         glyph={compact ? 26 : 40}
         badge={compact ? 26 : 32}
-        style={compact ? styles.noPhotoCompact : null}
+        style={[compact ? styles.noPhotoCompact : null, { paddingTop: top }]}
       >
         <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
           {t("noPhoto")}
@@ -90,7 +106,7 @@ function NoPhoto({
         {placeId ? (
           <PillButton
             label={t("addPhoto")}
-            icon="camera"
+            icon="imagePlus"
             compact
             fill={false}
             loading={photo.busy}
@@ -102,21 +118,53 @@ function NoPhoto({
   );
 }
 
-/** A credit over a photo, legible on any picture. */
-function CreditOverlay({ text }: { text: string }) {
+/** Who took the photo, as one frosted capsule on the picture. */
+function CreditTag({ text, bottom }: { text: string; bottom: number }) {
   return (
-    <View pointerEvents="none" style={styles.creditOverlay}>
-      <Text variant="callout" numberOfLines={2} style={styles.creditPill}>
-        {text}
-      </Text>
+    <View pointerEvents="none" style={[styles.credit, { bottom }]}>
+      <StatusTag label={text} solid style={styles.creditTag} />
     </View>
   );
 }
 
+/** One thin bar per photo along the bottom, the current one solid. */
+function StoryBars({
+  photos,
+  page,
+}: {
+  photos: readonly string[];
+  page: number;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.stories}
+    >
+      {photos.map((url, index) => (
+        <View
+          key={url}
+          style={[
+            styles.story,
+            { opacity: index === page ? 1 : STORY_REST_OPACITY },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The place page's photos, edge to edge and up under the status bar and the
+ * transparent header: a dark scrim at the top keeps the back and menu
+ * buttons legible, story bars at the bottom say there is more.
+ */
 function Hero({ place }: { place: Place }) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const width = window.width - insets.left - insets.right;
+  const height = PLACE_HERO_HEIGHT + insets.top;
   const reduced = useReducedMotion();
   const t = useTranslations("place");
   const creditLine = useCreditLine();
@@ -132,44 +180,50 @@ function Hero({ place }: { place: Place }) {
         placeId={place.id}
         icon={icon}
         color={color}
-        height={PLACE_HERO_HEIGHT}
+        height={height}
+        top={insets.top}
       />
     );
   }
 
   const credits = stored.map((url) => creditLine(photoCreditOf(place, url)));
   const credit = credits[page] ?? null;
+  const several = stored.length > 1;
   return (
-    <View style={styles.hero}>
+    <View style={{ height }}>
       <FlatList
         data={stored}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         keyExtractor={(url) => url}
-        onMomentumScrollEnd={(event) =>
-          setPage(Math.round(event.nativeEvent.contentOffset.x / width))
-        }
+        onMomentumScrollEnd={(event) => {
+          const next = Math.round(event.nativeEvent.contentOffset.x / width);
+          if (next === page) return;
+          setPage(next);
+          haptic("selection");
+        }}
         renderItem={({ item, index }) => (
           <PressableScale
             onPress={() => gallery.open(stored, index, credits)}
             scaleTo={1}
             accessibilityRole="imagebutton"
             accessibilityLabel={t("photoOpen")}
-            style={{ width, height: PLACE_HERO_HEIGHT }}
+            style={{ width, height }}
           >
             {failed.has(item) ? (
               <PhotoFallback
                 icon={categoryIcon(icon)}
                 color={color}
                 glyph={40}
+                style={{ paddingTop: insets.top }}
               />
             ) : (
               <Image
                 source={imageUri(item)}
                 recyclingKey={item}
                 contentFit="cover"
-                transition={reduced ? 0 : 200}
+                transition={reduced ? 0 : timing.image}
                 style={StyleSheet.absoluteFill}
                 onError={() =>
                   setFailed((current) => new Set(current).add(item))
@@ -180,16 +234,22 @@ function Hero({ place }: { place: Place }) {
           </PressableScale>
         )}
       />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.scrim,
+          {
+            experimental_backgroundImage: `linear-gradient(180deg, rgba(0, 0, 0, ${SCRIM_OPACITY}), rgba(0, 0, 0, 0))`,
+          },
+        ]}
+      />
       {credit && !failed.has(stored[page] ?? "") ? (
-        <CreditOverlay text={credit} />
+        <CreditTag
+          text={credit}
+          bottom={several ? STORY_BOTTOM + STORY_HEIGHT + space.sm : space.md}
+        />
       ) : null}
-      {stored.length > 1 ? (
-        <View style={styles.pager}>
-          <Text variant="caption" weight="600" style={styles.pagerText} tabular>
-            {page + 1} / {stored.length}
-          </Text>
-        </View>
-      ) : null}
+      {several ? <StoryBars photos={stored} page={page} /> : null}
       {gallery.viewer}
     </View>
   );
@@ -197,6 +257,7 @@ function Hero({ place }: { place: Place }) {
 
 function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
   const t = useTranslations("place");
+  const reduced = useReducedMotion();
   const creditLine = useCreditLine();
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -236,14 +297,13 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
             source={imageUri(first)}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
+            transition={reduced ? 0 : timing.image}
             onLoad={() => setLoaded(first)}
             onError={() => setFailed((urls) => [...urls, first])}
           />
         </PressableScale>
         {loaded === first && credit ? (
-          <Text variant="callout" tone="tertiary" style={styles.attribution}>
-            {credit}
-          </Text>
+          <CreditTag text={credit} bottom={space.sm} />
         ) : null}
         {gallery.viewer}
       </View>
@@ -275,37 +335,38 @@ function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
 }
 
 const styles = StyleSheet.create({
-  hero: { height: PLACE_HERO_HEIGHT },
   noPhotoCompact: { gap: space.sm },
   noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
-  pager: {
+  scrim: {
     position: "absolute",
-    right: space.md,
-    bottom: space.md,
-    backgroundColor: "rgba(18,18,17,0.6)",
-    borderRadius: radius.pill,
-    paddingHorizontal: space.sm + 2,
-    paddingVertical: 3,
+    top: 0,
+    left: 0,
+    right: 0,
+    height: SCRIM_HEIGHT,
   },
-  pagerText: { color: "#FFFFFF" },
-  creditOverlay: {
+  credit: {
     position: "absolute",
     left: space.md,
-    right: 88,
-    bottom: space.md,
+    right: space.md,
     alignItems: "flex-start",
   },
-  creditPill: {
-    color: "#FFFFFF",
-    backgroundColor: "rgba(0,0,0,0.62)",
-    paddingHorizontal: space.sm + 2,
-    paddingVertical: space.xs,
-    borderRadius: radius.sm,
-    overflow: "hidden",
+  creditTag: { maxWidth: "100%" },
+  stories: {
+    position: "absolute",
+    left: space.md,
+    right: space.md,
+    bottom: STORY_BOTTOM,
+    flexDirection: "row",
+    gap: space.xs,
+  },
+  story: {
+    flex: 1,
+    height: STORY_HEIGHT,
+    borderRadius: STORY_HEIGHT / 2,
+    backgroundColor: "#FFFFFF",
   },
   media: {
     height: MEDIA_HEIGHT,
     overflow: "hidden",
   },
-  attribution: { marginTop: space.xs, marginHorizontal: space.gutter },
 });

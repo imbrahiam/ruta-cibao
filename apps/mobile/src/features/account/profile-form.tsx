@@ -1,13 +1,16 @@
+import {
+  Host as ComposeHost,
+  Text as ComposeText,
+  DropdownMenu,
+  DropdownMenuItem,
+  RNHostView,
+} from "@expo/ui/jetpack-compose";
+import { semantics, testID } from "@expo/ui/jetpack-compose/modifiers";
+import { Host, Label, Menu, Button as NativeButton } from "@expo/ui/swift-ui";
+import { buttonStyle, controlSize } from "@expo/ui/swift-ui/modifiers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-  ActionSheetIOS,
-  Alert,
-  Keyboard,
-  Platform,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Keyboard, Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -20,15 +23,98 @@ import { NativePicker } from "@/ui/native-picker";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { metrics, space } from "@/ui/theme";
+import { metrics, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PhotoSource, useProfilePhoto } from "./profile-photo";
+
+/**
+ * "Cambiar foto" as a button that opens an anchored system menu (camera or
+ * gallery), not a sheet at the bottom of the screen.
+ */
+function PhotoMenu({
+  label,
+  camera,
+  library,
+  saving,
+  onPick,
+}: {
+  label: string;
+  camera: string;
+  library: string;
+  saving: boolean;
+  onPick: (source: PhotoSource) => void;
+}) {
+  const { colors, scheme } = useTheme();
+  if (Platform.OS === "ios") {
+    return (
+      <Host matchContents colorScheme={scheme} seedColor={colors.accentInk}>
+        <Menu
+          label={<Label title={label} systemImage="photo.badge.plus" />}
+          testID="profile-photo"
+          modifiers={[buttonStyle("bordered"), controlSize("large")]}
+        >
+          <NativeButton
+            label={camera}
+            systemImage="camera"
+            onPress={() => onPick("camera")}
+          />
+          <NativeButton
+            label={library}
+            systemImage="photo.on.rectangle"
+            onPress={() => onPick("library")}
+          />
+        </Menu>
+      </Host>
+    );
+  }
+  return (
+    <ComposeHost
+      matchContents
+      colorScheme={scheme}
+      seedColor={colors.accentInk}
+    >
+      <DropdownMenu>
+        <DropdownMenu.Trigger>
+          <RNHostView
+            matchContents
+            modifiers={[
+              semantics({ contentDescription: label }),
+              testID("profile-photo"),
+            ]}
+          >
+            <View pointerEvents="none">
+              <PillButton
+                label={label}
+                icon="camera"
+                kind="tonal"
+                compact
+                fill={false}
+                loading={saving}
+              />
+            </View>
+          </RNHostView>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Items>
+          <DropdownMenuItem onClick={() => onPick("camera")}>
+            <DropdownMenuItem.Text>
+              <ComposeText>{camera}</ComposeText>
+            </DropdownMenuItem.Text>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onPick("library")}>
+            <DropdownMenuItem.Text>
+              <ComposeText>{library}</ComposeText>
+            </DropdownMenuItem.Text>
+          </DropdownMenuItem>
+        </DropdownMenu.Items>
+      </DropdownMenu>
+    </ComposeHost>
+  );
+}
 
 /** The photo row: the face, and one button that asks camera or library. */
 function PhotoRow() {
   const t = useTranslations("profile");
   const tp = useTranslations("contribute.photos");
-  const tc = useTranslations("common");
   const { me } = useMe();
   const { change, saving } = useProfilePhoto();
   const [failed, setFailed] = useState(false);
@@ -44,28 +130,6 @@ function PhotoRow() {
     }
   };
 
-  const choose = () => {
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title: t("changePhoto"),
-          options: [tp("libraryShort"), tp("camera"), tc("cancel")],
-          cancelButtonIndex: 2,
-        },
-        (index) => {
-          if (index === 0) void run("library");
-          if (index === 1) void run("camera");
-        },
-      );
-      return;
-    }
-    Alert.alert(t("changePhoto"), undefined, [
-      { text: tp("libraryShort"), onPress: () => void run("library") },
-      { text: tp("camera"), onPress: () => void run("camera") },
-      { text: tc("cancel"), style: "cancel" },
-    ]);
-  };
-
   return (
     <View style={styles.photo}>
       <PersonAvatar
@@ -74,15 +138,12 @@ function PhotoRow() {
         size={64}
       />
       <View style={styles.photoText}>
-        <PillButton
+        <PhotoMenu
           label={t("changePhoto")}
-          icon={Platform.OS === "ios" ? "imagePlus" : "camera"}
-          kind="tonal"
-          compact
-          fill={false}
-          loading={saving}
-          onPress={choose}
-          testID="profile-photo"
+          camera={tp("camera")}
+          library={tp("library")}
+          saving={saving}
+          onPick={(source) => void run(source)}
         />
         {failed ? (
           <Text
@@ -182,7 +243,7 @@ export function ProfileForm({
             }}
             testID="profile-municipality"
           />
-          <Text variant="footnote" tone="tertiary">
+          <Text variant="callout" tone="secondary">
             {t("municipalityHelper")}
           </Text>
         </View>

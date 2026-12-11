@@ -8,12 +8,13 @@ import Animated, {
   withDelay,
   withSpring,
 } from "react-native-reanimated";
-import { useFormatter, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { PillButton } from "@/ui/button";
+import { Figure } from "@/ui/figure";
 import { RankEmblem } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, spring, useTheme } from "@/ui/theme";
 import { rankIndex, rankProgress } from "./use-reputation";
 
 export function RankCard({
@@ -26,7 +27,6 @@ export function RankCard({
   const { colors } = useTheme();
   const t = useTranslations("reputation");
   const reduced = useReducedMotion();
-  const format = useFormatter();
   const next = reputation.next;
   const index = rankIndex(reputation);
   const step = reputation.ranks[index];
@@ -36,10 +36,7 @@ export function RankCard({
   useEffect(() => {
     progress.value = reduced
       ? target
-      : withDelay(
-          150,
-          withSpring(target, { duration: 900, dampingRatio: 0.85 }),
-        );
+      : withDelay(150, withSpring(target, spring.settle));
   }, [progress, reduced, target]);
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
@@ -67,10 +64,11 @@ export function RankCard({
       </View>
 
       <View style={styles.pointsRow} accessible>
-        <View style={styles.points}>
-          <Text variant="figure">{format.number(reputation.points)}</Text>
-          <Text tone="secondary">{t("pointsLabel")}</Text>
-        </View>
+        <Figure
+          id="rank-card-points"
+          value={reputation.points}
+          unit={t("pointsLabel")}
+        />
         {next ? (
           <View style={styles.toNext}>
             <RankEmblem rank={next.id} size={24} />
@@ -117,14 +115,13 @@ export function RankCard({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.md, padding: 18 },
+  card: { gap: space.md, padding: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
   headText: { flex: 1, gap: 1 },
   pointsRow: {
     alignItems: "flex-start",
     gap: space.sm,
   },
-  points: { flexShrink: 1, gap: space.xs },
   toNext: {
     flexDirection: "row",
     alignItems: "center",

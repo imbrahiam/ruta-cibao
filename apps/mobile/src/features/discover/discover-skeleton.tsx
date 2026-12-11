@@ -14,10 +14,10 @@ const CARDS = [
     size: ROUTE_CARD,
     lines: [164, 142, 96],
   },
-  { title: "todo", size: PLACE_CARD, lines: [160, 94, 82] },
+  { title: "todo", size: PLACE_CARD, lines: [160, 136] },
 ] as const;
 
-/** What the feed looks like while it loads: tiles, two route cards, two place cards. */
+/** What the feed looks like while it loads: tiles, two route cards, two place cards (name and one line). */
 export function DiscoverSkeleton() {
   const t = useTranslations("discover");
   const { colors } = useTheme();

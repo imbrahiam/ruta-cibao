@@ -1,6 +1,6 @@
 import type { ContentTarget } from "@ruta/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -11,16 +11,22 @@ import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
-import { Icon } from "@/ui/icon";
-import { ListSection } from "@/ui/list";
-import { PressableScale } from "@/ui/pressable";
+import type { IconName } from "@/ui/icon";
+import { ListSection, OptionRow } from "@/ui/list";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
-import { radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const REASONS = ["abuse", "personal_information", "unsafe", "other"] as const;
 type Reason = (typeof REASONS)[number];
+
+const REASON_ICON: Record<Reason, IconName> = {
+  abuse: "flag",
+  personal_information: "lock",
+  unsafe: "shieldAlert",
+  other: "helpCircle",
+};
 
 /** Why someone's contribution should be reviewed by their municipality's team. */
 export default function ReportContentSheet() {
@@ -48,12 +54,11 @@ export default function ReportContentSheet() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <Stack.Screen options={{ sheetCornerRadius: radius.panel }} />
       <KeyboardAwareScrollView
         bottomOffset={ACTION_BAR_SPACE}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
+          { paddingBottom: ACTION_BAR_SPACE + insets.bottom + space.lg },
         ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -61,29 +66,14 @@ export default function ReportContentSheet() {
         <SheetHeader title={t("report.title")} lede={t("report.subtitle")} />
         <ListSection title={t("report.reasonLabel")}>
           {REASONS.map((item) => (
-            <PressableScale
+            <OptionRow
               key={item}
+              icon={REASON_ICON[item]}
+              label={t(`reasons.${item}`)}
+              selected={reason === item}
               onPress={() => setReason(item)}
-              disabled={report.isPending}
-              haptic="selection"
-              scaleTo={0.985}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: reason === item }}
-              accessibilityLabel={t(`reasons.${item}`)}
               testID={`report-reason-${item}`}
-              style={[
-                styles.reason,
-                reason === item && {
-                  backgroundColor: colors.brandSoft,
-                  borderColor: colors.accentInk,
-                },
-              ]}
-            >
-              <Text style={styles.flex}>{t(`reasons.${item}`)}</Text>
-              {reason === item ? (
-                <Icon name="check" size={20} color="accentInk" />
-              ) : null}
-            </PressableScale>
+            />
           ))}
         </ListSection>
         <Field
@@ -126,17 +116,4 @@ export default function ReportContentSheet() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: space.gutter, paddingTop: space.lg, gap: space.lg },
-  flex: { flex: 1 },
-  reason: {
-    minHeight: TOUCH + space.xs,
-    margin: space.xs,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    flexDirection: "row",
-    gap: space.sm,
-    alignItems: "center",
-    borderRadius: radius.option,
-    borderWidth: 2,
-    borderColor: "transparent",
-  },
 });

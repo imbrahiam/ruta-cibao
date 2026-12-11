@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useFormatter, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
+import { Figure } from "@/ui/figure";
 import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
@@ -18,7 +19,6 @@ export function RankSheet() {
   const t = useTranslations("reputation");
   const ta = useTranslations("account");
   const tc = useTranslations("common");
-  const format = useFormatter();
   const { signedIn, isPending } = useMe();
   const query = useReputation();
   const reputation = query.data;
@@ -32,12 +32,11 @@ export function RankSheet() {
       <SheetHeader title={t("rankSheetTitle")} />
       {reputation ? (
         <>
-          <View>
-            <Text variant="figure">{format.number(reputation.points)}</Text>
-            <Text variant="callout" tone="secondary">
-              {t("pointsLabel")}
-            </Text>
-          </View>
+          <Figure
+            id="rank-points"
+            value={reputation.points}
+            unit={t("pointsLabel")}
+          />
           <Text variant="lead">{t("rankSheetBody")}</Text>
           <RowGroup>
             <View style={styles.ranks}>
