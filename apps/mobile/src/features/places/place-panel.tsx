@@ -52,12 +52,7 @@ export function PlacePanel({
           onClose={onClose}
         />
       </View>
-      <PlacePhotos
-        feature={feature}
-        place={place}
-        point={point}
-        loading={detail.isPending}
-      />
+      <PlacePhotos feature={feature} place={place} loading={detail.isPending} />
       <View style={styles.section}>
         <SavedCopyNotice date={place?.savedCopyAt} />
         {detail.isPending ? (

@@ -1,15 +1,13 @@
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
-import { API_ORIGIN } from "@/lib/config";
+import { CoverPhoto } from "@/ui/cover-photo";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { palettes, radius, space } from "@/ui/theme";
+import { pinTone, radius, space } from "@/ui/theme";
 import type { FeedItem } from "./feed";
 import { STATUS_STYLE } from "./status";
 
@@ -27,7 +25,6 @@ export function FeatureCard({
   const t = useTranslations("consultations");
   const ago = useAgo();
   const format = useFormatter();
-  const reduced = useReducedMotion();
   const photo = item.photos?.[0];
   const status = STATUS_STYLE[item.status];
   return (
@@ -36,19 +33,28 @@ export function FeatureCard({
       scaleTo={0.98}
       accessibilityRole="button"
       accessibilityLabel={`${item.title}. ${item.categoryName}, ${item.municipalityName}. ${t(`statusLabel.${item.status}`)}. ${t("supports", { count: item.supportCount })}`}
-      style={[styles.card, { width, backgroundColor: palettes.dark.page }]}
+      style={[
+        styles.card,
+        { width, backgroundColor: pinTone(item.categoryColor) },
+      ]}
       testID={`consultation-feature-${item.slug}`}
     >
-      {photo ? (
-        <Image
-          source={new URL(photo.url, `${API_ORIGIN}/`).href}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          recyclingKey={photo.url}
-          transition={reduced ? 0 : 150}
-          accessible={false}
-        />
-      ) : null}
+      {/* Without its photo (or when it fails) the card keeps the category's
+          own tone with its glyph, never a dark slab. */}
+      <CoverPhoto
+        source={photo?.url}
+        style={[StyleSheet.absoluteFill, styles.transparent]}
+        fallback={
+          <View style={styles.glyph}>
+            <Icon
+              name={categoryIcon(item.categoryIcon)}
+              size={56}
+              color="rgba(255, 255, 255, 0.85)"
+              weight="regular"
+            />
+          </View>
+        }
+      />
       <View
         pointerEvents="none"
         style={[
@@ -122,6 +128,17 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
     justifyContent: "flex-end",
+  },
+  transparent: { backgroundColor: "transparent" },
+  glyph: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingBottom: FEATURE_HEIGHT * 0.35,
   },
   scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "75%" },
   status: { alignSelf: "flex-start", margin: space.md, marginBottom: "auto" },

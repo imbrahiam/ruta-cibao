@@ -1,0 +1,120 @@
+import Supercluster from "supercluster";
+
+/** What clustering needs of a place: where it is and whether it has a photo. */
+export type Clusterable = {
+  id: string;
+  lng: number;
+  lat: number;
+  hasPicture: boolean;
+};
+
+/** A place on its own, or a group of nearby places drawn as one stack. */
+export type MapCluster<T extends Clusterable> =
+  | { kind: "place"; place: T }
+  | {
+      kind: "cluster";
+      id: number;
+      lng: number;
+      lat: number;
+      count: number;
+      /** The zoom at which the stack comes apart. */
+      expansionZoom: number;
+      /** The two or three members whose photos make the stack, front first. */
+      stack: T[];
+      members: T[];
+    };
+
+/**
+ * Points apart, at 256-point tiles, below which places merge: a 48 pt
+ * thumbnail plus its ring and a little air.
+ */
+const RADIUS = 64;
+/** Above this zoom, every place stands on its own. */
+const MAX_ZOOM = 16;
+const STACK = 3;
+
+/**
+ * The members a cluster shows as its stack: photos first, then by id, so
+ * the stack is stable while panning and never fronts a missing photo when a
+ * real one is there.
+ */
+export function stackMembers<T extends Clusterable>(
+  members: readonly T[],
+  max = STACK,
+): T[] {
+  return [...members]
+    .sort(
+      (a, b) =>
+        Number(b.hasPicture) - Number(a.hasPicture) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .slice(0, max);
+}
+
+/** An index of places to cluster; rebuild it only when the places change. */
+export function clusterIndex<T extends Clusterable>(places: readonly T[]) {
+  const index = new Supercluster<{ place: T }>({
+    radius: RADIUS,
+    extent: 256,
+    maxZoom: MAX_ZOOM,
+  });
+  index.load(
+    places.map((place) => ({
+      type: "Feature" as const,
+      geometry: { type: "Point" as const, coordinates: [place.lng, place.lat] },
+      properties: { place },
+    })),
+  );
+  return index;
+}
+
+/**
+ * The places and stacks to draw inside `bounds` (`[west, south, east,
+ * north]`) at `zoom`. The place in `keep` (the selected one) is always
+ * drawn on its own, out of any stack.
+ */
+export function clustersIn<T extends Clusterable>(
+  index: Supercluster<{ place: T }>,
+  bounds: readonly [number, number, number, number],
+  zoom: number,
+  keep: string | null,
+): MapCluster<T>[] {
+  const result: MapCluster<T>[] = [];
+  let kept: T | null = null;
+  for (const feature of index.getClusters([...bounds], zoom)) {
+    const [lng = 0, lat = 0] = feature.geometry.coordinates;
+    const properties = feature.properties;
+    if (!("cluster" in properties) || !properties.cluster) {
+      const place = (properties as { place: T }).place;
+      result.push({ kind: "place", place });
+      if (place.id === keep) kept = place;
+      continue;
+    }
+    const all = index
+      .getLeaves(properties.cluster_id, Infinity)
+      .map((leaf) => leaf.properties.place);
+    const members = keep ? all.filter((place) => place.id !== keep) : all;
+    if (members.length < all.length)
+      kept = all.find((p) => p.id === keep) ?? null;
+    if (members.length === 1 && members[0]) {
+      result.push({ kind: "place", place: members[0] });
+      continue;
+    }
+    result.push({
+      kind: "cluster",
+      id: properties.cluster_id,
+      lng,
+      lat,
+      count: members.length,
+      expansionZoom: index.getClusterExpansionZoom(properties.cluster_id),
+      stack: stackMembers(members),
+      members,
+    });
+  }
+  if (
+    kept &&
+    !result.some((item) => item.kind === "place" && item.place === kept)
+  )
+    result.push({ kind: "place", place: kept });
+  return result;
+}

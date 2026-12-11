@@ -17,6 +17,33 @@ import type { LocalPhoto } from "./photos";
 const TILE = 92;
 
 /**
+ * Camera or library, as a native action sheet; the permission prompt comes
+ * only after that choice.
+ */
+export function askPhotoSource(
+  title: string,
+  labels: { camera: string; library: string; cancel: string },
+  onPick: (source: "camera" | "library") => void,
+) {
+  const options = [labels.camera, labels.library, labels.cancel];
+  if (Platform.OS === "ios") {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options, cancelButtonIndex: 2, title },
+      (index) => {
+        if (index === 0) onPick("camera");
+        if (index === 1) onPick("library");
+      },
+    );
+    return;
+  }
+  Alert.alert(title, undefined, [
+    { text: labels.camera, onPress: () => onPick("camera") },
+    { text: labels.library, onPress: () => onPick("library") },
+    { text: labels.cancel, style: "cancel" },
+  ]);
+}
+
+/**
  * The photos chosen for a contribution, plus a tile to add one. Choosing
  * between camera and library is a native action sheet; the permission prompt
  * comes only after that choice.
@@ -27,9 +54,14 @@ export function PhotoStrip({
   onAdd,
   onRemove,
   disabled,
+  required = false,
+  error,
 }: {
   photos: LocalPhoto[];
   max: number;
+  /** At least one photo is needed to send; the helper says so up front. */
+  required?: boolean;
+  error?: string;
   onAdd: (source: "camera" | "library") => void;
   onRemove: (photo: LocalPhoto) => void;
   disabled?: boolean;
@@ -37,25 +69,13 @@ export function PhotoStrip({
   const t = useTranslations("contribute.photos");
   const tc = useTranslations("common");
   const { colors } = useTheme();
-
-  const choose = () => {
-    const options = [t("camera"), t("library"), tc("cancel")];
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options, cancelButtonIndex: 2, title: t("add") },
-        (index) => {
-          if (index === 0) onAdd("camera");
-          if (index === 1) onAdd("library");
-        },
-      );
-      return;
-    }
-    Alert.alert(t("add"), undefined, [
-      { text: t("camera"), onPress: () => onAdd("camera") },
-      { text: t("library"), onPress: () => onAdd("library") },
-      { text: tc("cancel"), style: "cancel" },
-    ]);
+  const sourceLabels = {
+    camera: t("camera"),
+    library: t("library"),
+    cancel: tc("cancel"),
   };
+
+  const choose = () => askPhotoSource(t("add"), sourceLabels, onAdd);
 
   return (
     <View style={styles.wrap}>
@@ -64,7 +84,7 @@ export function PhotoStrip({
           {t("title")}
         </Text>
         <Text variant="footnote" tone="tertiary">
-          {t("helper", { max })}
+          {t(required ? "helperRequired" : "helper", { max })}
         </Text>
       </View>
       <View style={styles.row}>
@@ -117,6 +137,14 @@ export function PhotoStrip({
           </PressableScale>
         ) : null}
       </View>
+      {error ? (
+        <View style={styles.error} accessibilityLiveRegion="polite">
+          <Icon name="alertCircle" size={18} color="dangerInk" />
+          <Text variant="callout" tone="danger" style={styles.flex}>
+            {error}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -134,6 +162,8 @@ const styles = StyleSheet.create({
   },
   image: { width: TILE, height: TILE },
   remove: { position: "absolute", top: 4, right: 4 },
+  error: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  flex: { flex: 1 },
   add: {
     alignItems: "center",
     justifyContent: "center",

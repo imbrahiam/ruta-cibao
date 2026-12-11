@@ -23,10 +23,17 @@ import {
   type PhotoInput,
   persistPhotos,
   uploadQueuedPhoto,
+  uploadQueuedSuggestionPhoto,
 } from "./outbox-photos";
 
+/**
+ * A place suggestion as queued: its photos wait as files beside the entry,
+ * and their storage keys are only known once they are uploaded at send time.
+ */
+const queuedPlaceInput = submitPlaceInput.omit({ photoStorageKeys: true });
+
 const OUTBOX_SCHEMAS = {
-  "places.submit": submitPlaceInput,
+  "places.submit": queuedPlaceInput,
   "traffic.report": reportTrafficInput,
   "consultations.open": openConsultationInput,
   "places.report": reportPlaceInput,
@@ -321,27 +328,43 @@ async function sendQueuedItem(
   item: OutboxItem,
 ): Promise<void> {
   switch (item.procedure) {
-    case "places.submit":
+    case "places.submit": {
+      if (item.createdId) {
+        // Queued before suggestions carried their photos: the place exists,
+        // and what is left are photos to attach one by one.
+        await attachQueuedPhotos(client, item, "place", item.createdId);
+        return;
+      }
+      // The photos go up first and travel with the suggestion as keys; the
+      // server attaches them with the place in one step.
+      const photoStorageKeys: string[] = [];
+      for (const photo of item.photos) {
+        photoStorageKeys.push(
+          await uploadQueuedSuggestionPhoto(client, item.requestId, photo),
+        );
+      }
+      const created = await client.places.submit(
+        submitPlaceInput.parse({
+          ...queuedPlaceInput.parse(item.payload),
+          photoStorageKeys,
+        }),
+      );
+      await saveCreated(item, created.id, created.slug);
+      for (const photo of item.photos) await dropDeliveredPhoto(item, photo);
+      return;
+    }
     case "consultations.open": {
       // Create first, remember what was made, then send each photo; a failure
       // midway resumes with the photos that are left instead of creating twice.
       let { createdId } = item;
       if (!createdId) {
-        const created =
-          item.procedure === "places.submit"
-            ? await client.places.submit(submitPlaceInput.parse(item.payload))
-            : await client.consultations.open(
-                openConsultationInput.parse(item.payload),
-              );
+        const created = await client.consultations.open(
+          openConsultationInput.parse(item.payload),
+        );
         createdId = created.id;
         await saveCreated(item, created.id, created.slug);
       }
-      const kind =
-        item.procedure === "places.submit" ? "place" : "consultation";
-      for (const photo of item.photos) {
-        await uploadQueuedPhoto(client, kind, item.requestId, createdId, photo);
-        await dropDeliveredPhoto(item, photo);
-      }
+      await attachQueuedPhotos(client, item, "consultation", createdId);
       return;
     }
     case "traffic.report":
@@ -353,6 +376,18 @@ async function sendQueuedItem(
     case "routes.submit":
       await client.routes.submit(submitRouteInput.parse(item.payload));
       return;
+  }
+}
+
+async function attachQueuedPhotos(
+  client: ApiClient,
+  item: OutboxItem,
+  kind: "place" | "consultation",
+  createdId: string,
+): Promise<void> {
+  for (const photo of item.photos) {
+    await uploadQueuedPhoto(client, kind, item.requestId, createdId, photo);
+    await dropDeliveredPhoto(item, photo);
   }
 }
 

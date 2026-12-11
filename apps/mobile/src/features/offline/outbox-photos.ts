@@ -51,6 +51,34 @@ export function discardPhotos(entryId: string, photo?: OutboxPhoto): void {
 }
 
 /**
+ * Reserve and upload one photo of a queued place suggestion, before the
+ * suggestion itself is sent, and return the key it carries. The entry's
+ * request id is the suggestion's, so a retry returns the same reservation.
+ */
+export async function uploadQueuedSuggestionPhoto(
+  client: ApiClient,
+  entryId: string,
+  photo: OutboxPhoto,
+): Promise<string> {
+  const body = await (await fetch(fileOf(entryId, photo.file).uri)).blob();
+  const reservation = await client.places.suggestionPhotoUpload({
+    requestId: photo.requestId,
+    suggestionId: entryId,
+    contentType: "image/jpeg",
+    sizeBytes: body.size,
+  });
+  if (reservation.status === "upload") {
+    const response = await fetch(reservation.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": "image/jpeg" },
+      body,
+    });
+    if (!response.ok) throw new Error(`upload failed: ${response.status}`);
+  }
+  return reservation.storageKey;
+}
+
+/**
  * Reserve, upload and attach one photo to the place or case the entry
  * created. The same request id on a retry returns the server's earlier
  * reservation, so a photo that already went up is not sent twice.

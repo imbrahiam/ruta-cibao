@@ -1,4 +1,4 @@
-import { submitPlaceInput } from "@ruta/contracts";
+import { MAX_SUGGESTION_PHOTOS, submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
@@ -18,7 +18,7 @@ import { PhotoStrip } from "@/features/places/photo-strip";
 import {
   type LocalPhoto,
   pickPhoto,
-  uploadPlacePhoto,
+  uploadSuggestionPhoto,
 } from "@/features/places/photos";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
@@ -27,15 +27,18 @@ import { Field } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
-import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-/** The server keeps at most three photos in review per person and place. */
-const MAX_PHOTOS = 3;
+/** A suggestion carries one to three photos; the server checks the same. */
+const MAX_PHOTOS = MAX_SUGGESTION_PHOTOS;
+const queuedInput = submitPlaceInput.omit({ photoStorageKeys: true });
 
-/** Suggest a place or a business. It is published after municipal review. */
+/**
+ * Suggest a place or a business. It is published after municipal review.
+ * A photo comes first and is required: a place on the map is shown by it.
+ */
 export default function SubmitPlaceScreen() {
   const t = useTranslations("contribute");
   const tc = useTranslations("common");
@@ -61,10 +64,7 @@ export default function SubmitPlaceScreen() {
   const [sent, setSent] = useState<"sent" | "queued" | null>(null);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number }>();
-  const [failed, setFailed] = useState<{
-    placeId: string;
-    photos: LocalPhoto[];
-  }>();
+  const [photoProblem, setPhotoProblem] = useState(false);
 
   const kind = categories.data?.find((item) => item.id === category)?.kind;
   const hasPending = (mine.data ?? []).some(
@@ -78,53 +78,41 @@ export default function SubmitPlaceScreen() {
     setSent("sent");
   };
 
-  /**
-   * Photos go up after the place is accepted, one at a time. A failed photo
-   * never takes the place back with it: the place stays sent and the photos
-   * can be retried (same request ids, so no duplicate reservation) or dropped.
-   */
-  const uploadPhotos = async (placeId: string, queue: LocalPhoto[]) => {
-    setFailed(undefined);
-    const missed: LocalPhoto[] = [];
-    for (const [index, photo] of queue.entries()) {
-      setProgress({ done: index, total: queue.length });
-      try {
-        await uploadPlacePhoto(placeId, photo);
-      } catch {
-        missed.push(photo);
-      }
+  /** Keeps the suggestion and its photos on the phone until it is online. */
+  const queue = async (input: object) => {
+    if (!me?.userId || me.kind !== "member") return false;
+    try {
+      await enqueueOutbox({
+        userId: me.userId,
+        procedure: "places.submit",
+        input: queuedInput.parse(input),
+        photos: photos.map(({ uri, requestId: photoId }) => ({
+          uri,
+          requestId: photoId,
+        })),
+      });
+      setSent("queued");
+      return true;
+    } catch {
+      // expected: a failed local save keeps the form intact.
+      return false;
     }
-    setProgress(undefined);
-    if (missed.length === 0) finish();
-    else setFailed({ placeId, photos: missed });
   };
 
   const submit = useMutation(
     orpc.places.submit.mutationOptions({
-      onSuccess: (result) => {
-        if (photos.length === 0) finish();
-        else void uploadPhotos(result.id, photos);
-      },
+      onSuccess: finish,
+      // The queued copy drops the storage keys; its photos go up again at
+      // send time under the same request ids.
       onError: async (error, input) => {
-        if (isNetworkError(error) && me?.kind === "member" && me.userId) {
-          try {
-            await enqueueOutbox({
-              userId: me.userId,
-              procedure: "places.submit",
-              input: submitPlaceInput.parse(input),
-              photos: photos.map(({ uri, requestId: photoId }) => ({
-                uri,
-                requestId: photoId,
-              })),
-            });
-            setSent("queued");
-            return;
-          } catch {
-            // expected: a failed local save keeps the form intact.
-          }
-        }
-        if (errorReason(error) === "pending_limit") {
+        if (isNetworkError(error) && (await queue(input))) return;
+        const reason = errorReason(error);
+        if (reason === "pending_limit") {
           setLimited(true);
+          return;
+        }
+        if (reason === "photo_required" || reason === "invalid_photo") {
+          setPhotoProblem(true);
           return;
         }
         setProblem(isNetworkError(error) ? "offline" : "error");
@@ -137,10 +125,11 @@ export default function SubmitPlaceScreen() {
     if (result.status === "denied") {
       toast.show({
         title: t("photos.denied"),
-        body: t("photos.deniedBody"),
+        body: t("photos.deniedRequired"),
         tone: "info",
       });
     } else if (result.status === "picked") {
+      setPhotoProblem(false);
       setPhotos((current) => [...current, result.photo].slice(0, MAX_PHOTOS));
     }
   };
@@ -185,31 +174,56 @@ export default function SubmitPlaceScreen() {
         ? t("place.errors.description")
         : undefined,
     location: submitted && !picked ? t("place.errors.location") : undefined,
+    photos:
+      photoProblem || (submitted && photos.length === 0)
+        ? t("place.errors.photo")
+        : undefined,
   };
 
-  const send = () => {
+  /**
+   * The photos go up first, one at a time, and the suggestion carries their
+   * keys; the server attaches them with the place in one step. Without a
+   * connection, the suggestion and its photos wait in the outbox together.
+   */
+  const send = async () => {
     setSubmitted(true);
     setProblem(null);
     if (
       !category ||
       name.trim().length < 3 ||
       description.trim().length < 20 ||
-      !picked
+      !picked ||
+      photos.length === 0
     )
       return;
-    submit.mutate({
+    const input = {
       requestId: id,
       categoryId: category,
       name: name.trim(),
       description: description.trim(),
       address: address.trim() || undefined,
       location: { lng: picked.lng, lat: picked.lat },
-      locationSource: "map",
+      locationSource: "map" as const,
       business:
         kind === "business"
           ? { contactPhone: phone, whatsapp, openingHours: hours.trim() }
           : undefined,
-    });
+    };
+    const photoStorageKeys: string[] = [];
+    try {
+      for (const [index, photo] of photos.entries()) {
+        setProgress({ done: index, total: photos.length });
+        photoStorageKeys.push(await uploadSuggestionPhoto(id, photo));
+      }
+    } catch (error) {
+      setProgress(undefined);
+      if (isNetworkError(error) && (await queue(input))) return;
+      if (errorReason(error) === "invalid_photo") setPhotoProblem(true);
+      else setProblem(isNetworkError(error) ? "offline" : "error");
+      return;
+    }
+    setProgress(undefined);
+    submit.mutate({ ...input, photoStorageKeys });
   };
 
   return (
@@ -222,19 +236,31 @@ export default function SubmitPlaceScreen() {
               done: progress.done + 1,
               total: progress.total,
             })
-          : failed
-            ? t("photos.retry")
-            : t("place.submit")
+          : t("place.submit")
       }
       sending={busy}
       enabled={
-        failed !== undefined ||
-        (name.trim().length > 0 && category !== null && picked !== null)
+        photos.length > 0 &&
+        name.trim().length > 0 &&
+        category !== null &&
+        picked !== null
       }
-      onSend={
-        failed ? () => void uploadPhotos(failed.placeId, failed.photos) : send
-      }
+      onSend={() => void send()}
     >
+      <PhotoStrip
+        photos={photos}
+        max={MAX_PHOTOS}
+        required
+        error={errors.photos}
+        onAdd={addPhoto}
+        onRemove={(photo) =>
+          setPhotos((current) =>
+            current.filter((item) => item.requestId !== photo.requestId),
+          )
+        }
+        disabled={busy}
+      />
+
       <Field
         testID="place-name"
         label={t("place.name")}
@@ -242,7 +268,7 @@ export default function SubmitPlaceScreen() {
         value={name}
         onChangeText={setName}
         maxLength={100}
-        editable={failed === undefined}
+        editable={!busy}
       />
       <Field
         testID="place-description"
@@ -253,7 +279,7 @@ export default function SubmitPlaceScreen() {
         onChangeText={setDescription}
         multiline
         maxLength={600}
-        editable={failed === undefined}
+        editable={!busy}
       />
       <NativePicker
         label={t("place.category")}
@@ -279,7 +305,7 @@ export default function SubmitPlaceScreen() {
         value={address}
         onChangeText={setAddress}
         maxLength={240}
-        editable={failed === undefined}
+        editable={!busy}
       />
 
       {kind === "business" ? (
@@ -311,18 +337,6 @@ export default function SubmitPlaceScreen() {
         </View>
       ) : null}
 
-      <PhotoStrip
-        photos={photos}
-        max={MAX_PHOTOS}
-        onAdd={addPhoto}
-        onRemove={(photo) =>
-          setPhotos((current) =>
-            current.filter((item) => item.requestId !== photo.requestId),
-          )
-        }
-        disabled={busy || failed !== undefined}
-      />
-
       {problem ? (
         <View style={styles.line} accessibilityLiveRegion="polite">
           <Icon name="alertCircle" size={18} color="dangerInk" />
@@ -330,22 +344,6 @@ export default function SubmitPlaceScreen() {
             {problem === "offline" ? tc("offline") : tc("errorTitle")}
           </Text>
         </View>
-      ) : null}
-      {failed ? (
-        <Card style={styles.failed}>
-          <Text variant="heading">
-            {t("photos.failed", { count: failed.photos.length })}
-          </Text>
-          <Text variant="subhead" tone="secondary">
-            {t("photos.failedBody")}
-          </Text>
-          <PillButton
-            label={t("photos.finish")}
-            kind="quiet"
-            compact
-            onPress={finish}
-          />
-        </Card>
       ) : null}
       <View style={styles.line}>
         <Icon name="clock" size={16} color="textTertiary" />
@@ -361,5 +359,4 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   group: { gap: space.md },
   line: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  failed: { gap: space.sm },
 });

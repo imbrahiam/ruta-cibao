@@ -35,20 +35,25 @@ import {
 } from "./invite-contacts";
 import { useInvite } from "./use-reputation";
 
+/** Initials on the person's own soft colour stay under a photo that fails. */
 function ContactFace({ contact }: { contact: InviteContact }) {
   const { scheme } = useTheme();
   const tone = personTone(contact.name, scheme);
+  const [failed, setFailed] = useState<string | null>(null);
+  const photo =
+    contact.photo && contact.photo !== failed ? contact.photo : null;
   return (
     <View
       style={[styles.face, { backgroundColor: tone.fill }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {contact.photo ? (
+      {photo ? (
         <Image
-          source={contact.photo}
+          source={photo}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
+          onError={() => setFailed(photo)}
         />
       ) : (
         <Text weight="600" style={{ color: tone.ink }}>

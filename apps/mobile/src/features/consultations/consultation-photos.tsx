@@ -1,11 +1,9 @@
-import { Image } from "expo-image";
 import { ScrollView, StyleSheet, useWindowDimensions } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { API_ORIGIN } from "@/lib/config";
+import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
 import { PressableScale } from "@/ui/pressable";
-import { metrics, radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space } from "@/ui/theme";
 
 const HEIGHT = 240;
 const GAP = space.sm;
@@ -24,10 +22,8 @@ export function ConsultationPhotos({
   onOpen: (urls: string[], at: number) => void;
 }) {
   const t = useTranslations("place");
-  const { colors } = useTheme();
   const { width: screen } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  const reduced = useReducedMotion();
   const inner = Math.max(1, Math.min(metrics.readable, screen - left - right));
   const gutter = Math.max(0, (screen - left - right - inner) / 2);
   const width = Math.max(
@@ -57,15 +53,12 @@ export function ConsultationPhotos({
           scaleTo={0.985}
           accessibilityRole="imagebutton"
           accessibilityLabel={photo.alt ?? t("photoOpen")}
-          style={[styles.photo, { width, backgroundColor: colors.paper3 }]}
+          style={[styles.photo, { width }]}
         >
-          <Image
-            source={new URL(photo.url, `${API_ORIGIN}/`).href}
+          <CoverPhoto
+            source={photo.url}
             style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            recyclingKey={photo.url}
-            transition={reduced ? 0 : 150}
-            accessible={false}
+            fallback={<PhotoFallback glyph={36} />}
           />
         </PressableScale>
       ))}

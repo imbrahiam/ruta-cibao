@@ -1,7 +1,6 @@
 import { parseAppTarget } from "@ruta/shared/app-target";
 import { renderNotification } from "@ruta/shared/open-keys";
 import { FlashList } from "@shopify/flash-list";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { type ReactElement, useMemo } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
@@ -11,6 +10,8 @@ import { useAgo } from "@/i18n/ago";
 import { API_ORIGIN } from "@/lib/config";
 import { openTarget } from "@/lib/targets";
 import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
+import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
+import { categoryIcon } from "@/ui/icon";
 import { ActivityRow, GroupHeader } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { Skeleton, SkeletonLine, StateView } from "@/ui/states";
@@ -174,11 +175,20 @@ export function InboxList({ header }: { header: ReactElement }) {
             trailing={
               <>
                 {preview ? (
-                  <Image
+                  <CoverPhoto
                     source={preview}
-                    style={[styles.preview, { backgroundColor: colors.fill }]}
-                    contentFit="cover"
-                    accessible={false}
+                    style={styles.preview}
+                    fallback={
+                      <PhotoFallback
+                        icon={
+                          item.categoryIcon
+                            ? categoryIcon(item.categoryIcon)
+                            : "image"
+                        }
+                        color={item.categoryColor}
+                        glyph={22}
+                      />
+                    }
                   />
                 ) : null}
                 {unread ? (
@@ -208,5 +218,10 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   flex: { flex: 1, gap: 2 },
-  preview: { width: PREVIEW, height: PREVIEW, borderRadius: 12 },
+  preview: {
+    width: PREVIEW,
+    height: PREVIEW,
+    borderRadius: 12,
+    borderCurve: "continuous",
+  },
 });

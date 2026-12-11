@@ -115,3 +115,42 @@ export async function uploadPlacePhoto(
   });
   return attached.status;
 }
+
+/**
+ * Reserve and upload one photo for a place suggestion that does not exist
+ * yet, and return the key the suggestion carries. The suggestion's own
+ * request id ties the photo to it; the server attaches every key with the
+ * place in one step. Safe to repeat: the same request ids return the same
+ * reservation.
+ */
+export async function uploadSuggestionPhoto(
+  suggestionId: string,
+  photo: LocalPhoto,
+): Promise<string> {
+  const body = await (await fetch(photo.uri)).blob();
+  let reservation: Awaited<ReturnType<typeof api.places.suggestionPhotoUpload>>;
+  try {
+    reservation = await api.places.suggestionPhotoUpload({
+      requestId: photo.requestId,
+      suggestionId,
+      contentType: "image/jpeg",
+      sizeBytes: body.size,
+    });
+  } catch (error) {
+    // Same request id, different bytes: the photo was replaced on the phone.
+    if (error instanceof ORPCError && error.code === "CONFLICT") {
+      photo.requestId = requestId();
+      return uploadSuggestionPhoto(suggestionId, photo);
+    }
+    throw error;
+  }
+  if (reservation.status === "upload") {
+    const response = await fetch(reservation.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": "image/jpeg" },
+      body,
+    });
+    if (!response.ok) throw new Error(`upload failed: ${response.status}`);
+  }
+  return reservation.storageKey;
+}

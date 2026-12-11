@@ -3,6 +3,7 @@ import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 /** Drawn by hand where one platform's symbol set has no fitting glyph. */
 export type SvgGlyph =
   | "binoculars"
+  | "cameraOff"
   | "church"
   | "crown"
   | "stamp"
@@ -58,6 +59,13 @@ export const ICONS = {
   bus: symbol("bus", "directions_bus", "bus.fill"),
   calendar: symbol("calendar", "calendar_month"),
   camera: symbol("camera", "photo_camera", "camera.fill"),
+  /** SF Symbols has no struck-through camera. */
+  cameraOff: {
+    ios: null,
+    iosFilled: null,
+    android: "no_photography",
+    svg: "cameraOff",
+  },
   car: symbol("car", "directions_car", "car.fill"),
   chartBar: symbol("chart.bar", "bar_chart", "chart.bar.fill"),
   chat: symbol("bubble.left", "chat_bubble", "bubble.left.fill"),

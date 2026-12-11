@@ -1,11 +1,9 @@
-import { Image } from "expo-image";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
-import { API_ORIGIN } from "@/lib/config";
-import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
+import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
 import type { IconName } from "@/ui/icon";
 import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
@@ -13,7 +11,7 @@ import { SkeletonLine } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space } from "@/ui/theme";
 import {
   type Decision,
   type Queue,
@@ -68,7 +66,6 @@ export function ReviewCard({
 }) {
   const t = useTranslations("gestion");
   const tp = useTranslations("place");
-  const { colors } = useTheme();
   const ago = useAgo();
   const tc = useTranslations("common");
   const status = reviewStatus(item);
@@ -121,11 +118,10 @@ export function ReviewCard({
                   accessibilityLabel={tp("photoOpen")}
                   onPress={() => onOpenPhoto(photos, index)}
                 >
-                  <Image
-                    source={mediaUrl(photo, API_ORIGIN)}
-                    contentFit="cover"
-                    style={[styles.photo, { backgroundColor: colors.fill }]}
-                    accessible={false}
+                  <CoverPhoto
+                    source={photo}
+                    style={styles.photo}
+                    fallback={<PhotoFallback glyph={28} />}
                   />
                 </PressableScale>
               ))}

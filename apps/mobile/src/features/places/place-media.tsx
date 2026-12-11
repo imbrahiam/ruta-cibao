@@ -1,127 +1,148 @@
 import { Image } from "expo-image";
 import { useState } from "react";
 import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
-import MapView from "react-native-maps";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { basemapProps } from "@/features/map/basemap";
 import type { PlaceFeature } from "@/features/map/data";
-import { PlacePin, pinAnchor, placePinSize } from "@/features/map/markers";
-import { ViewMarker } from "@/features/map/view-marker";
 import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
-import { categoryIcon, Icon } from "@/ui/icon";
+import { PillButton } from "@/ui/button";
+import { PhotoFallback } from "@/ui/cover-photo";
+import { categoryIcon } from "@/ui/icon";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space } from "@/ui/theme";
+import { useAddPlacePhoto } from "./add-photo";
+import { photoCreditOf, useCreditLine } from "./photo-credit";
 import type { PlaceInfo } from "./place-data";
 
 export const PLACE_HERO_HEIGHT = 340;
 const MEDIA_HEIGHT = 150;
 
 const imageUri = (url: string) => mediaUrl(url, API_ORIGIN);
+const isStored = (url: string | null | undefined): url is string =>
+  Boolean(url && /^(\/|https?:\/\/)/.test(url));
 
 type Place = NonNullable<PlaceInfo>;
 type PanelPhotoProps = {
   place: PlaceInfo;
   feature: PlaceFeature;
-  point: Place["location"];
   loading: boolean;
 };
 
-export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
-  const { place } = props;
+/**
+ * A place's photos, as stored: its own and its neighbours' first, then the
+ * thumbnail (its own or Google's) when it has nothing else.
+ */
+function storedPhotos(
+  place: PlaceInfo | undefined,
+  fallback?: string | null,
+): string[] {
+  const own = [place?.imageUrl, ...(place?.photos ?? [])].filter(isStored);
   const thumbnail =
-    place && "thumbnailUrl" in place && place.thumbnailUrl
-      ? imageUri(place.thumbnailUrl)
-      : null;
+    place && "thumbnailUrl" in place ? place.thumbnailUrl : undefined;
+  const extra = own.length ? [] : [thumbnail, fallback].filter(isStored);
+  return [...new Set([...own, ...extra])];
+}
+
+export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
   return "feature" in props ? (
-    <PanelPhotos {...props} thumbnail={thumbnail} />
+    <PanelPhotos {...props} />
   ) : (
-    <Hero place={props.place} thumbnail={thumbnail} />
+    <Hero place={props.place} />
   );
 }
 
-function Hero({
-  place,
-  thumbnail,
+/**
+ * A place with no photo yet keeps its photo slot: the frame in its category
+ * colour, a struck-through camera, a short line and a button to add one.
+ */
+function NoPhoto({
+  placeId,
+  icon,
+  color,
+  height,
 }: {
-  place: Place;
-  thumbnail: string | null;
+  placeId: string | null | undefined;
+  icon: string;
+  color: string;
+  height: number;
 }) {
+  const t = useTranslations("place");
+  const photo = useAddPlacePhoto(placeId);
+  const compact = height < 200;
+  return (
+    <View style={{ height }}>
+      <PhotoFallback
+        icon={categoryIcon(icon)}
+        color={color}
+        missing
+        glyph={compact ? 26 : 40}
+        badge={compact ? 26 : 32}
+        style={compact ? styles.noPhotoCompact : null}
+      >
+        <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
+          {t("noPhoto")}
+        </Text>
+        {placeId ? (
+          <PillButton
+            label={t("addPhoto")}
+            icon="camera"
+            compact
+            fill={false}
+            loading={photo.busy}
+            onPress={photo.add}
+          />
+        ) : null}
+      </PhotoFallback>
+    </View>
+  );
+}
+
+/** A credit over a photo, legible on any picture. */
+function CreditOverlay({ text }: { text: string }) {
+  return (
+    <View pointerEvents="none" style={styles.creditOverlay}>
+      <Text variant="callout" numberOfLines={2} style={styles.creditPill}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function Hero({ place }: { place: Place }) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const width = window.width - insets.left - insets.right;
   const reduced = useReducedMotion();
-  const { colors, scheme } = useTheme();
   const t = useTranslations("place");
+  const creditLine = useCreditLine();
+  const gallery = usePhotoViewer();
   const [page, setPage] = useState(0);
-  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const { icon, color } = place.category;
-  const photos = [
-    ...new Set(
-      [place.imageUrl, ...place.photos].filter((url): url is string =>
-        Boolean(url),
-      ),
-    ),
-  ].map(imageUri);
-  const heroImage = {
-    contentFit: "cover",
-    transition: reduced ? 0 : 200,
-    style: { width, height: PLACE_HERO_HEIGHT, backgroundColor: colors.fill },
-    accessibilityIgnoresInvertColors: true,
-  } as const;
+  const stored = storedPhotos(place);
 
-  if (photos.length === 0 && thumbnail && failedThumbnail !== thumbnail) {
+  if (stored.length === 0) {
     return (
-      <View style={styles.hero}>
-        <Image
-          source={thumbnail}
-          recyclingKey={thumbnail}
-          {...heroImage}
-          onError={() => setFailedThumbnail(thumbnail)}
-        />
-        {"thumbnailSource" in place && place.thumbnailSource === "google" ? (
-          <View style={styles.heroCredit}>
-            <PlacePhotoCredit attribution={place.thumbnailAttribution} hero />
-          </View>
-        ) : null}
-      </View>
+      <NoPhoto
+        placeId={place.id}
+        icon={icon}
+        color={color}
+        height={PLACE_HERO_HEIGHT}
+      />
     );
   }
 
-  if (photos.length === 0) {
-    return (
-      <View
-        style={[
-          styles.hero,
-          styles.heroEmpty,
-          {
-            backgroundColor: `${color}${scheme === "dark" ? "40" : "26"}`,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.heroIcon,
-            { backgroundColor: color, borderColor: colors.background },
-          ]}
-        >
-          <Icon name={categoryIcon(icon)} size={40} color={colors.onStatus} />
-        </View>
-        <Text variant="footnote" tone="secondary">
-          {t("noPhotos")}
-        </Text>
-      </View>
-    );
-  }
+  const credits = stored.map((url) => creditLine(photoCreditOf(place, url)));
+  const credit = credits[page] ?? null;
   return (
     <View style={styles.hero}>
       <FlatList
-        data={photos}
+        data={stored}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -129,67 +150,82 @@ function Hero({
         onMomentumScrollEnd={(event) =>
           setPage(Math.round(event.nativeEvent.contentOffset.x / width))
         }
-        renderItem={({ item }) => <Image source={item} {...heroImage} />}
+        renderItem={({ item, index }) => (
+          <PressableScale
+            onPress={() => gallery.open(stored, index, credits)}
+            scaleTo={1}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={t("photoOpen")}
+            style={{ width, height: PLACE_HERO_HEIGHT }}
+          >
+            {failed.has(item) ? (
+              <PhotoFallback
+                icon={categoryIcon(icon)}
+                color={color}
+                glyph={40}
+              />
+            ) : (
+              <Image
+                source={imageUri(item)}
+                recyclingKey={item}
+                contentFit="cover"
+                transition={reduced ? 0 : 200}
+                style={StyleSheet.absoluteFill}
+                onError={() =>
+                  setFailed((current) => new Set(current).add(item))
+                }
+                accessibilityIgnoresInvertColors
+              />
+            )}
+          </PressableScale>
+        )}
       />
-      {photos.length > 1 ? (
+      {credit && !failed.has(stored[page] ?? "") ? (
+        <CreditOverlay text={credit} />
+      ) : null}
+      {stored.length > 1 ? (
         <View style={styles.pager}>
           <Text variant="caption" weight="600" style={styles.pagerText} tabular>
-            {page + 1} / {photos.length}
+            {page + 1} / {stored.length}
           </Text>
         </View>
       ) : null}
+      {gallery.viewer}
     </View>
   );
 }
 
-function PanelPhotos({
-  feature,
-  place,
-  point,
-  thumbnail,
-  loading,
-}: PanelPhotoProps & { thumbnail: string | null }) {
+function PanelPhotos({ feature, place, loading }: PanelPhotoProps) {
   const t = useTranslations("place");
-  const { colors, scheme } = useTheme();
+  const creditLine = useCreditLine();
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);
   const gallery = usePhotoViewer();
   const item = feature.properties;
-  const image = place?.imageUrl;
-  const candidates = Array.from(
-    new Set(
-      [
-        thumbnail,
-        ...(place?.photos ?? []),
-        item.thumbnailUrl ?? item.thumb,
-        image && /^(\/|https?:\/\/)/.test(image) ? image : null,
-      ]
-        .filter((url): url is string => Boolean(url))
-        .map(imageUri),
-    ),
-  ).filter((url) => !failed.includes(url));
+  const stored = storedPhotos(place, item.thumbnailUrl ?? item.thumb);
+  const candidates = stored.filter((url) => !failed.includes(url));
   const first = candidates[0];
-  const attribution =
-    place &&
-    "thumbnailSource" in place &&
-    place.thumbnailUrl &&
-    first === thumbnail
-      ? place.thumbnailSource === "google"
-        ? (place.thumbnailAttribution ?? null)
-        : undefined
-      : item.thumbnailSource === "google" &&
-          item.thumbnailUrl &&
-          first === imageUri(item.thumbnailUrl)
-        ? null
-        : undefined;
+
   if (first) {
+    const credits = candidates.map((url) =>
+      creditLine(
+        photoCreditOf(
+          place ?? {
+            thumbnailUrl: item.thumbnailUrl,
+            thumbnailSource: item.thumbnailSource,
+          },
+          url,
+        ),
+      ),
+    );
+    const credit = credits[0];
     return (
       <View>
         <PressableScale
-          onPress={() => gallery.open(candidates)}
+          onPress={() => gallery.open(candidates, 0, credits)}
           disabled={loaded !== first}
           style={styles.media}
-          accessibilityRole="button"
+          accessibilityRole="imagebutton"
           accessibilityLabel={t("photoOpen")}
         >
           {loaded !== first ? (
@@ -197,15 +233,17 @@ function PanelPhotos({
           ) : null}
           <Image
             key={first}
-            source={first}
+            source={imageUri(first)}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             onLoad={() => setLoaded(first)}
             onError={() => setFailed((urls) => [...urls, first])}
           />
         </PressableScale>
-        {loaded === first && attribution !== undefined ? (
-          <PlacePhotoCredit attribution={attribution} />
+        {loaded === first && credit ? (
+          <Text variant="callout" tone="tertiary" style={styles.attribution}>
+            {credit}
+          </Text>
         ) : null}
         {gallery.viewer}
       </View>
@@ -213,73 +251,33 @@ function PanelPhotos({
   }
   if (loading) return <Skeleton height={MEDIA_HEIGHT} rounded={0} />;
 
-  const center = { latitude: point.lat, longitude: point.lng };
+  // Every photo it had failed to load: the category frame, without the
+  // call to add one, since the place does have photos.
+  if (stored.length > 0) {
+    return (
+      <View style={styles.media}>
+        <PhotoFallback
+          icon={categoryIcon(item.icon)}
+          color={item.color}
+          glyph={32}
+        />
+      </View>
+    );
+  }
   return (
-    <View
-      pointerEvents="none"
-      style={[styles.media, { backgroundColor: colors.surface }]}
-      accessible
-      accessibilityLabel={item.name}
-    >
-      <MapView
-        style={StyleSheet.absoluteFill}
-        {...basemapProps(scheme)}
-        initialRegion={{
-          ...center,
-          latitudeDelta: 0.003,
-          longitudeDelta: 0.003,
-        }}
-        scrollEnabled={false}
-        zoomEnabled={false}
-        rotateEnabled={false}
-        pitchEnabled={false}
-        showsCompass={false}
-        showsBuildings={false}
-        toolbarEnabled={false}
-        liteMode
-      >
-        <ViewMarker
-          coordinate={center}
-          anchor={pinAnchor(placePinSize(false))}
-          tappable={false}
-        >
-          <PlacePin icon={item.icon} color={item.color} />
-        </ViewMarker>
-      </MapView>
-    </View>
-  );
-}
-
-function PlacePhotoCredit({
-  attribution,
-  hero,
-}: {
-  attribution?: string | null;
-  hero?: boolean;
-}) {
-  const t = useTranslations("place");
-  return (
-    <Text
-      variant={hero ? "caption" : "callout"}
-      tone={hero ? "primary" : "tertiary"}
-      style={hero ? styles.creditPill : styles.attribution}
-    >
-      {attribution ? `${t("googlePhoto")}, ${attribution}` : t("googlePhoto")}
-    </Text>
+    <NoPhoto
+      placeId={item.id}
+      icon={item.icon}
+      color={item.color}
+      height={MEDIA_HEIGHT}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   hero: { height: PLACE_HERO_HEIGHT },
-  heroEmpty: { alignItems: "center", justifyContent: "center", gap: space.md },
-  heroIcon: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  noPhotoCompact: { gap: space.sm },
+  noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
   pager: {
     position: "absolute",
     right: space.md,
@@ -290,17 +288,17 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   pagerText: { color: "#FFFFFF" },
-  heroCredit: {
+  creditOverlay: {
     position: "absolute",
     left: space.md,
-    right: space.md,
+    right: 88,
     bottom: space.md,
     alignItems: "flex-start",
   },
   creditPill: {
     color: "#FFFFFF",
-    backgroundColor: "rgba(0,0,0,0.7)",
-    paddingHorizontal: space.sm,
+    backgroundColor: "rgba(0,0,0,0.62)",
+    paddingHorizontal: space.sm + 2,
     paddingVertical: space.xs,
     borderRadius: radius.sm,
     overflow: "hidden",

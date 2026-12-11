@@ -30,6 +30,7 @@ import { useTranslations } from "use-intl";
 import { API_ORIGIN } from "@/lib/config";
 import { Icon } from "./icon";
 import { PressableScale } from "./pressable";
+import { Text } from "./text";
 
 const MAX_SCALE = 5;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -166,7 +167,7 @@ function Zoomable({
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ width, height }, styles.center, style]}>
         {status === "failed" ? (
-          <Icon name="image" size={28} color="#FFFFFF" weight="regular" />
+          <Icon name="image" size={40} color="#FFFFFF" weight="regular" />
         ) : (
           <Image
             source={uri}
@@ -191,6 +192,8 @@ type PhotoViewerProps = {
   urls: ReadonlyArray<string>;
   /** The photo to start on. */
   index?: number;
+  /** Who to credit for each photo, by position; null where none is due. */
+  credits?: ReadonlyArray<string | null>;
   onClose: () => void;
 };
 
@@ -200,7 +203,7 @@ type PhotoViewerProps = {
  * past 110 pt at 1x to leave. Page dots when there is more than one; a round
  * close button in the safe area. Mount it when open; `usePhotoViewer` does.
  */
-function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
+function PhotoViewer({ urls, index = 0, credits, onClose }: PhotoViewerProps) {
   const t = useTranslations("common");
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -247,6 +250,19 @@ function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
             />
           )}
         />
+        {credits?.[page] ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.credit,
+              { bottom: insets.bottom + (urls.length > 1 ? 40 : 18) },
+            ]}
+          >
+            <Text variant="callout" style={styles.creditText} numberOfLines={2}>
+              {credits[page]}
+            </Text>
+          </View>
+        ) : null}
         {urls.length > 1 ? (
           <View
             style={[styles.dots, { bottom: insets.bottom + 18 }]}
@@ -283,21 +299,31 @@ function PhotoViewer({ urls, index = 0, onClose }: PhotoViewerProps) {
  * accessibility label `place.photoOpen`.
  */
 export function usePhotoViewer(): {
-  open: (urls: ReadonlyArray<string>, at?: number) => void;
+  open: (
+    urls: ReadonlyArray<string>,
+    at?: number,
+    credits?: ReadonlyArray<string | null>,
+  ) => void;
   viewer: ReactElement | null;
 } {
   const [shown, setShown] = useState<{
     urls: ReadonlyArray<string>;
     index: number;
+    credits?: ReadonlyArray<string | null>;
   } | null>(null);
   const open = useCallback(
-    (urls: ReadonlyArray<string>, at = 0) => setShown({ urls, index: at }),
+    (
+      urls: ReadonlyArray<string>,
+      at = 0,
+      credits?: ReadonlyArray<string | null>,
+    ) => setShown({ urls, index: at, credits }),
     [],
   );
   const viewer = shown ? (
     <PhotoViewer
       urls={shown.urls}
       index={shown.index}
+      credits={shown.credits}
       onClose={() => setShown(null)}
     />
   ) : null;
@@ -315,6 +341,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     gap: 7,
+  },
+  credit: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+  creditText: {
+    color: "#FFFFFF",
+    textAlign: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: "hidden",
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#FFFFFF" },
   close: { position: "absolute", right: 16 },
