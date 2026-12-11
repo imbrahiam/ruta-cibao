@@ -8,6 +8,7 @@ import {
 import { semantics, testID } from "@expo/ui/jetpack-compose/modifiers";
 import { Host, Label, Menu, Button as NativeButton } from "@expo/ui/swift-ui";
 import {
+  buttonBorderShape,
   buttonStyle,
   disabled,
   frame,
@@ -22,8 +23,8 @@ import { useMemberAction } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Icon } from "@/ui/icon";
-import type { IconButtonProps } from "@/ui/surfaces";
-import { useTheme } from "@/ui/theme";
+import { GlassSurface, type IconButtonProps } from "@/ui/surfaces";
+import { floating, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { safetyErrorKey } from "./errors";
 import { refreshHiddenTargets } from "./hidden-targets";
@@ -164,6 +165,10 @@ function NativeContentHeaderMenu({
  * author. Actions require membership; signed out, they open sign-in first.
  * Hiding an author asks for confirmation, then `onHidden` leaves content that has
  * just disappeared from the person's own views.
+ *
+ * It is drawn like `IconButton`: a fixed circle (44 on iOS, 48 on Android)
+ * with an ink "..." glyph, on glass (`glass`, as `NavButton`), on a floating
+ * card (`floating`) or on the quiet grey disc of a row's other buttons.
  */
 export function ContentMenu({
   target,
@@ -183,9 +188,16 @@ export function ContentMenu({
   const { colors, scheme } = useTheme();
   const { actions, pending } = useContentActions(target, onHidden, onShare);
   const controlSize = Math.max(size ?? 44, Platform.OS === "android" ? 48 : 44);
+  const circle = {
+    width: controlSize,
+    height: controlSize,
+    borderRadius: controlSize / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
   if (Platform.OS === "ios") {
-    return (
-      <Host matchContents colorScheme={scheme} seedColor={colors.accent}>
+    const menu = (
+      <Host matchContents colorScheme={scheme} seedColor={colors.text}>
         <Menu
           label={
             <Label
@@ -193,13 +205,14 @@ export function ContentMenu({
               systemImage="ellipsis"
               modifiers={[
                 labelStyle("iconOnly"),
-                frame({ minWidth: controlSize, minHeight: controlSize }),
+                frame({ width: controlSize, height: controlSize }),
               ]}
             />
           }
           testID="content-menu"
           modifiers={[
-            buttonStyle(variant === "glass" ? "glass" : "borderless"),
+            buttonStyle("borderless"),
+            buttonBorderShape("circle"),
             disabled(pending),
           ]}
         >
@@ -215,9 +228,28 @@ export function ContentMenu({
         </Menu>
       </Host>
     );
+    if (variant === "glass") {
+      return (
+        <GlassSurface shape="circle" interactive style={circle}>
+          {menu}
+        </GlassSurface>
+      );
+    }
+    return (
+      <View
+        style={[
+          circle,
+          variant === "floating"
+            ? [floating(scheme), { backgroundColor: colors.card }]
+            : { backgroundColor: colors.paper3 },
+        ]}
+      >
+        {menu}
+      </View>
+    );
   }
   return (
-    <ComposeHost matchContents colorScheme={scheme} seedColor={colors.accent}>
+    <ComposeHost matchContents colorScheme={scheme} seedColor={colors.text}>
       <DropdownMenu>
         <DropdownMenu.Trigger>
           <RNHostView
@@ -229,17 +261,14 @@ export function ContentMenu({
           >
             <View
               pointerEvents="none"
-              style={{
-                width: controlSize,
-                height: controlSize,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: controlSize / 2,
-                backgroundColor:
-                  variant === "glass" ? colors.surface : undefined,
-              }}
+              style={[
+                circle,
+                variant === "glass" || variant === "floating"
+                  ? [floating(scheme), { backgroundColor: colors.card }]
+                  : { backgroundColor: colors.paper3 },
+              ]}
             >
-              <Icon name="ellipsis" size={22} />
+              <Icon name="ellipsis" size={22} color="text" />
             </View>
           </RNHostView>
         </DropdownMenu.Trigger>

@@ -1,11 +1,45 @@
-import type { ReactNode } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
-import { radius, space, type, useTheme, withAlpha } from "./theme";
+import {
+  curve,
+  radius,
+  space,
+  timing,
+  type,
+  useTheme,
+  withAlpha,
+} from "./theme";
+
+/**
+ * Set by `FormStep` while its step is submitting: the step's main pill shows
+ * its own spinner in place and the other buttons rest, so the page never
+ * blanks and the call site does not have to thread `loading` through.
+ */
+const FormBusy = createContext(false);
+export const FormBusyProvider = FormBusy.Provider;
+
+/** How long a pill shows its check after `success` turns on. */
+const SUCCESS_HOLD = 900;
+
+/** Label, spinner and check cross-fade instead of swapping in one frame. */
+const FADE = {
+  transitionProperty: "opacity",
+  transitionDuration: timing.fast,
+  transitionTimingFunction: curve.out,
+} as const;
 
 /**
  * The native `PillStyle`: `ink` is the one main action (pine in light, a light
@@ -31,6 +65,9 @@ type PillButtonProps = {
   disabled?: boolean;
   /** The chosen option: a pine outline, never black. */
   selected?: boolean;
+  /** Turning it on swaps the label for a check for 900 ms (saved, copied). */
+  success?: boolean;
+  /** None by default: opt in for a committing action (`light`). */
   haptic?: Haptic;
   accessibilityHint?: string;
   testID?: string;
@@ -49,15 +86,19 @@ export function PillButton({
   fill = true,
   tint,
   icon,
-  loading = false,
+  loading: loadingProp = false,
   disabled = false,
   selected = false,
-  haptic = "light",
+  success = false,
+  haptic = "none",
   accessibilityHint,
   testID,
 }: PillButtonProps) {
   const { colors } = useTheme();
-  const inactive = disabled || loading;
+  const formBusy = useContext(FormBusy);
+  const loading = loadingProp || (formBusy && kind === "ink");
+  const celebrating = useSuccessHold(success);
+  const inactive = disabled || loading || (formBusy && kind !== "ink");
   const off = kind === "ink" && disabled;
 
   const background = off
@@ -107,9 +148,20 @@ export function PillButton({
         selected && { borderWidth: 2, borderColor: colors.accentInk },
       ]}
     >
-      <View style={[styles.content, loading && styles.hidden]}>
+      <Animated.View
+        style={[
+          styles.content,
+          FADE,
+          (loading || celebrating) && styles.hidden,
+        ]}
+      >
         {icon ? (
-          <Icon name={icon} size={compact ? 16 : 19} color={foreground} />
+          <Icon
+            name={icon}
+            size={compact ? 16 : 19}
+            color={foreground}
+            weight="semibold"
+          />
         ) : null}
         <Text
           style={[
@@ -120,12 +172,38 @@ export function PillButton({
         >
           {label}
         </Text>
-      </View>
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.overlay, FADE, !celebrating && styles.hidden]}
+      >
+        <Icon
+          name="check"
+          size={compact ? 18 : 22}
+          color={foreground}
+          weight="semibold"
+        />
+      </Animated.View>
       {loading ? (
         <ActivityIndicator style={StyleSheet.absoluteFill} color={foreground} />
       ) : null}
     </PressableScale>
   );
+}
+
+/** True for `SUCCESS_HOLD` ms each time `success` turns on. */
+function useSuccessHold(success: boolean): boolean {
+  const [holding, setHolding] = useState(false);
+  const previous = useRef(success);
+  useEffect(() => {
+    const turnedOn = success && !previous.current;
+    previous.current = success;
+    if (!turnedOn) return;
+    setHolding(true);
+    const timer = setTimeout(() => setHolding(false), SUCCESS_HOLD);
+    return () => clearTimeout(timer);
+  }, [success]);
+  return holding;
 }
 
 export type ButtonVariant =
@@ -247,4 +325,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   hidden: { opacity: 0 },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

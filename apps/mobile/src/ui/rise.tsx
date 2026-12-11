@@ -4,8 +4,9 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { curve, motion } from "./theme";
 
 /**
- * Content rises into place once, staggered by its order on the page (50 ms
- * per step, 10 pt of travel). Reduced motion: it is simply there.
+ * Content rises into place once, staggered by its order on the page (40 ms
+ * per step, 8 pt of travel, 320 ms). Only the first six siblings stagger, so a
+ * long page never waits on its tail. Reduced motion: it is simply there.
  */
 export function Rise({
   order = 0,
@@ -31,7 +32,7 @@ export function Rise({
             to: { opacity: 1, transform: [{ translateY: 0 }] },
           },
           animationDuration: `${motion.rise.duration}ms`,
-          animationDelay: `${order * motion.riseStagger}ms`,
+          animationDelay: `${Math.min(order, motion.riseMaxStagger) * motion.riseStagger}ms`,
           animationFillMode: "backwards",
           animationTimingFunction: curve.out,
         },

@@ -1,30 +1,99 @@
 import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
+import { useNotices } from "@/features/contributions/notices";
 import { orpc } from "@/lib/api";
 import { EdgeFadeRow } from "./edge-fade";
 import { Icon } from "./icon";
 import { PersonAvatar } from "./people";
 import { PressableScale } from "./pressable";
 import { RankEmblem } from "./reputation";
+import { GlassSurface, useGlass } from "./surfaces";
 import { Text } from "./text";
-import { floating, space, useTheme } from "./theme";
+import { floating, radius, space, useTheme } from "./theme";
 
-/** The account button's size: the same round touch target as every header button. */
-const ACCOUNT_SIZE = 44;
+/** The same round touch target as every header button; 48 beside the map's search capsule. */
+type HeaderButtonSize = 44 | 48;
+
+/** `floating` on a page header, `glass` over the map. */
+type HeaderButtonAppearance = "floating" | "glass";
+
+/** Declared by the notifications screen. */
+const NOTIFICATIONS = "/notifications" as Href;
 
 /**
- * Your account, from every header: your face once signed in with your rank's
- * emblem on its edge, a person glyph on a floating disc before that. Opens
- * the account stack.
+ * A round header button's disc: a floating card, or glass over live content.
+ * The press scale is skipped on glass, which answers the touch itself.
  */
-function AccountButton() {
-  const t = useTranslations("reputation");
+function HeaderDisc({
+  size,
+  appearance,
+  bare = false,
+  onPress,
+  accessibilityLabel,
+  testID,
+  children,
+}: {
+  size: number;
+  appearance: HeaderButtonAppearance;
+  /** No disc: the content fills the circle (an avatar). */
+  bare?: boolean;
+  onPress: () => void;
+  accessibilityLabel: string;
+  testID: string;
+  children: ReactNode;
+}) {
   const { colors, scheme } = useTheme();
+  const glass = useGlass() && appearance === "glass" && !bare;
+  const circle = {
+    width: size,
+    height: size,
+    borderRadius: size / 2,
+  } as const;
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+      scaleTo={glass ? 1 : undefined}
+      style={[
+        styles.disc,
+        circle,
+        bare || glass
+          ? null
+          : [floating(scheme), { backgroundColor: colors.card }],
+      ]}
+    >
+      {glass ? (
+        <GlassSurface shape="circle" interactive style={[styles.disc, circle]}>
+          {children}
+        </GlassSurface>
+      ) : (
+        children
+      )}
+    </PressableScale>
+  );
+}
+
+/**
+ * Your account, from every header and the map: your face once signed in with
+ * your rank's emblem on its edge, a person glyph in ink on a floating (or
+ * glass) disc before that. Opens the account stack.
+ */
+export function AccountButton({
+  size = 44,
+  appearance = "floating",
+}: {
+  size?: HeaderButtonSize;
+  appearance?: HeaderButtonAppearance;
+}) {
+  const t = useTranslations("reputation");
+  const { colors } = useTheme();
   const { me, signedIn } = useMe();
   const reputation = useQuery({
     ...orpc.reputation.get.queryOptions(),
@@ -33,32 +102,73 @@ function AccountButton() {
   const rank = reputation.data?.rank;
 
   return (
-    <PressableScale
+    <HeaderDisc
+      size={size}
+      appearance={appearance}
+      bare={signedIn}
       onPress={() => router.push("/account")}
-      haptic="light"
-      accessibilityRole="button"
       accessibilityLabel={t("account")}
-      style={[
-        styles.account,
-        signedIn ? null : [floating(scheme), { backgroundColor: colors.card }],
-      ]}
       testID="account-button"
     >
       {signedIn ? (
-        <PersonAvatar
-          name={me?.displayName}
-          image={me?.image}
-          size={ACCOUNT_SIZE}
-        />
+        <PersonAvatar name={me?.displayName} image={me?.image} size={size} />
       ) : (
-        <Icon name="user" size={20} color="accentInk" />
+        <Icon name="user" size={Math.round(size * 0.45)} color="text" />
       )}
       {signedIn && rank ? (
         <View style={[styles.rank, { backgroundColor: colors.page }]}>
           <RankEmblem rank={rank} size={17} />
         </View>
       ) : null}
-    </PressableScale>
+    </HeaderDisc>
+  );
+}
+
+/**
+ * The way to the ayuntamiento's answers: a bell with the unread count on a
+ * pine badge, signed in only. Opens Notificaciones. `onlyWhenUnread` hides it
+ * while nothing is unread (the map's search row).
+ */
+export function NotificationsButton({
+  size = 44,
+  appearance = "floating",
+  onlyWhenUnread = false,
+}: {
+  size?: HeaderButtonSize;
+  appearance?: HeaderButtonAppearance;
+  onlyWhenUnread?: boolean;
+}) {
+  const t = useTranslations("notifications");
+  const { colors } = useTheme();
+  const { signedIn } = useMe();
+  const notices = useNotices();
+  const unread = notices.data?.unread ?? 0;
+  if (!signedIn || (onlyWhenUnread && unread === 0)) return null;
+  return (
+    <HeaderDisc
+      size={size}
+      appearance={appearance}
+      onPress={() => router.push(NOTIFICATIONS)}
+      accessibilityLabel={
+        unread > 0 ? t("openWithCount", { count: unread }) : t("open")
+      }
+      testID="notifications-button"
+    >
+      <Icon name="bell" size={Math.round(size * 0.45)} color="text" />
+      {unread > 0 ? (
+        <View style={[styles.count, { backgroundColor: colors.accent }]}>
+          <Text
+            variant="callout"
+            weight="700"
+            tabular
+            maxFontSizeMultiplier={1.3}
+            style={{ color: colors.onAccent }}
+          >
+            {unread > 99 ? "99+" : unread}
+          </Text>
+        </View>
+      ) : null}
+    </HeaderDisc>
   );
 }
 
@@ -72,8 +182,10 @@ type BrandHeaderProps = {
 
 /**
  * A tab's own header in place of the system bar: a large title on the page
- * surface, what you can do here and your account button on its row, and the
- * tab's filters below. Pushed pages keep the system bar and its back swipe.
+ * surface, then on its row what you can do here (`IconButton variant="floating"`
+ * at 44 with an ink glyph), the notifications bell and your account button,
+ * and the tab's filters below. Pushed pages keep the system bar and its back
+ * swipe.
  */
 export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
   const insets = useSafeAreaInsets();
@@ -102,6 +214,7 @@ export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
           {title}
         </Text>
         {trailing}
+        <NotificationsButton />
         <AccountButton />
       </View>
       {accessory}
@@ -124,10 +237,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.gutter,
   },
   title: { flex: 1 },
-  account: {
-    width: ACCOUNT_SIZE,
-    height: ACCOUNT_SIZE,
-    borderRadius: ACCOUNT_SIZE / 2,
+  disc: { alignItems: "center", justifyContent: "center" },
+  count: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    minHeight: 20,
+    paddingHorizontal: 5,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },

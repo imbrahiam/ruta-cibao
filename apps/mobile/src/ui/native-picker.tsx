@@ -16,17 +16,26 @@ import {
 import {
   Host,
   HStack,
+  Image,
+  Menu,
   Text as NativeText,
   Picker,
   Spacer,
 } from "@expo/ui/swift-ui";
 import {
-  accessibilityHidden,
+  accessibilityLabel,
   accessibilityValue,
+  buttonStyle,
+  contentShape,
+  font,
   foregroundStyle,
   frame,
-  labelsHidden,
+  lineLimit,
+  menuIndicator,
+  menuStyle,
+  padding,
   pickerStyle,
+  shapes,
   tag,
 } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
@@ -45,7 +54,16 @@ type NativePickerProps = {
   testID?: string;
 };
 
-/** One labelled choice: system menu picker on iOS, exposed dropdown on Android. */
+/** The box matches `Field`: 52 high, a 12 pt radius, a 1 pt border. */
+const BOX = 52;
+
+/**
+ * One labelled choice, drawn as a field like `Field`: the label above, a
+ * bordered box with the value in full ink (the placeholder in tertiary ink)
+ * and an up-down chevron. Tapping it opens the system menu on iOS (the choice
+ * carries the check; the placeholder is never an entry) and an exposed
+ * dropdown on Android. `testID` is on the tappable box.
+ */
 export function NativePicker({
   label,
   value,
@@ -58,108 +76,154 @@ export function NativePicker({
   const { colors, scheme } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const current = options.find((option) => option.value === value)?.label;
+  const box = [
+    styles.box,
+    error
+      ? { borderColor: colors.danger, borderWidth: 2 }
+      : { borderColor: colors.fieldBorder, borderWidth: 1 },
+  ];
   return (
     <View style={styles.field}>
+      <Text variant="label" accessibilityElementsHidden>
+        {label}
+      </Text>
       {Platform.OS === "ios" ? (
-        <Host
-          matchContents={{ vertical: true }}
-          colorScheme={scheme}
-          seedColor={colors.accent}
-          style={[styles.row, { backgroundColor: colors.groupedRow }]}
-        >
-          <HStack spacing={space.sm} modifiers={[frame({ minHeight: 58 })]}>
-            <NativeText
-              modifiers={[foregroundStyle(colors.text), accessibilityHidden()]}
-            >
-              {label}
-            </NativeText>
-            <Spacer />
-            <Picker
-              label={label}
-              selection={value ?? ""}
-              onSelectionChange={(next) => {
-                if (next !== "") onChange(next);
-              }}
+        <View style={box}>
+          <Host
+            matchContents={{ vertical: true }}
+            colorScheme={scheme}
+            seedColor={colors.accentInk}
+            style={styles.host}
+          >
+            <Menu
               testID={testID}
+              label={
+                <HStack
+                  spacing={space.sm}
+                  modifiers={[
+                    frame({ minHeight: BOX - 2 }),
+                    padding({ leading: space.md - 1, trailing: space.md - 1 }),
+                    contentShape(shapes.rectangle()),
+                  ]}
+                >
+                  <NativeText
+                    modifiers={[
+                      font({ textStyle: "body" }),
+                      foregroundStyle(
+                        current ? colors.text : colors.textTertiary,
+                      ),
+                      lineLimit(1),
+                    ]}
+                  >
+                    {current ?? placeholder}
+                  </NativeText>
+                  <Spacer />
+                  <Image
+                    systemName="chevron.up.chevron.down"
+                    size={15}
+                    color={colors.textSecondary}
+                  />
+                </HStack>
+              }
               modifiers={[
-                pickerStyle("menu"),
-                labelsHidden(),
+                menuStyle("button"),
+                buttonStyle("plain"),
+                menuIndicator("hidden"),
+                accessibilityLabel(label),
                 accessibilityValue(current ?? placeholder),
               ]}
             >
-              <NativeText modifiers={[tag("")]}>{placeholder}</NativeText>
-              {options.map((option) => (
-                <NativeText key={option.value} modifiers={[tag(option.value)]}>
-                  {option.label}
-                </NativeText>
-              ))}
-            </Picker>
-          </HStack>
-        </Host>
+              <Picker
+                label={label}
+                selection={value ?? ""}
+                onSelectionChange={(next) => {
+                  if (next !== "") onChange(next);
+                }}
+                modifiers={[pickerStyle("inline")]}
+              >
+                {options.map((option) => (
+                  <NativeText
+                    key={option.value}
+                    modifiers={[tag(option.value)]}
+                  >
+                    {option.label}
+                  </NativeText>
+                ))}
+              </Picker>
+            </Menu>
+          </Host>
+        </View>
       ) : (
-        <ComposeHost
-          matchContents={{ vertical: true }}
-          colorScheme={scheme}
-          seedColor={colors.accent}
-          style={styles.compose}
-        >
-          <ExposedDropdownMenuBox
-            expanded={expanded}
-            onExpandedChange={setExpanded}
-            modifiers={[fillMaxWidth()]}
+        <View style={box}>
+          <ComposeHost
+            matchContents={{ vertical: true }}
+            colorScheme={scheme}
+            seedColor={colors.accentInk}
+            style={styles.host}
           >
-            <ListItem
-              colors={{
-                containerColor: colors.groupedRow,
-                contentColor: colors.text,
-                trailingContentColor: colors.accent,
-              }}
-              modifiers={[
-                fillMaxWidth(),
-                menuAnchor(),
-                semantics({
-                  contentDescription: `${label}, ${current ?? placeholder}`,
-                }),
-                ...(testID ? [composeTestID(testID)] : []),
-              ]}
-            >
-              <ListItem.HeadlineContent>
-                <ComposeText>{label}</ComposeText>
-              </ListItem.HeadlineContent>
-              <ListItem.SupportingContent>
-                <ComposeText>{current ?? placeholder}</ComposeText>
-              </ListItem.SupportingContent>
-              <ListItem.TrailingContent>
-                <RNHostView matchContents>
-                  <View style={styles.chevron}>
-                    <Icon name="chevronDown" size={20} color="accent" />
-                  </View>
-                </RNHostView>
-              </ListItem.TrailingContent>
-            </ListItem>
-            <ExposedDropdownMenu
+            <ExposedDropdownMenuBox
               expanded={expanded}
-              onDismissRequest={() => setExpanded(false)}
+              onExpandedChange={setExpanded}
+              modifiers={[fillMaxWidth()]}
             >
-              {options.map((option) => (
-                <DropdownMenuItem
-                  key={option.value}
-                  onClick={() => {
-                    setExpanded(false);
-                    onChange(option.value);
-                  }}
-                >
-                  <DropdownMenuItem.Text>
-                    <ComposeText>{option.label}</ComposeText>
-                  </DropdownMenuItem.Text>
-                </DropdownMenuItem>
-              ))}
-            </ExposedDropdownMenu>
-          </ExposedDropdownMenuBox>
-        </ComposeHost>
+              <ListItem
+                colors={{
+                  containerColor: "transparent",
+                  contentColor: colors.text,
+                  trailingContentColor: colors.textSecondary,
+                }}
+                modifiers={[
+                  fillMaxWidth(),
+                  menuAnchor(),
+                  semantics({
+                    contentDescription: `${label}, ${current ?? placeholder}`,
+                  }),
+                  ...(testID ? [composeTestID(testID)] : []),
+                ]}
+              >
+                <ListItem.HeadlineContent>
+                  <ComposeText
+                    color={current ? colors.text : colors.textTertiary}
+                  >
+                    {current ?? placeholder}
+                  </ComposeText>
+                </ListItem.HeadlineContent>
+                <ListItem.TrailingContent>
+                  <RNHostView matchContents>
+                    <View style={styles.chevron}>
+                      <Icon
+                        name="chevronUpDown"
+                        size={20}
+                        color="textSecondary"
+                      />
+                    </View>
+                  </RNHostView>
+                </ListItem.TrailingContent>
+              </ListItem>
+              <ExposedDropdownMenu
+                expanded={expanded}
+                onDismissRequest={() => setExpanded(false)}
+              >
+                {options.map((option) => (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onClick={() => {
+                      setExpanded(false);
+                      onChange(option.value);
+                    }}
+                  >
+                    <DropdownMenuItem.Text>
+                      <ComposeText>{option.label}</ComposeText>
+                    </DropdownMenuItem.Text>
+                  </DropdownMenuItem>
+                ))}
+              </ExposedDropdownMenu>
+            </ExposedDropdownMenuBox>
+          </ComposeHost>
+        </View>
       )}
       {error ? (
-        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+        <Text variant="callout" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : null}
@@ -169,12 +233,14 @@ export function NativePicker({
 
 const styles = StyleSheet.create({
   field: { gap: space.xs + 2 },
-  row: {
-    borderRadius: radius.input,
-    paddingHorizontal: space.md,
-    alignSelf: "stretch",
+  box: {
+    minHeight: BOX,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    justifyContent: "center",
   },
-  compose: { alignSelf: "stretch" },
+  host: { alignSelf: "stretch" },
   chevron: {
     width: 24,
     height: 24,

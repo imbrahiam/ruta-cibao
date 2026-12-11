@@ -19,7 +19,7 @@
       "experienceBody": "Del camino de siempre a ese lugar que aún no conoces. Una nueva manera de mirar lo nuestro.",
       "routesTitle": "Un camino lleva a otro.",
       "routesBody": "Explora rutas, revisa su trazado y consulta la dificultad y duración antes de salir.",
-      "trafficBody": "Comparte avisos de la vía y comprueba su vigencia.",
+      "trafficBody": "Comparte reportes de la vía y comprueba su vigencia.",
       "localTitle": "Lo de aquí tiene su lugar.",
       "localBody": "Encuentra negocios locales y consulta sus contactos y horarios cuando estén disponibles.",
       "mapBody": "Lugares y servicios de la provincia, en el mapa.",
@@ -72,15 +72,15 @@
       "experienceHeadingWordTwo": "historia.",
       "experienceHeadingWordThree": "conexión.",
       "experienceIntro": "Encuentra un lugar, prepara tu próximo recorrido y participa en lo que importa a tu comunidad. Así se conecta lo nuestro en Ruta Cibao.",
-      "experienceDescription": "Conoce el mapa, los lugares, las rutas, los avisos de tránsito y la participación comunitaria de Ruta Cibao para Santiago Rodríguez.",
+      "experienceDescription": "Conoce el mapa, los lugares, las rutas, los reportes de la vía y la participación comunitaria de Ruta Cibao para Santiago Rodríguez.",
       "experienceMapEyebrow": "Encuentra lo de aquí",
       "experienceMapTitle": "Tu próximo lugar puede estar cerca.",
       "experienceMapBody": "El mapa de la app reúne lugares, negocios y servicios de la provincia. Busca lo que necesitas y consulta la información de cada lugar antes de visitarlo.",
       "experienceMapDetail": "Puedes seleccionar una ubicación manualmente. Los contactos y horarios se muestran cuando están disponibles.",
       "experienceRoutesEyebrow": "Antes de salir",
       "experienceRoutesTitle": "El recorrido también es parte de la historia.",
-      "experienceRoutesBody": "Consulta el trazado, la dificultad y la duración de las rutas. Los avisos de tránsito permiten compartir condiciones de la vía y confirmar si continúan.",
-      "experienceRoutesDetail": "Revisa la fecha y el vencimiento de cada aviso. Las condiciones pueden cambiar: comprueba la información local y no uses la app mientras conduces.",
+      "experienceRoutesBody": "Consulta el trazado, la dificultad y la duración de las rutas. Los reportes de la vía permiten compartir condiciones de la vía y confirmar si continúan.",
+      "experienceRoutesDetail": "Revisa la fecha y el vencimiento de cada reporte. Las condiciones pueden cambiar: comprueba la información local y no uses la app mientras conduces.",
       "experienceCommunityEyebrow": "Una comunidad que participa",
       "experienceCommunityTitle": "Las ideas merecen una conversación.",
       "experienceCommunityBody": "Abre una consulta, apoya una prioridad y sigue sus respuestas y cambios de estado. Los informes municipales en PDF reúnen la actividad registrada para consultar avances y pendientes.",
@@ -144,7 +144,7 @@
     "routesTitle": "Caminos para descubrir",
     "routesBody": "Explora rutas con trazado, dificultad y duración. Revisa la información y las condiciones antes de salir.",
     "trafficTitle": "El camino, entre todos",
-    "trafficBody": "Reporta condiciones de la vía y confirma si continúan. Los avisos tienen fecha y vencimiento.",
+    "trafficBody": "Reporta condiciones de la vía y confirma si continúan. Los reportes tienen fecha y vencimiento.",
     "casesTitle": "Una voz con seguimiento",
     "casesBody": "Abre una consulta, apoya una prioridad y sigue las respuestas y cambios de estado del municipio.",
     "reportsTitle": "La semana, en claro",
@@ -174,7 +174,7 @@
       },
       "content": {
         "title": "Lo que publicas",
-        "body": "Los aportes publicados pueden incluir tu nombre de perfil, texto, fotos y ubicación del contenido. Evita publicar teléfonos ajenos, domicilios privados o información sensible. Lugares, rutas y fotos pasan por revisión; los avisos de tránsito pueden aparecer inmediatamente."
+        "body": "Los aportes publicados pueden incluir tu nombre de perfil, texto, fotos y ubicación del contenido. Evita publicar teléfonos ajenos, domicilios privados o información sensible. Lugares, rutas y fotos pasan por revisión; los reportes de la vía pueden aparecer inmediatamente."
       },
       "permissions": {
         "title": "Permisos bajo tu control",
@@ -198,7 +198,7 @@
       },
       "safety": {
         "title": "Antes de salir",
-        "body": "Los avisos de tránsito y las rutas describen información aportada y pueden cambiar. Comprueba las condiciones locales, permisos de acceso y tu preparación. No uses la app mientras conduces."
+        "body": "Los reportes de la vía y las rutas describen información aportada y pueden cambiar. Comprueba las condiciones locales, permisos de acceso y tu preparación. No uses la app mientras conduces."
       },
       "review": {
         "title": "Revisión y participación",
@@ -281,15 +281,15 @@
       "place": "Escanea el código para abrir este lugar.",
       "route": "Escanea el código para abrir esta ruta.",
       "consultation": "Escanea el código para abrir esta consulta.",
-      "traffic": "Escanea el código para abrir este aviso."
+      "traffic": "Escanea el código para abrir este reporte."
     },
     "unavailableTitle": "Este contenido no está disponible.",
-    "unavailableBody": "Puede que el enlace no exista o que el contenido ya no sea público. No mostramos avisos de tránsito vencidos como si siguieran activos.",
+    "unavailableBody": "Puede que el enlace no exista o que el contenido ya no sea público. No mostramos reportes de la vía vencidos como si siguieran activos.",
     "loading": "Buscando contenido público…",
     "error": "No pudimos consultar este contenido. Inténtalo de nuevo.",
     "retry": "Volver a intentar",
     "consultation": "Consulta comunitaria",
-    "traffic": "Aviso de tránsito",
+    "traffic": "Reporte de la vía",
     "trafficNotice": "Las condiciones pueden cambiar. Revisa la fecha y confirma el estado en la app antes de desplazarte.",
     "validUntil": "Vigente hasta {date}",
     "duration": "{minutes} min",
@@ -352,7 +352,7 @@
     "reject": "Rechazar",
     "approve": "Aprobar titularidad",
     "dismiss": "Descartar",
-    "remove": "Retirar aviso",
+    "remove": "Retirar reporte",
     "respond": "Enviar respuesta",
     "status": "Estado",
     "in_review": "En revisión",
@@ -559,7 +559,7 @@
         "photos": "{count, plural, one {# foto} other {# fotos}}",
         "reports": "{count, plural, one {# corrección} other {# correcciones}}",
         "routes": "{count, plural, one {# ruta} other {# rutas}}",
-        "traffic": "{count, plural, one {# aviso} other {# avisos}}",
+        "traffic": "{count, plural, one {# reporte} other {# reportes}}",
         "content-reports": "{count, plural, one {# reporte} other {# reportes}}",
         "consultations": "{count, plural, one {# consulta} other {# consultas}}"
       },
@@ -586,7 +586,7 @@
         "photos": "No hay fotos pendientes de revisión",
         "reports": "No hay correcciones pendientes",
         "routes": "No hay rutas pendientes de publicación",
-        "traffic": "No hay avisos de tránsito activos",
+        "traffic": "No hay reportes de la vía activos",
         "content-reports": "No hay reportes de contenido pendientes",
         "consultations": "No hay consultas que requieran atención"
       },
@@ -596,7 +596,7 @@
         "photos": "No hay fotos pendientes en {place}",
         "reports": "No hay correcciones pendientes en {place}",
         "routes": "No hay rutas pendientes en {place}",
-        "traffic": "No hay avisos de tránsito activos en {place}",
+        "traffic": "No hay reportes de la vía activos en {place}",
         "content-reports": "No hay reportes de contenido pendientes en {place}",
         "consultations": "No hay consultas que requieran atención en {place}"
       },
@@ -606,7 +606,7 @@
         "photos": "No pudimos cargar las fotos pendientes",
         "reports": "No pudimos cargar las correcciones pendientes",
         "routes": "No pudimos cargar las rutas pendientes",
-        "traffic": "No pudimos cargar los avisos activos",
+        "traffic": "No pudimos cargar los reportes activos",
         "content-reports": "No pudimos cargar los reportes pendientes",
         "consultations": "No pudimos cargar las consultas pendientes"
       },
@@ -706,7 +706,7 @@
       },
       "pathStart": "Inicio",
       "pathEnd": "Fin",
-      "trafficText": "Texto del aviso",
+      "trafficText": "Texto del reporte",
       "trafficTextStatus": {
         "pending": "Texto en revisión",
         "published": "Texto publicado",
@@ -725,7 +725,7 @@
         "place": "Lugar",
         "photo": "Fotografía",
         "route": "Ruta",
-        "traffic": "Aviso de tránsito",
+        "traffic": "Reporte de la vía",
         "consultation": "Consulta",
         "comment": "Comentario"
       },
@@ -774,12 +774,12 @@
         "theCoordinates": "las coordenadas",
         "openGoogle": "Google Maps",
         "placeAlt": "Mapa con la ubicación de {name}, en {coordinates}.",
-        "pointAlt": "Mapa con el aviso de {name} en {municipality}, en {coordinates}.",
+        "pointAlt": "Mapa con el reporte de {name} en {municipality}, en {coordinates}.",
         "stretchAlt": "Mapa con el tramo de vía reportado como {name} en {municipality}: {length, plural, one {# metro} other {# metros}} de calle.",
         "routeAlt": "Mapa con el trazado de la ruta {name}: {points, plural, one {# punto registrado} other {# puntos registrados}}, de inicio a fin, {distance}.",
         "queueAlt": {
           "places": "Mapa con {count, plural, one {# lugar pendiente} other {# lugares pendientes}}.",
-          "traffic": "Mapa con {count, plural, one {# aviso de tránsito} other {# avisos de tránsito}}.",
+          "traffic": "Mapa con {count, plural, one {# reporte de la vía} other {# reportes de la vía}}.",
           "routes": "Mapa con {count, plural, one {# ruta pendiente} other {# rutas pendientes}}."
         },
         "cleared": "Despejada",
@@ -923,7 +923,7 @@
         "contentReports": "{count, plural, one {# reporte por revisar} other {# reportes por revisar}}"
       },
       "live": "En el mapa ahora",
-      "activeNotices": "{count, plural, one {# aviso activo} other {# avisos activos}}",
+      "activeNotices": "{count, plural, one {# reporte activo} other {# reportes activos}}",
       "expiringToday": "{count, plural, one {# vence hoy} other {# vencen hoy}}",
       "upToDate": "Al día",
       "upToDateBody": "Nada espera una decisión en estas secciones.",
@@ -952,19 +952,19 @@
     "routeReviewed": "Tu ruta ya fue revisada. Consulta el resultado y las notas del equipo municipal.",
     "title": "Notificaciones",
     "pushGeneric": "Tienes una actualización en Ruta Cibao. Abre la aplicación para verla.",
-    "pushUnavailable": "Las notificaciones del teléfono no están disponibles en esta instalación. Tus avisos siguen disponibles en Aportes.",
+    "pushUnavailable": "Las notificaciones del teléfono no están disponibles en esta instalación. Tus notificaciones siguen disponibles en la app.",
     "errors": {
       "invalidPreferences": "Revisa tus preferencias de notificaciones.",
       "invalidMunicipalities": "Selecciona hasta tres municipios válidos.",
       "invalidCategories": "Selecciona categorías de tránsito activas."
     },
-    "empty": "Sin avisos por ahora",
-    "loading": "Buscando tus avisos…",
+    "empty": "Sin notificaciones por ahora",
+    "loading": "Buscando tus notificaciones…",
     "emptyHint": "Aquí te avisamos cuando respondan tu caso, aprueben un lugar que subiste o haya tránsito cerca.",
     "markAllRead": "Marcar todo como leído",
     "unread": "Sin leer",
-    "open": "Ver avisos",
-    "openWithCount": "Ver avisos, {count} sin leer",
+    "open": "Ver notificaciones",
+    "openWithCount": "Ver notificaciones, {count} sin leer",
     "placeApproved": "Aprobaron el lugar que subiste: {name}",
     "placeRejected": "No aprobaron {name}. Toca para ver por qué.",
     "namedReply": "{name} respondió por el ayuntamiento",
@@ -978,7 +978,7 @@
     "trafficRemoved": "Quitamos del mapa tu reporte de {description}.",
     "consultationPublished": "Tu consulta «{title}» ya es pública.",
     "consultationHidden": "No publicamos tu consulta «{title}». Toca para ver por qué.",
-    "trafficTextHidden": "Quitamos el texto de tu reporte de {description}; el aviso sigue en el mapa.",
+    "trafficTextHidden": "Quitamos el texto de tu reporte de {description}; el reporte sigue en el mapa.",
     "contentRemoved": "Retiramos un aporte tuyo tras revisar un reporte: {title}"
   },
   "reports": {
@@ -1102,8 +1102,8 @@
       "rejected": "No procede"
     },
     "groups": {
-      "open": "Necesitan tu apoyo",
-      "in_review": "En trámite",
+      "open": "Recibidas",
+      "in_review": "En revisión",
       "answered": "Respondidas",
       "resolved": "Resueltas",
       "rejected": "No proceden"
@@ -1303,37 +1303,37 @@
     "examplePlaceBody": "Un negocio o un sitio que falta en el mapa.",
     "exampleCaseTitle": "Abrir una consulta",
     "exampleCaseBody": "Llevar un problema del barrio al ayuntamiento y seguirlo.",
-    "groupOpen": "En trámite",
+    "groupOpen": "En curso",
     "groupDone": "Historial",
     "inboxNew": "Nuevos",
     "inboxEarlier": "Anteriores",
     "signedOutPublic": "Las consultas de tus vecinos son públicas: las ves en la pestaña Consultas.",
     "signIn": "Entrar o crear cuenta",
     "mine": "Mis aportes",
-    "inbox": "Avisos",
-    "inboxCount": "Avisos ({count})",
+    "inbox": "Notificaciones",
+    "inboxCount": "Notificaciones ({count})",
     "empty": "Todavía no has aportado",
     "emptyBody": "Sugiere un lugar, reporta algo en la vía o abre una consulta.",
     "note": "Nota del equipo municipal",
     "markAll": "Marcar todo como leído",
-    "inboxEmpty": "No tienes avisos",
+    "inboxEmpty": "No tienes notificaciones",
     "inboxEmptyBody": "Aquí verás las respuestas del ayuntamiento y la revisión de tus aportes.",
     "kind": {
       "place": "Lugar",
       "report": "Reporte de lugar",
       "photo": "Foto",
-      "traffic": "Reporte de vía",
+      "traffic": "Reporte de la vía",
       "consultation": "Consulta",
       "claim": "Negocio"
     },
     "status": {
       "draft": "Borrador",
-      "pending": "En revisión",
+      "pending": "Esperando revisión",
       "published": "Publicado",
-      "rejected": "No aprobado",
+      "rejected": "No procede",
       "archived": "Archivado",
       "resolved": "Resuelto",
-      "dismissed": "Descartado",
+      "dismissed": "No procede",
       "active": "Activo",
       "cleared": "Despejado",
       "expired": "Inactivo",
@@ -1515,7 +1515,7 @@
     "stillBlockedVoices": "{count, plural, one {# persona lo confirma} other {# personas lo confirman}}",
     "goneBlockedVoices": "{count, plural, one {# dice que ya se puede pasar} other {# dicen que ya se puede pasar}}",
     "yourAnswer": "Tu respuesta",
-    "sheetLabel": "Aviso de tránsito: {category}",
+    "sheetLabel": "Reporte de la vía: {category}",
     "thanksStill": "Gracias, lo mantendremos en el mapa",
     "thanksCleared": "Gracias, avisaremos que se despejó"
   },
@@ -1551,7 +1551,9 @@
     "errorBody": "No pudimos cargar esto. Revisa tu conexión e inténtalo de nuevo.",
     "offlineBody": "Lo verás cuando vuelvas a tener señal.",
     "municipalities": "Municipios",
-    "allMunicipalities": "Toda la provincia"
+    "allMunicipalities": "Toda la provincia",
+    "serverDown": "Ruta Cibao no responde",
+    "serverDownBody": "No es tu teléfono. Inténtalo en un momento."
   },
   "tabs": {
     "map": "Mapa",
@@ -1811,7 +1813,7 @@
     "caseUpdates": "Respuestas a mis consultas y aportes",
     "caseHint": "Revisión, respuestas municipales y cambios de estado.",
     "traffic": "Alertas de tránsito",
-    "trafficHint": "Avisos de los municipios y categorías que elijas.",
+    "trafficHint": "Reportes de la vía de los municipios y categorías que elijas.",
     "municipalities": "Municipios",
     "municipalitiesHint": "Selecciona hasta tres. Sin municipios seleccionados no recibirás alertas de tránsito.",
     "municipalityLimit": "Puedes elegir hasta tres municipios.",
@@ -1844,7 +1846,8 @@
     "emailOtpSubject": "Tu código de Ruta Cibao",
     "emailOtpBody": "Tu código para entrar a Ruta Cibao es {code}. Vence en 10 minutos.",
     "emailOtpIgnore": "Si no lo pediste, ignora este correo.",
-    "smsOtpBody": "Ruta Cibao: tu código es {code}. Vence en 10 minutos. Si no lo pediste, ignora este mensaje."
+    "smsOtpBody": "Ruta Cibao: tu código es {code}. Vence en 10 minutos. Si no lo pediste, ignora este mensaje.",
+    "sessionExpired": "Tu sesión terminó. Vuelve a entrar para seguir."
   },
   "safety": {
     "reasons": {
@@ -1867,7 +1870,7 @@
     "block": {
       "action": "Ocultar a este autor",
       "title": "¿Ocultar sus aportes?",
-      "body": "No verás sus lugares, rutas, avisos ni casos. No se le avisa y puedes deshacerlo en Cuenta. Los registros oficiales del municipio no se ocultan.",
+      "body": "No verás sus lugares, rutas, reportes ni casos. No se le avisa y puedes deshacerlo en Cuenta. Los registros oficiales del municipio no se ocultan.",
       "confirm": "Ocultar",
       "done": "Autor oculto"
     },
@@ -1886,8 +1889,8 @@
       "hidden": "No publicado",
       "pendingCase": "Solo tú ves este caso hasta que el equipo municipal lo revise.",
       "hiddenCase": "El equipo municipal decidió no publicar este caso.",
-      "pendingText": "Tu descripción se mostrará a otros cuando sea revisada. El aviso ya está en el mapa.",
-      "hiddenText": "Tu descripción no se publicó; el aviso sigue en el mapa."
+      "pendingText": "Tu descripción se mostrará a otros cuando sea revisada. El reporte ya está en el mapa.",
+      "hiddenText": "Tu descripción no se publicó; el reporte sigue en el mapa."
     },
     "errors": {
       "not_found": "Ese contenido ya no está disponible.",
@@ -1903,7 +1906,7 @@
     "menuTitle": "Este contenido",
     "blockedRowHint": "Personas cuyos aportes no ves",
     "unblockTitle": "¿Dejar de ocultar a {name}?",
-    "unblockBody": "Volverás a ver sus lugares, rutas, avisos y casos.",
+    "unblockBody": "Volverás a ver sus lugares, rutas, reportes y casos.",
     "unblockedFailed": "No pudimos deshacerlo. Intenta de nuevo.",
     "pendingCaseTitle": "En revisión"
   },
@@ -1926,8 +1929,8 @@
     "lede": "Esta acción es definitiva. Se revocarán tus sesiones y borraremos tu cuenta junto con lo que publicaste.",
     "deletedTitle": "Qué se elimina",
     "deletedAccount": "Tu cuenta, tu teléfono o correo verificado, tu perfil y todas tus sesiones activas.",
-    "deletedContributions": "Tus lugares, rutas, avisos de tránsito, consultas sin respuesta oficial, fotografías, reclamos de negocios, lugares guardados y sellos del pasaporte.",
-    "deletedDevice": "Los datos privados guardados en este teléfono, incluidos tus permisos de avisos y credenciales de sesión.",
+    "deletedContributions": "Tus lugares, rutas, reportes de la vía, consultas sin respuesta oficial, fotografías, reclamos de negocios, lugares guardados y sellos del pasaporte.",
+    "deletedDevice": "Los datos privados guardados en este teléfono, incluidos tus permisos de notificaciones y credenciales de sesión.",
     "keptTitle": "Qué se conserva sin tus datos",
     "keptResponses": "Las respuestas oficiales del ayuntamiento a consultas ciudadanas: se borra tu nombre, texto y ubicación, pero se mantiene la respuesta institucional.",
     "keptDirectory": "Los lugares o negocios creados por el equipo municipal o mantenidos por otro propietario verificado, sin tus fotos, textos ni datos de contacto.",
@@ -2019,14 +2022,14 @@
     "outboxRemovedToast": "Aporte descartado de la cola",
     "outboxProcedure": {
       "places_submit": "Lugar o negocio",
-      "traffic_report": "Aviso de tránsito",
+      "traffic_report": "Reporte de la vía",
       "consultations_open": "Consulta ciudadana",
       "places_report": "Corrección de lugar",
       "routes_submit": "Ruta ecoturística"
     },
     "outboxErrors": {
-      "stale_report": "Este aviso de tránsito tiene más de 6 horas y venció antes de poder enviarse.",
-      "duplicate": "Ya existe un aviso activo del mismo tipo en ese punto.",
+      "stale_report": "Este reporte de la vía tiene más de 6 horas y venció antes de poder enviarse.",
+      "duplicate": "Ya existe un reporte activo del mismo tipo en ese punto.",
       "municipality_mismatch": "El punto elegido está fuera del municipio seleccionado.",
       "outside_province": "La ubicación está fuera de Santiago Rodríguez.",
       "invalid_street": "No se encontró un tramo de vía válido en ese punto.",
@@ -2062,7 +2065,7 @@
     "locationEyebrow": "Cerca de ti",
     "locationPrivacy": "Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano.",
     "exploreTitle": "Explora",
-    "exploreBody": "Lugares, rutas, avisos de la vía y tus consultas al ayuntamiento.",
+    "exploreBody": "Lugares, rutas, reportes de la vía y tus consultas al ayuntamiento.",
     "askTitle": "Consulta",
     "askBody": "Pregunta al ayuntamiento y sigue su respuesta.",
     "contributeTitle": "Aporta",
@@ -2103,7 +2106,7 @@
       "approve": "Aprobar",
       "hide": "Ocultar",
       "remove": "Retirar",
-      "removeTraffic": "Retirar aviso",
+      "removeTraffic": "Retirar reporte",
       "publishText": "Publicar texto",
       "hideText": "Ocultar texto",
       "hideCase": "Ocultar caso",
@@ -2154,7 +2157,7 @@
     "badge": {
       "firstContribution": {
         "title": "Primer aporte",
-        "how": "Publica tu primer lugar, ruta, consulta o aviso."
+        "how": "Publica tu primer lugar, ruta, consulta o reporte."
       },
       "traveller": {
         "title": "Viajero",
@@ -2194,7 +2197,7 @@
       "place": "Lugar publicado",
       "route": "Ruta publicada",
       "consultation": "Consulta publicada",
-      "traffic": "Aviso de vía",
+      "traffic": "Reporte de la vía",
       "confirmation": "Lugar confirmado",
       "stamp": "Sello del pasaporte",
       "support": "Apoyo a una consulta",

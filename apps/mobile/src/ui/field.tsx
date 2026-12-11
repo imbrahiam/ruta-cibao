@@ -1,6 +1,7 @@
 import {
   type ComponentRef,
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -12,6 +13,13 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { Icon } from "./icon";
 import { haptic } from "./pressable";
@@ -161,12 +169,51 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   );
 });
 
+/** A wrong code shakes the field: three cycles of 6 pt in 280 ms. */
+const SHAKE = 6;
+const SHAKE_STEP = 40;
+
+/**
+ * Shakes once each time `error` turns on and puts the focus back in `input`,
+ * so the keyboard never leaves. Reduced motion: no shake, focus only.
+ */
+function useErrorShake(
+  error: unknown,
+  input: { current: TextInputHandle | null },
+) {
+  const reduced = useReducedMotion();
+  const x = useSharedValue(0);
+  const failing = Boolean(error);
+  const was = useRef(failing);
+  useEffect(() => {
+    const turnedOn = failing && !was.current;
+    was.current = failing;
+    if (!turnedOn) return;
+    input.current?.focus();
+    if (reduced) return;
+    const swing = (to: number) => withTiming(to, { duration: SHAKE_STEP });
+    x.set(
+      withSequence(
+        swing(SHAKE),
+        swing(-SHAKE),
+        swing(SHAKE),
+        swing(-SHAKE),
+        swing(SHAKE),
+        swing(-SHAKE),
+        swing(0),
+      ),
+    );
+  }, [failing, reduced, x, input]);
+  return useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+}
+
 type OtpInputProps = {
   value: string;
   onChange: (value: string) => void;
   length?: number;
   label: string;
-  error?: boolean;
+  /** A wrong code: the cells turn danger and shake once; focus stays. */
+  error?: boolean | string;
   autoFocus?: boolean;
   testID?: string;
 };
@@ -187,56 +234,61 @@ export function OtpInput({
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInputHandle>(null);
+  const shake = useErrorShake(error, input);
   const cells = Array.from({ length }, (_, index) => `digit-${index + 1}`);
 
   return (
-    <Pressable
-      onPress={() => input.current?.focus()}
-      accessible={false}
-      style={styles.otpRow}
-    >
-      {cells.map((cell, index) => {
-        const char = value[index] ?? "";
-        const active = focused && index === Math.min(value.length, length - 1);
-        return (
-          <View
-            key={cell}
-            style={[
-              styles.otpCell,
-              {
-                borderColor: error
-                  ? colors.danger
-                  : active
-                    ? colors.fieldFocus
-                    : colors.fieldBorder,
-                borderWidth: active || error ? 2 : 1,
-              },
-            ]}
-          >
-            <Text variant="title2" weight="600" tabular>
-              {char}
-            </Text>
-          </View>
-        );
-      })}
-      <TextInput
-        ref={input}
-        testID={testID}
-        value={value}
-        onChangeText={(text) =>
-          onChange(text.replace(/\D/g, "").slice(0, length))
-        }
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
-        maxLength={length}
-        autoFocus={autoFocus}
-        caretHidden
-        accessibilityLabel={label}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={styles.otpHidden}
-      />
+    <Pressable onPress={() => input.current?.focus()} accessible={false}>
+      <Animated.View style={[styles.otpRow, shake]}>
+        {cells.map((cell, index) => {
+          const char = value[index] ?? "";
+          const active =
+            focused && index === Math.min(value.length, length - 1);
+          return (
+            <View
+              key={cell}
+              style={[
+                styles.otpCell,
+                {
+                  borderColor: error
+                    ? colors.danger
+                    : active
+                      ? colors.fieldFocus
+                      : colors.fieldBorder,
+                  borderWidth: active || error ? 2 : 1,
+                },
+              ]}
+            >
+              <Text variant="title2" weight="600" tabular>
+                {char}
+              </Text>
+            </View>
+          );
+        })}
+        <TextInput
+          ref={input}
+          testID={testID}
+          value={value}
+          onChangeText={(text) => {
+            const digits = text.replace(/\D/g, "").slice(0, length);
+            if (digits.length === length && value.length < length) {
+              void haptic("selection");
+            }
+            onChange(digits);
+          }}
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          maxLength={length}
+          autoFocus={autoFocus}
+          caretHidden
+          accessibilityLabel={label}
+          accessibilityHint={typeof error === "string" ? error : undefined}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={styles.otpHidden}
+        />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -258,9 +310,10 @@ type SegmentedFieldProps = {
   prefix?: string;
   /** Takes the system's SMS autofill. */
   oneTimeCode?: boolean;
-  /** Called, with a success haptic, when the last digit lands. */
+  /** Called, with a selection tick, when the last digit lands. */
   onComplete?: (digits: string) => void;
-  error?: boolean;
+  /** Wrong: the border turns danger and the box shakes once; focus stays. */
+  error?: boolean | string;
   autoFocus?: boolean;
   testID?: string;
 };
@@ -286,6 +339,8 @@ export function SegmentedField({
 }: SegmentedFieldProps) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInputHandle>(null);
+  const shake = useErrorShake(error, input);
   const length = [...pattern].filter((char) => char === "#").length;
   let used = 0;
   const cells = [...pattern].map((char, index) => {
@@ -303,7 +358,7 @@ export function SegmentedField({
   const strong = focused || !!error;
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.box,
         styles.segmented,
@@ -312,6 +367,7 @@ export function SegmentedField({
           borderWidth: strong ? 2 : 1,
           paddingHorizontal: strong ? space.md - 2 : space.md - 1,
         },
+        shake,
       ]}
     >
       {prefix ? (
@@ -338,6 +394,7 @@ export function SegmentedField({
         ))}
       </Text>
       <TextInput
+        ref={input}
         testID={testID}
         value={value}
         onChangeText={(text) => {
@@ -350,7 +407,8 @@ export function SegmentedField({
           ).slice(0, length);
           onChange(digits);
           if (digits.length === length && value.length < length) {
-            haptic("success");
+            // A tick for the last digit; success waits for the server's answer.
+            void haptic("selection");
             onComplete?.(digits);
           }
         }}
@@ -361,11 +419,12 @@ export function SegmentedField({
         autoFocus={autoFocus}
         selectionColor={colors.fieldFocus}
         accessibilityLabel={label}
+        accessibilityHint={typeof error === "string" ? error : undefined}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={styles.segmentedInput}
       />
-    </View>
+    </Animated.View>
   );
 }
 

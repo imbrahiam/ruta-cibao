@@ -5,7 +5,11 @@ import { acceptLink } from "@/lib/deep-links";
 import { openTarget } from "@/lib/targets";
 import { useTheme } from "@/ui/theme";
 
-/** Shared links (`rutacibao://s/place/…`, `https://…/s/place/…`) land here. */
+/**
+ * Shared links (`rutacibao://s/place/…`, `https://…/s/place/…`) land here and
+ * leave at once. The route enters and leaves without animation (root layout),
+ * so all that can show for a frame is the page colour: no slide, no content.
+ */
 export default function SharedTarget() {
   const { kind, ref } = useLocalSearchParams<{ kind: string; ref: string }>();
   const { colors } = useTheme();

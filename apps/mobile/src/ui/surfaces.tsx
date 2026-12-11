@@ -1,5 +1,9 @@
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
-import type { ReactNode } from "react";
+import {
+  GlassContainer,
+  GlassView,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
+import { type ReactNode, useState } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReduceTransparency } from "./a11y";
 import { Icon, type IconName } from "./icon";
@@ -107,6 +111,16 @@ function hasLiquidGlass(): boolean {
 }
 
 /**
+ * Whether the functional layer is drawn in Liquid Glass: iOS 26 and later,
+ * unless the person turned on Reduce Transparency. Everywhere else the same
+ * controls rest on an opaque `floating` card.
+ */
+export function useGlass(): boolean {
+  const reduceTransparency = useReduceTransparency();
+  return hasLiquidGlass() && !reduceTransparency;
+}
+
+/**
  * A round, labelled control. The label is what VoiceOver says. One component
  * for every icon button in the app: only the variant changes.
  */
@@ -117,13 +131,13 @@ export function IconButton({
   variant = "plain",
   size = TARGET,
   iconColor,
-  haptic = "light",
+  haptic = "none",
   selected,
   disabled,
   testID,
 }: IconButtonProps) {
   const { colors, scheme } = useTheme();
-  const reduceTransparency = useReduceTransparency();
+  const glassy = useGlass();
   const onBrand = variant === "onBrand";
   const glyphSize = onBrand ? 22 : Math.round(size * 0.45);
   const color =
@@ -131,14 +145,14 @@ export function IconButton({
     (variant === "filled"
       ? "onAccent"
       : variant === "tinted"
-        ? "accent"
+        ? "accentInk"
         : "text");
   const disc = {
     width: size,
     height: size,
     borderRadius: size / 2,
   } as const;
-  const glass = variant === "glass" && hasLiquidGlass() && !reduceTransparency;
+  const glass = variant === "glass" && glassy;
   const lifted = variant === "floating" || (variant === "glass" && !glass);
 
   const content = <Icon name={icon} size={glyphSize} color={color} />;
@@ -149,6 +163,8 @@ export function IconButton({
       onPress={onPress}
       disabled={disabled}
       haptic={haptic}
+      // Interactive glass answers the touch itself; a scale on top doubles it.
+      scaleTo={glass ? 1 : undefined}
       hitSlop={size < TARGET ? Math.ceil((TARGET - size) / 2) : 0}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -177,6 +193,128 @@ export function IconButton({
       )}
     </PressableScale>
   );
+}
+
+/**
+ * The one back, close and more button, in every header, page and sheet: a 44
+ * glass circle with an ink glyph on iOS 26, a floating card disc elsewhere and
+ * under Reduce Transparency. No haptic: leaving is navigation.
+ */
+export function NavButton({
+  icon,
+  label,
+  onPress,
+  size = TARGET,
+  testID,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  size?: number;
+  testID?: string;
+}) {
+  return (
+    <IconButton
+      icon={icon}
+      label={label}
+      onPress={onPress}
+      variant="glass"
+      size={size}
+      testID={testID}
+    />
+  );
+}
+
+/**
+ * A piece of the functional layer over live content (the map's search
+ * capsule, its account and locate controls): Liquid Glass that takes its tint
+ * from what is under it, or the opaque `floating` card when glass is not
+ * available. `interactive` lets the glass answer touches; use it when the
+ * surface itself is pressed. Size it with `style`.
+ */
+export function GlassSurface({
+  shape,
+  interactive = false,
+  style,
+  children,
+  testID,
+}: {
+  shape: "capsule" | "circle";
+  interactive?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+  testID?: string;
+}) {
+  const { colors, scheme } = useTheme();
+  const glass = useGlass();
+  const flat = StyleSheet.flatten(style) ?? {};
+  const [height, setHeight] = useState(
+    typeof flat.height === "number" ? flat.height : 0,
+  );
+  const rounded = {
+    borderRadius:
+      shape === "circle" && typeof flat.width === "number"
+        ? flat.width / 2
+        : height / 2,
+    borderCurve: "continuous" as const,
+  };
+  const measure = (next: number) => {
+    if (Math.abs(next - height) > 0.5) setHeight(next);
+  };
+  if (glass) {
+    return (
+      <GlassView
+        testID={testID}
+        isInteractive={interactive}
+        colorScheme={scheme}
+        glassEffectStyle="regular"
+        onLayout={(event) => measure(event.nativeEvent.layout.height)}
+        style={[style, rounded]}
+      >
+        {children}
+      </GlassView>
+    );
+  }
+  return (
+    <View
+      testID={testID}
+      onLayout={(event) => measure(event.nativeEvent.layout.height)}
+      style={[
+        floating(scheme),
+        { backgroundColor: colors.card },
+        style,
+        rounded,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/**
+ * Glass pieces that sit together (the map's search row, a control stack):
+ * one `GlassContainer` so neighbouring glass blends and morphs as one layer.
+ * A plain view where glass is not drawn.
+ */
+export function GlassGroup({
+  spacing,
+  style,
+  children,
+}: {
+  /** How close two pieces must be before their glass merges. */
+  spacing?: number;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const glass = useGlass();
+  if (glass) {
+    return (
+      <GlassContainer spacing={spacing} style={style}>
+        {children}
+      </GlassContainer>
+    );
+  }
+  return <View style={style}>{children}</View>;
 }
 
 const styles = StyleSheet.create({

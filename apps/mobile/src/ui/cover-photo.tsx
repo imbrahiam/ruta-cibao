@@ -4,7 +4,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { API_ORIGIN } from "@/lib/config";
 import { Icon, type IconName } from "./icon";
-import { badgeColors, pinTone, useTheme } from "./theme";
+import { badgeColors, PIN_TONES, pinTone, timing, useTheme } from "./theme";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -21,6 +21,7 @@ export function useCoverPhoto(
   source: string | null | undefined,
   { onLoad }: { onLoad?: () => void } = {},
 ) {
+  const reduced = useReducedMotion();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const uri = photoUri(source);
   if (!uri || failedUri === uri) return null;
@@ -32,7 +33,7 @@ export function useCoverPhoto(
       style={StyleSheet.absoluteFill}
       contentFit="cover"
       cachePolicy="memory-disk"
-      transition={150}
+      transition={reduced ? 0 : timing.image}
       onLoad={onLoad}
       onError={() => setFailedUri(uri)}
       accessible={false}
@@ -40,15 +41,69 @@ export function useCoverPhoto(
   );
 }
 
+/** White on a map marker, so the badge reads on any basemap. */
+const MARKER_BADGE = "#FFFFFF";
+
+/**
+ * The "add a photo" cue for a place that has none yet: a small disc with the
+ * add-photo glyph in the category's tone and a 1 pt tone hairline. White on
+ * map markers (`onMap`), the surface colour elsewhere. Place it yourself at a
+ * frame's top-right corner (a marker puts it 4 pt outside the frame).
+ */
+export function MissingPhotoBadge({
+  color,
+  size = 16,
+  onMap = false,
+  style,
+}: {
+  /** A category's admin colour; it folds onto its pin tone. */
+  color?: string | null;
+  /** The disc's diameter: 16 on markers, 26 to 32 on page surfaces. */
+  size?: number;
+  onMap?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors, scheme } = useTheme();
+  const tone = color && HEX.test(color) ? pinTone(color) : PIN_TONES.slate;
+  const ink = onMap ? tone : badgeColors(tone, scheme).ink;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.badge,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderColor: tone,
+          backgroundColor: onMap ? MARKER_BADGE : colors.surface,
+        },
+        style,
+      ]}
+    >
+      <Icon
+        name="imagePlus"
+        size={Math.round(size * 0.62)}
+        color={ink}
+        weight="semibold"
+      />
+    </View>
+  );
+}
+
 /**
  * What an image slot shows when it has no picture, or when its picture failed
- * to load: a soft wash (the category's, or a neutral one) with a glyph, never
- * a grey or dark slab. `missing` adds a struck-through camera in the corner,
- * for a place that has no photo yet.
+ * to load, never a grey or dark slab. `wash` (place surfaces) is the
+ * category's soft wash with its glyph in tone ink; `solid` (map markers) fills
+ * the slot with the tone and draws the glyph in white at 0.46 of the slot, an
+ * intentional category tile. `missing` adds the add-photo badge at the
+ * top-right corner, for a place that has no photo yet.
  */
 export function PhotoFallback({
   icon = "image",
   color,
+  variant = "wash",
   missing = false,
   glyph,
   badge = 0,
@@ -58,10 +113,11 @@ export function PhotoFallback({
   icon?: IconName;
   /** A category's admin colour; it folds onto its pin tone. */
   color?: string | null;
+  variant?: "wash" | "solid";
   missing?: boolean;
-  /** The glyph's size; defaults to fit a medium slot. */
+  /** The glyph's size; defaults to fit a medium slot (`solid`: 0.46 of it). */
   glyph?: number;
-  /** The camera badge's size, when `missing`; 0 picks one from `glyph`. */
+  /** The add-photo badge's size, when `missing`; 0 picks one from `glyph`. */
   badge?: number;
   style?: StyleProp<ViewStyle>;
   /** A line or an action under the glyph, for a slot large enough. */
@@ -70,7 +126,9 @@ export function PhotoFallback({
   const { colors, scheme } = useTheme();
   const tone = color && HEX.test(color) ? pinTone(color) : null;
   const look = tone ? badgeColors(tone, scheme) : null;
-  const size = glyph ?? 28;
+  const solid = variant === "solid";
+  const [slot, setSlot] = useState(0);
+  const size = glyph ?? (solid && slot > 0 ? Math.round(slot * 0.46) : 28);
   const corner = badge || Math.max(22, Math.round(size * 0.75));
   return (
     <View
@@ -80,6 +138,14 @@ export function PhotoFallback({
         { backgroundColor: colors.surface },
         style,
       ]}
+      onLayout={
+        solid && glyph === undefined
+          ? (event) => {
+              const { width, height } = event.nativeEvent.layout;
+              setSlot(Math.min(width, height));
+            }
+          : undefined
+      }
       {...(children
         ? null
         : ({
@@ -91,37 +157,33 @@ export function PhotoFallback({
       <View
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: look?.wash ?? colors.paper3 },
+          {
+            backgroundColor: solid
+              ? (tone ?? PIN_TONES.slate)
+              : (look?.wash ?? colors.paper3),
+          },
         ]}
       />
       <Icon
         name={icon}
         size={size}
-        color={look?.ink ?? colors.textSecondary}
+        color={solid ? colors.onPin : (look?.ink ?? colors.textSecondary)}
         weight="semibold"
       />
       {children}
       {missing ? (
-        <View
+        <MissingPhotoBadge
+          color={color}
+          size={corner}
+          onMap={solid}
           style={[
-            styles.badge,
+            styles.corner,
             {
-              width: corner,
-              height: corner,
-              borderRadius: corner / 2,
+              top: Math.round(corner / 4),
               right: Math.round(corner / 4),
-              bottom: Math.round(corner / 4),
-              backgroundColor: colors.surface,
             },
           ]}
-        >
-          <Icon
-            name="cameraOff"
-            size={Math.round(corner * 0.58)}
-            color={look?.ink ?? colors.textSecondary}
-            weight="semibold"
-          />
-        </View>
+        />
       ) : null}
     </View>
   );
@@ -166,7 +228,7 @@ export function CoverPhoto({
           style={StyleSheet.absoluteFill}
           contentFit={contentFit}
           cachePolicy="memory-disk"
-          transition={reduced ? 0 : 150}
+          transition={reduced ? 0 : timing.image}
           onLoad={onLoad}
           onError={() => setFailedUri(showing)}
           accessible={false}
@@ -180,8 +242,9 @@ const styles = StyleSheet.create({
   slot: { overflow: "hidden" },
   center: { alignItems: "center", justifyContent: "center", gap: 12 },
   badge: {
-    position: "absolute",
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
+  corner: { position: "absolute" },
 });

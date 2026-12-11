@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "./icon";
+import { haptic } from "./pressable";
 import { type BadgeTone, StatusTag } from "./tags";
 import { Text } from "./text";
-import { radius, raised, space, useTheme } from "./theme";
+import { badgeColors, radius, raised, space, useTheme } from "./theme";
 
 export type RowProps = {
   title: string;
@@ -63,6 +64,7 @@ export function Row({
             name={icon}
             size={20}
             color={destructive ? colors.danger : colors.text}
+            weight="semibold"
           />
         </View>
       ) : null}
@@ -84,7 +86,12 @@ export function Row({
         </View>
       ) : null}
       {chip ? (
-        <StatusTag label={chip.label} tone={chip.tone} icon={chip.icon} />
+        <StatusTag
+          label={chip.label}
+          tone={chip.tone}
+          icon={chip.icon}
+          style={styles.chip}
+        />
       ) : value ? (
         <Text
           variant="callout"
@@ -297,6 +304,104 @@ export function ActivityRow({
   );
 }
 
+type OptionRowProps = {
+  icon?: IconName;
+  /** A tone (`#RRGGBB`, e.g. a `PIN_TONES` value) for the glyph and its tile. */
+  tone?: string;
+  label: string;
+  /** One line under the label. */
+  detail?: string;
+  selected: boolean;
+  onPress: () => void;
+  testID?: string;
+};
+
+/**
+ * One answer of a "pick one" list (a report reason, a status): a glyph on a
+ * 40 tile, the label, an optional line of detail and a radio on the right.
+ * The pick is outlined in pine ink on the soft pine fill and its radio fills
+ * with a check, so it reads without colour alone.
+ */
+export function OptionRow({
+  icon,
+  tone,
+  label,
+  detail,
+  selected,
+  onPress,
+  testID,
+}: OptionRowProps) {
+  const { colors, scheme } = useTheme();
+  const look = tone ? badgeColors(tone, scheme) : null;
+  return (
+    <Pressable
+      testID={testID}
+      onPress={() => {
+        void haptic("selection");
+        onPress();
+      }}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
+      style={({ pressed }) => [
+        styles.option,
+        {
+          borderColor: selected ? colors.accentInk : "transparent",
+          backgroundColor: selected
+            ? colors.brandSoft
+            : pressed
+              ? colors.paper3
+              : "transparent",
+        },
+      ]}
+    >
+      {icon ? (
+        <View
+          style={[
+            styles.tile,
+            { backgroundColor: look?.wash ?? colors.paper3 },
+          ]}
+        >
+          <Icon
+            name={icon}
+            size={20}
+            color={look?.ink ?? colors.text}
+            weight="semibold"
+          />
+        </View>
+      ) : null}
+      <View style={styles.rowText}>
+        <Text variant="bodyStrong">{label}</Text>
+        {detail ? (
+          <Text variant="callout" tone="secondary">
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      <View
+        style={[
+          styles.radio,
+          selected
+            ? {
+                backgroundColor: colors.accentInk,
+                borderColor: colors.accentInk,
+              }
+            : { borderColor: colors.fieldBorder },
+        ]}
+      >
+        {selected ? (
+          <Icon
+            name="check"
+            size={14}
+            color={colors.background}
+            weight="semibold"
+          />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
 /** The older names for `Row`. */
 export const ListRow = Row;
 export type ListRowProps = RowProps;
@@ -325,7 +430,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowText: { flex: 1, gap: 2 },
+  option: {
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 2,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   value: { maxWidth: "45%" },
+  chip: { alignSelf: "center" },
   badge: {
     minWidth: 24,
     height: 24,

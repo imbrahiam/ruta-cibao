@@ -2,13 +2,14 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { IconButton } from "./surfaces";
+import { NavButton } from "./surfaces";
 import { Text } from "./text";
 import { space } from "./theme";
 
 /**
- * The top of every sheet: a title, an optional line under it, and a close
- * button in the same place and size as the map sheet's. One component so the
+ * The top of every sheet: a title, an optional line under it, and the one
+ * close button (`NavButton`, a 44 glass circle) in the same place as the map
+ * sheet's. One component so the
  * layers sheet, the contribute chooser and the report sheet cannot drift.
  */
 export function SheetHeader({
@@ -37,13 +38,7 @@ export function SheetHeader({
           </Text>
         ) : null}
       </View>
-      <IconButton
-        icon="close"
-        label={tc("close")}
-        onPress={onClose}
-        size={40}
-        haptic="none"
-      />
+      <NavButton icon="close" label={tc("close")} onPress={onClose} />
     </View>
   );
 }
@@ -65,12 +60,7 @@ export function SheetBar({
 }) {
   const tc = useTranslations("common");
   const close = (
-    <IconButton
-      icon="close"
-      label={tc("close")}
-      onPress={onClose}
-      variant="glass"
-    />
+    <NavButton icon="close" label={tc("close")} onPress={onClose} />
   );
   return (
     <View style={styles.bar}>
@@ -93,14 +83,14 @@ export function SheetBar({
 const styles = StyleSheet.create({
   bar: {
     justifyContent: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: space.gutter,
     paddingVertical: 10,
     minHeight: 64,
   },
   barTitle: { textAlign: "center", marginHorizontal: 56 },
   barRow: {
     ...StyleSheet.absoluteFill,
-    paddingHorizontal: 16,
+    paddingHorizontal: space.gutter,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

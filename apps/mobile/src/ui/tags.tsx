@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { StyleSheet, View } from "react-native";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReduceTransparency } from "./a11y";
 import { CategoryBadge } from "./category-badge";
 import { Icon, type IconName } from "./icon";
@@ -99,6 +99,7 @@ export function Chip({
           name={icon}
           size={18}
           color={selected ? foreground : (iconColor ?? foreground)}
+          weight="semibold"
         />
       ) : null}
       <Text
@@ -145,6 +146,8 @@ type StatusTagProps = {
   icon?: IconName;
   /** Over a photo: a dark frosted capsule, legible in light and dark. */
   solid?: boolean;
+  /** Placement only (alignment, margins); the tag draws itself. */
+  style?: StyleProp<ViewStyle>;
 };
 
 /**
@@ -158,6 +161,7 @@ export function StatusTag({
   color,
   icon,
   solid = false,
+  style,
 }: StatusTagProps) {
   const { colors } = useTheme();
   const reduceTransparency = useReduceTransparency();
@@ -167,6 +171,7 @@ export function StatusTag({
       style={[
         styles.tag,
         solid ? styles.tagSolid : { backgroundColor: withAlpha(ink, 0.14) },
+        style,
       ]}
       accessible
       accessibilityLabel={label}
@@ -191,7 +196,12 @@ export function StatusTag({
         </>
       ) : null}
       {icon ? (
-        <Icon name={icon} size={16} color={solid ? colors.onStatus : ink} />
+        <Icon
+          name={icon}
+          size={16}
+          color={solid ? colors.onStatus : ink}
+          weight="semibold"
+        />
       ) : null}
       <Text
         variant="callout"

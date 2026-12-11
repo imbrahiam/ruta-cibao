@@ -1,3 +1,4 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import type { ReactElement } from "react";
@@ -10,14 +11,21 @@ import { radius, useTheme } from "@/ui/theme";
 
 export const unstable_settings = { anchor: "index" };
 
-/** A bottom sheet over the account pages; the sheets replace one another, never stack. */
+let systemSheetRadius: boolean | null = null;
+
+/**
+ * A bottom sheet over the account pages; the sheets replace one another, never
+ * stack. iOS 26 gives it the device's concentric radius; elsewhere it is set
+ * here once. A sheet that opens on a typed field opens at 1.
+ */
 function sheet(detents: number[] | "fitToContents") {
+  systemSheetRadius ??= Platform.OS === "ios" && isLiquidGlassAvailable();
   return {
     presentation: "formSheet",
     headerShown: false,
     sheetAllowedDetents: detents,
     sheetGrabberVisible: true,
-    sheetCornerRadius: radius.panel,
+    ...(systemSheetRadius ? {} : { sheetCornerRadius: radius.panel }),
   } as const;
 }
 
@@ -83,7 +91,7 @@ export default function AccountLayout() {
       <Stack.Screen name="badge/[id]" options={sheet("fitToContents")} />
       <Stack.Screen name="resident" options={sheet("fitToContents")} />
       <Stack.Screen name="invite" options={sheet([0.7, 1])} />
-      <Stack.Screen name="redeem" options={sheet([0.7, 1])} />
+      <Stack.Screen name="redeem" options={sheet([1])} />
       <Stack.Screen
         name="invite-contacts"
         options={{ presentation: "fullScreenModal", headerShown: false }}

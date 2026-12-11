@@ -15,7 +15,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { PressableScale } from "./pressable";
+import { haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
 import { ease, radius, space, useTheme } from "./theme";
 
@@ -28,7 +28,8 @@ export type SegmentedProps<T extends string> = {
 
 /**
  * Two to four mutually exclusive choices, using each platform's system
- * control. The drawn control is only used outside iOS and Android.
+ * control tinted with the pine ink (mint in dark), with a selection tick on
+ * change. The drawn control is only used outside iOS and Android.
  */
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
   if (Platform.OS === "ios") return <NativeSegmented {...props} />;
@@ -47,7 +48,7 @@ function ComposeSegmented<T extends string>({
     <ComposeHost
       matchContents={{ vertical: true }}
       colorScheme={scheme}
-      seedColor={colors.accent}
+      seedColor={colors.accentInk}
       style={styles.host}
     >
       <SingleChoiceSegmentedButtonRow
@@ -60,7 +61,11 @@ function ComposeSegmented<T extends string>({
           <SegmentedButton
             key={option.value}
             selected={option.value === value}
-            onClick={() => onChange(option.value)}
+            onClick={() => {
+              if (option.value === value) return;
+              void haptic("selection");
+              onChange(option.value);
+            }}
           >
             <SegmentedButton.Label>
               <ComposeText>{option.label}</ComposeText>
@@ -78,13 +83,22 @@ function NativeSegmented<T extends string>({
   onChange,
   accessibilityLabel,
 }: SegmentedProps<T>) {
+  const { colors, scheme } = useTheme();
   return (
-    <Host matchContents={{ vertical: true }} style={styles.host}>
+    <Host
+      matchContents={{ vertical: true }}
+      colorScheme={scheme}
+      seedColor={colors.accentInk}
+      style={styles.host}
+    >
       <Picker
         label={accessibilityLabel}
         selection={value}
-        onSelectionChange={(next) => onChange(next as T)}
-        // Large control size: the regular one reads thin on a phone.
+        onSelectionChange={(next) => {
+          void haptic("selection");
+          onChange(next as T);
+        }}
+        // Large control size: labels reach 15 pt; the regular one reads thin.
         modifiers={[pickerStyle("segmented"), controlSize("large")]}
       >
         {options.map((option) => (

@@ -17,6 +17,17 @@ export type Haptic =
   | "error"
   | "none";
 
+/**
+ * Haptics are punctuation: one per action, on the frame of its visual, and
+ * none by default.
+ * - `selection`: chips, segmented, radio rows, a marker picked, a code's last
+ *   digit, a pager page settling.
+ * - `light`: a committing main action at press (send, save, support on,
+ *   confirm a location), a cluster opening, the pick-location pin settling.
+ * - `success`: the success mark, a code verified, a badge earned. Once.
+ * - `error`: a wrong code, a failed submit, an error toast.
+ * - none: tab changes, back, close, opening a screen, support off, refresh.
+ */
 export function haptic(kind: Haptic) {
   switch (kind) {
     case "selection":

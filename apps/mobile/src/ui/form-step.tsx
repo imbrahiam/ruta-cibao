@@ -1,19 +1,25 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { ACTION_BAR_SPACE } from "./button";
-import { Spinner } from "./states";
-import { IconButton } from "./surfaces";
+import { ACTION_BAR_SPACE, FormBusyProvider } from "./button";
+import { NavButton } from "./surfaces";
 import { Text } from "./text";
-import { metrics, space, useTheme } from "./theme";
+import { curve, metrics, radius, space, timing, useTheme } from "./theme";
+
+/** How far a step's body travels as it slides in. */
+const SLIDE = 24;
 
 /**
- * One step of a form or of signing in: a round close or back button, the
- * question as a headline, one plain sentence, the fields, and the actions
- * riding above the keyboard. While `busy` the page is empty but for a centred
- * spinner; the inputs stay mounted and the keyboard stays up.
+ * One step of a form or of signing in: a round close or back button, a slim
+ * progress bar when the step is one of several, the question as a headline,
+ * one plain sentence, the fields, and the actions riding above the keyboard.
+ * When `step` changes the body slides in from the reading direction (forward
+ * from the right, back from the left). While `busy` everything stays on
+ * screen, the page ignores touches and the main pill shows its spinner in
+ * place, so the keyboard and the typed values never leave.
  */
 export function FormStep({
   title,
@@ -21,6 +27,8 @@ export function FormStep({
   exit = "close",
   onExit,
   trailing,
+  step,
+  total,
   busy = false,
   actions,
   children,
@@ -31,8 +39,11 @@ export function FormStep({
   exit?: "close" | "back";
   /** Without it there is no button (a step that cannot be left). */
   onExit?: () => void;
-  /** Beside the button, on the right (a step count). */
+  /** Beside the button, on the right. */
   trailing?: ReactNode;
+  /** This step's number, from 1; with `total` it draws the progress bar. */
+  step?: number;
+  total?: number;
   busy?: boolean;
   /** An `ActionBar`. */
   actions: ReactNode;
@@ -41,12 +52,34 @@ export function FormStep({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const tc = useTranslations("common");
+  const reduced = useReducedMotion();
+
+  // The direction of the last step change; 0 until the step first changes.
+  const [moved, setMoved] = useState({ step, direction: 0 });
+  if (moved.step !== step) {
+    setMoved({
+      step,
+      direction: (step ?? 0) > (moved.step ?? 0) ? 1 : -1,
+    });
+  }
+  const offset = reduced ? 0 : moved.direction * SLIDE;
+  const enter =
+    moved.direction === 0
+      ? null
+      : {
+          animationName: {
+            from: { opacity: 0, transform: [{ translateX: offset }] },
+            to: { opacity: 1, transform: [{ translateX: 0 }] },
+          },
+          animationDuration: reduced ? timing.fast : timing.base,
+          animationTimingFunction: curve.out,
+        };
+  const progress =
+    step !== undefined && total ? Math.min(Math.max(step / total, 0), 1) : null;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <View
-        style={[styles.screen, busy && styles.hidden]}
-        pointerEvents={busy ? "none" : "auto"}
-      >
+      <View style={styles.screen} pointerEvents={busy ? "none" : "auto"}>
         <KeyboardAwareScrollView
           bottomOffset={ACTION_BAR_SPACE}
           keyboardShouldPersistTaps="handled"
@@ -57,7 +90,7 @@ export function FormStep({
             paddingBottom: ACTION_BAR_SPACE + insets.bottom,
           }}
         >
-          <View style={styles.column}>
+          <Animated.View key={step ?? "step"} style={[styles.column, enter]}>
             <Text
               variant="headline"
               accessibilityRole="header"
@@ -69,35 +102,50 @@ export function FormStep({
             </Text>
             {lead ? <Text variant="lead">{lead}</Text> : null}
             {children ? <View style={styles.body}>{children}</View> : null}
-          </View>
+          </Animated.View>
         </KeyboardAwareScrollView>
-        {onExit ? (
+        {onExit || progress !== null || trailing ? (
           <View style={[styles.corner, { top: insets.top + space.sm }]}>
-            <IconButton
-              icon={exit === "close" ? "close" : "chevronLeft"}
-              label={exit === "close" ? tc("close") : tc("back")}
-              variant="glass"
-              onPress={onExit}
-              haptic="none"
-            />
+            {onExit ? (
+              <NavButton
+                icon={exit === "close" ? "close" : "chevronLeft"}
+                label={exit === "close" ? tc("close") : tc("back")}
+                onPress={onExit}
+              />
+            ) : null}
+            {progress !== null && step !== undefined && total ? (
+              <View
+                style={[styles.track, { backgroundColor: colors.paper3 }]}
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: total, now: step }}
+              >
+                <Animated.View
+                  style={[
+                    styles.fill,
+                    {
+                      backgroundColor: colors.brand,
+                      transform: [{ scaleX: progress }],
+                      transitionProperty: "transform",
+                      transitionDuration: reduced ? 0 : timing.slow,
+                      transitionTimingFunction: curve.out,
+                    },
+                  ]}
+                />
+              </View>
+            ) : (
+              <View style={styles.spacer} />
+            )}
             {trailing}
           </View>
         ) : null}
       </View>
-      {busy ? (
-        <View style={styles.busy}>
-          <Spinner />
-        </View>
-      ) : (
-        actions
-      )}
+      <FormBusyProvider value={busy}>{actions}</FormBusyProvider>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  hidden: { opacity: 0 },
   column: {
     width: "100%",
     maxWidth: metrics.form,
@@ -111,11 +159,19 @@ const styles = StyleSheet.create({
     right: space.gutter,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: space.md,
   },
-  busy: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
+  spacer: { flex: 1 },
+  track: {
+    flex: 1,
+    height: 4,
+    borderRadius: radius.pill,
+    overflow: "hidden",
+  },
+  fill: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.pill,
+    transformOrigin: "left",
   },
 });

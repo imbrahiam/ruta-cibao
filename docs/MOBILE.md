@@ -13,6 +13,22 @@ The app retries queued contributions with their original request IDs.
 `expo-notifications` obtains device tokens for direct APNs and FCM delivery
 through the API.
 
+## Words we use
+
+One word per thing, in every screen, toast and notification. Strings live in
+`packages/shared/messages/es.json`; reuse the existing key instead of writing a
+new phrase.
+
+| Thing | Word |
+| --- | --- |
+| Where updates about your contributions and cases arrive (the bell) | Notificaciones |
+| A traffic or road-condition post | Reporte de la vía; the action is Reportar la vía |
+| Consultation statuses | Recibida, En revisión, Respondida, Resuelta, No procede |
+| Moderation of your contribution | Esperando revisión |
+| Contributions still in progress | En curso |
+| Supporting a consultation | Apoyar, Apoyada |
+| The municipality's answer | Respuesta del ayuntamiento |
+
 ## Variants
 
 The bundle ID on iOS and package ID on Android match for each variant.

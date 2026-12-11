@@ -2,6 +2,7 @@ import "@/i18n/polyfills";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import es from "@ruta/shared/messages/es.json";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import {
   DarkTheme,
   DefaultTheme,
@@ -17,13 +18,14 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { loadAppearance } from "@/features/appearance/theme-store";
 import { AppListeners } from "@/features/auth/app-listeners";
+import { welcomeStartStep } from "@/features/onboarding/store";
 import { WelcomeGate } from "@/features/onboarding/welcome-gate";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
 import { reportError } from "@/lib/report-error";
 import { preloadIconFonts } from "@/ui/icon";
-import { LaunchVeil } from "@/ui/launch-veil";
+import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
 import { palettes, useScheme } from "@/ui/theme";
 import { ToastProvider } from "@/ui/toast";
 
@@ -112,86 +114,74 @@ const fullScreenModal = {
   presentation: "fullScreenModal",
   headerShown: false,
 } as const;
-const reportSheet = {
-  presentation: "formSheet" as const,
-  headerShown: false,
-  sheetAllowedDetents: [0.75, 1],
-  sheetGrabberVisible: true,
-  sheetCornerRadius: 24,
-};
+/** A page sheet for a task with its own close: forms, a new consultation. */
+const pageSheet = { presentation: "modal", headerShown: false } as const;
+
+let systemSheetRadius: boolean | null = null;
+/**
+ * iOS 26 draws sheets with the device's concentric radius, so the app sets
+ * none there; elsewhere every sheet gets the same one, declared only here.
+ */
+function sheetCorner() {
+  systemSheetRadius ??= Platform.OS === "ios" && isLiquidGlassAvailable();
+  return systemSheetRadius ? {} : { sheetCornerRadius: 24 };
+}
+
+/** A short interruption over the current screen. Sheets that exist to type open at 1. */
+function formSheet(detents: number[] | "fitToContents") {
+  return {
+    presentation: "formSheet",
+    headerShown: false,
+    sheetAllowedDetents: detents,
+    sheetGrabberVisible: true,
+    ...sheetCorner(),
+  } as const;
+}
+
+/**
+ * Detail pages put their hero under the system bar on iOS: a transparent
+ * header with the round back chevron and the scroll edge effect. Android keeps
+ * the screens' own floating buttons.
+ */
+const detailHeader =
+  Platform.OS === "ios"
+    ? ({
+        headerShown: true,
+        headerTransparent: true,
+        title: "",
+        headerBackButtonDisplayMode: "minimal",
+        headerShadowVisible: false,
+      } as const)
+    : ({ headerShown: false } as const);
 
 function RootStack() {
+  const reportSheet = formSheet([0.75, 1]);
   return (
     <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="account"
-        options={{ presentation: "modal", headerShown: false }}
-      />
-      <Stack.Screen
-        name="staff/step-up"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetGrabberVisible: true,
-          sheetAllowedDetents: [0.6, 1],
-        }}
-      />
-      <Stack.Screen
-        name="person/[id]"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetGrabberVisible: true,
-          sheetAllowedDetents: "fitToContents",
-        }}
-      />
+      <Stack.Screen name="account" options={pageSheet} />
+      <Stack.Screen name="staff/step-up" options={formSheet([1])} />
+      <Stack.Screen name="staff/note" options={formSheet([1])} />
+      <Stack.Screen name="person/[id]" options={formSheet("fitToContents")} />
       <Stack.Screen
         name="search"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetAllowedDetents: [0.9, 1],
-          sheetGrabberVisible: true,
-          statusBarStyle: Platform.OS === "android" ? "light" : undefined,
-        }}
+        options={{ ...fullScreenModal, animation: "fade" }}
       />
-      <Stack.Screen name="place/[slug]" options={{ headerShown: false }} />
+      <Stack.Screen name="place/[slug]" options={detailHeader} />
       <Stack.Screen name="place/report" options={reportSheet} />
       <Stack.Screen name="safety/report" options={reportSheet} />
-      <Stack.Screen name="place/claim" options={{ presentation: "modal" }} />
-      <Stack.Screen name="route/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="place/claim" options={pageSheet} />
+      <Stack.Screen name="route/[id]" options={detailHeader} />
+      <Stack.Screen name="consultation/[slug]" options={detailHeader} />
+      <Stack.Screen name="consultation/reply" options={formSheet([1])} />
+      <Stack.Screen name="consultation/new" options={pageSheet} />
+      <Stack.Screen name="contribute" options={formSheet("fitToContents")} />
+      <Stack.Screen name="contribute/place" options={pageSheet} />
+      <Stack.Screen name="contribute/traffic" options={pageSheet} />
       <Stack.Screen
-        name="consultation/[slug]"
-        options={{ headerTransparent: Platform.OS === "ios" }}
+        name="s/[kind]/[ref]"
+        options={{ headerShown: false, animation: "none" }}
       />
-      <Stack.Screen
-        name="consultation/reply"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetAllowedDetents: [0.6, 1],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
-        }}
-      />
-      <Stack.Screen
-        name="consultation/new"
-        options={{ presentation: "modal" }}
-      />
-      <Stack.Screen
-        name="contribute"
-        options={{
-          presentation: "formSheet",
-          headerShown: false,
-          sheetAllowedDetents: "fitToContents",
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
-        }}
-      />
-      <Stack.Screen name="contribute/place" options={fullScreenModal} />
-      <Stack.Screen name="contribute/traffic" options={fullScreenModal} />
-      <Stack.Screen name="s/[kind]/[ref]" options={{ headerShown: false }} />
       <Stack.Screen name="pick-location" options={fullScreenModal} />
       <Stack.Screen
         name="welcome"
@@ -215,18 +205,26 @@ function RootStack() {
 
 export default function RootLayout() {
   const scheme = useScheme();
-  const [ready, setReady] = useState(false);
+  // What the first screen is, decided while the splash is up: the welcome
+  // (from this step) or, with null, the map.
+  const [welcomeStep, setWelcomeStep] = useState<number | null>();
 
   useEffect(() => {
-    Promise.all([forgetPreviousInstall(), loadAppearance(), preloadIconFonts()])
-      .catch(() => undefined) // expected: startup must continue even if local state is unreadable.
-      .finally(() => {
-        setReady(true);
-        SplashScreen.hideAsync();
-      });
+    // Settled one by one: startup continues even if local state is unreadable.
+    void Promise.allSettled([
+      welcomeStartStep(),
+      forgetPreviousInstall(),
+      loadAppearance(),
+      preloadIconFonts(),
+    ]).then(([welcome]) => {
+      const step = welcome.status === "fulfilled" ? welcome.value : null;
+      setLaunchVeilAwaits(step === null ? "map" : "welcome");
+      setWelcomeStep(step);
+      SplashScreen.hideAsync();
+    });
   }, []);
 
-  if (!ready) return null;
+  if (welcomeStep === undefined) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -239,7 +237,7 @@ export default function RootLayout() {
                   <StatusBar style="auto" />
                   <RootStack />
                   <AppListeners />
-                  <WelcomeGate />
+                  <WelcomeGate step={welcomeStep} />
                   <LaunchVeil />
                 </ToastProvider>
               </BottomSheetModalProvider>

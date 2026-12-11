@@ -1,10 +1,8 @@
-import { useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
-import { useEffect, useRef } from "react";
 import { DynamicColorIOS, Platform } from "react-native";
 import { useTranslations } from "use-intl";
+import { useMapSheetOpen } from "@/features/map/sheet-state";
 import { ICONS } from "@/ui/icon-names";
-import { haptic } from "@/ui/pressable";
 import {
   type TabIconName,
   type TabIconSource,
@@ -30,12 +28,14 @@ function tabIcon(name: TabIconName, android: TabIconSource | null) {
  * Four peers, always labelled: Mapa, Descubrir, Consultas, Aportes. Your
  * account is not a tab; it is the avatar in each tab's header. The system tab
  * bar (Liquid Glass on iOS 26) owns the transitions and recedes on scroll;
- * tapping the current tab pops its stack to the root.
+ * tapping the current tab pops its stack to the root. It is silent, like the
+ * system's, and steps aside while the map's place sheet is open.
  */
 export default function TabsLayout() {
   const t = useTranslations("tabs");
   const scheme = useScheme();
   const colors = palettes[scheme];
+  const sheetOpen = useMapSheetOpen();
   const tint =
     Platform.OS === "ios"
       ? DynamicColorIOS({
@@ -44,8 +44,6 @@ export default function TabsLayout() {
         })
       : colors.accentInk;
 
-  // The system bar has no selection haptic of its own: tick when the tab
-  // segment changes, not on first mount.
   const icons = {
     map: useTabIconSource("map"),
     compass: useTabIconSource("compass"),
@@ -53,15 +51,9 @@ export default function TabsLayout() {
     stack: useTabIconSource("stack"),
   };
 
-  const tab = (useSegments() as readonly string[])[1];
-  const previous = useRef(tab);
-  useEffect(() => {
-    if (previous.current !== tab) void haptic("selection");
-    previous.current = tab;
-  }, [tab]);
-
   return (
     <NativeTabs
+      hidden={sheetOpen}
       tintColor={tint}
       minimizeBehavior="onScrollDown"
       {...(Platform.OS === "android" && {

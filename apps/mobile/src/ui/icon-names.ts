@@ -80,6 +80,8 @@ export const ICONS = {
   chevronLeft: symbol("chevron.left", "chevron_left"),
   chevronRight: symbol("chevron.right", "chevron_right"),
   chevronUp: symbol("chevron.up", "keyboard_arrow_up"),
+  /** A field that opens a list of choices. */
+  chevronUpDown: symbol("chevron.up.chevron.down", "unfold_more"),
   church: {
     ios: null,
     iosFilled: null,
@@ -90,6 +92,12 @@ export const ICONS = {
   clock: symbol("clock", "schedule", "clock.fill"),
   close: symbol("xmark", "close"),
   closeCircle: symbol("xmark.circle", "cancel", "xmark.circle.fill"),
+  /** The server did not answer (the phone itself is online). */
+  cloudAlert: symbol(
+    "exclamationmark.icloud",
+    "cloud_alert",
+    "exclamationmark.icloud.fill",
+  ),
   cloudDownload: symbol("icloud.and.arrow.down", "cloud_download"),
   cloudOff: symbol("icloud.slash", "cloud_off", "icloud.slash.fill"),
   cloudRain: symbol("cloud.rain", "rainy", "cloud.rain.fill"),
@@ -176,7 +184,8 @@ export const ICONS = {
   penLine: symbol("square.and.pencil", "edit_square"),
   phone: symbol("phone", "call", "phone.fill"),
   pill: symbol("pills", "pill", "pills.fill"),
-  pin: symbol("mappin", "location_on"),
+  /** A town or a place's whereabouts; the bare `mappin` needle reads as "!" at 14-16 pt. */
+  pin: symbol("mappin.and.ellipse", "location_on"),
   pinOff: symbol("mappin.slash", "location_off"),
   pinPlus: symbol("mappin.and.ellipse", "add_location_alt"),
   plus: symbol("plus", "add"),

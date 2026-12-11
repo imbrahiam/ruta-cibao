@@ -14,8 +14,10 @@ import { cubicBezier, Easing } from "react-native-reanimated";
  * (`paper2`, `line`, `brandSoft`, ...) are there too for new code.
  *
  * Contrast: `textTertiary` is the lightest text allowed (5.2:1 on white, 4.7:1
- * on `paper2`). `accentInk` is the pine as text or as a ring on a surface (it
- * lifts to mint in dark mode); `accent` is the pine as a fill.
+ * on `paper2`). `accentInk` is the pine as text, a glyph, a ring or a native
+ * control's tint (`seedColor`) on a surface: it lifts to mint in dark mode.
+ * `accent` is the pine as a fill only; as ink on a dark card it falls to about
+ * 2:1, so never pass it as a text, glyph or tint colour.
  *
  * Every value a component uses comes from here: a one-off hex is a bug.
  */
@@ -583,10 +585,29 @@ export const curve = {
   inOut: cubicBezier(0.77, 0, 0.175, 1),
 } as const;
 
+/**
+ * The app's springs, by meaning; every `withSpring` passes one of these.
+ * `settle` for layout and progress, `snap` for selection (a marker, a pin, a
+ * chip's thumb), `pop` for success only (the sent mark, an earned badge),
+ * `sheet` for panels.
+ */
 export const spring = {
   settle: { duration: 400, dampingRatio: 1 },
-  snap: { duration: 400, dampingRatio: 0.8 },
+  snap: { duration: 350, dampingRatio: 0.8 },
+  pop: { duration: 450, dampingRatio: 0.65 },
   sheet: { duration: 300, dampingRatio: 0.8 },
+} as const;
+
+/**
+ * Durations (ms) for state-driven timing, all on `curve.out`/`ease.out`:
+ * `fast` for fades and exits, `base` for a step or a row moving, `slow` for
+ * progress, `image` for a photo fading in (0 under reduced motion).
+ */
+export const timing = {
+  fast: 150,
+  base: 220,
+  slow: 320,
+  image: 200,
 } as const;
 
 /**
@@ -597,10 +618,12 @@ export const spring = {
 export const motion = {
   quick: { duration: 220 },
   settle: { duration: 420, dampingRatio: 0.82 },
-  rise: { duration: 500, dampingRatio: 0.9 },
+  rise: { duration: 320, dampingRatio: 0.9 },
   /** Delay between siblings rising into place, and how far they travel. */
-  riseStagger: 50,
-  riseOffset: 10,
+  riseStagger: 40,
+  riseOffset: 8,
+  /** Only the first six siblings stagger; the rest rise with the sixth. */
+  riseMaxStagger: 5,
   /** How far a pressed control gives: pills and chips, then whole cards. */
   pressScale: 0.96,
   cardPressScale: 0.985,
