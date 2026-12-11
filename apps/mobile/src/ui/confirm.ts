@@ -12,7 +12,7 @@ export type Choice = {
   label: string;
   onPress?: () => void;
   style?: "default" | "cancel" | "destructive";
-  /** The choice the question leans to: last (the confirming side) on Android. */
+  /** The choice the question leans to: first in the app's Android dialog, last in the system alert. */
   preferred?: boolean;
 };
 
@@ -60,7 +60,11 @@ export function askChoice({
   if (askedAt !== null && now - askedAt < DUPLICATE_MS) return;
   askedAt = now;
   const cancel = choices.find((choice) => choice.style === "cancel");
+  let settled = false;
   const settle = (choice: Choice | undefined) => {
+    // A double tap on a dialog that is still closing answers only once.
+    if (settled) return;
+    settled = true;
     if (askedAt === now) askedAt = null;
     choice?.onPress?.();
     if (!choice || choice === cancel) onDismiss?.();

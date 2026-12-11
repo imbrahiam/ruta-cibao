@@ -15,6 +15,15 @@ import { queryClient as defaultQueryClient } from "@/lib/query";
 /** The last answer to `me.get`, so a member without signal stays a member. */
 export const LAST_VIEWER_KEY = "auth.last-viewer";
 
+class KeychainUnreadable extends Error {}
+
+function cookieReadable(): Promise<boolean> {
+  return authClient.getCookie().then(
+    () => true,
+    () => false,
+  );
+}
+
 /** Who is using the app, from the server's point of view (`me.get`). */
 export function useMe() {
   const session = authClient.useSession();
@@ -23,6 +32,11 @@ export function useMe() {
     queryFn: async () => {
       try {
         const viewer = await api.me.get();
+        if (viewer.kind === "anonymous" && !(await cookieReadable())) {
+          // The call went out without a cookie because the keychain could not
+          // be read: that answer says nothing about the session.
+          throw new KeychainUnreadable();
+        }
         await SecureStore.setItemAsync(
           LAST_VIEWER_KEY,
           JSON.stringify(viewer),
@@ -31,10 +45,12 @@ export function useMe() {
       } catch (error) {
         // No answer is not "signed out": keep who the person was, as long as
         // the session cookie is still on the device.
-        const last = isNetworkError(error)
-          ? await SecureStore.getItemAsync(LAST_VIEWER_KEY)
-          : null;
-        if (last && (await authClient.getCookie())) {
+        const unreadable = error instanceof KeychainUnreadable;
+        const last =
+          unreadable || isNetworkError(error)
+            ? await SecureStore.getItemAsync(LAST_VIEWER_KEY).catch(() => null)
+            : null;
+        if (last && (unreadable || (await authClient.getCookie()))) {
           return JSON.parse(last) as Awaited<ReturnType<typeof api.me.get>>;
         }
         throw error;
