@@ -300,9 +300,19 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const later = useCallback((run: () => void, ms: number) => {
       timers.current.push(setTimeout(run, ms));
     }, []);
+    /** The current cut's timers (veil in, hold, lift): a newer cut cancels them. */
+    const veilTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+    const laterVeil = useCallback((run: () => void, ms: number) => {
+      veilTimers.current.push(setTimeout(run, ms));
+    }, []);
+    /** Resolves a cut still waiting for its veil to close, as dropped. */
+    const dropCut = useRef<(() => void) | null>(null);
+    /** Bumped by each cut, so an older cut's late move leaves the veil alone. */
+    const cutId = useRef(0);
     useEffect(
       () => () => {
         for (const timer of timers.current) clearTimeout(timer);
+        for (const timer of veilTimers.current) clearTimeout(timer);
       },
       [],
     );
@@ -397,25 +407,37 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             void move().then((moved) => resolve(moved ? "cut" : "none"));
             return;
           }
+          // This cut takes the veil over: the last one's timers can no longer
+          // fade it, and the last one is done (dropped, or landed under it).
+          for (const timer of veilTimers.current) clearTimeout(timer);
+          veilTimers.current = [];
+          dropCut.current?.();
+          const lifted = after.current.lifted;
+          after.current.veil = false;
+          after.current.lifted = null;
+          lifted?.();
           veil.set(withTiming(1, { duration: VEIL_IN_MS, easing: ease.out }));
           const id = moveId.current;
-          later(() => {
+          cutId.current += 1;
+          const mine = cutId.current;
+          dropCut.current = () => resolve("none");
+          laterVeil(() => {
+            dropCut.current = null;
             if (id !== moveId.current) {
               veil.set(withTiming(0, { duration: VEIL_OUT_MS }));
               resolve("none");
               return;
             }
-            after.current.lifted?.();
             after.current.veil = true;
             after.current.settled = false;
             after.current.lifted = () => resolve("cut");
             void move().then((moved) => {
-              if (!moved) liftVeil();
+              if (!moved && mine === cutId.current) liftVeil();
             });
-            later(liftVeil, HOLD_MS);
+            laterVeil(liftVeil, HOLD_MS);
           }, VEIL_IN_MS);
         }),
-      [reduced, veil, later, liftVeil],
+      [reduced, veil, laterVeil, liftVeil],
     );
 
     const reveal = useCallback<ProvinceMapHandle["reveal"]>(
@@ -784,7 +806,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             // Google lifts once its tiles are drawn too; MapKit never says,
             // so it lifts a moment after the camera stops.
             if (after.current.veil) {
-              if (!usesGoogleMaps()) later(liftVeil, LIFT_AFTER_MS);
+              if (!usesGoogleMaps()) laterVeil(liftVeil, LIFT_AFTER_MS);
               else if (tiles.current) liftVeil();
             }
             if (after.current.empty) fillIfEmpty();

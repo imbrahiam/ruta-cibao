@@ -2196,6 +2196,7 @@
     "pendingUnit": "pendientes",
     "requestedBy": "{name}: «{text}»",
     "undo": "Deshacer",
+    "undoLate": "Ya se envió y no se puede deshacer",
     "decided": {
       "approve": "Aprobaste la solicitud de {name}",
       "reject": "Rechazaste la solicitud de {name}",

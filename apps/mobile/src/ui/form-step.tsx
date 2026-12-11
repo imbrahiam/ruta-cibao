@@ -1,4 +1,5 @@
-import { type ReactNode, useRef, useState } from "react";
+import { useNavigation } from "expo-router";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { useReducedMotion } from "react-native-reanimated";
@@ -11,6 +12,7 @@ import {
   FormMissingProvider,
   useActionBarRest,
 } from "./button";
+import { haptic } from "./pressable";
 import { ScrollEdge, useScrollEdge } from "./scroll-edge";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
@@ -39,9 +41,9 @@ const NONE: readonly string[] = [];
  * question as a headline, one plain sentence, the fields, and the actions
  * riding on the keyboard. When `step` changes the body slides in from the
  * reading direction (forward from the right, back from the left). While
- * `busy` a clear layer over the body takes touches and the main pill shows
- * its spinner in place; the focused field keeps focus, so the keyboard and
- * the typed values never leave.
+ * `busy` a clear layer over the body takes touches, the way out only answers
+ * with a tap of haptics, and the main pill shows its spinner in place; the
+ * focused field keeps focus, so the keyboard and the typed values never leave.
  */
 export function FormStep({
   title,
@@ -91,6 +93,11 @@ export function FormStep({
   const edge = useScrollEdge();
   const barRest = useActionBarRest();
   const pulled = useRef(false);
+  const navigation = useNavigation();
+  // A send in flight must finish where the person can see it: no swipe-away.
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !busy });
+  }, [navigation, busy]);
 
   // The direction of the last step change; 0 until the step first changes.
   const [moved, setMoved] = useState({ step, direction: 0 });
@@ -136,7 +143,9 @@ export function FormStep({
           <NavButton
             icon={exit === "close" ? "close" : "chevronLeft"}
             label={exit === "close" ? tc("close") : tc("back")}
-            onPress={onExit}
+            // While the step submits the way out holds: leaving would orphan
+            // the send (its result, its error, the draft it clears).
+            onPress={busy ? () => void haptic("light") : onExit}
           />
         ) : null}
         {progress !== null && step !== undefined && total ? (

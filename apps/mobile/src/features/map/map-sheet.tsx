@@ -299,26 +299,46 @@ export function MapSheet({
     if (key && ready && itemKey === key) onPeek(key, peek);
   }, [key, itemKey, ready, peek, onPeek]);
 
-  // `closing`: nothing should be up; `up`: the sheet is up or still moving.
+  // `closing`: nothing should be up. `at`: the detent the sheet last settled
+  // at (-1: closed), as gorhom reports it, not the one last asked for: a snap
+  // it drops (layout not ready, already there) never moves it.
   const closing = useRef(true);
-  const up = useRef(false);
+  const at = useRef(-1);
   useEffect(() => {
-    if (key) body.current?.scrollTo({ y: 0, animated: false });
-    else if (!closing.current) {
+    if (key) {
+      body.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
+    if (at.current === -1 && animatedIndex.get() <= -1) {
+      // Down already (let go before it rose, or its rise was dropped): there
+      // is no slide, so `onClose` would never come.
       closing.current = true;
-      sheet.current?.close();
-    } else if (!up.current) {
-      // Let go before it ever rose: there is no slide to wait for.
       setHeld(null);
       onClosed();
+    } else if (!closing.current) {
+      closing.current = true;
+      sheet.current?.close();
     }
-  }, [key, onClosed]);
+  }, [key, onClosed, animatedIndex]);
   useEffect(() => {
     if (!key || presented !== key) return;
     closing.current = false;
-    up.current = true;
     sheet.current?.snapToIndex(0);
   }, [key, presented]);
+  // Fewer detents than the one it rests at (a road notice after a route, a
+  // body that shrank): gorhom keeps the old height, so settle on the top one.
+  const last = snapPoints.length - 1;
+  const fit = useCallback(
+    (index: number) => {
+      if (!closing.current && index > last) sheet.current?.snapToIndex(last);
+    },
+    [last],
+  );
+  useEffect(() => {
+    // After gorhom has taken the new detents in.
+    const frame = requestAnimationFrame(() => fit(at.current));
+    return () => cancelAnimationFrame(frame);
+  }, [fit]);
 
   const props = item
     ? {
@@ -359,8 +379,12 @@ export function MapSheet({
             onDismiss();
           }
         }}
+        onChange={(index) => {
+          at.current = index;
+          fit(index);
+        }}
         onClose={() => {
-          up.current = false;
+          at.current = -1;
           setHeld(null);
           onClosed();
         }}

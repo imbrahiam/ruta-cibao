@@ -240,6 +240,8 @@ export function useFormDraft<T>(
   const start = useRef(initial);
   const latest = useRef(state.value);
   const pending = useRef<T | null>(null);
+  /** Sent or started over since the last keystroke: nothing on screen is a draft. */
+  const done = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
@@ -257,16 +259,20 @@ export function useFormDraft<T>(
       // Typing not yet written is newer than the last render's value.
       const value = pending.current ?? latest.current;
       pending.current = null;
-      if (shape(value) !== blank.current) {
-        write(next, version, value);
-      } else {
-        const saved = restore(next);
-        if (saved !== null) {
-          setState((current) =>
-            shape(current.value) === blank.current
-              ? { value: saved, restored: true }
-              : current,
-          );
+      // A form already sent (or started over) stays out of the slot, and no
+      // saved draft opens under its sent view.
+      if (!done.current) {
+        if (shape(value) !== blank.current) {
+          write(next, version, value);
+        } else {
+          const saved = restore(next);
+          if (saved !== null) {
+            setState((current) =>
+              shape(current.value) === blank.current
+                ? { value: saved, restored: true }
+                : current,
+            );
+          }
         }
       }
       setSlot(next);
@@ -298,6 +304,7 @@ export function useFormDraft<T>(
         pending.current = value;
         return { ...current, value };
       });
+      done.current = false;
       clearTimeout(timer.current);
       timer.current = setTimeout(flush, DEBOUNCE);
     },
@@ -307,6 +314,7 @@ export function useFormDraft<T>(
   const forget = useCallback(() => {
     clearTimeout(timer.current);
     pending.current = null;
+    done.current = true;
     if (slot) remove(slot);
   }, [slot]);
 

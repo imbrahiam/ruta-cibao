@@ -91,6 +91,8 @@ export function GestionScreen() {
   /** Decisions in their undo window, not yet sent. */
   const waiting = useRef(new Map<string, Waiting>());
   const [holding, setHolding] = useState(false);
+  /** Decisions sent, or on their way: too late to undo. */
+  const sent = useRef(new Set<string>());
   const attempts = useRef(new Map<string, string>());
   const refreshOnReturn = useRef(false);
   const refillNeeded = useRef(false);
@@ -148,6 +150,7 @@ export function GestionScreen() {
     clearTimeout(entry.timer);
     if (waiting.current.get(key) !== entry) return;
     waiting.current.delete(key);
+    sent.current.add(key);
     setHolding(waiting.current.size > 0);
     try {
       await staffCall(async () => {
@@ -161,6 +164,7 @@ export function GestionScreen() {
         current.counts[item.queue] > 0 &&
         !current.items.some((card) => card.queue === item.queue);
     } catch (error) {
+      sent.current.delete(key);
       restore(entry);
       if (!(error instanceof StepUpDismissed)) {
         await fail(key, action, reason, error);
@@ -176,7 +180,12 @@ export function GestionScreen() {
 
   const undo = (key: string) => {
     const entry = waiting.current.get(key);
-    if (!entry) return;
+    if (!entry) {
+      // The app left and came back, which sends at once: say so.
+      if (sent.current.has(key))
+        toast.show({ title: t("undoLate"), tone: "info" });
+      return;
+    }
     clearTimeout(entry.timer);
     waiting.current.delete(key);
     active.current.delete(key);
@@ -184,14 +193,15 @@ export function GestionScreen() {
     restore(entry);
   };
 
-  // Leaving the app or the screen sends what is still waiting, at once.
+  // Leaving the app or the screen sends what is still waiting, at once. Only
+  // a real leave: iOS goes `inactive` for Control Center or a call banner.
   const flushRef = useRef(() => {});
   flushRef.current = () => {
     for (const entry of [...waiting.current.values()]) void send(entry);
   };
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") flushRef.current();
+      if (state === "background") flushRef.current();
     });
     return () => {
       subscription.remove();
@@ -224,6 +234,7 @@ export function GestionScreen() {
     const key = reviewKey(item);
     if (!userId || active.current.has(key) || desk.isFetching) return;
     active.current.add(key);
+    sent.current.delete(key);
     setFailures((current) => {
       if (!current.has(key)) return current;
       const next = new Map(current);
