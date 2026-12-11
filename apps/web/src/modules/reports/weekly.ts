@@ -2,7 +2,17 @@ import { ORPCError } from "@orpc/server";
 import type { GenerateReportInput, WeeklyMetrics } from "@ruta/contracts";
 import { weeklyMetrics } from "@ruta/contracts";
 import { appTargetHref } from "@ruta/shared/app-target";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/db";
 import {
   auditEvents,
@@ -123,6 +133,17 @@ async function medianFirstReplyHours(
   return [{ medianHours: median == null ? null : Number(median) }];
 }
 
+/**
+ * A published place that was on the map when the week ended. It went on the
+ * map when it was published, not when it was written: a submission sent on
+ * Sunday and approved on Tuesday was not on Sunday's map, and an imported place
+ * is on the map from its import. `createdAt` stands in only for rows that
+ * predate `publishedAt`.
+ */
+export function onMapBy(end: Date): SQL {
+  return sql`${places.status} = 'published' and coalesce(${places.publishedAt}, ${places.createdAt}) < ${end}`;
+}
+
 export async function computeMetrics(
   municipalityId: string,
   start: Date,
@@ -177,13 +198,7 @@ export async function computeMetrics(
     db
       .select({ total: sql<number>`count(*)::int` })
       .from(places)
-      .where(
-        and(
-          eq(places.municipalityId, municipalityId),
-          eq(places.status, "published"),
-          lt(places.createdAt, end),
-        ),
-      ),
+      .where(and(eq(places.municipalityId, municipalityId), onMapBy(end))),
 
     db
       .select({

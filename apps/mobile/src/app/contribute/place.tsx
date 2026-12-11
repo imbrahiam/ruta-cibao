@@ -35,7 +35,7 @@ import { requestId } from "@/lib/ids";
 import { ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { categoryIcon, Icon } from "@/ui/icon";
+import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
@@ -236,7 +236,7 @@ export default function SubmitPlaceScreen() {
           kind: "place",
           title: name.trim(),
           municipality: picked?.municipalityName ?? undefined,
-          icon: chosen ? categoryIcon(chosen.icon) : undefined,
+          icon: chosen?.icon,
           color: chosen?.color,
           photoUri: photos[0]?.uri ?? null,
         }}

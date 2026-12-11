@@ -1,50 +1,53 @@
 import { File, Paths } from "expo-file-system";
 import * as Location from "expo-location";
+import { type Progress, parseProgress, startStep } from "./progress";
+
+export { LOCATION_STEP } from "./progress";
 
 /**
  * What the person has already seen of the welcome, kept in the app's
  * documents. They go with the install, so a reinstall welcomes again.
  */
-type Progress = { welcomed: boolean; locationChoice: boolean };
-
 const file = new File(Paths.document, "onboarding.json");
 
-/** The welcome has two pages: the province, then the location pre-prompt. */
-export const LOCATION_STEP = 1;
+/**
+ * The progress this launch knows, read from the file once. Saves merge into
+ * it, never into a fresh read of the file, so two saves in a row (the location
+ * choice, then the welcome) both land.
+ */
+let progress: Progress | null = null;
 
 function read(): Progress {
+  if (progress) return progress;
+  let text: string | null = null;
   try {
-    if (file.exists) {
-      const saved = JSON.parse(file.textSync());
-      return {
-        welcomed: saved?.welcomed === true,
-        locationChoice: saved?.locationChoice === true,
-      };
-    }
+    if (file.exists) text = file.textSync();
   } catch {
     // expected: an unreadable file counts as a first run.
   }
-  return { welcomed: false, locationChoice: false };
+  progress = parseProgress(text);
+  return progress;
 }
 
 export function saveProgress(patch: Partial<Progress>): void {
+  progress = { ...read(), ...patch };
   try {
-    file.write(JSON.stringify({ ...read(), ...patch }));
+    // Synchronous: `write` returns a promise in this version of
+    // expo-file-system, and a save must be on disk before the app can close.
+    file.writeSync(JSON.stringify(progress));
   } catch {
     // expected: without storage the welcome shows again next launch.
   }
 }
 
 /**
- * The step the welcome should open on, or null when there is nothing to show:
- * the first step on a first run, and only the location step when the story
- * was seen but location was never decided and the system has not been asked.
+ * The step the welcome should open on, or null when there is nothing to show
+ * (see `startStep`). The system is asked only when the answer depends on it.
  */
 export async function welcomeStartStep(): Promise<number | null> {
-  const progress = read();
-  if (!progress.welcomed) return 0;
-  if (progress.locationChoice) return null;
-  return (await locationUndecided()) ? LOCATION_STEP : null;
+  const saved = read();
+  const depends = saved.welcomed && !saved.locationChoice;
+  return startStep(saved, depends && (await locationUndecided()));
 }
 
 /** Whether the system has not yet been asked for the location. */

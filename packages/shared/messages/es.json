@@ -1331,7 +1331,9 @@
       "title": "título",
       "municipality": "municipio"
     },
-    "locationHere": "Donde estás ahora, en {town}"
+    "locationHere": "Donde estás ahora, en {town}",
+    "locationHereLabel": "Donde estás ahora",
+    "locationMarkedLabel": "Marcado en el mapa"
   },
   "contributions": {
     "title": "Aportes",
@@ -1827,7 +1829,8 @@
     "prompt": "Busca por nombre, categoría o municipio.",
     "recent": "Búsquedas recientes",
     "emptyTitle": "Sin resultados",
-    "emptyBody": "Revisa cómo está escrito o busca por categoría."
+    "emptyBody": "Revisa cómo está escrito o busca por categoría.",
+    "streetAway": "{street}, {distance}"
   },
   "signIn": {
     "nameTitle": "¿Cómo te llamas?",

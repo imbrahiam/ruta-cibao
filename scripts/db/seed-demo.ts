@@ -1737,6 +1737,17 @@ async function main() {
   // What Monday's job builds (figures only; the PDF is prepared on request),
   // so Gestión's report row has one to open. A report already built stays.
   const week = previousWeekStart();
+  // The catalogue was imported a moment ago, but in the province it tells of
+  // it was on the map long before last week (as the cases and reports above
+  // are): the report's "Total en el mapa" counts what was published by the
+  // week's end, and would read 0 next to a full map. Only imported rows move,
+  // and only their publication, so Descubrir's "recent" order is untouched.
+  await db
+    .update(places)
+    .set({ publishedAt: new Date(week.getTime() - 7 * 24 * HOUR) })
+    .where(
+      sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${week}`,
+    );
   for (const municipality of MUNICIPALITY_IDS)
     await buildWeeklyReport(municipality, week);
   console.log(`weekly reports: ${MUNICIPALITY_IDS.length}`);

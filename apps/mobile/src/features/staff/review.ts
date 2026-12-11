@@ -208,6 +208,19 @@ export function reviewItems(data: QueueOutput): ReviewItem[] {
 }
 
 /** The first `max` letters of a request's text, cut on a word, for a one-line meta. */
+/**
+ * A card's second line: who asked and what they wrote, quoted; only the name
+ * when nothing was written (a photo), so the line never reads «»; without a
+ * requester the excerpt or the town.
+ */
+export function requestLine(
+  item: Pick<ReviewItem, "requester" | "snippet" | "municipalityName">,
+): { name: string; text: string } | string {
+  const text = preview(item.snippet);
+  if (item.requester && text) return { name: item.requester, text };
+  return item.requester || text || item.municipalityName;
+}
+
 export function preview(text: string | null | undefined, max = 60): string {
   const flat = (text ?? "").replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;

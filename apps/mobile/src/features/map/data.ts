@@ -162,6 +162,8 @@ type PlaceFeatureProperties = {
   municipality: string;
   color: string;
   icon: string;
+  /** Its address, or the nearest named road: tells look-alike names apart. */
+  street?: string | null;
   thumb?: string | null;
   thumbnailUrl?: string | null;
   thumbnailSource?: "app" | "google" | null;
@@ -192,6 +194,9 @@ async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** How often a failed place load tries again on its own. */
+const FAILED_RETRY = 20_000;
+
 /**
  * Every published place, as one small GeoJSON payload: a province's worth of
  * points is cheaper as a single cached response than as a tile pyramid.
@@ -218,6 +223,10 @@ export function usePlaceCollection() {
       offlinePlaceCollection,
     ),
     staleTime: 5 * 60_000,
+    // A failed load keeps trying while the map shows its banner, so the
+    // banner leaves by itself once the server is back.
+    refetchInterval: (query) =>
+      query.state.status === "error" ? FAILED_RETRY : false,
     select,
   });
 }

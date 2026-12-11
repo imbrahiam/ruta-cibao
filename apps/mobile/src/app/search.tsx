@@ -137,6 +137,10 @@ function SuggestionCell({
           variant="body"
           weight="600"
           numberOfLines={1}
+          // A long category name ("Bar y vida nocturna") steps down a little
+          // before an ellipsis cuts it in a half-width cell.
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
           maxFontSizeMultiplier={CONTROL_CAP}
         >
           {name}
@@ -261,7 +265,7 @@ export default function SearchScreen() {
     return items;
   }, [needle, places.data, savedSearch.data, allRoutes, towns, hidden.places]);
 
-  // Two results with one name say how far each is instead of the same line.
+  // Two results with one name say where each is instead of the same line.
   const sameName = useMemo(() => {
     const seen = new Map<string, number>();
     for (const row of rows) {
@@ -516,16 +520,26 @@ export default function SearchScreen() {
             ]
               .filter(Boolean)
               .join("");
-            if ("place" in item && here && sameName.has(fold(name))) {
-              const meters = metersBetween(here, placePoint(item.place));
+            if ("place" in item && sameName.has(fold(name))) {
+              // Look-alike names read apart by their street and distance.
+              const meters = here
+                ? metersBetween(here, placePoint(item.place))
+                : null;
+              const distance =
+                meters === null
+                  ? null
+                  : meters < 1000
+                    ? t("place.meters", { value: Math.round(meters / 10) * 10 })
+                    : t("place.kilometers", {
+                        value: format.number(meters / 1000, {
+                          maximumFractionDigits: 1,
+                        }),
+                      });
+              const street = place?.street;
               meta =
-                meters < 1000
-                  ? t("place.meters", { value: Math.round(meters / 10) * 10 })
-                  : t("place.kilometers", {
-                      value: format.number(meters / 1000, {
-                        maximumFractionDigits: 1,
-                      }),
-                    });
+                street && distance
+                  ? t("search.streetAway", { street, distance })
+                  : (street ?? distance ?? meta);
             }
             return (
               <ResultRow

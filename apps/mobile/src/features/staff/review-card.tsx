@@ -19,9 +19,9 @@ import { Text } from "@/ui/text";
 import { radius, space, timing, useTheme } from "@/ui/theme";
 import {
   type Decision,
-  preview,
   type Queue,
   type ReviewItem,
+  requestLine,
   reviewActions,
   reviewStatus,
 } from "./review";
@@ -100,10 +100,8 @@ export function ReviewCard({
   const reduced = useReducedMotion();
   const status = reviewStatus(item);
   const photos = [...new Set(item.photos)];
-  const excerpt = preview(item.snippet);
-  const meta = item.requester
-    ? t("requestedBy", { name: item.requester, text: excerpt })
-    : excerpt || item.municipalityName;
+  const line = requestLine(item);
+  const meta = typeof line === "string" ? line : t("requestedBy", line);
   const when = ago(item.createdAt);
   const chevron = useAnimatedStyle(() => ({
     transform: [

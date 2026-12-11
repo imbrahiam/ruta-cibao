@@ -30,7 +30,12 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useTranslations } from "use-intl";
 import { refreshLocationPermission } from "@/features/map/use-location-permission";
 import { BrandMark } from "@/ui/brand";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  ActionBarHeightProvider,
+  PillButton,
+} from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icon";
 import { releaseLaunchVeil } from "@/ui/launch-veil";
 import { haptic } from "@/ui/pressable";
@@ -60,7 +65,7 @@ const PAGES = ["province", "location"] as const;
 /** Presa de Monción from the air. Licence and source in `assets/images/CREDITS.md`. */
 const PHOTO = require("../../../assets/images/welcome-province.jpg");
 const PHOTO_CREDIT = { author: "Albertduraan", license: "CC BY-SA 4.0" };
-/** The photo takes the top 48 % of the window, whatever its height. */
+/** The photo takes at least the top 48 % of the window, and any height the rows leave. */
 const PHOTO_SHARE = 0.48;
 const MARK = 64;
 /** Where the photo starts to fade into the page, as a share of its height. */
@@ -209,6 +214,10 @@ export function WelcomeScreen() {
   const [played, setPlayed] = useState(1 << first);
   const [working, setWorking] = useState(false);
   const [topRow, setTopRow] = useState(0);
+  // The bar's real height: the location page's bar has two pills, and its
+  // privacy line must end above the bar's fade, not under it.
+  const [bar, setBar] = useState(0);
+  const [photoBoxMeasured, setPhotoBox] = useState(0);
   const shown = useRef(first);
   const latest = useRef(step);
   latest.current = step;
@@ -317,7 +326,8 @@ export function WelcomeScreen() {
 
   const onLocation = step === LOCATION_STEP;
   const photoHeight = Math.round(height * PHOTO_SHARE);
-  const bottomSpace = ACTION_BAR_SPACE + insets.bottom;
+  const photoBox = Math.max(photoBoxMeasured, photoHeight);
+  const bottomSpace = Math.max(ACTION_BAR_SPACE + insets.bottom, bar);
   const hidden = (index: number) => ({
     accessibilityElementsHidden: index !== step,
     importantForAccessibility:
@@ -345,9 +355,17 @@ export function WelcomeScreen() {
           <ScrollView
             bounces={false}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: bottomSpace }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: bottomSpace }}
           >
-            <View style={{ height: photoHeight }}>
+            <View
+              // At least its share of the window; on a tall phone it also
+              // takes what the rows leave, so they sit over Continuar with
+              // no empty band between.
+              style={{ minHeight: photoHeight, flexGrow: 1 }}
+              onLayout={(event) =>
+                setPhotoBox(Math.round(event.nativeEvent.layout.height))
+              }
+            >
               <Animated.View
                 style={[StyleSheet.absoluteFill, parallax]}
                 accessibilityElementsHidden
@@ -386,8 +404,7 @@ export function WelcomeScreen() {
                 style={[
                   styles.creditSlot,
                   {
-                    bottom:
-                      Math.round(photoHeight * (1 - FADE_START)) + space.sm,
+                    bottom: Math.round(photoBox * (1 - FADE_START)) + space.sm,
                   },
                 ]}
               >
@@ -495,43 +512,45 @@ export function WelcomeScreen() {
         </View>
       </View>
 
-      <ActionBar
-        secondary={
-          onLocation ? (
-            <Animated.View
-              entering={FadeIn.duration(timing.fast)}
-              exiting={FadeOut.duration(timing.fast)}
-            >
+      <ActionBarHeightProvider value={setBar}>
+        <ActionBar
+          secondary={
+            onLocation ? (
+              <Animated.View
+                entering={FadeIn.duration(timing.fast)}
+                exiting={FadeOut.duration(timing.fast)}
+              >
+                <PillButton
+                  label={t("notNow")}
+                  kind="quiet"
+                  haptic="none"
+                  disabled={working}
+                  onPress={next}
+                />
+              </Animated.View>
+            ) : null
+          }
+        >
+          <View>
+            <Swap shown={!onLocation}>
               <PillButton
-                label={t("notNow")}
-                kind="quiet"
+                label={common("continue")}
+                icon="arrowRight"
                 haptic="none"
-                disabled={working}
                 onPress={next}
               />
-            </Animated.View>
-          ) : null
-        }
-      >
-        <View>
-          <Swap shown={!onLocation}>
-            <PillButton
-              label={common("continue")}
-              icon="arrowRight"
-              haptic="none"
-              onPress={next}
-            />
-          </Swap>
-          <Swap shown={onLocation} overlay>
-            <PillButton
-              label={t("allowLocation")}
-              loading={working}
-              haptic="none"
-              onPress={() => void allowLocation()}
-            />
-          </Swap>
-        </View>
-      </ActionBar>
+            </Swap>
+            <Swap shown={onLocation} overlay>
+              <PillButton
+                label={t("allowLocation")}
+                loading={working}
+                haptic="none"
+                onPress={() => void allowLocation()}
+              />
+            </Swap>
+          </View>
+        </ActionBar>
+      </ActionBarHeightProvider>
     </View>
   );
 }

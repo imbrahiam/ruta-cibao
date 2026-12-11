@@ -4,6 +4,7 @@ import {
   doneKeys,
   preview,
   type ReviewItem,
+  requestLine,
   reviewActions,
   reviewStatus,
 } from "./review";
@@ -109,4 +110,19 @@ test("every action a card can offer has a toast key", () => {
       expect(doneKeys[action.label]).toBe(`done.${action.label}`);
     }
   }
+});
+
+test("a request with nothing written names who sent it, never empty quotes", () => {
+  const photo: ReviewItem = {
+    ...card,
+    queue: "photos",
+    requester: "Miguelina",
+  };
+  expect(requestLine(photo)).toBe("Miguelina");
+  expect(requestLine({ ...photo, snippet: "   " })).toBe("Miguelina");
+  expect(requestLine({ ...photo, snippet: "Colmado de barrio" })).toEqual({
+    name: "Miguelina",
+    text: "Colmado de barrio",
+  });
+  expect(requestLine(card)).toBe("Monción");
 });

@@ -1,4 +1,5 @@
-import { type Href, router, Stack } from "expo-router";
+import { type Href, router, Stack, useRoute } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { Platform, StyleSheet } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
@@ -83,9 +84,18 @@ export function leaveDetail(fallback: Href) {
  * The iOS header's close for a detail page that cannot go back, in every
  * state of the page (loading and failed included). Nothing when it can: the
  * system back chevron is there.
+ *
+ * Read from this page's place in its own stack, and again whenever that
+ * changes: `router.canGoBack()` read during the first render of a page pushed
+ * from the map still answered for the screen beneath, so the page opened with
+ * a close and swapped it for the chevron on its first scroll.
  */
 export function DetailClose({ fallback }: { fallback: Href }) {
-  if (Platform.OS !== "ios" || router.canGoBack()) return null;
+  const key = useRoute().key;
+  const beneath = useNavigationState(
+    (state) => state.routes.findIndex((route) => route.key === key) > 0,
+  );
+  if (Platform.OS !== "ios" || beneath) return null;
   return <HeaderClose onPress={() => leaveDetail(fallback)} />;
 }
 

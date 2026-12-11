@@ -1,16 +1,39 @@
 import {
   focusManager,
   onlineManager,
+  QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
 import * as Network from "expo-network";
 import { AppState, Platform } from "react-native";
+import { isNetworkError } from "@/features/offline/fallback";
+import { createServerRecovery } from "./server-recovery";
+
+/** No answer at all, or the server (or its proxy) failing rather than refusing. */
+function isUnreachable(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return isNetworkError(error) || (typeof status === "number" && status >= 500);
+}
+
+const recovery = createServerRecovery(isUnreachable);
 
 /**
- * Server state. Queries refetch when the app returns to the foreground and when
- * the connection comes back, which is what "always current" means on a phone.
+ * Server state. Queries refetch when the app returns to the foreground, when
+ * the connection comes back, and when the server answers again after it was
+ * down (the connection never dropped, so nothing else would tell them): that
+ * is what "always current" means on a phone.
  */
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error) => recovery.failed(error),
+    onSuccess: (data) => {
+      if (!recovery.answered(data)) return;
+      void queryClient.refetchQueries({
+        type: "active",
+        predicate: (query) => query.state.status === "error",
+      });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

@@ -1,4 +1,5 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -49,6 +50,7 @@ export default function PlaceScreen() {
   const place = detail.data;
   const saved = usePlaceSave({ id: place?.id ?? "", slug });
   const owner = usePlaceBusiness(place?.id ?? "", place);
+  const focused = useIsFocused();
   const close = () => leaveDetail("/");
   const hasPhoto = hasPlacePhoto(place);
   // A place with no photo opens on a shorter slot; the skeleton guesses a photo.
@@ -64,14 +66,16 @@ export default function PlaceScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
-      <Stack.Screen
-        options={{
-          statusBarStyle:
-            (hasPhoto && !edge.scrolled) || scheme === "dark"
-              ? "light"
-              : "dark",
-        }}
-      />
+      {focused ? (
+        // The root view controller answers for the status bar on iOS, so a
+        // screen option never reaches it: the style goes through the
+        // StatusBar stack, and only while this page is the one in front.
+        <StatusBar
+          style={
+            (hasPhoto && !edge.scrolled) || scheme === "dark" ? "light" : "dark"
+          }
+        />
+      ) : null}
       {Platform.OS === "ios" && target && !place?.isMine ? (
         <ContentHeaderMenu target={target} onHidden={close} />
       ) : null}

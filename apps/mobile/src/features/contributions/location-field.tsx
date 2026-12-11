@@ -85,6 +85,9 @@ export function LocationField({
         ? t("locationHere", { town: point.municipalityName })
         : t("place.locationSet", { place: point.municipalityName })
       : t("locationChosen");
+  // With a town the row reads as a label and a value, so the town is never
+  // the part an ellipsis cuts beside "Cambiar".
+  const town = point?.municipalityName;
 
   return (
     <View style={styles.wrap}>
@@ -133,14 +136,27 @@ export function LocationField({
             color={point ? "text" : "textTertiary"}
             weight="semibold"
           />
-          <Text
-            variant="lead"
-            tone={point ? "primary" : "tertiary"}
-            numberOfLines={1}
-            style={styles.value}
-          >
-            {where}
-          </Text>
+          {town ? (
+            <View style={styles.value}>
+              <Text variant="callout" tone="secondary" numberOfLines={1}>
+                {point?.source === "gps"
+                  ? t("locationHereLabel")
+                  : t("locationMarkedLabel")}
+              </Text>
+              <Text variant="lead" weight="600" numberOfLines={1}>
+                {town}
+              </Text>
+            </View>
+          ) : (
+            <Text
+              variant="lead"
+              tone={point ? "primary" : "tertiary"}
+              numberOfLines={1}
+              style={styles.value}
+            >
+              {where}
+            </Text>
+          )}
           {point ? (
             <PillButton
               label={t("change")}

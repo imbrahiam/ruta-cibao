@@ -41,8 +41,8 @@ export type SentSummary = {
   kind: "consultation" | "place" | "traffic";
   title: string;
   municipality?: string;
-  /** The category tile (consultation, place). */
-  icon?: IconName;
+  /** The category tile (consultation, place): the category's own icon key, as the API names it. */
+  icon?: string;
   color?: string;
   /** Traffic: the drawn sign instead of the tile. */
   sign?: TrafficSignKind;
@@ -91,11 +91,11 @@ function EarnedPoints({ before, after }: { before: number; after: number }) {
         unit={tr("pointsLabel")}
         size="figure"
         accessibilityLabel={tr("points", { count: after })}
+        style={styles.figure}
       />
       <StatusTag
         label={t("pointsGained", { count: after - before })}
         tone="accent"
-        style={styles.gained}
       />
     </View>
   );
@@ -380,9 +380,9 @@ const styles = StyleSheet.create({
   summary: { overflow: "hidden", paddingHorizontal: space.md },
   thumb: { width: THUMB, height: THUMB, borderRadius: 14 },
   next: { gap: space.md },
-  points: { flexDirection: "row", alignItems: "flex-end", gap: space.md },
-  /** The chip's bottom sits on the figure's baseline. */
-  gained: { marginBottom: 8 },
+  /** The chip's words sit on the figure's baseline, as one line of type. */
+  points: { flexDirection: "row", alignItems: "baseline", gap: space.md },
+  figure: { alignSelf: "baseline" },
   told: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
   toldText: { flex: 1 },
 });

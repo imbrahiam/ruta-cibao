@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { categories, places } from "@/db/schema";
+import { categories, places, roads } from "@/db/schema";
 import { placeThumbnail, thumbnailSelection } from "@/modules/places/thumbnail";
 
 /**
@@ -14,6 +14,23 @@ import { placeThumbnail, thumbnailSelection } from "@/modules/places/thumbnail";
  * and is still the answer if this ever outgrows one payload.
  */
 export const PLACES_GEOJSON_TAG = "places-geojson";
+
+/** How far a named road may be from a place and still be its street. */
+const STREET_RADIUS_METRES = 150;
+
+/**
+ * Where a place is, in a word a neighbour would use: its own address, or the
+ * nearest named road. Search shows it under look-alike names ("Farmacia
+ * Monción" twice), so two rows that read the same can be told apart.
+ */
+const street = sql<string | null>`coalesce(
+  nullif(trim(${places.address}), ''),
+  (select ${roads.name} from ${roads}
+    where ${roads.name} is not null
+      and ST_DWithin(${roads.path}::geography, ${places.location}::geography, ${STREET_RADIUS_METRES})
+    order by ${roads.path} <-> ${places.location}
+    limit 1)
+)`;
 
 async function collection() {
   "use cache";
@@ -31,6 +48,7 @@ async function collection() {
       color: categories.color,
       icon: categories.icon,
       categoryName: categories.name,
+      street,
       ...thumbnailSelection,
     })
     .from(places)
@@ -58,6 +76,7 @@ async function collection() {
             municipality: row.municipalityId,
             color: row.color,
             icon: row.icon,
+            street: row.street,
             thumb: thumbnail.thumbnailUrl,
             thumbnailUrl: thumbnail.thumbnailUrl,
             thumbnailSource: thumbnail.thumbnailSource,

@@ -29,7 +29,7 @@ export async function loadAppearance(): Promise<void> {
 export function setAppearance(choice: AppearanceChoice): void {
   applyAppearance(choice);
   try {
-    file.write(JSON.stringify({ appearance: choice }));
+    file.writeSync(JSON.stringify({ appearance: choice }));
   } catch {
     // expected: the switch applies for this session without persisting.
   }

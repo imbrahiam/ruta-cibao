@@ -47,7 +47,7 @@ import { ActionBar, PillButton } from "@/ui/button";
 import { CategoryBadge } from "@/ui/category-badge";
 import { Field, type TextInputHandle } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { categoryIcon, Icon } from "@/ui/icon";
+import { Icon } from "@/ui/icon";
 import { OptionRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
@@ -400,7 +400,7 @@ export default function NewConsultationScreen() {
             title: value.title.trim(),
             municipality: options.find((item) => item.id === municipality)
               ?.name,
-            icon: chosen ? categoryIcon(chosen.icon) : undefined,
+            icon: chosen?.icon,
             color: chosen?.color,
             photoUri: value.photos[0]?.uri ?? null,
           }}
@@ -610,9 +610,9 @@ export default function NewConsultationScreen() {
 }
 
 /**
- * The first step's tiles, two across. They share the free height between the
- * lede and the bar, each at most 180 high and never shorter than a glyph and
- * two lines of name. The tiles hang in an absolute layer, so the room shrinks
+ * The first step's tiles, two across. They share all the free height between
+ * the lede and the bar, so the step is one full screen with no empty band
+ * under the grid, and are never shorter than a glyph and two lines of name. The tiles hang in an absolute layer, so the room shrinks
  * again when the bar grows. With large text the categories are full-width
  * rows in the flow instead.
  */
@@ -646,10 +646,7 @@ function CategoryGrid({
       TILE_GAP +
       2 * Math.ceil(type.heading.lineHeight * fontScale),
   );
-  const height = Math.max(
-    floor,
-    Math.min(TILE_MAX, Math.floor((room - gaps) / rows)),
-  );
+  const height = Math.max(floor, Math.floor((room - gaps) / rows));
   return (
     <View
       style={[styles.room, { minHeight: rows * floor + gaps }]}
@@ -760,7 +757,6 @@ function ChoiceSkeleton({ grid }: { grid: boolean }) {
 }
 
 const TILE_HEIGHT = 112;
-const TILE_MAX = 180;
 const TILE_PAD = 14;
 const TILE_GAP = 12;
 const GRID_GLYPH = 56;

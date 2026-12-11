@@ -48,16 +48,19 @@ export function PostActions({
         count={supportCount}
         onPress={onSupport}
       />
-      <PressableScale
-        onPress={share}
-        accessibilityRole="button"
-        accessibilityLabel={tc("share")}
-        style={[styles.disc, { backgroundColor: colors.paper3 }]}
-      >
-        <Icon name="share" size={glyphSize(fontScale)} color="text" />
-      </PressableScale>
-      <View style={styles.spacer} />
-      <ContentMenu target={{ kind: "consultation", ref: slug }} />
+      {/* Share and "..." wrap together, so the menu never sits alone on a row. */}
+      <View style={styles.trail}>
+        <PressableScale
+          onPress={share}
+          accessibilityRole="button"
+          accessibilityLabel={tc("share")}
+          style={[styles.disc, { backgroundColor: colors.paper3 }]}
+        >
+          <Icon name="share" size={glyphSize(fontScale)} color="text" />
+        </PressableScale>
+        <View style={styles.spacer} />
+        <ContentMenu target={{ kind: "consultation", ref: slug }} />
+      </View>
     </View>
   );
 }
@@ -113,6 +116,8 @@ function SupportPill({
       <Text
         variant="heading"
         numberOfLines={1}
+        // A control's word grows to the same ceiling as its count.
+        maxFontSizeMultiplier={CONTROL_CAP}
         tone={supported ? "accent" : "primary"}
       >
         {supported ? t("supported") : t("support")}
@@ -178,7 +183,7 @@ function SupportGlyph({ id, supported }: { id: string; supported: boolean }) {
 
 /** Glyphs in the row's discs grow with the text, to the same ceiling. */
 const glyphSize = (fontScale: number) =>
-  Math.round(18 * Math.min(fontScale, 1.6));
+  Math.round(18 * Math.min(fontScale, CONTROL_CAP));
 
 /** The avatar column (16 + 44 + 12): title, meta and actions share one edge. */
 const ACTIONS_INSET = space.md + 44 + 12;
@@ -213,6 +218,12 @@ const styles = StyleSheet.create({
     borderRadius: TOUCH / 2,
     alignItems: "center",
     justifyContent: "center",
+  },
+  trail: {
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
   },
   spacer: { flexGrow: 1 },
 });

@@ -180,7 +180,8 @@ type ProvinceMapProps = {
   routeLines?: boolean;
   /**
    * Something sits on the map's legal label (the offline offer): lift the
-   * label this far. Google takes it as bottom padding, so its logo stays seen.
+   * label this far. Both maps take it as bottom padding, which is where they
+   * draw their label and logo, so they stay seen.
    */
   legalLift?: number;
 };
@@ -206,11 +207,6 @@ const SETTLE_NUDGES = 2;
 const NUDGE_MS = 150;
 /** A filter's matches are never framed closer than this. */
 const MATCHES_MAX_ZOOM = 15;
-/**
- * MapKit draws its legal label's bottom about this far above its bottom
- * margin (read from the round-3 offer still on the 15 Pro Max).
- */
-const APPLE_LEGAL_GAP = 9;
 /** How high a revealed marker's drawing stands above its point, per kind. */
 const STANDING = { place: THUMB_STANDING, traffic: TRAFFIC_STANDING };
 /** A far reveal cuts under the basemap's ground colour: in, cut, out. */
@@ -834,8 +830,10 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     // MapKit adds the safe area to its margins, and the safe area changes
     // when the tab bar hides: pass only what lies beyond it, so the total
     // (and the camera, legal label and compass) stays put. Google takes the
-    // chrome as it is, and the legal lift too (its logo must stay seen; the
-    // camera shifts once).
+    // chrome as it is. Both take the legal lift: the label and logo sit on
+    // the bottom margin, and the camera shifts once. (MapKit's
+    // `legalLabelInsets` moves a label iOS 26 no longer has: its "Mapas /
+    // Aviso legal" stayed under the offer.)
     const insets = useSafeAreaInsets();
     const mapPadding = useMemo(
       () =>
@@ -848,7 +846,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             }
           : {
               top: Math.max(0, chrome.top - insets.top),
-              bottom: Math.max(0, chrome.bottom - insets.bottom),
+              bottom: Math.max(0, chrome.bottom - insets.bottom) + legalLift,
               left: 0,
               right: 0,
             },
@@ -858,22 +856,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       insetsBottom: insets.bottom,
       paddingBottom: mapPadding.bottom,
     };
-    // MapKit: the label is placed by hand only once something has sat on it;
-    // after that it is always placed, so it comes back down when the lift ends.
-    const [legalMoved, setLegalMoved] = useState(false);
-    useEffect(() => {
-      if (legalLift > 0) setLegalMoved(true);
-    }, [legalLift]);
-    const legalLabelInsets =
-      usesGoogleMaps() || !legalMoved
-        ? undefined
-        : {
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: chrome.bottom + APPLE_LEGAL_GAP + legalLift,
-          };
-
     const selectedPlace = selection?.kind === "place" ? selection.id : null;
     const dimmed = selection !== null;
 
@@ -1028,7 +1010,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           {...basemapProps(scheme)}
           initialRegion={region}
           mapPadding={mapPadding}
-          legalLabelInsets={legalLabelInsets}
           minZoomLevel={7}
           zoomControlEnabled={false}
           maxZoomLevel={19}
