@@ -11,6 +11,7 @@ import {
   StyleSheet,
   TextInput,
   type TextInputProps,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -42,12 +43,34 @@ type FieldProps = Omit<TextInputProps, "style"> & {
   fill?: boolean;
 };
 
+/** Multi-line text grows to this share of the window, then scrolls inside. */
+const MULTILINE_MAX = 0.4;
+
+/**
+ * The one label above a field or a group of fields (photos, a location):
+ * 15/600 in full ink.
+ */
+export function FieldLabel({
+  children,
+  nativeID,
+}: {
+  children: string;
+  nativeID?: string;
+}) {
+  return (
+    <Text variant="label" nativeID={nativeID}>
+      {children}
+    </Text>
+  );
+}
+
 /**
  * A labelled text input, 52 high with a 12 pt radius: a 1 pt border that
- * becomes a bright 2 pt one while typing (pine in light, white in dark), and
- * an inline clear button on single-line inputs. 17pt text so iOS never zooms;
- * the label is always visible (never a placeholder standing in for it);
- * errors are text, not just a red border.
+ * becomes a 2 pt accent ring while typing, and an inline clear button on
+ * single-line inputs. 17pt text so iOS never zooms; the label is always
+ * visible (never a placeholder standing in for it); errors are text, not just
+ * a red border. Multi-line text starts 120 high and grows to 40 % of the
+ * window, then scrolls inside, so the line being typed stays in view.
  */
 export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   {
@@ -65,6 +88,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   ref,
 ) {
   const { colors } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const tc = useTranslations("common");
   const [focused, setFocused] = useState(false);
   const inner = useRef<TextInputHandle>(null);
@@ -93,14 +117,14 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   const border = error
     ? colors.danger
     : focused
-      ? colors.fieldFocus
+      ? colors.accentInk
       : colors.fieldBorder;
   const strong = focused || !!error;
   const grow = fill && multiline;
 
   return (
     <View style={[styles.wrap, grow && styles.grow]}>
-      <Text variant="label">{label}</Text>
+      <FieldLabel>{label}</FieldLabel>
       <View
         style={[
           styles.box,
@@ -129,10 +153,11 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           textContentType={textContentType}
           autoComplete={autoComplete}
           multiline={multiline}
+          scrollEnabled={multiline ? true : input.scrollEnabled}
           accessibilityLabel={label}
           accessibilityHint={error ?? helper}
           placeholderTextColor={colors.textTertiary}
-          selectionColor={colors.fieldFocus}
+          selectionColor={colors.accentInk}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -145,6 +170,8 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             type.lead,
             styles.input,
             multiline && styles.inputMultiline,
+            multiline &&
+              !grow && { maxHeight: Math.round(windowHeight * MULTILINE_MAX) },
             grow && styles.inputFill,
             { color: colors.text },
           ]}
@@ -216,20 +243,33 @@ function useErrorShake(
   return useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 }
 
+/**
+ * After a wrong code the typed digits stay on screen; the next keystroke
+ * starts over: a new digit or a paste replaces them, a backspace clears.
+ */
+function restartAfterError(previous: string, typed: string): string {
+  if (typed.length < previous.length) return "";
+  return typed.startsWith(previous) ? typed.slice(previous.length) : typed;
+}
+
 type OtpInputProps = {
   value: string;
   onChange: (value: string) => void;
   length?: number;
   label: string;
-  /** A wrong code: the cells turn danger and shake once; focus stays. */
+  /**
+   * A wrong code: the cells ring in danger and shake once, the digits stay,
+   * focus stays, and a string shows under the cells.
+   */
   error?: boolean | string;
   autoFocus?: boolean;
   testID?: string;
 };
 
 /**
- * One real input behind six drawn cells, so the system can autofill the code
- * from SMS or email and paste works.
+ * Six cells, empty until typed, with one real input behind them so the
+ * system can autofill the code from SMS or email and paste works. The cell
+ * the next digit goes into is ringed in the accent.
  */
 export function OtpInput({
   value,
@@ -247,58 +287,68 @@ export function OtpInput({
   const cells = Array.from({ length }, (_, index) => `digit-${index + 1}`);
 
   return (
-    <Pressable onPress={() => input.current?.focus()} accessible={false}>
-      <Animated.View style={[styles.otpRow, shake]}>
-        {cells.map((cell, index) => {
-          const char = value[index] ?? "";
-          const active =
-            focused && index === Math.min(value.length, length - 1);
-          return (
-            <View
-              key={cell}
-              style={[
-                styles.otpCell,
-                {
-                  borderColor: error
-                    ? colors.danger
-                    : active
-                      ? colors.fieldFocus
-                      : colors.fieldBorder,
-                  borderWidth: active || error ? 2 : 1,
-                },
-              ]}
-            >
-              <Text variant="title2" weight="600" tabular>
-                {char}
-              </Text>
-            </View>
-          );
-        })}
-        <TextInput
-          ref={input}
-          testID={testID}
-          value={value}
-          onChangeText={(text) => {
-            const digits = text.replace(/\D/g, "").slice(0, length);
-            if (digits.length === length && value.length < length) {
-              void haptic("selection");
-            }
-            onChange(digits);
-          }}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          maxLength={length}
-          autoFocus={autoFocus}
-          caretHidden
-          accessibilityLabel={label}
-          accessibilityHint={typeof error === "string" ? error : undefined}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={styles.otpHidden}
-        />
-      </Animated.View>
-    </Pressable>
+    <View style={styles.otp}>
+      <Pressable onPress={() => input.current?.focus()} accessible={false}>
+        <Animated.View style={[styles.otpRow, shake]}>
+          {cells.map((cell, index) => {
+            const active =
+              focused && index === Math.min(value.length, length - 1);
+            return (
+              <View
+                key={cell}
+                style={[
+                  styles.otpCell,
+                  {
+                    borderColor: error
+                      ? colors.danger
+                      : active
+                        ? colors.accentInk
+                        : colors.fieldBorder,
+                    borderWidth: active || error ? 2 : 1,
+                  },
+                ]}
+              >
+                <Text variant="title2" weight="600" tabular>
+                  {value[index] ?? ""}
+                </Text>
+              </View>
+            );
+          })}
+          <TextInput
+            ref={input}
+            testID={testID}
+            value={value}
+            onChangeText={(text) => {
+              const typed = text.replace(/\D/g, "");
+              const digits = (
+                error ? restartAfterError(value, typed) : typed
+              ).slice(0, length);
+              if (digits.length === length && value.length < length) {
+                void haptic("selection");
+              }
+              onChange(digits);
+            }}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            // Off while wrong, so the next digit can replace the kept ones.
+            maxLength={error ? undefined : length}
+            autoFocus={autoFocus}
+            caretHidden
+            accessibilityLabel={label}
+            accessibilityHint={typeof error === "string" ? error : undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            style={styles.otpHidden}
+          />
+        </Animated.View>
+      </Pressable>
+      {typeof error === "string" && error ? (
+        <Text variant="callout" tone="danger" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -313,7 +363,7 @@ type SegmentedFieldProps = {
    * `######` for a code, `(###) ###-####` for a phone number.
    */
   pattern: string;
-  /** What an untyped digit shows. */
+  /** What an untyped digit shows, in tertiary ink. */
   slot?: string;
   /** Before the digits, inside the box (a country code). */
   prefix?: string;
@@ -321,24 +371,27 @@ type SegmentedFieldProps = {
   oneTimeCode?: boolean;
   /** Called, with a selection tick, when the last digit lands. */
   onComplete?: (digits: string) => void;
-  /** Wrong: the border turns danger and the box shakes once; focus stays. */
+  /**
+   * Wrong: the border turns danger and the box shakes once; the digits and
+   * focus stay, and the next keystroke starts over.
+   */
   error?: boolean | string;
   autoFocus?: boolean;
   testID?: string;
 };
 
 /**
- * One bordered box for a number made of digits (the SMS code, a phone
- * number): typed digits in full ink, the rest of the pattern as a grey
- * placeholder, one real input on top so autofill, paste and backspace work.
- * No row of separate boxes.
+ * One bordered box for a number made of digits (a phone number, a code):
+ * typed digits in full ink, the rest of the pattern as a tertiary
+ * placeholder ("_" slots, so nothing reads as already typed), one real input
+ * on top so autofill, paste and backspace work.
  */
 export function SegmentedField({
   label,
   value,
   onChange,
   pattern,
-  slot = "0",
+  slot = "_",
   prefix,
   oneTimeCode,
   onComplete,
@@ -362,7 +415,7 @@ export function SegmentedField({
   const border = error
     ? colors.danger
     : focused
-      ? colors.fieldFocus
+      ? colors.accentInk
       : colors.fieldBorder;
   const strong = focused || !!error;
 
@@ -407,7 +460,8 @@ export function SegmentedField({
         testID={testID}
         value={value}
         onChangeText={(text) => {
-          const typed = text.replace(/\D/g, "");
+          const raw = text.replace(/\D/g, "");
+          const typed = error ? restartAfterError(value, raw) : raw;
           // A pasted or autofilled number may carry the country code (+1 809...).
           const digits = (
             prefix && typed.length === length + 1 && typed.startsWith("1")
@@ -426,7 +480,7 @@ export function SegmentedField({
         textContentType={oneTimeCode ? "oneTimeCode" : "telephoneNumber"}
         autoComplete={oneTimeCode ? "one-time-code" : "tel-national"}
         autoFocus={autoFocus}
-        selectionColor={colors.fieldFocus}
+        selectionColor={colors.accentInk}
         accessibilityLabel={label}
         accessibilityHint={typeof error === "string" ? error : undefined}
         onFocus={() => setFocused(true)}
@@ -465,16 +519,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   inputMultiline: {
-    minHeight: 96,
+    minHeight: 120,
     textAlignVertical: "top",
     paddingVertical: 0,
   },
   grow: { flex: 1 },
   inputFill: { alignSelf: "stretch", minHeight: 160 },
-  otpRow: { flexDirection: "row", gap: space.sm, justifyContent: "center" },
+  otp: { gap: space.sm },
+  otpRow: { flexDirection: "row", gap: space.sm },
   otpCell: {
-    width: 48,
-    height: 58,
+    flex: 1,
+    height: 52,
     borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",

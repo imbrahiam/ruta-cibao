@@ -31,6 +31,12 @@ function owner(): string | null {
   return me?.kind === "member" && me.userId ? me.userId : null;
 }
 
+/** Where the current member's draft of form `key` is kept; none when signed out. */
+function slotFor(key: string): string | null {
+  const id = owner();
+  return id ? `${PREFIX}${id}:${key}` : null;
+}
+
 function read<T>(
   key: string,
   version: number,
@@ -109,6 +115,25 @@ export function clearDrafts(): void {
   }
 }
 
+/** Whether the current member left any form half typed (the sign-out note). */
+export function hasDrafts(): boolean {
+  const id = owner();
+  if (!id) return false;
+  try {
+    return store.getAllKeysSync().some((key) => {
+      if (!key.startsWith(`${PREFIX}${id}:`)) return false;
+      const raw = store.getItemSync(key);
+      if (!raw) return false;
+      const age =
+        Date.now() - Date.parse((JSON.parse(raw) as Envelope<unknown>).savedAt);
+      return age < LIFETIME;
+    });
+  } catch {
+    // expected: an unreadable store has nothing to warn about.
+    return false;
+  }
+}
+
 /** A local photo the system has since cleared from its cache. */
 function isMissingFile(value: unknown): boolean {
   if (typeof value !== "string" || !value.startsWith("file://")) return false;
@@ -158,7 +183,7 @@ function shapeOf(value: unknown, ignore: readonly PropertyKey[]): string {
 export type FormDraft<T> = {
   value: T;
   set: (next: T | ((prev: T) => T)) => void;
-  /** A saved draft was found when the form opened ("Seguir donde lo dejaste"). */
+  /** A saved draft was found when the form opened ("Recuperamos lo que escribiste"). */
   restored: boolean;
   /** "Empezar de nuevo": forget the draft and go back to `initial`. */
   discard: () => void;
@@ -175,7 +200,10 @@ export type FormDraft<T> = {
  * no draft; fields in `ignore` (a request id) never count as typed work. A
  * draft is kept per member, for two weeks at most, and `stale` trims what
  * goes out of date sooner. Local photo URIs that no longer exist are dropped
- * on restore.
+ * on restore. When the member is not known yet at mount (a cold start, a
+ * form opened from a link), the form keeps its value in memory and moves it
+ * into the member's slot as soon as `me.get` names them; a form still blank
+ * by then opens their saved draft instead.
  */
 export function useFormDraft<T>(
   key: string,
@@ -190,20 +218,66 @@ export function useFormDraft<T>(
   const ignore = useRef<readonly PropertyKey[]>(options.ignore ?? []);
   const shape = useCallback((value: T) => shapeOf(value, ignore.current), []);
   const blank = useRef(shape(initial));
+  const stale = useRef(options.stale);
+  /** The saved draft in `slot`, if it holds typed work; an empty one is dropped. */
+  const restore = useCallback(
+    (at: string): T | null => {
+      const saved = read<T>(at, version, stale.current);
+      if (saved === null) return null;
+      if (shape(saved) !== blank.current) return saved;
+      remove(at);
+      return null;
+    },
+    [version, shape],
+  );
   // Signed out there is no one to keep a draft for: the form still works.
-  const [slot] = useState(() => {
-    const id = owner();
-    return id ? `${PREFIX}${id}:${key}` : null;
-  });
+  // The slot resolves lazily, when the member becomes known.
+  const [slot, setSlot] = useState(() => slotFor(key));
   const [state, setState] = useState(() => {
-    const saved = slot ? read<T>(slot, version, options.stale) : null;
-    const kept = saved !== null && shape(saved) !== blank.current;
-    if (slot && saved !== null && !kept) remove(slot);
-    return { value: kept ? saved : initial, restored: kept };
+    const saved = slot ? restore(slot) : null;
+    return { value: saved ?? initial, restored: saved !== null };
   });
   const start = useRef(initial);
+  const latest = useRef(state.value);
   const pending = useRef<T | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    latest.current = state.value;
+  }, [state.value]);
+
+  // No member at mount: wait for `me.get`, then move what is on screen into
+  // their slot, or open their saved draft if nothing was typed yet.
+  useEffect(() => {
+    if (slot) return;
+    const adopt = () => {
+      const next = slotFor(key);
+      if (!next) return false;
+      clearTimeout(timer.current);
+      // Typing not yet written is newer than the last render's value.
+      const value = pending.current ?? latest.current;
+      pending.current = null;
+      if (shape(value) !== blank.current) {
+        write(next, version, value);
+      } else {
+        const saved = restore(next);
+        if (saved !== null) {
+          setState((current) =>
+            shape(current.value) === blank.current
+              ? { value: saved, restored: true }
+              : current,
+          );
+        }
+      }
+      setSlot(next);
+      return true;
+    };
+    if (adopt()) return;
+    const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+      if (adopt()) unsubscribe();
+    });
+    return unsubscribe;
+  }, [slot, key, version, shape, restore]);
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);

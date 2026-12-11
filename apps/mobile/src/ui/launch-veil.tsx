@@ -10,7 +10,11 @@ type VeilSource = "map" | "welcome";
 const FLOOR = 350;
 /** Nor later: a slow map or network never holds the app behind it. */
 const CEILING = 1500;
-const FADE = 300;
+/** The mark leaves first, so it never crosses the screen underneath. */
+const MARK_FADE = 120;
+/** Then the pine. */
+const COLOR_FADE = 220;
+const REDUCED_FADE = 150;
 
 let awaited: VeilSource = "map";
 const released = new Set<VeilSource>();
@@ -49,8 +53,9 @@ export function releaseLaunchVeil(source: VeilSource) {
  * The launch screen's last beat: flat pine with the white 96 pt mark, the
  * same as the native splash in both appearances, so there is no flash. It
  * holds until the first screen says it is ready (never before 350 ms, always
- * by 1500 ms), then fades over 300 ms while the mark settles from 1 to 0.96.
- * Reduced motion: the fade only.
+ * by 1500 ms). Then the mark fades out over 120 ms and the pine after it over
+ * 220 ms, so the mark never lies across the first screen's headline. Reduced
+ * motion: one 150 ms fade.
  */
 export function LaunchVeil() {
   const reduced = useReducedMotion();
@@ -72,17 +77,23 @@ export function LaunchVeil() {
 
   useEffect(() => {
     if (phase !== "fade") return;
-    const timer = setTimeout(() => setPhase("gone"), FADE);
+    const timer = setTimeout(
+      () => setPhase("gone"),
+      reduced ? REDUCED_FADE : MARK_FADE + COLOR_FADE,
+    );
     return () => clearTimeout(timer);
-  }, [phase]);
+  }, [phase, reduced]);
 
   if (phase === "gone") return null;
   const fading = phase === "fade";
-  const timing = {
-    animationDuration: `${FADE}ms`,
-    animationFillMode: "forwards",
-    animationTimingFunction: curve.out,
-  } as const;
+  const fadeOut = (duration: number, delay = 0) =>
+    ({
+      animationName: { from: { opacity: 1 }, to: { opacity: 0 } },
+      animationDuration: `${duration}ms`,
+      animationDelay: `${delay}ms`,
+      animationFillMode: "forwards",
+      animationTimingFunction: curve.out,
+    }) as const;
   return (
     <Animated.View
       pointerEvents="none"
@@ -92,26 +103,13 @@ export function LaunchVeil() {
         StyleSheet.absoluteFill,
         styles.veil,
         fading
-          ? {
-              animationName: { from: { opacity: 1 }, to: { opacity: 0 } },
-              ...timing,
-            }
+          ? reduced
+            ? fadeOut(REDUCED_FADE)
+            : fadeOut(COLOR_FADE, MARK_FADE)
           : null,
       ]}
     >
-      <Animated.View
-        style={
-          fading && !reduced
-            ? {
-                animationName: {
-                  from: { transform: [{ scale: 1 }] },
-                  to: { transform: [{ scale: 0.96 }] },
-                },
-                ...timing,
-              }
-            : null
-        }
-      >
+      <Animated.View style={fading && !reduced ? fadeOut(MARK_FADE) : null}>
         <Image
           source={require("../../assets/images/splash-icon.png")}
           style={styles.mark}

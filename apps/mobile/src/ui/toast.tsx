@@ -11,25 +11,48 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import Animated, {
   FadeIn,
   FadeOut,
+  SlideInDown,
   SlideInUp,
+  SlideOutDown,
   SlideOutUp,
   useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { Icon, type IconName } from "./icon";
-import { haptic } from "./pressable";
+import { haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
-import { ease, floating, radius, space, timing, useTheme } from "./theme";
+import {
+  CONTROL_CAP,
+  ease,
+  floating,
+  radius,
+  space,
+  TOUCH,
+  timing,
+  useTheme,
+  withAlpha,
+} from "./theme";
 
 type ToastTone = "success" | "error" | "info";
 
-type Toast = { id: number; title: string; body?: string; tone: ToastTone };
+export type ToastOptions = {
+  title: string;
+  body?: string;
+  tone?: ToastTone;
+  /** A compact pill inside the toast, e.g. staff "Deshacer". Tapping it closes the toast. */
+  action?: { label: string; icon?: IconName; onPress: () => void };
+  /** How long it stays, in ms: 3500 by default, 5000 with an action. */
+  duration?: number;
+  /** No haptic: the screen already answered (a shake, a mark). */
+  silent?: boolean;
+};
 
-export type ToastOptions = { title: string; body?: string; tone?: ToastTone };
+type Toast = ToastOptions & { id: number; tone: ToastTone };
 
 type ToastApi = {
   show: (toast: ToastOptions) => void;
@@ -46,8 +69,17 @@ const ICONS: Record<ToastTone, IconName> = {
 const ENTER_MS = 280;
 const EXIT_MS = 200;
 const SHOWN_MS = 3500;
-const ENTER = SlideInUp.duration(ENTER_MS).easing(ease.out);
-const EXIT = SlideOutUp.duration(EXIT_MS).easing(ease.out);
+const SHOWN_WITH_ACTION_MS = 5000;
+/** The longest a toast waits for a screen transition to end. */
+const SETTLE_MAX_MS = 700;
+/** The gap between a toast and whatever owns the edge it sits on. */
+const GAP = space.sm;
+const PILL_HEIGHT = 36;
+
+const ENTER_TOP = SlideInUp.duration(ENTER_MS).easing(ease.out);
+const EXIT_TOP = SlideOutUp.duration(EXIT_MS).easing(ease.out);
+const ENTER_BOTTOM = SlideInDown.duration(ENTER_MS).easing(ease.out);
+const EXIT_BOTTOM = SlideOutDown.duration(EXIT_MS).easing(ease.out);
 const ENTER_REDUCED = FadeIn.duration(timing.fast);
 const EXIT_REDUCED = FadeOut.duration(timing.fast);
 
@@ -62,73 +94,183 @@ export function showToast(options: ToastOptions) {
   mountedApi?.show(options);
 }
 
-/* Where toasts start on the focused screen, when it has chrome at the top. */
-let topInset: number | null = null;
-const topListeners = new Set<() => void>();
-function setTopInset(next: number | null) {
-  if (next === topInset) return;
-  topInset = next;
-  for (const listener of topListeners) listener();
-}
-function subscribeTop(listener: () => void) {
-  topListeners.add(listener);
-  return () => {
-    topListeners.delete(listener);
+function createStore<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: T) {
+      if (next === value) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
+}
+
+/* Where toasts start on the focused screen, when it has chrome at the top. */
+const topInset = createStore<number | null>(null);
+
+/*
+ * The chrome that owns the bottom on the focused screens (tab bar, action
+ * bar), one entry per registration: toasts sit above the tallest.
+ */
+const bottomEntries = new Map<symbol, number>();
+const bottomInset = createStore<number | null>(null);
+function syncBottomInset() {
+  bottomInset.set(
+    bottomEntries.size > 0 ? Math.max(...bottomEntries.values()) : null,
+  );
+}
+
+/* True while the root stack is moving between screens. */
+const settling = createStore(false);
+let settleCap: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Called by the root stack's transition listeners (`app/_layout.tsx`). A toast
+ * raised while a screen or sheet is still moving waits for it to land, so two
+ * motions never compete. A transition that never reports its end is let go
+ * after 700 ms.
+ */
+export function setNavigationSettling(next: boolean) {
+  clearTimeout(settleCap);
+  if (next) {
+    settleCap = setTimeout(() => settling.set(false), SETTLE_MAX_MS);
+  }
+  settling.set(next);
 }
 
 /**
  * While the calling screen is focused, toasts start at `px` from the top of
- * the window instead of under the status bar (the map passes the bottom of
- * its search row, so a toast never covers it). `null` keeps the default.
+ * the window instead of the bottom (the map passes the bottom of its search
+ * row: its bottom is a moving sheet). Wins over every bottom inset. `null`
+ * keeps the default.
  */
 export function useToastTopInset(px: number | null) {
   useFocusEffect(
     useCallback(() => {
-      setTopInset(px);
-      return () => setTopInset(null);
+      topInset.set(px);
+      return () => topInset.set(null);
     }, [px]),
   );
 }
 
 /**
- * Transient confirmation. Enters and leaves from the top (where it came from),
- * one at a time, announced to VoiceOver, paired with a haptic on the same frame.
- * Never the only record of something important. On iOS it draws in a window
- * overlay above every modal and sheet, mounted only while a toast shows so it
- * never holds a touch.
+ * While the calling screen is focused, `px` is the height of the chrome that
+ * owns the bottom of the window (the tab bar, an `ActionBar`), measured from
+ * the window's bottom edge; toasts sit 8 pt above it. Chrome that rides the
+ * keyboard includes the keyboard. `null` registers nothing.
+ */
+export function useToastBottomInset(px: number | null) {
+  useFocusEffect(
+    useCallback(() => {
+      if (px === null) return;
+      const key = Symbol("toast-bottom-inset");
+      bottomEntries.set(key, px);
+      syncBottomInset();
+      return () => {
+        bottomEntries.delete(key);
+        syncBottomInset();
+      };
+    }, [px]),
+  );
+}
+
+/**
+ * Transient confirmation, one at a time (a new one replaces it), announced to
+ * VoiceOver and paired with its own haptic on the frame it appears, unless
+ * `silent`. It sits bottom centre, 8 pt above whatever owns the bottom: a
+ * registered bar, the keyboard, or the home indicator; on the map, below the
+ * search row. Enters from its edge in 280 ms and leaves the same way in
+ * 200 ms; reduced motion fades in 150 ms. A toast raised during a screen
+ * transition waits for it to end (at most 700 ms). Never the only record of
+ * something important. On iOS it draws in a window overlay above every modal
+ * and sheet, mounted only while a toast shows so it never holds a touch.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<Toast | null>(null);
   const [overlay, setOverlay] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const unmount = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<ToastOptions | null>(null);
   const counter = useRef(0);
   const insets = useSafeAreaInsets();
   const { colors, scheme } = useTheme();
   const reduced = useReducedMotion();
-  const top = useSyncExternalStore(subscribeTop, () => topInset);
+  const top = useSyncExternalStore(topInset.subscribe, topInset.get);
+  const registered = useSyncExternalStore(
+    bottomInset.subscribe,
+    bottomInset.get,
+  );
+  const keyboard = useKeyboardState((state) =>
+    state.isVisible ? state.height : 0,
+  );
 
-  const show = useCallback<ToastApi["show"]>(
-    ({ title, body, tone = "success" }) => {
+  const hide = useCallback(() => {
+    clearTimeout(timer.current);
+    setCurrent(null);
+    // Keep the overlay until the exit has played, then let touches through.
+    clearTimeout(unmount.current);
+    unmount.current = setTimeout(() => setOverlay(false), EXIT_MS + 50);
+  }, []);
+
+  const present = useCallback(
+    ({ tone = "success", ...options }: ToastOptions) => {
       counter.current += 1;
       clearTimeout(unmount.current);
       setOverlay(true);
-      setCurrent({ id: counter.current, title, body, tone });
-      haptic(
-        tone === "error" ? "error" : tone === "success" ? "success" : "none",
-      );
+      setCurrent({ ...options, tone, id: counter.current });
+      if (!options.silent) {
+        haptic(
+          tone === "error" ? "error" : tone === "success" ? "success" : "none",
+        );
+      }
       AccessibilityInfo.announceForAccessibility(
-        body ? `${title}. ${body}` : title,
+        options.body ? `${options.title}. ${options.body}` : options.title,
       );
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        setCurrent(null);
-        // Keep the overlay until the exit has played, then let touches through.
-        unmount.current = setTimeout(() => setOverlay(false), EXIT_MS + 50);
-      }, SHOWN_MS);
+      timer.current = setTimeout(
+        hide,
+        options.duration ?? (options.action ? SHOWN_WITH_ACTION_MS : SHOWN_MS),
+      );
     },
-    [],
+    [hide],
+  );
+
+  const flush = useCallback(() => {
+    const next = pending.current;
+    if (!next) return;
+    pending.current = null;
+    clearTimeout(waiting.current);
+    present(next);
+  }, [present]);
+
+  const show = useCallback<ToastApi["show"]>(
+    (options) => {
+      pending.current = options;
+      clearTimeout(waiting.current);
+      // A frame later, so a dismissal started in the same tick is already settling.
+      requestAnimationFrame(() => {
+        if (!settling.get()) return flush();
+        waiting.current = setTimeout(flush, SETTLE_MAX_MS);
+      });
+    },
+    [flush],
+  );
+
+  useEffect(
+    () =>
+      settling.subscribe(() => {
+        if (!settling.get()) flush();
+      }),
+    [flush],
   );
 
   const api = useMemo(() => ({ show }), [show]);
@@ -139,21 +281,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (mountedApi === api) mountedApi = null;
       clearTimeout(timer.current);
       clearTimeout(unmount.current);
+      clearTimeout(waiting.current);
     };
   }, [api]);
 
+  const atTop = top !== null;
+  const edge = atTop
+    ? { top }
+    : {
+        bottom: Math.max(registered ?? 0, keyboard, insets.bottom) + GAP,
+      };
+  const action = current?.action;
+
   const host = (
-    <View
-      pointerEvents="box-none"
-      style={[styles.host, { top: top ?? insets.top + space.sm }]}
-    >
+    <View pointerEvents="box-none" style={[styles.host, edge]}>
       {current ? (
         <Animated.View
           key={current.id}
-          entering={reduced ? ENTER_REDUCED : ENTER}
-          exiting={reduced ? EXIT_REDUCED : EXIT}
+          entering={reduced ? ENTER_REDUCED : atTop ? ENTER_TOP : ENTER_BOTTOM}
+          exiting={reduced ? EXIT_REDUCED : atTop ? EXIT_TOP : EXIT_BOTTOM}
           style={[
             styles.toast,
+            action ? styles.withAction : null,
             floating(scheme),
             { backgroundColor: colors.text },
           ]}
@@ -186,6 +335,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </Text>
             ) : null}
           </View>
+          {action ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              hitSlop={(TOUCH - PILL_HEIGHT) / 2}
+              onPress={() => {
+                hide();
+                action.onPress();
+              }}
+              style={[
+                styles.pill,
+                { backgroundColor: withAlpha(colors.background, 0.16) },
+              ]}
+            >
+              {action.icon ? (
+                <Icon name={action.icon} size={16} color={colors.background} />
+              ) : null}
+              <Text
+                variant="subhead"
+                weight="600"
+                maxFontSizeMultiplier={CONTROL_CAP}
+                numberOfLines={1}
+                style={{ color: colors.background }}
+              >
+                {action.label}
+              </Text>
+            </PressableScale>
+          ) : null}
         </Animated.View>
       ) : null}
     </View>
@@ -228,5 +405,14 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     maxWidth: 480,
   },
+  withAction: { paddingRight: space.sm + 4 },
   copy: { flexShrink: 1, gap: 1 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    height: PILL_HEIGHT,
+    paddingHorizontal: space.sm + 6,
+    borderRadius: radius.pill,
+  },
 });

@@ -185,7 +185,8 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")(
       const input = {
         dedupeKey: prefix,
         userId: applicantId,
-        messageKey: "notifications.routeReviewed",
+        messageKey: "notifications.routePublished",
+        params: { name: "Ruta del río" },
         channels: { push: true, email: true },
       };
       await notify(input);

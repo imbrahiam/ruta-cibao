@@ -28,6 +28,10 @@ new phrase.
 | Contributions still in progress | En curso |
 | Supporting a consultation | Apoyar, Apoyada |
 | The municipality's answer | Respuesta del ayuntamiento |
+| A traffic post that is no longer shown | Vencido (status); "Se quita a las {time}" for its end |
+| Business owner claims | Dueños de negocio |
+| Text length | letras, never "caracteres" |
+| New items in the inbox | Nuevas |
 
 ## Variants
 

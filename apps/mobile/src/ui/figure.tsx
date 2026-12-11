@@ -1,5 +1,11 @@
 import { useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  type StyleProp,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useFormatter } from "use-intl";
 import { Text } from "./text";
@@ -63,6 +69,7 @@ export function Figure({
   id,
   tone = "default",
   accessibilityLabel,
+  style,
 }: {
   value: number;
   unit?: string;
@@ -72,6 +79,7 @@ export function Figure({
   id?: string;
   tone?: FigureTone;
   accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const format = useFormatter();
   const { colors } = useTheme();
@@ -124,7 +132,11 @@ export function Figure({
     [unit ? `${text} ${unit}` : text, caption].filter(Boolean).join(", ");
 
   return (
-    <View accessible accessibilityLabel={spoken} style={styles.figure}>
+    <View
+      accessible
+      accessibilityLabel={spoken}
+      style={[styles.figure, size === "inline" && styles.inline, style]}
+    >
       <View style={styles.line}>
         <View style={styles.digits}>
           {columns.map(({ fromEnd, char, old, changed }) => {
@@ -223,6 +235,7 @@ function useRollFrames(travel: number, reduced: boolean) {
 
 const styles = StyleSheet.create({
   figure: { alignSelf: "flex-start", gap: space.xxs },
+  inline: { alignSelf: "center" },
   line: { flexDirection: "row", alignItems: "baseline", gap: 6 },
   digits: { flexDirection: "row", alignItems: "baseline" },
   column: { overflow: "hidden", justifyContent: "center" },

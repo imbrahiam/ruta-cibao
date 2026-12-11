@@ -6,10 +6,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import {
+  KeyboardStickyView,
+  useKeyboardState,
+} from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslations } from "use-intl";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
@@ -22,6 +31,7 @@ import {
   useTheme,
   withAlpha,
 } from "./theme";
+import { useToastBottomInset } from "./toast";
 
 /**
  * Set by `FormStep` while its step is submitting: the step's main pill shows
@@ -38,8 +48,19 @@ export const FormBusyProvider = FormBusy.Provider;
 const BarHeight = createContext<((height: number) => void) | null>(null);
 export const ActionBarHeightProvider = BarHeight.Provider;
 
+/**
+ * Set by `FormStep`: the names of the fields still missing, which the
+ * `ActionBar` lists above its pills ("Falta: foto, categoría"), so a resting
+ * main action always says why.
+ */
+const FormMissing = createContext<readonly string[]>([]);
+export const FormMissingProvider = FormMissing.Provider;
+
 /** How long a pill shows its check after `success` turns on. */
 const SUCCESS_HOLD = 900;
+
+/** The fade on the `ActionBar`'s top edge, so content passes under it. */
+const FADE_HEIGHT = space.lg;
 
 /** Label, spinner and check cross-fade instead of swapping in one frame. */
 const FADE = {
@@ -109,11 +130,15 @@ export function PillButton({
   testID,
 }: PillButtonProps) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const formBusy = useContext(FormBusy);
   const loading = loadingProp || (formBusy && kind === "ink");
   const celebrating = useSuccessHold(success);
   const inactive = disabled || loading || (formBusy && kind !== "ink");
   const off = kind === "ink" && disabled;
+  // A forward glyph follows the label (it points where the action goes); the
+  // icon grows with the label, a little less than the text does.
+  const trailing = icon === "arrowRight" || icon === "chevronRight";
 
   const background = off
     ? colors.paper3
@@ -141,6 +166,15 @@ export function PillButton({
             : kind === "dangerTonal"
               ? colors.dangerInk
               : colors.text;
+
+  const glyph = icon ? (
+    <Icon
+      name={icon}
+      size={Math.round((compact ? 16 : 18) * Math.min(fontScale, 1.6))}
+      color={foreground}
+      weight="semibold"
+    />
+  ) : null;
 
   return (
     <PressableScale
@@ -170,17 +204,11 @@ export function PillButton({
         style={[
           styles.content,
           FADE,
+          trailing && styles.trailing,
           (loading || celebrating) && styles.hidden,
         ]}
       >
-        {icon ? (
-          <Icon
-            name={icon}
-            size={compact ? 16 : 19}
-            color={foreground}
-            weight="semibold"
-          />
-        ) : null}
+        {glyph}
         <Text
           style={[
             compact ? type.callout : type.heading,
@@ -276,10 +304,21 @@ export function Button({
 export const ACTION_BAR_SPACE = 108;
 
 /**
+ * The `ActionBar`'s own bottom padding: the home inset, at least 16. With the
+ * keyboard up the bar keeps only 16 of it, so its height minus this plus
+ * `space.md` is how much of the bar stands above the keyboard.
+ */
+export function useActionBarRest(): number {
+  return Math.max(useSafeAreaInsets().bottom, space.md);
+}
+
+/**
  * The screen's bottom actions: full-width pills pinned to the bottom edge,
- * stacked with the main one last (`children`) under an optional quiet one
- * (`secondary`). It rides 16 pt above the keyboard, so a step's button never
- * hides behind it. Place it as the last child of the screen's root view; it
+ * the main one (`children`) on top and an optional quiet one (`secondary`)
+ * under it, as in the system's sheets. Inside a `FormStep` that lists missing
+ * fields, one line above the pills says what is missing. It rides 16 pt
+ * above the keyboard, so a step's button never hides behind it, and toasts
+ * sit above it. Place it as the last child of the screen's root view; it
  * floats over the content, with a short fade so lists scroll under it.
  */
 export function ActionBar({
@@ -293,19 +332,34 @@ export function ActionBar({
   onSheet?: boolean;
 }) {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottom = Math.max(insets.bottom, space.md);
+  const tc = useTranslations("common");
+  const bottom = useActionBarRest();
   const ground = onSheet ? colors.background : colors.page;
   const reportHeight = useContext(BarHeight);
+  const missing = useContext(FormMissing);
+  const [height, setHeight] = useState<number | null>(null);
+  const keyboard = useKeyboardState((state) =>
+    state.isVisible ? state.height : 0,
+  );
+  // Toasts sit above the bar's solid part, wherever the keyboard put it.
+  useToastBottomInset(
+    height === null
+      ? null
+      : height -
+          FADE_HEIGHT +
+          (keyboard > 0 ? keyboard - bottom + space.md : 0),
+  );
   return (
     <KeyboardStickyView
       offset={{ closed: 0, opened: bottom - space.md }}
       style={styles.bar}
-      onLayout={
-        reportHeight
-          ? (event) => reportHeight(event.nativeEvent.layout.height)
-          : undefined
-      }
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.height;
+        setHeight((now) =>
+          now !== null && Math.abs(now - next) < 0.5 ? now : next,
+        );
+        reportHeight?.(next);
+      }}
     >
       <View
         pointerEvents="none"
@@ -322,8 +376,16 @@ export function ActionBar({
           { backgroundColor: ground, paddingBottom: bottom },
         ]}
       >
-        {secondary}
+        {missing.length > 0 ? (
+          <View style={styles.missing} accessibilityLiveRegion="polite">
+            <Icon name="info" size={18} color="textSecondary" />
+            <Text variant="callout" tone="secondary" style={styles.missingText}>
+              {tc("missing", { fields: missing.join(", ") })}
+            </Text>
+          </View>
+        ) : null}
         {children}
+        {secondary}
       </View>
     </KeyboardStickyView>
   );
@@ -331,11 +393,13 @@ export function ActionBar({
 
 const styles = StyleSheet.create({
   bar: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  fade: { height: space.lg },
+  fade: { height: FADE_HEIGHT },
   actions: {
     gap: space.sm,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.gutter,
   },
+  missing: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  missingText: { flex: 1 },
   fill: { alignSelf: "stretch" },
   pill: {
     alignItems: "center",
@@ -348,6 +412,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
   },
+  trailing: { flexDirection: "row-reverse" },
   hidden: { opacity: 0 },
   overlay: {
     ...StyleSheet.absoluteFill,

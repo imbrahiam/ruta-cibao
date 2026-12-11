@@ -6,6 +6,7 @@ import { Icon, type IconName } from "./icon";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
 import {
+  CONTROL_CAP,
   floating,
   type Palette,
   radius,
@@ -117,7 +118,7 @@ export function Chip({
         style={{ color: foreground }}
         weight="600"
         numberOfLines={1}
-        maxFontSizeMultiplier={1.6}
+        maxFontSizeMultiplier={CONTROL_CAP}
       >
         {label}
       </Text>
@@ -152,6 +153,8 @@ function chipShadow(scheme: Scheme) {
   };
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const TONE_INK: Record<BadgeTone, keyof Palette> = {
@@ -169,6 +172,8 @@ type StatusTagProps = {
   color?: string;
   /** The state's glyph. Without one the wash and the word say it. */
   icon?: IconName;
+  /** The wash's own colour (a `#RRGGBB`), when the tint should not derive from `color`. */
+  fill?: string;
   /** Over a photo: a dark frosted capsule, legible in light and dark. */
   solid?: boolean;
   /** Placement only (alignment, margins); the tag draws itself. */
@@ -185,17 +190,20 @@ export function StatusTag({
   tone = "neutral",
   color,
   icon,
+  fill,
   solid = false,
   style,
 }: StatusTagProps) {
   const { colors } = useTheme();
   const reduceTransparency = useReduceTransparency();
   const ink = color ?? colors[TONE_INK[tone]];
+  // A wash needs a `#RRGGBB` to tint; any other colour falls back to the soft fill.
+  const wash = fill ?? (HEX.test(ink) ? withAlpha(ink, 0.14) : colors.paper3);
   return (
     <View
       style={[
         styles.tag,
-        solid ? styles.tagSolid : { backgroundColor: withAlpha(ink, 0.14) },
+        solid ? styles.tagSolid : { backgroundColor: wash },
         style,
       ]}
       accessible
@@ -232,6 +240,7 @@ export function StatusTag({
         variant="callout"
         weight="600"
         numberOfLines={1}
+        maxFontSizeMultiplier={CONTROL_CAP}
         // A word on a photo stays white; on a wash it is the page's ink.
         tone={solid ? "onInk" : "primary"}
       >

@@ -4,7 +4,13 @@ import {
   type TextProps as NativeTextProps,
   type TextStyle,
 } from "react-native";
-import { type Palette, type TypeVariant, type, useTheme } from "./theme";
+import {
+  type Palette,
+  TYPE_CAP,
+  type TypeVariant,
+  type,
+  useTheme,
+} from "./theme";
 
 export type TextTone =
   | "primary"
@@ -64,8 +70,8 @@ export function Text({
   const { colors } = useTheme();
   return (
     <NativeText
-      // Figures stay on one line, so Dynamic Type may grow them only a little.
-      maxFontSizeMultiplier={variant.startsWith("figure") ? 1.2 : undefined}
+      // Each variant has its own cap; an explicit prop wins.
+      maxFontSizeMultiplier={TYPE_CAP[variant]}
       {...rest}
       style={[
         type[variant],

@@ -28,7 +28,7 @@ import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
 import { largeTitleOptions } from "@/ui/navigation";
 import { palettes, timing, useScheme } from "@/ui/theme";
-import { ToastProvider } from "@/ui/toast";
+import { setNavigationSettling, ToastProvider } from "@/ui/toast";
 
 SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 250, fade: true });
@@ -115,7 +115,11 @@ const fullScreenModal = {
   presentation: "fullScreenModal",
   headerShown: false,
 } as const;
-/** A page sheet for a task with its own close: forms, a new consultation. */
+/**
+ * A page sheet for a task with its own close: forms, a new consultation, and
+ * every sheet built around a multi-line field (a reply, a staff note), which
+ * a form sheet's keyboard frame would cover.
+ */
 const pageSheet = { presentation: "modal", headerShown: false } as const;
 
 let systemSheetRadius: boolean | null = null;
@@ -141,8 +145,10 @@ function formSheet(detents: number[] | "fitToContents") {
 
 /**
  * Detail pages put their hero under the system bar on iOS: a transparent
- * header with the round back chevron (ink, like every `NavButton`) and the
- * scroll edge effect. Android keeps the screens' own floating buttons.
+ * header with the round back chevron (ink, like every `NavButton`). The
+ * system edge effect is hidden: the pages draw their own `ScrollEdge` band
+ * once the hero has scrolled away, and two effects must never stack. Android
+ * keeps the screens' own floating buttons.
  */
 function detailHeader(scheme: "light" | "dark") {
   return Platform.OS === "ios"
@@ -153,19 +159,34 @@ function detailHeader(scheme: "light" | "dark") {
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
         headerTintColor: palettes[scheme].text,
+        scrollEdgeEffects: { top: "hidden" },
       } as const)
     : ({ headerShown: false } as const);
 }
+
+/**
+ * Toasts wait while the root stack moves (`ui/toast.tsx`). A removal starts
+ * settling at once, so a toast raised in the same tick as a dismissal already
+ * waits; the native transition events carry it to the end.
+ */
+const settleListeners = {
+  beforeRemove: () => setNavigationSettling(true),
+  transitionStart: () => setNavigationSettling(true),
+  transitionEnd: () => setNavigationSettling(false),
+};
 
 function RootStack({ scheme }: { scheme: "light" | "dark" }) {
   const reportSheet = formSheet([0.75, 1]);
   const detail = detailHeader(scheme);
   return (
-    <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
+    <Stack
+      screenOptions={{ headerBackButtonDisplayMode: "minimal" }}
+      screenListeners={settleListeners}
+    >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="account" options={pageSheet} />
       <Stack.Screen name="staff/step-up" options={formSheet([1])} />
-      <Stack.Screen name="staff/note" options={formSheet([1])} />
+      <Stack.Screen name="staff/note" options={pageSheet} />
       <Stack.Screen
         name="search"
         // Choosing a result fades the screen out quickly over the map's move.
@@ -185,7 +206,7 @@ function RootStack({ scheme }: { scheme: "light" | "dark" }) {
       <Stack.Screen name="place/claim" options={pageSheet} />
       <Stack.Screen name="route/[id]" options={detail} />
       <Stack.Screen name="consultation/[slug]" options={detail} />
-      <Stack.Screen name="consultation/reply" options={formSheet([1])} />
+      <Stack.Screen name="consultation/reply" options={pageSheet} />
       <Stack.Screen name="consultation/new" options={pageSheet} />
       <Stack.Screen name="contribute" options={formSheet("fitToContents")} />
       <Stack.Screen name="contribute/place" options={pageSheet} />

@@ -981,7 +981,9 @@
     "trafficTextHidden": "Quitamos el texto de tu reporte de {description}; el reporte sigue en el mapa.",
     "contentRemoved": "Retiramos un aporte tuyo tras revisar un reporte: {title}",
     "signedOutTitle": "Entra para ver tus notificaciones",
-    "signedOutBody": "Aquí verás las respuestas del ayuntamiento y la revisión de tus aportes."
+    "signedOutBody": "Aquí verás las respuestas del ayuntamiento y la revisión de tus aportes.",
+    "routePublished": "Publicamos tu ruta «{name}».",
+    "routeRejected": "No publicamos tu ruta «{name}». Toca para ver por qué."
   },
   "reports": {
     "title": "Informes semanales",
@@ -1075,9 +1077,9 @@
     "replyContext": "En respuesta a",
     "replyingTo": "Respondiendo a {name}",
     "replies": "Respuestas",
-    "officialMinimum": "Escribe al menos {count} caracteres.",
-    "tooLong": "El texto puede tener hasta {count, number} caracteres.",
-    "charactersLeft": "{count, plural, one {Queda # carácter} other {Quedan # caracteres}}",
+    "officialMinimum": "Escribe al menos {count} letras.",
+    "tooLong": "El texto puede tener hasta {count, number} letras.",
+    "charactersLeft": "{count, plural, one {Queda # letra} other {Quedan # letras}}",
     "replyTitle": "Responder"
   },
   "consultations": {
@@ -1141,7 +1143,7 @@
     "titleLabel": "Título",
     "titleHelper": "En pocas palabras: qué pasa.",
     "bodyLabel": "Descripción",
-    "bodyHelper": "{count} de al menos 40 caracteres. Explica qué pasa, desde cuándo y a quién afecta.",
+    "bodyHelper": "{count} de al menos 40 letras. Explica qué pasa, desde cuándo y a quién afecta.",
     "location": "Ubicación",
     "locationOptional": "Opcional. Ayuda al equipo a encontrarlo.",
     "locationSet": "Marcada en {place}",
@@ -1151,13 +1153,13 @@
     "publicNote": "No incluyas datos personales de otras personas.",
     "photoPermission": "Puedes dar el permiso en Ajustes o enviar tu consulta sin fotos.",
     "opened": "Consulta enviada",
-    "openedBody": "El ayuntamiento la revisará. Te avisaremos de cada respuesta.",
+    "openedBody": "El ayuntamiento la revisará.",
     "mismatch": "El punto que marcaste está en otro municipio. Cambia el municipio o mueve el punto.",
     "errors": {
       "category": "Elige un tema.",
       "municipality": "Elige el municipio.",
-      "title": "Escribe un título de al menos 8 caracteres.",
-      "body": "Describe el caso con al menos 40 caracteres."
+      "title": "Escribe un título de al menos 8 letras.",
+      "body": "Describe el caso con al menos 40 letras."
     },
     "more": "Más consultas",
     "supportUnit": "{count, plural, one {apoyo} other {apoyos}}",
@@ -1276,7 +1278,7 @@
       "category": "Categoría",
       "name": "Nombre",
       "description": "Descripción",
-      "descriptionHelper": "Qué es y por qué alguien querría ir. Mínimo 20 caracteres.",
+      "descriptionHelper": "Qué es y por qué alguien querría ir. Mínimo 20 letras.",
       "location": "Ubicación",
       "locationRequired": "Marca dónde está en el mapa.",
       "locationSet": "Marcado en {place}",
@@ -1289,8 +1291,8 @@
       "sentBody": "Lo publicaremos cuando el equipo municipal lo revise.",
       "errors": {
         "category": "Elige una categoría.",
-        "name": "Escribe el nombre (al menos 3 caracteres).",
-        "description": "Describe el lugar con al menos 20 caracteres.",
+        "name": "Escribe el nombre (al menos 3 letras).",
+        "description": "Describe el lugar con al menos 20 letras.",
         "location": "Marca la ubicación en el mapa.",
         "photo": "Agrega al menos una foto del lugar para enviarlo."
       }
@@ -1302,14 +1304,14 @@
     "locationPrompt": "Elegir en el mapa",
     "locationChosen": "Punto marcado en el mapa",
     "discard": {
-      "title": "¿Salir del formulario?",
+      "title": "¿Salir?",
       "body": "Guarda lo que escribiste como borrador para seguir después, o descártalo.",
-      "keep": "Seguir editando",
-      "save": "Guardar borrador",
-      "confirm": "Descartar"
+      "keep": "Seguir escribiendo",
+      "save": "Guardar y salir",
+      "confirm": "Borrar lo escrito"
     },
     "draft": {
-      "title": "Seguir donde lo dejaste",
+      "title": "Recuperamos lo que escribiste",
       "body": "Guardamos en este teléfono lo que habías escrito.",
       "keep": "Seguir",
       "restart": "Empezar de nuevo"
@@ -1329,7 +1331,7 @@
     "exampleCaseBody": "Llevar un problema del barrio al ayuntamiento y seguirlo.",
     "groupOpen": "En curso",
     "groupDone": "Historial",
-    "inboxNew": "Nuevos",
+    "inboxNew": "Nuevas",
     "inboxEarlier": "Anteriores",
     "signedOutPublic": "Las consultas de tus vecinos son públicas: las ves en la pestaña Consultas.",
     "signIn": "Entrar o crear cuenta",
@@ -1360,7 +1362,7 @@
       "dismissed": "No procede",
       "active": "Activo",
       "cleared": "Despejado",
-      "expired": "Inactivo",
+      "expired": "Vencido",
       "removed": "Retirado",
       "open": "Recibido",
       "in_review": "En revisión",
@@ -1448,7 +1450,7 @@
     "welcomeLede": "¿Cómo quieres que te vean tus vecinos? Puedes cambiarlo cuando quieras.",
     "name": "Nombre",
     "nameHelper": "Así aparecerá en tus consultas y reportes.",
-    "nameError": "Escribe un nombre de al menos 2 caracteres.",
+    "nameError": "Escribe un nombre de al menos 2 letras.",
     "municipality": "Tu municipio",
     "municipalityHelper": "Opcional. Lo usamos para mostrarte lo que pasa cerca.",
     "saved": "Perfil actualizado",
@@ -1456,7 +1458,7 @@
   },
   "privacy": {
     "title": "Privacidad",
-    "lede": "Guardamos lo necesario para que entres, aportes y des seguimiento.",
+    "lede": "Guardamos lo necesario para que entres, aportes y sigas tus casos.",
     "showDetails": "Ver detalles de privacidad",
     "hideDetails": "Ocultar detalles de privacidad",
     "showDetailsHint": "Muestra la información completa debajo de esta fila.",
@@ -1532,7 +1534,7 @@
     "cleared": "Despejado",
     "length": "{meters, plural, other {# m de vía}}",
     "segment": "Tramo reportado",
-    "expires": "Vence a las {time}",
+    "expires": "Se quita a las {time}",
     "reportedBy": "Reportado por {name}",
     "reportedAnon": "Reportado por un vecino",
     "resident": "residente verificado",
@@ -1583,7 +1585,8 @@
     "municipalities": "Municipios",
     "allMunicipalities": "Toda la provincia",
     "serverDown": "Ruta Cibao no responde",
-    "serverDownBody": "No es tu teléfono. Inténtalo en un momento."
+    "serverDownBody": "No es tu teléfono. Inténtalo en un momento.",
+    "missing": "Falta: {fields}"
   },
   "tabs": {
     "map": "Mapa",
@@ -1736,7 +1739,7 @@
     "claimAction": "Reclamar este negocio",
     "claimLede": "Cuéntanos cómo podemos confirmar que es tuyo. El equipo municipal revisa cada solicitud antes de publicarla.",
     "claimEvidence": "Cómo demostrarlo",
-    "claimEvidenceHelper": "Por ejemplo: el RNC, el nombre en el letrero o cómo podemos verificarlo. Mínimo 20 caracteres.",
+    "claimEvidenceHelper": "Por ejemplo: el RNC, el nombre en el letrero o cómo podemos verificarlo. Mínimo 20 letras.",
     "claimPhone": "Teléfono del negocio",
     "claimSent": "Solicitud enviada",
     "claimSentBody": "Te avisaremos cuando el ayuntamiento la revise.",
@@ -1746,7 +1749,7 @@
     "claimSubmit": "Enviar solicitud",
     "businessSave": "Guardar cambios",
     "businessPhoneInvalid": "Escribe un número dominicano de 10 dígitos que empiece por 809, 829 o 849.",
-    "businessEvidenceShort": "Escribe al menos 20 caracteres.",
+    "businessEvidenceShort": "Escribe al menos 20 letras.",
     "nearby": "Cerca de aquí",
     "meters": "a {value} m",
     "kilometers": "a {value} km",
@@ -1755,7 +1758,7 @@
     "reportDetails": "Detalles",
     "reportSent": "Reporte enviado",
     "reportSentBody": "El equipo municipal lo revisará.",
-    "reportDetailsRequired": "Escribe al menos 10 caracteres para explicar el problema.",
+    "reportDetailsRequired": "Escribe al menos 10 letras para explicar el problema.",
     "reasons": {
       "incorrect_information": "La información es incorrecta",
       "closed": "Cerró o ya no existe",
@@ -1839,7 +1842,7 @@
   },
   "notificationSettings": {
     "title": "Notificaciones",
-    "intro": "Elige qué quieres recibir. Tus actualizaciones siempre estarán disponibles en Aportes.",
+    "intro": "Elige qué quieres recibir. Todo llega también a Notificaciones, en la campana.",
     "activity": "Tus consultas y aportes",
     "caseUpdates": "Respuestas a mis consultas y aportes",
     "caseHint": "Revisión, respuestas municipales y cambios de estado.",
@@ -1893,7 +1896,7 @@
       "subtitle": "El equipo de tu municipio lo revisará. La persona que lo publicó no sabrá quién reportó.",
       "reasonLabel": "¿Qué ocurre?",
       "detailsLabel": "Detalles (opcional)",
-      "detailsHint": "Máximo 500 caracteres. No escribas datos personales.",
+      "detailsHint": "Máximo 500 letras. No escribas datos personales.",
       "submit": "Enviar reporte",
       "sent": "Reporte enviado",
       "sentHint": "Gracias. Lo revisará el equipo municipal; los casos de amenazas y datos personales se atienden primero."
@@ -2047,7 +2050,7 @@
     "outboxFlushAction": "Enviar pendientes ahora",
     "outboxFlushing": "Enviando aportes…",
     "outboxSentToast": "{count, plural, one {Se envió # aporte pendiente} other {Se enviaron # aportes pendientes}}",
-    "outboxStatusWaiting": "En espera de señal",
+    "outboxStatusWaiting": "En espera",
     "outboxStatusBlocked": "Requiere atención",
     "outboxRetryAction": "Reintentar",
     "outboxRemoveAction": "Descartar",
@@ -2103,22 +2106,22 @@
     "all": "Todo",
     "empty": "No hay nada pendiente.",
     "pendingLabel": "Asuntos pendientes",
-    "attend": "Atender",
+    "attend": "Revisar",
     "pending": "{count, plural, =0 {Nada pendiente} one {# pendiente} other {# pendientes}}",
     "queue": {
-      "places": "Lugares ({count, number})",
-      "reports": "Correcciones ({count, number})",
-      "photos": "Fotos ({count, number})",
-      "claims": "Titularidad ({count, number})",
-      "traffic": "Tránsito ({count, number})",
-      "contentReports": "Contenido ({count, number})",
-      "consultations": "Consultas ({count, number})"
+      "places": "Lugares",
+      "reports": "Correcciones",
+      "photos": "Fotos",
+      "claims": "Dueños de negocio",
+      "traffic": "Tránsito",
+      "contentReports": "Contenido",
+      "consultations": "Consultas"
     },
     "kind": {
       "place": "Lugar",
       "placeReport": "Corrección",
       "photo": "Foto",
-      "claim": "Titularidad",
+      "claim": "Dueño de negocio",
       "traffic": "Tránsito",
       "contentReport": "Contenido",
       "consultation": "Consulta"
@@ -2145,7 +2148,7 @@
       "casePublished": "Publicada, sin respuesta"
     },
     "noteTitle": "Motivo",
-    "noteHint": "Explica tu decisión (mínimo 10 caracteres).",
+    "noteHint": "Explica tu decisión (mínimo 10 letras).",
     "stepUpTitle": "Verifica tu acceso",
     "stepUpBody": "Para continuar, verifica el segundo factor de tu sesión municipal.",
     "totpCode": "Código de la app autenticadora",
@@ -2157,7 +2160,7 @@
     "replyTitle": "Responder como ayuntamiento",
     "replyStatus": "Estado en que queda la consulta",
     "replySend": "Enviar respuesta",
-    "replyTooShort": "La respuesta necesita al menos 10 caracteres.",
+    "replyTooShort": "La respuesta necesita al menos 10 letras.",
     "staffOnly": "Esta sección es para el personal del ayuntamiento.",
     "noteMin": "Escribe al menos {count, number} letras",
     "stepUpDone": "Verificado"

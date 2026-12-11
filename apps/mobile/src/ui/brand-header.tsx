@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Href, router } from "expo-router";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
@@ -12,9 +12,11 @@ import { Icon } from "./icon";
 import { PersonAvatar } from "./people";
 import { PressableScale } from "./pressable";
 import { RankEmblem } from "./reputation";
+import { ScrollEdge } from "./scroll-edge";
 import { GlassSurface, useGlass } from "./surfaces";
 import { Text } from "./text";
 import { floating, radius, space, useTheme } from "./theme";
+import { useToastBottomInset } from "./toast";
 
 /** The same round touch target as every header button; 48 beside the map's search capsule. */
 type HeaderButtonSize = 44 | 48;
@@ -117,7 +119,7 @@ export function AccountButton({
       )}
       {signedIn && rank ? (
         <View style={[styles.rank, { backgroundColor: colors.page }]}>
-          <RankEmblem rank={rank} size={17} />
+          <RankEmblem rank={rank} size={14} />
         </View>
       ) : null}
     </HeaderDisc>
@@ -161,7 +163,6 @@ export function NotificationsButton({
             variant="callout"
             weight="700"
             tabular
-            maxFontSizeMultiplier={1.3}
             style={{ color: colors.onAccent }}
           >
             {unread > 99 ? "99+" : unread}
@@ -178,7 +179,12 @@ type BrandHeaderProps = {
   trailing?: ReactNode;
   /** A row under the title, usually `HeaderFilters` with chips. */
   accessory?: ReactNode;
+  /** The tab's content has scrolled under the header: a soft edge shows. */
+  scrolled?: boolean;
 };
+
+/** The Material navigation bar under an Android tab. */
+const ANDROID_TAB_BAR = 80;
 
 /**
  * A tab's own header in place of the system bar: a large title on the page
@@ -187,9 +193,18 @@ type BrandHeaderProps = {
  * and the tab's filters below. Pushed pages keep the system bar and its back
  * swipe.
  */
-export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
+export function BrandHeader({
+  title,
+  trailing,
+  accessory,
+  scrolled = false,
+}: BrandHeaderProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  // Toasts on a tab sit above its bar (the native bar is in the iOS inset).
+  useToastBottomInset(
+    insets.bottom + (Platform.OS === "android" ? ANDROID_TAB_BAR : 0),
+  );
   return (
     <View
       style={[
@@ -218,6 +233,7 @@ export function BrandHeader({ title, trailing, accessory }: BrandHeaderProps) {
         <AccountButton />
       </View>
       {accessory}
+      <ScrollEdge visible={scrolled} color={colors.page} />
     </View>
   );
 }
@@ -240,8 +256,8 @@ const styles = StyleSheet.create({
   disc: { alignItems: "center", justifyContent: "center" },
   count: {
     position: "absolute",
-    top: -4,
-    right: -4,
+    top: -8,
+    right: -8,
     minWidth: 20,
     minHeight: 20,
     paddingHorizontal: 5,
@@ -251,8 +267,8 @@ const styles = StyleSheet.create({
   },
   rank: {
     position: "absolute",
-    right: -4,
-    bottom: -4,
+    right: -2,
+    bottom: -2,
     padding: 2,
     borderRadius: 14,
   },

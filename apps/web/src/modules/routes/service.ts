@@ -311,7 +311,8 @@ export async function decideRoute(
         await notify(
           {
             userId: route.submittedByUserId,
-            messageKey: "notifications.routeReviewed",
+            messageKey: routeReviewMessageKey(input.status),
+            params: { name: route.name },
             href: appTargetHref({ kind: "route", ref: input.id }),
             channels: { push: true, email: false },
           },
@@ -327,6 +328,15 @@ export async function decideRoute(
   });
 
   return { status: input.status };
+}
+
+function routeReviewMessageKey(status: "published" | "rejected") {
+  switch (status) {
+    case "published":
+      return "notifications.routePublished";
+    case "rejected":
+      return "notifications.routeRejected";
+  }
 }
 
 /**

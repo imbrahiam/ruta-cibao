@@ -2,31 +2,44 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { ScrollEdge } from "./scroll-edge";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
-import { space } from "./theme";
+import { space, useTheme } from "./theme";
 
 /**
  * The top of every sheet: a title, an optional line under it, and the one
  * close button (`NavButton`, a 44 glass circle) in the same place as the map
  * sheet's. One component so the
  * layers sheet, the contribute chooser and the report sheet cannot drift.
+ * Once the body has `scrolled`, a fade hangs under it; the screen reader's
+ * escape gesture closes the sheet.
  */
 export function SheetHeader({
   title,
   lede,
   onClose = () => router.back(),
   leading,
+  scrolled = false,
+  edgeColor,
 }: {
   title: string;
   lede?: string;
   onClose?: () => void;
   /** A badge or icon drawn before the title (e.g. a category disc). */
   leading?: ReactNode;
+  /** The body under the header has scrolled: draw the fade. */
+  scrolled?: boolean;
+  /** The sheet's surface, which the fade starts from (white sheet by default). */
+  edgeColor?: string;
 }) {
   const tc = useTranslations("common");
+  const { colors } = useTheme();
   return (
-    <View style={styles.row}>
+    <View
+      style={[styles.row, scrolled && styles.raised]}
+      onAccessibilityEscape={onClose}
+    >
       {leading}
       <View style={styles.text}>
         <Text variant="sheetTitle" accessibilityRole="header" numberOfLines={2}>
@@ -39,6 +52,7 @@ export function SheetHeader({
         ) : null}
       </View>
       <NavButton icon="close" label={tc("close")} onPress={onClose} />
+      <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
     </View>
   );
 }
@@ -47,23 +61,34 @@ export function SheetHeader({
  * A sheet or pushed form's top row: a centred title with the way out at the
  * trailing edge. When the sheet has its own main action (send a reply), that
  * takes the trailing edge and the way out moves to the leading one, as in the
- * system's compose sheets.
+ * system's compose sheets. Once the body has `scrolled`, a fade hangs under
+ * it; the screen reader's escape gesture closes the sheet.
  */
 export function SheetBar({
   title,
   onClose = () => router.back(),
   action,
+  scrolled = false,
+  edgeColor,
 }: {
   title: string;
   onClose?: () => void;
   action?: ReactNode;
+  /** The body under the bar has scrolled: draw the fade. */
+  scrolled?: boolean;
+  /** The surface under the bar, which the fade starts from (white sheet by default). */
+  edgeColor?: string;
 }) {
   const tc = useTranslations("common");
+  const { colors } = useTheme();
   const close = (
     <NavButton icon="close" label={tc("close")} onPress={onClose} />
   );
   return (
-    <View style={styles.bar}>
+    <View
+      style={[styles.bar, scrolled && styles.raised]}
+      onAccessibilityEscape={onClose}
+    >
       <Text
         variant="bodyStrong"
         accessibilityRole="header"
@@ -76,6 +101,7 @@ export function SheetBar({
         {action ? close : <View />}
         {action ?? close}
       </View>
+      <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
     </View>
   );
 }
@@ -97,4 +123,6 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: "row", alignItems: "flex-start", gap: space.md - 4 },
   text: { flex: 1, gap: 4 },
+  /** Above the scrolling body, so the fade hanging under it shows. */
+  raised: { zIndex: 1 },
 });

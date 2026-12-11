@@ -17,7 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
-import { ease, radius, space, useTheme } from "./theme";
+import { CONTROL_CAP, ease, radius, space, useTheme } from "./theme";
 
 export type SegmentedProps<T extends string> = {
   options: ReadonlyArray<{ value: T; label: string }>;
@@ -142,10 +142,10 @@ function DrawnSegmented<T extends string>({
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.track, { backgroundColor: colors.fill }]}
+      style={[styles.track, { backgroundColor: colors.paper3 }]}
     >
       <Animated.View
-        style={[styles.thumb, { backgroundColor: colors.surface }, thumb]}
+        style={[styles.thumb, { backgroundColor: colors.card }, thumb]}
       />
       {options.map((option) => {
         const selected = option.value === value;
@@ -165,10 +165,12 @@ function DrawnSegmented<T extends string>({
             style={styles.segmentInner}
           >
             <Text
-              variant="subhead"
-              weight={selected ? "600" : "500"}
+              variant="callout"
+              weight="600"
               tone={selected ? "primary" : "secondary"}
               numberOfLines={1}
+              maxFontSizeMultiplier={CONTROL_CAP}
+              style={styles.label}
             >
               {option.label}
             </Text>
@@ -196,6 +198,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   segment: { flex: 1 },
+  label: { fontSize: 15, lineHeight: 20 },
   segmentInner: {
     minHeight: 38,
     alignItems: "center",

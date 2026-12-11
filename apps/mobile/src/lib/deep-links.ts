@@ -68,11 +68,14 @@ export function usePendingLink(): PendingLink | null {
 /**
  * For `src/app/+native-intent.tsx`: routes every link the system hands the app
  * (cold start included) through the pending store, then lands on the root so
- * expo-router does not also navigate to it.
+ * expo-router does not also navigate to it. A link the app does not accept
+ * lands on the root too: a system link never opens an internal screen (a
+ * sheet that needs in-memory state would open empty).
  */
 export function redirectSystemLink(path: string): string {
   if (isLegacyInbox(path)) return NOTIFICATIONS;
-  return acceptLink(path) ? "/" : path;
+  acceptLink(path);
+  return "/";
 }
 
 /** Declared by `app/notifications.tsx`. */

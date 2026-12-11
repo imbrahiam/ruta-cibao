@@ -48,6 +48,8 @@ type StateViewProps = {
   prominent?: boolean;
   /** `neutral` for empty, `offline` for no internet, `danger` for a failure. */
   tone?: StateTone;
+  /** Space kept clear at the bottom (a tab bar, an action bar), so the centre is the visible area's. */
+  inset?: number;
   testID?: string;
 };
 
@@ -63,13 +65,14 @@ export function StateView({
   action,
   prominent = false,
   tone = "neutral",
+  inset = 0,
   testID,
 }: StateViewProps) {
   const { colors } = useTheme();
   const tile = TILE[tone];
   return (
     <View
-      style={styles.state}
+      style={[styles.state, inset > 0 && { paddingBottom: space.xl + inset }]}
       accessible
       accessibilityRole="summary"
       testID={testID}
@@ -124,8 +127,11 @@ type ErrorStateProps = {
   /** The caller already knows the request never got an answer. */
   offline?: boolean;
   onRetry?: () => void;
-  /** `fill` centres in the free area; `banner` is one compact row (the map). */
-  layout?: "fill" | "banner";
+  /**
+   * `fill` centres in the free area; `banner` is one compact floating row (the
+   * map); `inline` is a left-aligned block directly under a screen's header.
+   */
+  layout?: "fill" | "banner" | "inline";
   /** A way forward other than retrying. */
   action?: StateAction;
 };
@@ -179,6 +185,9 @@ export function ErrorStateView({
   if (layout === "banner") {
     return <StateBanner {...state} action={next} />;
   }
+  if (layout === "inline") {
+    return <StateInline {...state} action={next} />;
+  }
   return (
     <StateView
       icon={state.icon}
@@ -187,6 +196,49 @@ export function ErrorStateView({
       body={state.body}
       action={next}
     />
+  );
+}
+
+/** A failure to read and act on: left-aligned under the header, banner anatomy without the card. */
+function StateInline({
+  icon,
+  tone,
+  title,
+  body,
+  action,
+}: {
+  icon: IconName;
+  tone: StateTone;
+  title: string;
+  body?: string;
+  action?: StateAction;
+}) {
+  const { colors } = useTheme();
+  const tile = TILE[tone];
+  return (
+    <View accessibilityRole="alert" style={styles.inline}>
+      <View style={[styles.inlineTile, { backgroundColor: colors[tile.fill] }]}>
+        <Icon name={icon} size={22} color={tile.ink} weight="semibold" />
+      </View>
+      <View style={styles.inlineCopy}>
+        <Text variant="heading">{title}</Text>
+        {body ? (
+          <Text variant="callout" tone="secondary">
+            {body}
+          </Text>
+        ) : null}
+      </View>
+      {action ? (
+        <PillButton
+          label={action.label}
+          icon={action.icon}
+          onPress={action.onPress}
+          kind="tonal"
+          compact
+          fill={false}
+        />
+      ) : null}
+    </View>
   );
 }
 
@@ -379,6 +431,21 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     borderCurve: "continuous",
   },
+  inline: {
+    alignItems: "flex-start",
+    gap: space.sm + 2,
+    paddingHorizontal: space.gutter,
+    paddingTop: space.lg,
+  },
+  inlineTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inlineCopy: { gap: 2, alignSelf: "stretch" },
   bannerTile: {
     width: 40,
     height: 40,

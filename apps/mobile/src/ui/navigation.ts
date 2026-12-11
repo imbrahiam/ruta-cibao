@@ -1,16 +1,29 @@
+import { isLiquidGlassAvailable } from "expo-glass-effect";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { Platform } from "react-native";
 
 /**
- * Tab roots use the system large title that collapses into the bar on scroll.
- * Content must be a scroll view with `contentInsetAdjustmentBehavior="automatic"`.
+ * Tab roots and list pages use the system large title that collapses into the
+ * bar on scroll. Content scrolling under the transparent bar is softened by
+ * the system: the scroll edge effect on iOS 26, a chrome blur before it.
+ *
+ * The screen's scroll view must be its first native descendant (follow first
+ * children from the screen: no view, header menu or banner before it), with
+ * `contentInsetAdjustmentBehavior="automatic"`; otherwise the system finds no
+ * content and draws neither the effect nor the collapse.
  */
 export function largeTitleOptions(): NativeStackNavigationOptions {
+  const ios = Platform.OS === "ios";
   return {
     headerLargeTitleEnabled: true,
-    headerTransparent: Platform.OS === "ios",
+    headerTransparent: ios,
     headerShadowVisible: false,
     headerLargeTitleShadowVisible: false,
     headerBackButtonDisplayMode: "minimal",
+    ...(ios
+      ? isLiquidGlassAvailable()
+        ? ({ scrollEdgeEffects: { top: "soft" } } as const)
+        : ({ headerBlurEffect: "systemChromeMaterial" } as const)
+      : null),
   };
 }

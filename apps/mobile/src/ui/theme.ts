@@ -3,6 +3,7 @@ import {
   Appearance as NativeAppearance,
   Platform,
   useColorScheme,
+  useWindowDimensions,
 } from "react-native";
 import { cubicBezier, Easing } from "react-native-reanimated";
 
@@ -571,6 +572,45 @@ export const type = {
 } as const;
 
 export type TypeVariant = keyof typeof type;
+
+/**
+ * How far Dynamic Type may grow each variant. Reading text goes to 2.0 (the
+ * WCAG 200 % bar); titles are capped lower in proportion, so a title is still
+ * larger than body text at every size.
+ */
+export const TYPE_CAP: Record<TypeVariant, number> = {
+  figure: 1.2,
+  figureSm: 1.2,
+  largeTitle: 1.3,
+  display: 1.3,
+  headline: 1.3,
+  header: 1.4,
+  title1: 1.4,
+  sheetTitle: 1.5,
+  title: 1.6,
+  title2: 1.6,
+  title3: 1.6,
+  heading: 2,
+  body: 2,
+  bodyStrong: 2,
+  lead: 2,
+  label: 2,
+  callout: 2,
+  caption: 2,
+  subhead: 2,
+  footnote: 2,
+  overline: 2,
+};
+
+/** Text inside fixed-shape controls: chips, tags, segmented, tiles, the search placeholder. */
+export const CONTROL_CAP = 1.4;
+
+/** At this font scale shelves, carousels and tile grids become lists. */
+const LARGE_TEXT_SCALE = 1.35;
+
+export function useLargeText(): boolean {
+  return useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
+}
 
 /** Curves from the animate-expo skill. Never ease-in on UI. */
 export const ease = {
