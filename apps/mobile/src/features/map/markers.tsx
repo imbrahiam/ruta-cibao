@@ -14,6 +14,7 @@ import { useFormatter, useTranslations } from "use-intl";
 import { PhotoFallback, photoUri } from "@/ui/cover-photo";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
 import { ease, PIN_TONES, pinTone, spring, TOUCH, useTheme } from "@/ui/theme";
+import { countDiscSize, STACK_FAN_ZOOM } from "./clusters";
 import { lineCoordinates } from "./geometry";
 import type { LngLat } from "./trail-path";
 import type { TrailStop } from "./trail-stops";
@@ -36,8 +37,8 @@ const THUMB_SELECTED = 64;
 const REST = THUMB / THUMB_SELECTED;
 /** ...and smaller still at province zoom, where the basemap is sparse. */
 const REST_COMPACT = 40 / THUMB_SELECTED;
-/** Below this zoom, resting thumbnails are compact. */
-export const COMPACT_ZOOM = 12;
+/** Below this zoom, resting thumbnails are compact (and stacks fold to one card). */
+export const COMPACT_ZOOM = STACK_FAN_ZOOM;
 /**
  * The selected thumbnail: a white gap, then the pine ring outside it, so the
  * pine reads as pine on any tile and white holds on both basemaps.
@@ -46,6 +47,11 @@ const GAP = 2;
 const OUTLINE = 2.5;
 const STACK_CARD = 42;
 const STACK_STEP = 9;
+/** Below zoom 13 a stack is its front card alone, at this size. */
+const STACK_CARD_COMPACT = 36;
+/** Room above the fan for the count, and how far each card behind rises. */
+const STACK_COUNT_ROOM = 14;
+const STACK_RISE = 2;
 /**
  * The add-photo badge at rest on a place: a disc filled with the tone, a
  * white glyph and a white rim, a little outside the frame's corner.
@@ -65,16 +71,32 @@ const ENTER_AT_ONCE = 8;
 
 /**
  * Every thumbnail is laid out at its selected size (the marker's bounds never
- * change, so Android never clips the grown frame and the anchor stays put)
+ * change, so Android never clips the grown frame and the ground stays put)
  * and drawn at rest scaled to 48 from its tip.
  */
 const FRAME = { size: THUMB_SELECTED, ring: 4 } as const;
 const MARKER_HEIGHT = PAD * 2 + THUMB_SELECTED + TIP.height - 1;
-/** Where a thumbnail touches the ground, as a `Marker` anchor. */
-const THUMB_ANCHOR = {
-  x: 0.5,
-  y: (MARKER_HEIGHT - PAD) / MARKER_HEIGHT,
-} as const;
+const THUMB_MARKER = { width: THUMB_SELECTED + PAD * 2, height: MARKER_HEIGHT };
+/** Where a thumbnail touches the ground: its tip. */
+const THUMB_GROUND = { x: THUMB_MARKER.width / 2, y: MARKER_HEIGHT - PAD };
+/** From the tip up to the selected thumbnail's centre. */
+export const THUMB_STANDING = THUMB_GROUND.y - (PAD + THUMB_SELECTED / 2);
+/**
+ * A stack's frame is fixed at its largest form (three fanned cards and the
+ * count above them); every form is drawn around the front card's centre,
+ * which is where the stack touches the ground.
+ */
+const STACK_MARKER = {
+  width: STACK_CARD + STACK_STEP * 2 + PAD * 2 + STACK_COUNT_ROOM,
+  height: STACK_CARD + PAD * 2 + STACK_COUNT_ROOM + STACK_RISE * 4,
+};
+const STACK_FRONT_TOP = PAD + STACK_COUNT_ROOM + STACK_RISE * 2;
+const STACK_GROUND = {
+  x: PAD + STACK_CARD / 2,
+  y: STACK_FRONT_TOP + STACK_CARD / 2,
+};
+/** The selected place's coordinate, drawn in development to check the ground. */
+const DEBUG_CROSS = { width: 9, height: 9 };
 
 /** Whether a stored photo path is worth trying at all. */
 export function hasPhoto(url: string | null | undefined): url is string {
@@ -111,6 +133,7 @@ function ThumbFrame({
   ring,
   missing,
   badge = BADGE,
+  badgeLow = false,
   ringColor,
   onSettled,
 }: {
@@ -122,6 +145,8 @@ function ThumbFrame({
   ring: number;
   missing: boolean;
   badge?: number;
+  /** The badge at the lower corner, when a count holds the upper one. */
+  badgeLow?: boolean;
   ringColor?: string;
   onSettled?: () => void;
 }) {
@@ -172,7 +197,7 @@ function ThumbFrame({
           style={[
             styles.badge,
             {
-              top: -BADGE_OUT,
+              ...(badgeLow ? { bottom: -BADGE_OUT } : { top: -BADGE_OUT }),
               right: -BADGE_OUT,
               width: badge,
               height: badge,
@@ -306,7 +331,8 @@ export function PlaceMarker({
   return (
     <ViewMarker
       coordinate={{ latitude: place.lat, longitude: place.lng }}
-      anchor={THUMB_ANCHOR}
+      size={THUMB_MARKER}
+      ground={THUMB_GROUND}
       dimmed={dimmed && !selected}
       changes={`${selected}-${compact}`}
       zIndex={selected ? 15 : 8}
@@ -347,6 +373,7 @@ export function RouteStartMarker({
   photo,
   compact,
   dimmed,
+  above = false,
   onPress,
 }: {
   name: string;
@@ -355,6 +382,8 @@ export function RouteStartMarker({
   photo: string | null | undefined;
   compact: boolean;
   dimmed: boolean;
+  /** Rutas: the starts stand above every stack and place. */
+  above?: boolean;
   onPress: () => void;
 }) {
   const [settled, setSettled] = useState(false);
@@ -363,10 +392,11 @@ export function RouteStartMarker({
   return (
     <ViewMarker
       coordinate={{ latitude: lat, longitude: lng }}
-      anchor={THUMB_ANCHOR}
+      size={THUMB_MARKER}
+      ground={THUMB_GROUND}
       dimmed={dimmed}
       changes={compact}
-      zIndex={7}
+      zIndex={above ? 16 : 7}
       accessibilityLabel={name}
       stopPropagation
       ready={settled}
@@ -394,16 +424,19 @@ export function RouteStartMarker({
 }
 
 /**
- * Nearby places at a low zoom: two or three of their photos fanned in a
- * stack, with how many there are. A tap brings them all into view. The
- * add-photo badge appears once, on the front card, only when it has no photo
- * (photos sort to the front).
+ * Nearby places at a low zoom. From zoom 13 in, two or three of their photos
+ * fanned with how many there are; from 11 to 13, the front photo alone at 36
+ * with the count; below 11, the count alone on a pine disc that grows with
+ * it. A tap brings them all into view. The add-photo badge appears once, on
+ * the front card, only when it has no photo (photos sort to the front). The
+ * form is part of the marker's key: a new form is a new snapshot.
  */
 export function ClusterMarker({
   lng,
   lat,
   count,
   stack,
+  form,
   dimmed,
   onPress,
 }: {
@@ -411,19 +444,28 @@ export function ClusterMarker({
   lat: number;
   count: number;
   stack: readonly MarkerPlace[];
+  form: "fan" | "card" | "count";
   dimmed: boolean;
   onPress: () => void;
 }) {
   const t = useTranslations("map");
   const format = useFormatter();
-  const shown = stack.slice(0, 3);
+  const { colors } = useTheme();
+  const shown =
+    form === "fan"
+      ? stack.slice(0, 3)
+      : form === "card"
+        ? stack.slice(0, 1)
+        : [];
   const [settledCount, setSettledCount] = useState(0);
   const onSettled = useCallback(() => setSettledCount((n) => n + 1), []);
-  const width = STACK_CARD + STACK_STEP * (shown.length - 1);
+  const card = form === "fan" ? STACK_CARD : STACK_CARD_COMPACT;
+  const disc = countDiscSize(count);
   return (
     <ViewMarker
       coordinate={{ latitude: lat, longitude: lng }}
-      anchor={{ x: 0.5, y: 0.5 }}
+      size={STACK_MARKER}
+      ground={STACK_GROUND}
       dimmed={dimmed}
       zIndex={9}
       accessibilityLabel={t("placesHere", { count })}
@@ -431,14 +473,7 @@ export function ClusterMarker({
       ready={settledCount >= shown.length}
       onPress={onPress}
     >
-      <View
-        pointerEvents="none"
-        collapsable={false}
-        style={[
-          styles.stack,
-          { width: width + PAD * 2 + 14, height: STACK_CARD + PAD * 2 + 22 },
-        ]}
-      >
+      <View pointerEvents="none" collapsable={false} style={styles.stack}>
         {shown
           .map((place, index) => {
             const photo = hasPhoto(place.photo) ? photoUri(place.photo) : null;
@@ -447,11 +482,16 @@ export function ClusterMarker({
                 key={place.id}
                 style={[
                   styles.stackCard,
-                  {
-                    left: PAD + index * STACK_STEP,
-                    top: PAD + 14 + (shown.length - 1 - index) * 2,
-                    transform: [{ rotate: `${(index - 1) * 6}deg` }],
-                  },
+                  form === "fan"
+                    ? {
+                        left: PAD + index * STACK_STEP,
+                        top: STACK_FRONT_TOP - index * STACK_RISE,
+                        transform: [{ rotate: `${(index - 1) * 6}deg` }],
+                      }
+                    : {
+                        left: STACK_GROUND.x - card / 2,
+                        top: STACK_GROUND.y - card / 2,
+                      },
                 ]}
               >
                 <ThumbFrame
@@ -459,9 +499,10 @@ export function ClusterMarker({
                   tone={pinTone(place.color)}
                   color={place.color}
                   icon={categoryIcon(place.icon)}
-                  size={STACK_CARD}
+                  size={card}
                   ring={3}
                   missing={index === 0}
+                  badgeLow={form === "card"}
                   ringColor={WHITE}
                   onSettled={onSettled}
                 />
@@ -469,21 +510,75 @@ export function ClusterMarker({
             );
           })
           .reverse()}
-        <View style={styles.count}>
-          <Text
-            allowFontScaling={false}
-            style={styles.countText}
-            numberOfLines={1}
+        {form === "count" ? (
+          <View
+            style={[
+              styles.countDisc,
+              {
+                left: STACK_GROUND.x - disc / 2,
+                top: STACK_GROUND.y - disc / 2,
+                width: disc,
+                height: disc,
+                borderRadius: disc / 2,
+              },
+            ]}
           >
-            {format.number(count)}
-          </Text>
-        </View>
+            <Text
+              allowFontScaling={false}
+              style={[styles.countDiscText, { color: colors.onAccent }]}
+              numberOfLines={1}
+            >
+              {format.number(count)}
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.count,
+              form === "card"
+                ? {
+                    left: STACK_GROUND.x + card / 2 - 10,
+                    top: STACK_GROUND.y - card / 2 - STACK_COUNT_ROOM,
+                  }
+                : { top: 0, right: 0 },
+            ]}
+          >
+            <Text
+              allowFontScaling={false}
+              style={styles.countText}
+              numberOfLines={1}
+            >
+              {format.number(count)}
+            </Text>
+          </View>
+        )}
       </View>
     </ViewMarker>
   );
 }
 
+/**
+ * Development only (`MAP_DEBUG`): a 9 pt cross centred on a coordinate, to
+ * check that a marker's tip touches the place it stands for.
+ */
+export function GroundCross({ lng, lat }: { lng: number; lat: number }) {
+  const { colors } = useTheme();
+  return (
+    <ViewMarker
+      coordinate={{ latitude: lat, longitude: lng }}
+      size={DEBUG_CROSS}
+      tappable={false}
+      zIndex={99}
+    >
+      <View style={[styles.crossAcross, { backgroundColor: colors.danger }]} />
+      <View style={[styles.crossUpright, { backgroundColor: colors.danger }]} />
+    </ViewMarker>
+  );
+}
+
 const STOP_DISC = 26;
+/** A stop's tap target, centred on its point. */
+const STOP_TARGET = { width: TOUCH, height: TOUCH };
 
 /**
  * A stop on a route: a white disc ringed in the trail's green with its
@@ -561,7 +656,7 @@ export function RouteMapOverlay({
           <ViewMarker
             key={province ? `${stop.id}-${provinceLook}` : stop.id}
             coordinate={{ latitude: stop.lat, longitude: stop.lng }}
-            anchor={{ x: 0.5, y: 0.5 }}
+            size={STOP_TARGET}
             accessibilityLabel={
               stop.name ?? t(stop.kind === "start" ? "start" : "end")
             }
@@ -615,8 +710,35 @@ const styles = StyleSheet.create({
   },
   photo: { flex: 1, overflow: "hidden" },
   tip: { marginTop: -1 },
-  stack: { position: "relative" },
+  stack: { flex: 1 },
   stackCard: { position: "absolute" },
+  countDisc: {
+    position: "absolute",
+    borderWidth: 2,
+    borderColor: WHITE,
+    backgroundColor: PIN_TONES.pine,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countDiscText: {
+    fontSize: 17,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  crossAcross: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: (DEBUG_CROSS.height - 1) / 2,
+    height: 1,
+  },
+  crossUpright: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: (DEBUG_CROSS.width - 1) / 2,
+    width: 1,
+  },
   count: {
     position: "absolute",
     top: 0,

@@ -361,14 +361,20 @@ export function TrafficBadge({
 
 /** The marker's disc and its point, in points. */
 const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
-/** The marker view's whole height, shadow room included. */
-const TRAFFIC_MARKER_HEIGHT =
-  TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.tip - 1 + TRAFFIC_MARKER.pad * 2;
-/** Where the point touches the road, as a `Marker` anchor. */
-export const TRAFFIC_MARKER_ANCHOR = {
-  x: 0.5,
-  y: (TRAFFIC_MARKER_HEIGHT - TRAFFIC_MARKER.pad) / TRAFFIC_MARKER_HEIGHT,
+/** The marker view's whole frame, shadow room included. */
+export const TRAFFIC_MARKER_SIZE = {
+  width: TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.pad * 2,
+  height:
+    TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.tip - 1 + TRAFFIC_MARKER.pad * 2,
 } as const;
+/** Where the point touches the road, from the view's top left. */
+export const TRAFFIC_GROUND = {
+  x: TRAFFIC_MARKER_SIZE.width / 2,
+  y: TRAFFIC_MARKER_SIZE.height - TRAFFIC_MARKER.pad,
+} as const;
+/** From the point up to the sign's centre. */
+export const TRAFFIC_STANDING =
+  TRAFFIC_GROUND.y - (TRAFFIC_MARKER.pad + TRAFFIC_MARKER.diameter / 2);
 
 /**
  * A notice on the map: its sign in a round marker with a white ring and a

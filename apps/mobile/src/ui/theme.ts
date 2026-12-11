@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { cubicBezier, Easing } from "react-native-reanimated";
+import { useIncreaseContrast } from "./a11y";
 
 /**
  * Design tokens for the Vínculo palette. Pine green marks interactive elements.
@@ -154,6 +155,26 @@ const dark: PaletteShape = {
 
 export type Palette = PaletteShape;
 
+/** Increase Contrast: text, lines and field borders darken; everything else is unchanged. */
+const lightContrast: Palette = {
+  ...light,
+  textSecondary: "#3F4145",
+  textTertiary: "#5C5E62",
+  line: "#BFC1C5",
+  separator: "#BFC1C5",
+  hairline: "#BFC1C5",
+  fieldBorder: "#7C7E83",
+};
+const darkContrast: Palette = {
+  ...dark,
+  textSecondary: "#D6D8DC",
+  textTertiary: "#B9BBBF",
+  line: "#55575C",
+  separator: "#55575C",
+  hairline: "#55575C",
+  fieldBorder: "#7C7E83",
+};
+
 export const palettes: { light: Palette; dark: Palette } = {
   light,
   dark,
@@ -174,6 +195,8 @@ type MapPalette = {
   adminLine: string;
   /** Dims the country around the province. */
   veil: string;
+  /** MapKit's muted street-zoom ground, which the veil must match. */
+  appleGround: string;
 };
 
 /**
@@ -195,6 +218,7 @@ export const mapPalettes: { light: MapPalette; dark: MapPalette } = {
     labelHalo: "#FFFFFF",
     adminLine: "#C9C9C9",
     veil: "rgba(255, 255, 255, 0.5)",
+    appleGround: "#F7F7EF",
   },
   dark: {
     ground: "#1B1B1B",
@@ -210,6 +234,7 @@ export const mapPalettes: { light: MapPalette; dark: MapPalette } = {
     labelHalo: "#1B1B1B",
     adminLine: "#3A3A3A",
     veil: "rgba(0, 0, 0, 0.45)",
+    appleGround: "#202D40",
   },
 };
 
@@ -264,7 +289,13 @@ export function useScheme(): Scheme {
 
 export function useTheme() {
   const scheme = useScheme();
-  return { scheme, colors: palettes[scheme] };
+  const contrast = useIncreaseContrast();
+  const colors = contrast
+    ? scheme === "dark"
+      ? darkContrast
+      : lightContrast
+    : palettes[scheme];
+  return { scheme, colors, contrast };
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,7 +1,7 @@
 import { appTargetHref } from "@ruta/shared/app-target";
 import { BRAND_COLORS } from "@ruta/shared/brand";
 import { directionsUrl } from "@ruta/shared/directions";
-import { Check, CircleAlert, MapPin, Navigation } from "lucide-react";
+import { type Check, CircleAlert, MapPin, Navigation } from "lucide-react";
 import type { ReactNode } from "react";
 import { CategoryPin } from "@/components/category/category-pin";
 import { QrCode } from "@/components/landing/qr-code";
@@ -249,12 +249,10 @@ function PlaceSheet({
           />
         ) : null
       }
-      // Doubt and age still say so, quietly, under the facts.
+      // Doubt still says so, quietly, under the facts.
       status={
-        trust === "doubted" || trust === "established" ? (
-          <StatusLine icon={trust === "doubted" ? CircleAlert : Check}>
-            {place(`trust.${trust}`)}
-          </StatusLine>
+        trust === "doubted" ? (
+          <StatusLine icon={CircleAlert}>{place("trust.doubted")}</StatusLine>
         ) : null
       }
       primary={{

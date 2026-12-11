@@ -60,11 +60,16 @@ export type Band = { top: number; right: number; bottom: number; left: number };
 
 /** Air between the band and what covers the map. */
 const BAND_EDGE = 24;
-/** A selected thumbnail stands about this high above its point. */
+/** A selected thumbnail reaches about this high above its point. */
 const STANDING = 64;
-/** Room at the sides: a single thumbnail needs more than a fitted group. */
-const SIDE_SINGLE = 48;
+/**
+ * Room at the sides: a single thumbnail, or a route's end discs, need more
+ * than a fitted group of places.
+ */
+const SIDE_WIDE = 48;
 const SIDE_SEVERAL = 32;
+/** Matches on screen closer together than this are one stack to the eye. */
+const ONE_PILE = 64;
 /** Choosing a place comes in to a few blocks around it... */
 export const FOCUS_ZOOM = 16;
 /** ...and a single place is never shown farther out or closer than this. */
@@ -98,20 +103,23 @@ export function unproject({ x, y }: ScreenPoint): MapPoint {
   };
 }
 
+/** What a reveal shows: a place (or a group of them), a road notice, or a route. */
+export type RevealKind = "place" | "traffic" | "route";
+
 /**
  * The part of the map nobody covers: 24 below the search row (or `top`) to
- * 24 above `cover` (the sheet, or the tab bar), 48 in from the sides for a
- * single place and 32 for several.
+ * 24 above `cover` (the sheet, or the tab bar), 48 in from the sides when
+ * `wide` (a single place, a route) and 32 for several places.
  */
 export function revealBand(
   size: MapSize,
   top: number,
   cover: number,
-  single = false,
+  wide = false,
 ): Band {
   const upper = Math.min(top + BAND_EDGE, size.height);
   const lower = Math.max(size.height - cover - BAND_EDGE, upper + 1);
-  const side = Math.min(single ? SIDE_SINGLE : SIDE_SEVERAL, size.width / 4);
+  const side = Math.min(wide ? SIDE_WIDE : SIDE_SEVERAL, size.width / 4);
   return {
     top: upper,
     right: size.width - side,
@@ -129,11 +137,47 @@ export function standingBand(band: Band): Band {
 }
 
 /**
- * Where a reveal puts its focus: the middle of the standing band, so a
- * thumbnail (not its tip) is centred in the band.
+ * Where a reveal puts a point that has a drawing `standing` above it (tip to
+ * the drawing's middle): the drawing, not its tip, at the band's centre.
  */
-export function revealPoint(band: Band): ScreenPoint {
-  return bandCenter(standingBand(band));
+export function revealPoint(band: Band, standing = 0): ScreenPoint {
+  const middle = bandCenter(band);
+  return { x: middle.x, y: Math.min(middle.y + standing, band.bottom) };
+}
+
+/**
+ * Where a reveal aims its focus, per kind. One place or one road notice: its
+ * thumbnail or sign (standing on its tip) at the band's centre. Several
+ * places: the middle of the band their tips may stand in, the room they were
+ * fitted to. A route: the plain band's centre; its discs stand on nothing.
+ */
+export function revealAim(
+  band: Band,
+  single: boolean,
+  kind: RevealKind,
+  standing: { place: number; traffic: number },
+): ScreenPoint {
+  if (kind === "route") return bandCenter(band);
+  if (!single) return bandCenter(standingBand(band));
+  return revealPoint(
+    band,
+    kind === "traffic" ? standing.traffic : standing.place,
+  );
+}
+
+/** The band `edges` points in from each side of a view (a route page's strip). */
+export function insetBand(
+  size: MapSize,
+  edges: { top: number; right: number; bottom: number; left: number },
+): Band {
+  const top = Math.min(edges.top, size.height);
+  const left = Math.min(edges.left, size.width);
+  return {
+    top,
+    left,
+    right: Math.max(size.width - edges.right, left + 1),
+    bottom: Math.max(size.height - edges.bottom, top + 1),
+  };
 }
 
 export function bandCenter(band: Band): ScreenPoint {
@@ -173,6 +217,8 @@ export type RevealOptions = {
   zoom?: number;
   minZoom?: number;
   maxZoom?: number;
+  /** A route is fitted to the plain band: nothing stands above its line. */
+  kind?: RevealKind;
 };
 
 /** What a reveal frames: the middle of the points and the zoom to show them at. */
@@ -187,13 +233,15 @@ export type RevealTarget = {
 
 /**
  * One place lands at street level (16, or `zoom`, within 15.5 to 17); several
- * are fitted into the band with their thumbnails standing inside it, no closer than `maxZoom` (17) and no farther than
- * `minZoom`. Never derived from the current zoom, so it cannot creep.
+ * are fitted into the band with their thumbnails standing inside it (a
+ * route's path: inside the band itself), no closer than `maxZoom` (17) and
+ * no farther than `minZoom`. Never derived from the current zoom, so it
+ * cannot creep.
  */
 export function revealTarget(
   points: readonly MapPoint[],
   band: Band,
-  { zoom, minZoom, maxZoom }: RevealOptions = {},
+  { zoom, minZoom, maxZoom, kind }: RevealOptions = {},
 ): RevealTarget | null {
   if (points.length === 0) return null;
   let west = Infinity;
@@ -220,7 +268,7 @@ export function revealTarget(
       keep: { min, max },
     };
   }
-  const room = standingBand(band);
+  const room = kind === "route" ? band : standingBand(band);
   const width = room.right - room.left;
   const height = Math.max(room.bottom - room.top, 1);
   const fit = Math.min(
@@ -363,4 +411,65 @@ export function nearest<T extends MapPoint>(
   const away = (place: T) =>
     ((place.lng - center.lng) * scale) ** 2 + (place.lat - center.lat) ** 2;
   return [...places].sort((a, b) => away(a) - away(b)).slice(0, count);
+}
+
+/**
+ * Whether turning a filter on should move the map to its matches, from where
+ * the matches are drawn now. It moves when none is inside the band, or when
+ * the ones inside (two or more) sit within one pile, under 64 pt across.
+ */
+export function matchesNeedReveal(
+  onScreen: readonly (ScreenPoint | null)[],
+  band: Band,
+  pile = ONE_PILE,
+): boolean {
+  const inside = onScreen.filter(
+    (point): point is ScreenPoint =>
+      point !== null &&
+      Number.isFinite(point.x) &&
+      Number.isFinite(point.y) &&
+      insideBand(point, band),
+  );
+  if (inside.length === 0) return true;
+  if (inside.length < 2) return false;
+  const xs = inside.map((point) => point.x);
+  const ys = inside.map((point) => point.y);
+  const across = Math.max(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...ys) - Math.min(...ys),
+  );
+  return across < pile;
+}
+
+/**
+ * Where a marker view touches the map, for each basemap. `ground` is in
+ * points from the view's top left. Google takes it as a fraction of the view
+ * (its own default is the bottom centre); MapKit as the offset of the view's
+ * centre from the coordinate, positive down and right.
+ */
+export function markerAnchor(size: MapSize, ground: ScreenPoint): ScreenPoint {
+  return {
+    x: ground.x / Math.max(size.width, 1),
+    y: ground.y / Math.max(size.height, 1),
+  };
+}
+
+export function markerCenterOffset(
+  size: MapSize,
+  ground: ScreenPoint,
+): ScreenPoint {
+  return { x: size.width / 2 - ground.x, y: size.height / 2 - ground.y };
+}
+
+/** The region a map shows, from its corners (as `getMapBoundaries` gives them). */
+export function regionFromBounds(
+  northEast: { latitude: number; longitude: number },
+  southWest: { latitude: number; longitude: number },
+): Region {
+  return {
+    latitude: (northEast.latitude + southWest.latitude) / 2,
+    longitude: (northEast.longitude + southWest.longitude) / 2,
+    latitudeDelta: Math.abs(northEast.latitude - southWest.latitude),
+    longitudeDelta: Math.abs(northEast.longitude - southWest.longitude),
+  };
 }

@@ -2,7 +2,7 @@ import { BlurView } from "expo-blur";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReduceTransparency } from "./a11y";
 import { CategoryBadge } from "./category-badge";
-import { Icon, type IconName } from "./icon";
+import { categoryIcon, Icon, type IconName } from "./icon";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
 import {
@@ -60,7 +60,7 @@ export function Chip({
   disabled = false,
   testID,
 }: ChipProps) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, contrast } = useTheme();
 
   const foreground = disabled
     ? colors.textTertiary
@@ -83,7 +83,10 @@ export function Chip({
       }
     : selected
       ? { backgroundColor: colors.brandSoft, borderColor: colors.accentInk }
-      : { backgroundColor: colors.paper3, borderColor: "transparent" };
+      : {
+          backgroundColor: colors.paper3,
+          borderColor: contrast ? colors.line : "transparent",
+        };
 
   return (
     <PressableScale
@@ -104,7 +107,21 @@ export function Chip({
       ]}
     >
       {category ? (
-        <CategoryBadge icon={category.icon} color={category.color} size={24} />
+        lifted && selected ? (
+          // On the pine pill the tile would be a muddy square: the bare glyph.
+          <Icon
+            name={categoryIcon(category.icon)}
+            size={20}
+            color={foreground}
+            weight="semibold"
+          />
+        ) : (
+          <CategoryBadge
+            icon={category.icon}
+            color={category.color}
+            size={24}
+          />
+        )
       ) : icon ? (
         <Icon
           name={icon}

@@ -47,6 +47,8 @@ export function trustState(input: {
   confirmedWeight: number;
   doubtWeight: number;
   ageDays: number | null;
+  /** A member wrote it. An import or a seeded place is not "new" however recent. */
+  submitted: boolean;
 }): TrustState {
   // Doubt outranks everything: a place several neighbours say is gone must not
   // read as "confirmed" because more people agreed with it last year.
@@ -57,7 +59,9 @@ export function trustState(input: {
     return "doubted";
   }
   if (input.confirmedWeight >= CONFIRMED_SCORE) return "confirmed";
-  if (input.ageDays !== null && input.ageDays <= NEW_DAYS) return "new";
+  if (input.submitted && input.ageDays !== null && input.ageDays <= NEW_DAYS) {
+    return "new";
+  }
   return "established";
 }
 
@@ -66,6 +70,7 @@ export async function placeTrust(
   db: Db | DbTransaction,
   placeId: string,
   publishedAt: Date | null,
+  submitted: boolean,
 ): Promise<PlaceTrust> {
   const [row] = await db
     .select({
@@ -86,6 +91,7 @@ export async function placeTrust(
       confirmedWeight: row?.confirmedWeight ?? 0,
       doubtWeight: row?.doubtWeight ?? 0,
       ageDays,
+      submitted,
     }),
     confirmations: row?.confirmations ?? 0,
     doubts: row?.doubts ?? 0,
@@ -158,7 +164,12 @@ export async function confirmPlace(
       tx,
     );
 
-    const trust = await placeTrust(tx, place.id, place.publishedAt);
+    const trust = await placeTrust(
+      tx,
+      place.id,
+      place.publishedAt,
+      place.createdByUserId !== null,
+    );
 
     // Crossing into doubt hands the place to a moderator, once. The community
     // layer raises the question; a person still answers it, because taking a

@@ -344,9 +344,12 @@ export function OtpInput({
         </Animated.View>
       </Pressable>
       {typeof error === "string" && error ? (
-        <Text variant="callout" tone="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <View style={styles.otpError} accessibilityLiveRegion="polite">
+          <Icon name="alertCircle" size={18} color="danger" />
+          <Text variant="callout" tone="danger" style={styles.otpErrorText}>
+            {error}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
@@ -501,7 +504,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
   },
-  multiline: { alignItems: "flex-start", paddingVertical: space.sm + 4 },
+  multiline: {
+    alignItems: "flex-start",
+    paddingTop: space.sm + 4,
+    paddingBottom: 14,
+  },
   prefix: { paddingRight: space.xs },
   segmented: { gap: space.sm },
   /** Transparent and over the box, so a tap anywhere focuses it and the system sees a real input. */
@@ -526,6 +533,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   inputFill: { alignSelf: "stretch", minHeight: 160 },
   otp: { gap: space.sm },
+  otpError: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  otpErrorText: { flex: 1 },
   otpRow: { flexDirection: "row", gap: space.sm },
   otpCell: {
     flex: 1,

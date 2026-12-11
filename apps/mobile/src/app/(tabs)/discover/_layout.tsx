@@ -1,13 +1,17 @@
 import { Stack } from "expo-router";
+import { useTranslations } from "use-intl";
 import { largeTitleOptions } from "@/ui/navigation";
 
 /**
- * Descubrir draws its own brand header, so its root has no system bar. A
- * category page is pushed with the system large title and its back swipe.
+ * Descubrir draws its own brand header, so its root has no system bar; its
+ * title is what a category page's back button says. A category page is
+ * pushed with the system large title and its back swipe.
  */
 export default function DiscoverLayout() {
+  const t = useTranslations("tabs");
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" options={{ title: t("discover") }} />
       <Stack.Screen
         name="[category]"
         options={{ headerShown: true, ...largeTitleOptions() }}

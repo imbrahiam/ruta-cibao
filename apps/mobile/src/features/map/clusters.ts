@@ -168,3 +168,23 @@ export function splitZoom<T extends Clusterable>(
   }
   return Math.max(zoom, Math.min(current, max));
 }
+
+/** At and above this zoom a stack fans two or three of its photos. */
+export const STACK_FAN_ZOOM = 13;
+/** Below this zoom a stack is its count alone. */
+export const STACK_COUNT_ZOOM = 11;
+
+/**
+ * How a stack is drawn at `zoom`: its photos fanned (13 and in), one card
+ * with the count (11 to 13), or the count alone on a disc (below 11).
+ */
+export function stackForm(zoom: number): "fan" | "card" | "count" {
+  if (!Number.isFinite(zoom) || zoom >= STACK_FAN_ZOOM) return "fan";
+  return zoom >= STACK_COUNT_ZOOM ? "card" : "count";
+}
+
+/** The count disc's diameter: 36 for 2 to 9 places, 44 to 49, 52 beyond. */
+export function countDiscSize(count: number): number {
+  if (count >= 50) return 52;
+  return count >= 10 ? 44 : 36;
+}

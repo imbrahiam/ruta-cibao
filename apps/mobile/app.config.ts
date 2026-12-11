@@ -1,12 +1,15 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { BRAND_COLORS } from "@ruta/shared/brand";
 import es from "@ruta/shared/messages/es.json" with { type: "json" };
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
   AndroidConfig,
   type ConfigPlugin,
+  withDangerousMod,
   withEntitlementsPlist,
   withFinalizedMod,
+  withXcodeProject,
 } from "expo/config-plugins";
 
 /**
@@ -65,6 +68,65 @@ const withoutPersonalTeamEntitlements: ConfigPlugin = (config) =>
 
 // Expo uses android.package for both values. "do" is a Java keyword, so use
 // the original native namespace while keeping the installed application ID.
+// System alerts, action sheets and share sheets take the app's accent: pine in
+// light, mint in dark, instead of iOS blue.
+const ACCENT_DARK = "#8ED5BA";
+const withAccentColor: ConfigPlugin = (config) => {
+  const rgb = (hex: string) => ({
+    red: `0x${hex.slice(1, 3)}`,
+    green: `0x${hex.slice(3, 5)}`,
+    blue: `0x${hex.slice(5, 7)}`,
+    alpha: "1.000",
+  });
+  const withAsset = withDangerousMod(config, [
+    "ios",
+    async (mod) => {
+      const dir = join(
+        mod.modRequest.platformProjectRoot,
+        mod.modRequest.projectName ?? "",
+        "Images.xcassets",
+        "AccentColor.colorset",
+      );
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, "Contents.json"),
+        JSON.stringify(
+          {
+            colors: [
+              {
+                idiom: "universal",
+                color: {
+                  "color-space": "srgb",
+                  components: rgb(BRAND_COLORS.pine),
+                },
+              },
+              {
+                idiom: "universal",
+                appearances: [{ appearance: "luminosity", value: "dark" }],
+                color: { "color-space": "srgb", components: rgb(ACCENT_DARK) },
+              },
+            ],
+            info: { author: "xcode", version: 1 },
+          },
+          null,
+          2,
+        ),
+      );
+      return mod;
+    },
+  ]);
+  return withXcodeProject(withAsset, (mod) => {
+    const configurations = mod.modResults.pbxXCBuildConfigurationSection();
+    for (const entry of Object.values(configurations)) {
+      const settings = (entry as { buildSettings?: Record<string, string> })
+        .buildSettings;
+      if (settings?.PRODUCT_NAME)
+        settings.ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "AccentColor";
+    }
+    return mod;
+  });
+};
+
 const withAndroidNamespace: ConfigPlugin = (config) =>
   withFinalizedMod(config, [
     "android",
@@ -157,6 +219,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: current.name,
     slug: "ruta-cibao",
+    primaryColor: BRAND_COLORS.pine,
     version: "0.1.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
@@ -317,7 +380,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // A free (personal) Apple team cannot sign the Push Notifications or
   // Associated Domains capabilities, so a local device build on one drops
   // them; push and universal links stay unavailable on that build.
-  const nativeConfig = withAndroidNamespace(expo);
+  const nativeConfig = withAccentColor(withAndroidNamespace(expo));
   return process.env.APPLE_PERSONAL_TEAM === "1"
     ? withoutPersonalTeamEntitlements(nativeConfig)
     : nativeConfig;

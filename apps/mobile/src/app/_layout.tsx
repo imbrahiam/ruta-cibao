@@ -1,6 +1,5 @@
 import "@/i18n/polyfills";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import es from "@ruta/shared/messages/es.json";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import {
@@ -10,12 +9,14 @@ import {
   Stack,
   ThemeProvider,
 } from "expo-router";
+import { getFocusedRouteNameFromRoute } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { useTranslations } from "use-intl";
 import { loadAppearance } from "@/features/appearance/theme-store";
 import { AppListeners } from "@/features/auth/app-listeners";
 import { welcomeStartStep } from "@/features/onboarding/store";
@@ -23,7 +24,7 @@ import { WelcomeGate } from "@/features/onboarding/welcome-gate";
 import { I18nProvider } from "@/i18n/provider";
 import { forgetPreviousInstall } from "@/lib/install-guard";
 import { queryClient, wireQueryLifecycle } from "@/lib/query";
-import { reportError } from "@/lib/report-error";
+import { CrashView } from "@/ui/crash-view";
 import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
 import { largeTitleOptions } from "@/ui/navigation";
@@ -42,57 +43,12 @@ export const unstable_settings = {
  * Catches a render failure the app survives and puts it in the server log.
  *
  * Without this the screen closes to a red box in development and to a blank
- * screen in a release build, with nothing anywhere a maintainer can read. The
- * copy comes from the catalogue because this renders above the providers.
+ * screen in a release build, with nothing anywhere a maintainer can read. It
+ * renders above the providers (`ui/crash-view.tsx`).
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  useEffect(() => {
-    reportError(error, "root");
-  }, [error]);
-
-  return (
-    <View style={styles.errorRoot}>
-      <Text style={styles.errorTitle}>{es.common.errorTitle}</Text>
-      <Text style={styles.errorBody}>{es.common.errorBody}</Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={retry}
-        style={styles.errorButton}
-      >
-        <Text style={styles.errorButtonText}>{es.common.retry}</Text>
-      </Pressable>
-    </View>
-  );
+  return <CrashView error={error} retry={retry} scope="root" />;
 }
-
-const styles = StyleSheet.create({
-  errorRoot: {
-    flex: 1,
-    justifyContent: "center",
-    gap: 12,
-    padding: 32,
-    backgroundColor: palettes.light.background,
-  },
-  errorTitle: { fontSize: 22, fontWeight: "600", color: palettes.light.text },
-  errorBody: {
-    fontSize: 16,
-    lineHeight: 22,
-    color: palettes.light.textSecondary,
-  },
-  errorButton: {
-    alignSelf: "flex-start",
-    marginTop: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: palettes.light.accent,
-  },
-  errorButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: palettes.light.onAccent,
-  },
-});
 
 function navigationTheme(scheme: "light" | "dark") {
   const base = scheme === "dark" ? DarkTheme : DefaultTheme;
@@ -164,6 +120,14 @@ function detailHeader(scheme: "light" | "dark") {
     : ({ headerShown: false } as const);
 }
 
+/** The tab each `(tabs)` route is, by the name `getFocusedRouteNameFromRoute` gives. */
+const TAB_TITLES = {
+  index: "map",
+  discover: "discover",
+  consultations: "consultations",
+  contributions: "contributions",
+} as const;
+
 /**
  * Toasts wait while the root stack moves (`ui/toast.tsx`). A removal starts
  * settling at once, so a toast raised in the same tick as a dismissal already
@@ -176,18 +140,34 @@ const settleListeners = {
 };
 
 function RootStack({ scheme }: { scheme: "light" | "dark" }) {
+  const tabs = useTranslations("tabs");
   const reportSheet = formSheet([0.75, 1]);
   const detail = detailHeader(scheme);
+  // The tabs keep no header, but their title is what a pushed page's back
+  // button (and its long-press history) names: the focused tab, in words.
+  const tabsOptions = useCallback(
+    ({
+      route,
+    }: {
+      route: Parameters<typeof getFocusedRouteNameFromRoute>[0];
+    }) => {
+      const name = getFocusedRouteNameFromRoute(route) ?? "index";
+      const key = TAB_TITLES[name as keyof typeof TAB_TITLES] ?? "map";
+      return { headerShown: false, title: tabs(key) };
+    },
+    [tabs],
+  );
   return (
     <Stack
       screenOptions={{ headerBackButtonDisplayMode: "minimal" }}
       screenListeners={settleListeners}
     >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="(tabs)" options={tabsOptions} />
       <Stack.Screen name="account" options={pageSheet} />
       <Stack.Screen name="staff/index" options={{ headerShown: false }} />
       <Stack.Screen name="staff/step-up" options={formSheet([1])} />
       <Stack.Screen name="staff/note" options={pageSheet} />
+      <Stack.Screen name="staff/report/[id]" options={{ headerShown: false }} />
       <Stack.Screen
         name="search"
         // Choosing a result fades the screen out quickly over the map's move.

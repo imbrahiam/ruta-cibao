@@ -1,0 +1,103 @@
+import { router, Stack } from "expo-router";
+import { useEffect, useMemo, useRef } from "react";
+import { Platform, StyleSheet } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslations } from "use-intl";
+import { ScrollEdge } from "./scroll-edge";
+import { curve, timing, useTheme } from "./theme";
+
+/** The row the system header (or Android's floating buttons) takes under the status bar. */
+export const DETAIL_HEADER_ROW = 44;
+
+const BAND_FADE = 16;
+
+/**
+ * What a detail page that runs its picture, map or text under the status bar
+ * adds once that has scrolled away: a solid page-coloured band under the
+ * clock and the header buttons with a short fade below it, and the page's
+ * title in the iOS header. A page that cannot go back (the root of a modal
+ * stack, a cold link) gets the system close where the back chevron would be.
+ *
+ * Only for screens whose native header is shown (`detailHeader()` in
+ * `app/_layout.tsx`). The options it sets are memoised and never touch header
+ * visibility, so a page opened over a modal never loops on them.
+ */
+export function DetailChrome({
+  title,
+  scrolled,
+  height,
+}: {
+  title: string;
+  scrolled: boolean;
+  /** The band's height; the status bar plus the header row by default. */
+  height?: number;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const shownTitle = scrolled ? title : "";
+  const options = useMemo(() => ({ title: shownTitle }), [shownTitle]);
+  return (
+    <>
+      {Platform.OS === "ios" ? (
+        <>
+          <Stack.Screen options={options} />
+          {router.canGoBack() ? null : (
+            <HeaderClose onPress={() => router.dismiss()} />
+          )}
+        </>
+      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.band,
+          {
+            height: height ?? insets.top + DETAIL_HEADER_ROW,
+            backgroundColor: colors.page,
+            opacity: scrolled ? 1 : 0,
+            transitionProperty: "opacity",
+            transitionDuration: reduced ? 0 : timing.fast,
+            transitionTimingFunction: curve.out,
+          },
+        ]}
+      >
+        <ScrollEdge visible height={BAND_FADE} />
+      </Animated.View>
+    </>
+  );
+}
+
+/**
+ * The system close button in the iOS header's left slot: the same glass
+ * object as the back chevron and the "…" menu, so it adapts over photos and
+ * maps. Android pages keep their own floating buttons, so it draws nothing
+ * there. Only in screens whose native header is already shown: a toolbar on
+ * the left turns the header on.
+ */
+export function HeaderClose({ onPress }: { onPress: () => void }) {
+  const t = useTranslations("common");
+  const label = t("close");
+  const press = useRef(onPress);
+  useEffect(() => {
+    press.current = onPress;
+  }, [onPress]);
+  // One element for the screen's life: the toolbar re-applies its options
+  // whenever its children change.
+  const button = useMemo(
+    () => (
+      <Stack.Toolbar.Button
+        icon="xmark"
+        accessibilityLabel={label}
+        onPress={() => press.current()}
+      />
+    ),
+    [label],
+  );
+  if (Platform.OS !== "ios") return null;
+  return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
+}
+
+const styles = StyleSheet.create({
+  band: { position: "absolute", top: 0, left: 0, right: 0 },
+});

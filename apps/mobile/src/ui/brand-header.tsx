@@ -158,11 +158,17 @@ export function NotificationsButton({
     >
       <Icon name="bell" size={Math.round(size * 0.45)} color="text" />
       {unread > 0 ? (
-        <View style={[styles.count, { backgroundColor: colors.accent }]}>
+        <View
+          style={[
+            styles.count,
+            { backgroundColor: colors.accent, borderColor: colors.page },
+          ]}
+        >
           <Text
             variant="callout"
             weight="700"
             tabular
+            maxFontSizeMultiplier={1}
             style={{ color: colors.onAccent }}
           >
             {unread > 99 ? "99+" : unread}
@@ -233,7 +239,7 @@ export function BrandHeader({
         <AccountButton />
       </View>
       {accessory}
-      <ScrollEdge visible={scrolled} color={colors.page} />
+      <ScrollEdge visible={scrolled} color={colors.page} height={32} />
     </View>
   );
 }
@@ -245,7 +251,8 @@ export function HeaderFilters({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 12, paddingBottom: 8 },
+  /** Above the list, so the fade hanging under it paints over the content. */
+  header: { gap: 12, paddingBottom: 8, zIndex: 1 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -256,11 +263,12 @@ const styles = StyleSheet.create({
   disc: { alignItems: "center", justifyContent: "center" },
   count: {
     position: "absolute",
-    top: -8,
-    right: -8,
-    minWidth: 20,
-    minHeight: 20,
-    paddingHorizontal: 5,
+    top: -4,
+    right: -4,
+    minWidth: 24,
+    minHeight: 24,
+    paddingHorizontal: 4,
+    borderWidth: 2,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",

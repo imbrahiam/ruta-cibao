@@ -32,6 +32,11 @@ new phrase.
 | Business owner claims | Dueños de negocio |
 | Text length | letras, never "caracteres" |
 | New items in the inbox | Nuevas |
+| A neighbour's reply on a post | Comentar |
+| The municipality's reply to a consultation | Responder |
+| Re-checking a staff session | Confirma que eres tú |
+| Where place data comes from | Datos de lugares |
+| Map credit | Mapas de Apple on iOS, Google Maps elsewhere (never Mapbox) |
 
 ## Variants
 

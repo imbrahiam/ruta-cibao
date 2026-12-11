@@ -246,7 +246,7 @@ const CATEGORIES = [
     kind: "consultation",
     name: "Calles y caminos",
     icon: "route",
-    color: "#78716c",
+    color: "#B45309",
     sortOrder: 20,
   },
   {
@@ -254,7 +254,7 @@ const CATEGORIES = [
     kind: "consultation",
     name: "Basura",
     icon: "trash-2",
-    color: "#57534e",
+    color: "#4D7C0F",
     sortOrder: 30,
   },
   {

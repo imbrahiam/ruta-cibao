@@ -5,7 +5,7 @@ import {
 } from "expo-glass-effect";
 import { type ReactNode, useState } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { useReduceTransparency } from "./a11y";
+import { useIncreaseContrast, useReduceTransparency } from "./a11y";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import {
@@ -112,12 +112,13 @@ function hasLiquidGlass(): boolean {
 
 /**
  * Whether the functional layer is drawn in Liquid Glass: iOS 26 and later,
- * unless the person turned on Reduce Transparency. Everywhere else the same
- * controls rest on an opaque `floating` card.
+ * unless the person turned on Reduce Transparency or Increase Contrast.
+ * Everywhere else the same controls rest on an opaque `floating` card.
  */
 export function useGlass(): boolean {
   const reduceTransparency = useReduceTransparency();
-  return hasLiquidGlass() && !reduceTransparency;
+  const contrast = useIncreaseContrast();
+  return hasLiquidGlass() && !reduceTransparency && !contrast;
 }
 
 /**
@@ -172,7 +173,14 @@ export function IconButton({
       style={[
         styles.round,
         disc,
-        lifted && [floating(scheme), { backgroundColor: colors.card }],
+        lifted && [
+          floating(scheme),
+          {
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.line,
+          },
+        ],
         variant === "plain" && { backgroundColor: colors.paper3 },
         variant === "filled" && { backgroundColor: colors.accent },
         variant === "tinted" && { backgroundColor: colors.brandSoft },
@@ -281,7 +289,11 @@ export function GlassSurface({
       onLayout={(event) => measure(event.nativeEvent.layout.height)}
       style={[
         floating(scheme),
-        { backgroundColor: colors.card },
+        {
+          backgroundColor: colors.card,
+          borderWidth: 1,
+          borderColor: colors.line,
+        },
         style,
         rounded,
       ]}

@@ -224,12 +224,22 @@ export function sameName(a: string, b: string): boolean {
 
 type Known = { name: string; categoryId: string; x: number; y: number };
 
-/** Already on the map: the same name nearby, or the same kind of place at the same door. */
+/**
+ * Already on the map: the same name nearby, the same name (accents and case folded) in the same
+ * category within 600 m, or the same kind of place at the same door.
+ */
 export function isKnown(place: OverturePlace, known: Known[]): boolean {
   const [lng, lat] = place.coordinates;
   return known.some((other) => {
     const meters = haversineMeters(other.x, other.y, lng, lat);
     if (meters <= 150 && sameName(other.name, place.name)) return true;
+    if (
+      meters <= 600 &&
+      other.categoryId === place.category &&
+      slugify(other.name) === slugify(place.name)
+    ) {
+      return true;
+    }
     return meters <= 25 && other.categoryId === place.category;
   });
 }

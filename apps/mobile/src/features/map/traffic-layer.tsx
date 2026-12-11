@@ -6,7 +6,8 @@ import { lineCoordinates } from "./geometry";
 import {
   signLineColor,
   signStriped,
-  TRAFFIC_MARKER_ANCHOR,
+  TRAFFIC_GROUND,
+  TRAFFIC_MARKER_SIZE,
   TrafficMarker,
   trafficSignKind,
 } from "./traffic-signs";
@@ -96,7 +97,8 @@ export function TrafficLayer({
                   <ViewMarker
                     key={`${report.id}-${point.lng},${point.lat}-${kind}`}
                     coordinate={{ latitude: point.lat, longitude: point.lng }}
-                    anchor={TRAFFIC_MARKER_ANCHOR}
+                    size={TRAFFIC_MARKER_SIZE}
+                    ground={TRAFFIC_GROUND}
                     dimmed={aside}
                     changes={selected}
                     zIndex={selected ? 12 : 9}

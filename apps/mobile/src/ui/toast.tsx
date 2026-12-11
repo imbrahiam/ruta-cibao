@@ -5,13 +5,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
+import {
+  KeyboardController,
+  KeyboardEvents,
+} from "react-native-keyboard-controller";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -19,7 +23,10 @@ import Animated, {
   SlideInUp,
   SlideOutDown,
   SlideOutUp,
+  useAnimatedStyle,
   useReducedMotion,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
@@ -68,6 +75,8 @@ const ICONS: Record<ToastTone, IconName> = {
 
 const ENTER_MS = 280;
 const EXIT_MS = 200;
+/** A toast already showing follows a change of its edge (a bar arriving) in this time. */
+const GLIDE_MS = 200;
 const SHOWN_MS = 3500;
 const SHOWN_WITH_ACTION_MS = 5000;
 /** The longest a toast waits for a screen transition to end. */
@@ -183,12 +192,37 @@ export function useToastBottomInset(px: number | null) {
 }
 
 /**
+ * The keyboard height the window is heading to: a keyboard that has started
+ * to leave already counts as 0, so a toast raised as it goes (after sign-in)
+ * is placed where it will rest, not above the keyboard's last frame.
+ */
+function useKeyboardTarget(): number {
+  const [height, setHeight] = useState(() =>
+    KeyboardController.isVisible() ? KeyboardController.state().height : 0,
+  );
+  useEffect(() => {
+    const subscriptions = [
+      KeyboardEvents.addListener("keyboardWillShow", (event) =>
+        setHeight(event.height),
+      ),
+      KeyboardEvents.addListener("keyboardWillHide", () => setHeight(0)),
+    ];
+    return () => {
+      for (const subscription of subscriptions) subscription.remove();
+    };
+  }, []);
+  return height;
+}
+
+/**
  * Transient confirmation, one at a time (a new one replaces it), announced to
  * VoiceOver and paired with its own haptic on the frame it appears, unless
  * `silent`. It sits bottom centre, 8 pt above whatever owns the bottom: a
  * registered bar, the keyboard, or the home indicator; on the map, below the
- * search row. Enters from its edge in 280 ms and leaves the same way in
- * 200 ms; reduced motion fades in 150 ms. A toast raised during a screen
+ * search row. Its place is decided when it appears (a leaving keyboard counts
+ * as gone); if that edge moves while it shows, it glides there in 200 ms.
+ * Enters from its edge in 280 ms and leaves the same way in 200 ms; reduced
+ * motion fades in 150 ms and never glides. A toast raised during a screen
  * transition waits for it to end (at most 700 ms). Never the only record of
  * something important. On iOS it draws in a window overlay above every modal
  * and sheet, mounted only while a toast shows so it never holds a touch.
@@ -209,9 +243,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     bottomInset.subscribe,
     bottomInset.get,
   );
-  const keyboard = useKeyboardState((state) =>
-    state.isVisible ? state.height : 0,
-  );
+  const keyboard = useKeyboardTarget();
 
   const hide = useCallback(() => {
     clearTimeout(timer.current);
@@ -286,15 +318,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [api]);
 
   const atTop = top !== null;
-  const edge = atTop
-    ? { top }
-    : {
-        bottom: Math.max(registered ?? 0, keyboard, insets.bottom) + GAP,
-      };
+  const bottom = Math.max(registered ?? 0, keyboard, insets.bottom) + GAP;
+  const lift = useSharedValue(bottom);
+  const placed = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const id = current?.id ?? null;
+    // A new toast starts where it rests; only the one already showing glides.
+    lift.value =
+      id !== null && id === placed.current && !reduced
+        ? withTiming(bottom, { duration: GLIDE_MS, easing: ease.out })
+        : bottom;
+    placed.current = id;
+  }, [bottom, current, reduced, lift]);
+  const lifted = useAnimatedStyle(() => ({ bottom: lift.value }));
   const action = current?.action;
 
   const host = (
-    <View pointerEvents="box-none" style={[styles.host, edge]}>
+    <Animated.View
+      // One host per edge, so a bottom offset never lingers on a top toast.
+      key={atTop ? "top" : "bottom"}
+      pointerEvents="box-none"
+      style={[styles.host, atTop ? { top } : lifted]}
+    >
       {current ? (
         <Animated.View
           key={current.id}
@@ -365,7 +410,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           ) : null}
         </Animated.View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 
   return (

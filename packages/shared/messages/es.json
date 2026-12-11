@@ -1171,7 +1171,7 @@
     "markOnMap": "Marcar en el mapa",
     "noCategories": "Todavía no hay temas para elegir",
     "unsupport": "Quitar apoyo",
-    "needConnection": "Necesitamos conexión para la primera consulta"
+    "needConnection": "No pudimos traer las categorías"
   },
   "directions": {
     "crossesClosure": "La ruta pasa por una vía que reportaron cerrada.",
@@ -1307,7 +1307,7 @@
       "keep": "Seguir escribiendo",
       "save": "Guardar y salir",
       "confirm": "Borrar lo escrito",
-      "kept": "Lo que escribiste se queda guardado en este teléfono."
+      "kept": "Puedes guardarlo y seguir después."
     },
     "draft": {
       "title": "Recuperamos lo que escribiste",
@@ -1508,7 +1508,7 @@
     },
     "providers": {
       "title": "Servicios que usamos",
-      "body": "Mapbox dibuja el mapa, Twilio envía los mensajes de texto y Resend los correos. No vendemos ni compartimos tus datos con fines publicitarios.",
+      "body": "Google Maps dibuja el mapa, Twilio envía los mensajes de texto y Resend los correos. No vendemos ni compartimos tus datos con fines publicitarios.",
       "bodyNative": "Mapas de Apple dibuja el mapa, Twilio envía los mensajes de texto y Resend los correos. No vendemos ni compartimos tus datos con fines publicitarios."
     }
   },
@@ -1521,8 +1521,8 @@
     "licenseName": "MIT",
     "license": "Licencia del código",
     "maps": "Mapas",
-    "mapsCredit": "© Mapbox © OpenStreetMap",
-    "mapsCreditNative": "Mapas de Apple · lugares © OpenStreetMap",
+    "mapsCredit": "Google Maps",
+    "mapsCreditNative": "Mapas de Apple",
     "welcomePhoto": "Foto de bienvenida",
     "welcomePhotoCredit": "Presa de Monción: Albertduraan, CC BY-SA 4.0, Wikimedia Commons",
     "source": "Código fuente",
@@ -1588,13 +1588,17 @@
     "share": "Compartir",
     "offline": "Sin conexión",
     "errorTitle": "Algo salió mal",
-    "errorBody": "No pudimos cargar esto. Revisa tu conexión e inténtalo de nuevo.",
+    "errorBody": "Algo falló. Inténtalo de nuevo en un momento.",
     "offlineBody": "Lo verás cuando vuelvas a tener señal.",
     "municipalities": "Municipios",
     "allMunicipalities": "Toda la provincia",
     "serverDown": "Ruta Cibao no responde",
     "serverDownBody": "No es tu teléfono. Inténtalo en un momento.",
-    "missing": "Falta: {fields}"
+    "missing": "Falta: {fields}",
+    "crashTitle": "Algo falló en la app",
+    "crashBody": "Es un error nuestro, no de tu teléfono. Vuelve al inicio o inténtalo de nuevo.",
+    "goHome": "Volver al inicio",
+    "currentStep": "paso actual"
   },
   "tabs": {
     "map": "Mapa",
@@ -1719,7 +1723,7 @@
       "new": "Recién añadido",
       "confirmed": "Confirmado por vecinos",
       "doubted": "Vecinos dudan que siga abierto",
-      "established": "Lugar verificado"
+      "established": "Publicado en el mapa"
     },
     "directions": "Cómo llegar",
     "save": "Guardar",
@@ -1917,7 +1921,7 @@
       "sentHint": "Gracias. Lo revisará el equipo municipal; los casos de amenazas y datos personales se atienden primero.",
       "lede": "Lo revisa el equipo municipal. No sabrán quién reportó.",
       "missing": {
-        "reason": "motivo",
+        "reason": "qué está mal",
         "details": "detalles"
       }
     },
@@ -2122,10 +2126,10 @@
     "locationPrivacy": "Solo usamos tu ubicación mientras usas la app. Nunca en segundo plano.",
     "exploreTitle": "Explora",
     "askTitle": "Consulta",
-    "askBody": "Pregunta al ayuntamiento y sigue su respuesta.",
+    "askBody": "Pregunta y sigue la respuesta.",
     "contributeTitle": "Aporta",
     "contributeBody": "Reporta la vía o sugiere un lugar.",
-    "exploreLine": "Lugares y rutas de la provincia, en el mapa.",
+    "exploreLine": "Lugares y rutas, en el mapa.",
     "photoCredit": "Foto: {author}, {license}"
   },
   "gestion": {
@@ -2178,14 +2182,14 @@
     },
     "noteTitle": "Motivo",
     "noteHint": "Explica tu decisión (mínimo 10 letras).",
-    "stepUpTitle": "Verifica tu acceso",
-    "stepUpBody": "Para continuar, verifica el segundo factor de tu sesión municipal.",
-    "totpCode": "Código de la app autenticadora",
+    "stepUpTitle": "Confirma que eres tú",
+    "stepUpBody": "Abre tu app de códigos (por ejemplo, Google Authenticator) y escribe los 6 números de Ruta Cibao.",
+    "totpCode": "Código de 6 números",
     "recoveryCode": "Código de recuperación",
     "useRecovery": "Usar un código de recuperación",
-    "useAuthenticator": "Usar la app autenticadora",
+    "useAuthenticator": "Usar la app de códigos",
     "stepUpInvalid": "Código incorrecto. Inténtalo de nuevo.",
-    "enrollOnWeb": "Activa la verificación en dos pasos en el panel web para continuar.",
+    "enrollOnWeb": "Activa la verificación en dos pasos en rutacibao.app/admin, desde una computadora.",
     "replyTitle": "Responder como ayuntamiento",
     "replyStatus": "Estado en que queda la consulta",
     "replySend": "Enviar respuesta",

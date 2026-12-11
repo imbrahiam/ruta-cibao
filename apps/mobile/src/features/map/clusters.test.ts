@@ -3,7 +3,9 @@ import {
   type Clusterable,
   clusterIndex,
   clustersIn,
+  countDiscSize,
   splitZoom,
+  stackForm,
   stackMembers,
 } from "./clusters";
 
@@ -132,5 +134,31 @@ describe("splitZoom", () => {
 
   test("never zooms out a closer view", () => {
     expect(splitZoom(index, person, 18)).toBe(18);
+  });
+});
+
+describe("stackForm", () => {
+  test("fans photos from zoom 13, one card from 11, the count below", () => {
+    expect(stackForm(14)).toBe("fan");
+    expect(stackForm(13)).toBe("fan");
+    expect(stackForm(12.9)).toBe("card");
+    expect(stackForm(11)).toBe("card");
+    expect(stackForm(10.9)).toBe("count");
+    expect(stackForm(7)).toBe("count");
+  });
+
+  test("an unknown zoom keeps the fan", () => {
+    expect(stackForm(Number.NaN)).toBe("fan");
+  });
+});
+
+describe("countDiscSize", () => {
+  test("grows in three steps with the count", () => {
+    expect(countDiscSize(2)).toBe(36);
+    expect(countDiscSize(9)).toBe(36);
+    expect(countDiscSize(10)).toBe(44);
+    expect(countDiscSize(49)).toBe(44);
+    expect(countDiscSize(50)).toBe(52);
+    expect(countDiscSize(181)).toBe(52);
   });
 });

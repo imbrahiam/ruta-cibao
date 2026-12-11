@@ -1,12 +1,12 @@
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { Stack } from "expo-router";
+import { type ErrorBoundaryProps, router, Stack } from "expo-router";
 import { useNavigationState } from "expo-router/react-navigation";
 import type { ReactElement } from "react";
 import { Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
+import { CrashView } from "@/ui/crash-view";
 import { largeTitleOptions } from "@/ui/navigation";
-import { IconButton } from "@/ui/surfaces";
 import { radius, useTheme } from "@/ui/theme";
 
 export const unstable_settings = { anchor: "index" };
@@ -50,32 +50,38 @@ function AccountSheetContent({
 }
 
 /**
+ * A crash inside the account sheet stays in the sheet: the same crash view
+ * as the root's, with the sheet's close.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <CrashView
+      error={error}
+      retry={retry}
+      scope="account"
+      onClose={() => router.dismiss()}
+    />
+  );
+}
+
+/**
  * Your account lives behind the avatar in every tab's header, not in a tab:
  * a sheet with its own stack. The root page closes the sheet; the pages
- * pushed from it have a back button. The reputation sheets (ranks, a badge,
- * the resident seal, inviting, entering a code) are sheets of their own.
+ * pushed from it have the system back, named "Cuenta" by the root's title.
+ * The reputation sheets (ranks, a badge, the resident seal, inviting,
+ * entering a code) are sheets of their own.
  */
 export default function AccountLayout() {
   const { colors } = useTheme();
-  const tc = useTranslations("common");
+  const t = useTranslations("account");
   return (
     <Stack
-      screenOptions={({ navigation }) => ({
+      screenOptions={{
         ...largeTitleOptions(),
         headerLargeTitleEnabled: false,
         contentStyle: { backgroundColor: colors.page },
-        headerBackVisible: false,
-        headerLeft: navigation.canGoBack()
-          ? () => (
-              <IconButton
-                icon="chevronLeft"
-                label={tc("back")}
-                variant="glass"
-                onPress={navigation.goBack}
-              />
-            )
-          : undefined,
-      })}
+        headerBackVisible: true,
+      }}
       screenLayout={({ children, options, route }) =>
         Platform.OS === "android" && options.presentation === "formSheet" ? (
           <AccountSheetContent routeKey={route.key}>
@@ -86,7 +92,10 @@ export default function AccountLayout() {
         )
       }
     >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="index"
+        options={{ title: t("title"), headerShown: false }}
+      />
       <Stack.Screen name="rank" options={sheet([0.65, 1])} />
       <Stack.Screen name="badge/[id]" options={sheet("fitToContents")} />
       <Stack.Screen name="resident" options={sheet("fitToContents")} />

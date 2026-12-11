@@ -19,6 +19,7 @@ import {
 import MapView, {
   type Camera,
   type LatLng,
+  Polyline,
   type Region,
 } from "react-native-maps";
 import Animated, {
@@ -31,9 +32,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { photoUri } from "@/ui/cover-photo";
 import { releaseLaunchVeil } from "@/ui/launch-veil";
 import { haptic } from "@/ui/pressable";
-import { ease, palettes, type Scheme, useThemeId } from "@/ui/theme";
+import {
+  ease,
+  mapPalettes,
+  PIN_TONES,
+  type Scheme,
+  useThemeId,
+} from "@/ui/theme";
 import { basemapProps, usesGoogleMaps } from "./basemap";
-import { clusterIndex, clustersIn, splitZoom } from "./clusters";
+import {
+  afterMove,
+  CAMERA_MS,
+  MAP_DEBUG,
+  measureAnchor,
+  moveCamera,
+} from "./camera";
+import { clusterIndex, clustersIn, splitZoom, stackForm } from "./clusters";
 import {
   type EcoRoute,
   type PlaceFeature,
@@ -43,19 +57,19 @@ import {
 } from "./data";
 import { spaced } from "./declutter";
 import {
-  altitudeFor,
-  anchoredCenter,
   bandCenter,
   FOCUS_MAX_ZOOM,
+  lineCoordinates,
   type MapPoint,
   type MapSize,
-  measuredZoom,
+  matchesNeedReveal,
   nearest,
   offTarget,
+  type RevealKind,
   regionBounds,
+  revealAim,
   revealBand,
   revealMove,
-  revealPoint,
   revealTarget,
   type ScreenPoint,
   zoomForRegion,
@@ -63,12 +77,15 @@ import {
 import {
   ClusterMarker,
   COMPACT_ZOOM,
+  GroundCross,
   hasPhoto,
   PlaceMarker,
   RouteMapOverlay,
   RouteStartMarker,
+  THUMB_STANDING,
 } from "./markers";
 import { TrafficLayer, trafficMarkerPoints } from "./traffic-layer";
+import { TRAFFIC_STANDING } from "./traffic-signs";
 import type { TrailStop } from "./trail-stops";
 
 export type MapSelection =
@@ -86,7 +103,10 @@ export type ProvinceMapHandle = {
    * Brings points into the part of the map nobody covers: between the search
    * row (or `top`) and `cover` (the sheet's height, or the tab bar). One place
    * lands at street level, several are fitted; the camera moves only when
-   * needed. Resolves when the move starts (a cut: as the veil lifts).
+   * needed. `kind` says what stands on the point: a place's thumbnail or a
+   * notice's sign is centred, not its tip; a route is fitted with room for
+   * its end discs. Resolves when the move starts (a cut: once the veil has
+   * closed, so the sheet rises over it while the tiles load).
    */
   reveal: (
     points: readonly Point[],
@@ -96,16 +116,27 @@ export type ProvinceMapHandle = {
       zoom?: number;
       minZoom?: number;
       maxZoom?: number;
+      kind?: RevealKind;
     },
+  ) => Promise<RevealMotion>;
+  /**
+   * A filter's matches, after it was turned on: moves only when none is in
+   * the free map below `top`, or the ones there sit in one pile. Then the
+   * six nearest the map's centre are revealed, no closer than `maxZoom` (15).
+   */
+  revealMatches: (
+    points: readonly Point[],
+    options: { top: number; maxZoom?: number },
   ) => Promise<RevealMotion>;
   /** Keeps the camera as it is now, to come back to when a selection closes. */
   rememberCamera: () => void;
   /**
    * Goes back to the remembered camera, unless the person moved the map
    * since. After a cut nothing is remembered: the zoom stays and the last
-   * focus settles into the middle of the free map.
+   * focus settles into the middle of the free map. `duration` lets the move
+   * start with the sheet's own (Google; MapKit glides its own way).
    */
-  returnToRememberedCamera: () => void;
+  returnToRememberedCamera: (options?: { duration?: number }) => void;
   /** Glides to where the person is, close enough that no stack hides the dot. */
   locate: (point: Point, options?: { zoom?: number }) => void;
 };
@@ -129,6 +160,13 @@ type ProvinceMapProps = {
   /** The person moved the map by hand: the camera stops following them. */
   onPanDrag: () => void;
   onViewport: (bounds: Viewport) => void;
+  /** Rutas: every route's line is drawn, and a tap on one selects it. */
+  routeLines?: boolean;
+  /**
+   * Something sits on the map's legal label (the offline offer): lift the
+   * label this far. Google takes it as bottom padding, so its logo stays seen.
+   */
+  legalLift?: number;
 };
 
 const TOWN_SPAN = 0.024;
@@ -142,9 +180,24 @@ const LIFT_AFTER_MS = 200;
  * is the one it interrupted: the settle check waits for the next.
  */
 const INTERRUPTED_MS = 150;
-/** Google animates for this long; MapKit uses its own glide. */
-const GOOGLE_CAMERA_MS = 450;
-/** A far reveal cuts under the page colour: in, cut, out. */
+/**
+ * After a move lands, every region event this long after the first is
+ * checked: margins that land late (the tab bar's safe area) shift the map
+ * once more. At most two nudges, the second a short glide.
+ */
+const SETTLE_WINDOW_MS = 800;
+const SETTLE_NUDGES = 2;
+const NUDGE_MS = 150;
+/** A filter's matches are never framed closer than this. */
+const MATCHES_MAX_ZOOM = 15;
+/**
+ * MapKit draws its legal label's bottom about this far above its bottom
+ * margin (read from the round-3 offer still on the 15 Pro Max).
+ */
+const APPLE_LEGAL_GAP = 9;
+/** How high a revealed marker's drawing stands above its point, per kind. */
+const STANDING = { place: THUMB_STANDING, traffic: TRAFFIC_STANDING };
+/** A far reveal cuts under the basemap's ground colour: in, cut, out. */
 const VEIL_IN_MS = 160;
 const VEIL_OUT_MS = 220;
 /** Longest wait for the first photos, or for a move to report it settled. */
@@ -161,10 +214,6 @@ const USER_DOT =
 const latLng = ({ lng, lat }: Point): LatLng => ({
   latitude: lat,
   longitude: lng,
-});
-const mapPoint = ({ latitude, longitude }: LatLng): Point => ({
-  lng: longitude,
-  lat: latitude,
 });
 
 /** A place as clustering and its marker need it. */
@@ -211,13 +260,14 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       onSelect,
       onPanDrag,
       onViewport,
+      routeLines = false,
+      legalLift = 0,
     },
     ref,
   ) {
     const map = useRef<MapView>(null);
     const reduced = useReducedMotion();
     const { width, height } = useWindowDimensions();
-    const colors = palettes[scheme];
     const look = `${scheme}-${useThemeId()}`;
     const [region, setRegion] = useState<Region>(() => ({
       longitude: SABANETA.lng,
@@ -272,27 +322,34 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const rememberId = useRef(0);
     /** A cut happened since the camera was remembered: closing stays here. */
     const cutSince = useRef(false);
-    /** Where the last reveal put its focus, to settle it when the sheet closes. */
-    const lastFocus = useRef<Point | null>(null);
+    /** What the last reveal focused, to settle it when the sheet closes. */
+    const lastFocus = useRef<{
+      point: Point;
+      single: boolean;
+      kind: RevealKind;
+    } | null>(null);
     /** Google has drawn its tiles at least once (Android reports it only once). */
     const tiles = useRef(false);
     /** After the next settled move: lift the veil, check something is in view, check the landing. */
     const after = useRef<{
       veil: boolean;
       settled: boolean;
-      lifted: (() => void) | null;
       empty: boolean;
       check: {
         id: number;
         point: Point;
         target: ScreenPoint;
         zoom: number;
+        /** Region events before this are the move it interrupted. */
         from: number;
+        /** Set by the first landing; the check disarms after it. */
+        until: number | null;
+        nudges: number;
+        busy: boolean;
       } | null;
     }>({
       veil: false,
       settled: false,
-      lifted: null,
       empty: false,
       check: null,
     });
@@ -309,10 +366,24 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     const dropCut = useRef<(() => void) | null>(null);
     /** Bumped by each cut, so an older cut's late move leaves the veil alone. */
     const cutId = useRef(0);
+    /**
+     * MapKit can swallow an animated move's "region finished": each animated
+     * move publishes the region itself if no event came (`afterMove`).
+     */
+    const sync = useRef<ReturnType<typeof afterMove> | null>(null);
+    const publishRegion = useRef<(region: Region) => void>(() => undefined);
+    const track = useCallback(() => {
+      const view = map.current;
+      sync.current?.cancel();
+      sync.current = view
+        ? afterMove(view, (region) => publishRegion.current(region))
+        : null;
+    }, []);
     useEffect(
       () => () => {
         for (const timer of timers.current) clearTimeout(timer);
         for (const timer of veilTimers.current) clearTimeout(timer);
+        sync.current?.cancel();
       },
       [],
     );
@@ -323,9 +394,6 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       if (!after.current.veil) return;
       after.current.veil = false;
       veil.set(withTiming(0, { duration: VEIL_OUT_MS, easing: ease.out }));
-      const lifted = after.current.lifted;
-      after.current.lifted = null;
-      lifted?.();
     }, [veil]);
 
     const currentZoom = useCallback(
@@ -334,36 +402,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     );
 
     /**
-     * Where the map draws its camera centre right now, and the zoom it shows.
-     * Measured, so MapKit's margins and the safe area are already in it.
-     */
-    const measure = useCallback(async () => {
-      const view = map.current;
-      if (!view) return null;
-      const camera = await view.getCamera();
-      const anchor = await view.pointForCoordinate(camera.center);
-      if (camera.zoom !== undefined)
-        return { camera, anchor, zoom: camera.zoom };
-      // MapKit reports an altitude, not a zoom: measure it on screen.
-      const aside = {
-        latitude: camera.center.latitude,
-        longitude:
-          camera.center.longitude + regionRef.current.longitudeDelta / 4,
-      };
-      const beside = await view.pointForCoordinate(aside);
-      const zoom =
-        measuredZoom(
-          mapPoint(camera.center),
-          mapPoint(aside),
-          anchor,
-          beside,
-        ) ?? currentZoom();
-      return { camera, anchor, zoom };
-    }, [currentZoom]);
-
-    /**
-     * One camera move for both basemaps: `focus` drawn at `target` at `zoom`
-     * (null keeps the zoom), north up. Resolves whether it moved.
+     * One camera move for both basemaps (`moveCamera`), dropped if a newer
+     * move started while the map was measured. An animated move publishes
+     * its region even if MapKit never reports it.
      */
     const moveTo = useCallback(
       async (
@@ -371,35 +412,30 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
         zoom: number | null,
         target: ScreenPoint,
         animated: boolean,
+        duration?: number,
       ) => {
-        const id = moveId.current;
-        const measured = await measure().catch(() => null);
         const view = map.current;
-        if (!measured || !view || id !== moveId.current) return false;
-        const to = zoom ?? measured.zoom;
-        const center = latLng(
-          anchoredCenter(focus, to, measured.anchor, target),
-        );
-        const { altitude } = measured.camera;
-        const camera: Partial<Camera> = usesGoogleMaps()
-          ? { center, zoom: to, heading: 0, pitch: 0 }
-          : {
-              center,
-              heading: 0,
-              pitch: 0,
-              ...(altitude === undefined
-                ? {}
-                : { altitude: altitudeFor(altitude, measured.zoom, to) }),
-            };
-        if (animated)
-          view.animateCamera(camera, { duration: GOOGLE_CAMERA_MS });
-        else view.setCamera(camera);
-        return true;
+        if (!view) return false;
+        const id = moveId.current;
+        const moved = await moveCamera(view, {
+          focus,
+          zoom,
+          target,
+          animated,
+          duration,
+          current: () => id === moveId.current && map.current === view,
+        });
+        if (moved && animated) track();
+        return moved;
       },
-      [measure],
+      [track],
     );
 
-    /** Far moves cut under the page colour so no blank tiles fly past. */
+    /**
+     * Far moves cut under the basemap's ground colour so no blank tiles fly
+     * past. The cut resolves once the veil has closed and the camera is
+     * moving, so the sheet rises over the veil while the tiles load.
+     */
     const cut = useCallback(
       (move: () => Promise<boolean>) =>
         new Promise<RevealMotion>((resolve) => {
@@ -412,10 +448,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           for (const timer of veilTimers.current) clearTimeout(timer);
           veilTimers.current = [];
           dropCut.current?.();
-          const lifted = after.current.lifted;
           after.current.veil = false;
-          after.current.lifted = null;
-          lifted?.();
           veil.set(withTiming(1, { duration: VEIL_IN_MS, easing: ease.out }));
           const id = moveId.current;
           cutId.current += 1;
@@ -430,8 +463,8 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             }
             after.current.veil = true;
             after.current.settled = false;
-            after.current.lifted = () => resolve("cut");
             void move().then((moved) => {
+              resolve(moved ? "cut" : "none");
               if (!moved && mine === cutId.current) liftVeil();
             });
             laterVeil(liftVeil, HOLD_MS);
@@ -441,24 +474,34 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     );
 
     const reveal = useCallback<ProvinceMapHandle["reveal"]>(
-      (points, { cover, top, ...options }) =>
+      (points, { cover, top, kind = "place", ...options }) =>
         new Promise((resolve) =>
           whenReady(
             () => {
               const view = size.current;
               if (!view) return resolve("none");
               const upper = top ?? chrome.top;
+              const route = kind === "route";
               const target = revealTarget(
                 points,
-                revealBand(view, upper, cover),
-                options,
+                revealBand(view, upper, cover, route),
+                { ...options, kind },
               );
               if (!target) return resolve("none");
-              const band = revealBand(view, upper, cover, target.single);
-              const aim = revealPoint(band);
+              const band = revealBand(
+                view,
+                upper,
+                cover,
+                target.single || route,
+              );
+              const aim = revealAim(band, target.single, kind, STANDING);
               moveId.current += 1;
               const id = moveId.current;
-              lastFocus.current = target.focus;
+              lastFocus.current = {
+                point: target.focus,
+                single: target.single,
+                kind,
+              };
               const asked = map.current?.pointForCoordinate(
                 latLng(target.focus),
               );
@@ -481,6 +524,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                       target: aim,
                       zoom: move.zoom,
                       from: Date.now() + (animated ? INTERRUPTED_MS : 0),
+                      until: null,
+                      nudges: 0,
+                      busy: false,
                     };
                     return moveTo(target.focus, move.zoom, aim, animated);
                   };
@@ -521,31 +567,117 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       });
     }, [reveal, chrome.bottom]);
 
-    /** After a landed move, a focus more than 6 pt off its target is nudged once. */
+    // Development only: what the margins were when a landing was checked.
+    const margins = useRef({ insetsBottom: 0, paddingBottom: 0 });
+
+    /**
+     * After a move lands, every region event for 800 ms checks the focus: more
+     * than 6 pt off its target is nudged, at most twice (the first at once,
+     * the second in a short glide).
+     */
     const settleCheck = useCallback(() => {
       const check = after.current.check;
-      if (!check || Date.now() < check.from) return;
-      after.current.check = null;
-      if (check.id !== moveId.current) return;
-      void map.current
-        ?.pointForCoordinate(latLng(check.point))
-        .then((point) => {
-          if (check.id !== moveId.current || !offTarget(point, check.target))
+      const view = map.current;
+      if (!check || !view || check.busy || Date.now() < check.from) return;
+      const now = Date.now();
+      if (check.id !== moveId.current || (check.until && now > check.until)) {
+        after.current.check = null;
+        return;
+      }
+      check.until ??= now + SETTLE_WINDOW_MS;
+      check.busy = true;
+      void view
+        .pointForCoordinate(latLng(check.point))
+        .then(async (point) => {
+          check.busy = false;
+          if (after.current.check !== check || check.id !== moveId.current)
             return;
+          const off = offTarget(point, check.target);
+          if (MAP_DEBUG)
+            console.log("ProvinceMap: settle check", {
+              point,
+              target: check.target,
+              off,
+              nudges: check.nudges,
+            });
+          if (!off || check.nudges >= SETTLE_NUDGES) return;
+          check.nudges += 1;
           if (__DEV__)
             console.warn("ProvinceMap: the revealed place landed off target", {
               point,
               target: check.target,
+              nudge: check.nudges,
+              ...margins.current,
+              anchor: await measureAnchor(view),
             });
-          void moveTo(check.point, check.zoom, check.target, false);
+          if (check.id !== moveId.current) return;
+          void moveTo(
+            check.point,
+            check.zoom,
+            check.target,
+            check.nudges === SETTLE_NUDGES && !reduced,
+            NUDGE_MS,
+          );
         })
-        .catch(() => undefined);
-    }, [moveTo]);
+        .catch(() => {
+          check.busy = false;
+        });
+    }, [moveTo, reduced]);
+
+    /**
+     * A filter's matches: move only when none is in the free map, or the
+     * ones in it sit in one pile; then open the six nearest the centre.
+     */
+    const revealMatches = useCallback<ProvinceMapHandle["revealMatches"]>(
+      (points, { top, maxZoom = MATCHES_MAX_ZOOM }) =>
+        new Promise((resolve) =>
+          whenReady(
+            () => {
+              const view = size.current;
+              const mapView = map.current;
+              if (!view || !mapView || points.length === 0)
+                return resolve("none");
+              const band = revealBand(view, top, chrome.bottom);
+              // Only points near the view can be in it: half a view of margin
+              // covers a turned map.
+              const [west, south, east, north] = regionBounds(
+                regionRef.current,
+              );
+              const x = (east - west) / 2;
+              const y = (north - south) / 2;
+              const near = points.filter(
+                ({ lng, lat }) =>
+                  lng >= west - x &&
+                  lng <= east + x &&
+                  lat >= south - y &&
+                  lat <= north + y,
+              );
+              void Promise.all(
+                near.map((point) =>
+                  mapView.pointForCoordinate(latLng(point)).catch(() => null),
+                ),
+              ).then((onScreen) => {
+                if (!matchesNeedReveal(onScreen, band)) return resolve("none");
+                const { latitude, longitude } = regionRef.current;
+                resolve(
+                  reveal(
+                    nearest(points, { lng: longitude, lat: latitude }, NEAREST),
+                    { cover: chrome.bottom, top, maxZoom },
+                  ),
+                );
+              });
+            },
+            () => resolve("none"),
+          ),
+        ),
+      [whenReady, chrome.bottom, reveal],
+    );
 
     useImperativeHandle(
       ref,
       () => ({
         reveal,
+        revealMatches,
         rememberCamera: () => {
           panned.current = false;
           cutSince.current = false;
@@ -559,7 +691,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             })
             .catch(() => undefined);
         },
-        returnToRememberedCamera: () => {
+        returnToRememberedCamera: ({ duration = CAMERA_MS } = {}) => {
           moveId.current += 1;
           after.current.check = null;
           const camera = remembered.current;
@@ -576,11 +708,18 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           if (settle && focus) {
             // Arrived by a cut: stay, at this zoom, with the place in the
             // middle of the map the sheet no longer covers.
+            const band = revealBand(
+              view,
+              chrome.top,
+              chrome.bottom,
+              focus.single || focus.kind === "route",
+            );
             void moveTo(
-              focus,
+              focus.point,
               null,
-              revealPoint(revealBand(view, chrome.top, chrome.bottom, true)),
+              revealAim(band, focus.single, focus.kind, STANDING),
               !reduced,
+              duration,
             );
             return;
           }
@@ -590,8 +729,10 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           }
           after.current.empty = true;
           if (reduced) map.current?.setCamera(camera);
-          else
-            map.current?.animateCamera(camera, { duration: GOOGLE_CAMERA_MS });
+          else {
+            map.current?.animateCamera(camera, { duration });
+            track();
+          }
           later(() => {
             if (after.current.empty) fillIfEmpty();
           }, HOLD_MS);
@@ -622,11 +763,13 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       }),
       [
         reveal,
+        revealMatches,
         fillIfEmpty,
         reduced,
         later,
         whenReady,
         moveTo,
+        track,
         currentZoom,
         chrome.top,
         chrome.bottom,
@@ -636,20 +779,45 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     // MapKit adds the safe area to its margins, and the safe area changes
     // when the tab bar hides: pass only what lies beyond it, so the total
     // (and the camera, legal label and compass) stays put. Google takes the
-    // chrome as it is.
+    // chrome as it is, and the legal lift too (its logo must stay seen; the
+    // camera shifts once).
     const insets = useSafeAreaInsets();
     const mapPadding = useMemo(
       () =>
         usesGoogleMaps()
-          ? { top: chrome.top, bottom: chrome.bottom, left: 0, right: 0 }
+          ? {
+              top: chrome.top,
+              bottom: chrome.bottom + legalLift,
+              left: 0,
+              right: 0,
+            }
           : {
               top: Math.max(0, chrome.top - insets.top),
               bottom: Math.max(0, chrome.bottom - insets.bottom),
               left: 0,
               right: 0,
             },
-      [chrome.top, chrome.bottom, insets.top, insets.bottom],
+      [chrome.top, chrome.bottom, insets.top, insets.bottom, legalLift],
     );
+    margins.current = {
+      insetsBottom: insets.bottom,
+      paddingBottom: mapPadding.bottom,
+    };
+    // MapKit: the label is placed by hand only once something has sat on it;
+    // after that it is always placed, so it comes back down when the lift ends.
+    const [legalMoved, setLegalMoved] = useState(false);
+    useEffect(() => {
+      if (legalLift > 0) setLegalMoved(true);
+    }, [legalLift]);
+    const legalLabelInsets =
+      usesGoogleMaps() || !legalMoved
+        ? undefined
+        : {
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: chrome.bottom + APPLE_LEGAL_GAP + legalLift,
+          };
 
     const selectedPlace = selection?.kind === "place" ? selection.id : null;
     const dimmed = selection !== null;
@@ -737,24 +905,60 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       onViewport({ west, south, east, north });
     };
 
+    /** The camera stopped: from the map's event, or published after a swallowed one. */
+    const regionSettled = (current: Region) => {
+      sync.current?.arrived();
+      sync.current = null;
+      regionRef.current = current;
+      setRegion(current);
+      reportViewport(current);
+      after.current.settled = true;
+      // Google lifts once its tiles are drawn too; MapKit never says,
+      // so it lifts a moment after the camera stops.
+      if (after.current.veil) {
+        if (!usesGoogleMaps()) laterVeil(liftVeil, LIFT_AFTER_MS);
+        else if (tiles.current) liftVeil();
+      }
+      if (after.current.empty) fillIfEmpty();
+      settleCheck();
+    };
+    publishRegion.current = regionSettled;
+
     const handPan = () => {
       panned.current = true;
       after.current.check = null;
       onPanDrag();
     };
 
-    // MapKit reports a tap on a road stretch to the stretch and then to the
-    // map: the map's tap must not close what the stretch just opened.
+    // MapKit reports a tap on a line (a road stretch, a route) to the line
+    // and then to the map: the map's tap must not close what the line opened.
     const overlayPress = useRef(false);
-    const selectTraffic = (id: string) => {
+    const selectOverlay = (next: MapSelection) => {
       overlayPress.current = true;
       requestAnimationFrame(() => {
         overlayPress.current = false;
       });
-      onSelect({ kind: "traffic", id });
+      onSelect(next);
     };
 
-    const compact = zoomForRegion(region, width) < COMPACT_ZOOM;
+    const zoom = zoomForRegion(region, width);
+    const compact = zoom < COMPACT_ZOOM;
+    const form = stackForm(zoom);
+    // Development only: a cross on each marker's coordinate, to check that
+    // tips, signs and stacks touch their place.
+    const grounds: readonly Point[] = !MAP_DEBUG
+      ? []
+      : route
+        ? stops
+        : [
+            ...visible.singles,
+            ...visible.stacks,
+            ...markerPoints,
+            ...routes.flatMap((item) => item.path.slice(0, 1)),
+          ];
+    const crosses = MAP_DEBUG
+      ? new Set(grounds.map(({ lng, lat }) => `${lng},${lat}`))
+      : null;
     const stripeMetres = Math.max(
       ((region.latitudeDelta * 111_000) / Math.max(height, 1)) * 10,
       3,
@@ -768,6 +972,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           {...basemapProps(scheme)}
           initialRegion={region}
           mapPadding={mapPadding}
+          legalLabelInsets={legalLabelInsets}
           minZoomLevel={7}
           zoomControlEnabled={false}
           maxZoomLevel={19}
@@ -798,20 +1003,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               );
             flush();
           }}
-          onRegionChangeComplete={(current) => {
-            regionRef.current = current;
-            setRegion(current);
-            reportViewport(current);
-            after.current.settled = true;
-            // Google lifts once its tiles are drawn too; MapKit never says,
-            // so it lifts a moment after the camera stops.
-            if (after.current.veil) {
-              if (!usesGoogleMaps()) laterVeil(liftVeil, LIFT_AFTER_MS);
-              else if (tiles.current) liftVeil();
-            }
-            if (after.current.empty) fillIfEmpty();
-            settleCheck();
-          }}
+          onRegionChangeComplete={regionSettled}
           onMapLoaded={() => {
             tiles.current = true;
             if (after.current.settled) liftVeil();
@@ -834,7 +1026,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             dimmed={dimmed}
             showMarkers={!route}
             stripeMetres={stripeMetres}
-            onSelect={selectTraffic}
+            onSelect={(id) => selectOverlay({ kind: "traffic", id })}
           />
 
           {route ? (
@@ -846,6 +1038,25 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             />
           ) : (
             <>
+              {routeLines
+                ? routes.map((item) =>
+                    item.path.length > 1 ? (
+                      <Polyline
+                        key={`line-${item.id}`}
+                        coordinates={lineCoordinates(item.path)}
+                        strokeColor={PIN_TONES.trail}
+                        strokeWidth={4}
+                        lineCap="round"
+                        lineJoin="round"
+                        tappable
+                        zIndex={2}
+                        onPress={() =>
+                          selectOverlay({ kind: "route", id: item.id })
+                        }
+                      />
+                    ) : null,
+                  )
+                : null}
               {routes.map((item) => {
                 const start = item.path[0];
                 if (!start) return null;
@@ -858,17 +1069,19 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     photo={item.imageUrl}
                     compact={compact}
                     dimmed={dimmed}
+                    above={routeLines}
                     onPress={() => onSelect({ kind: "route", id: item.id })}
                   />
                 );
               })}
               {visible.stacks.map((stack) => (
                 <ClusterMarker
-                  key={`stack-${stack.stack.map((place) => place.id).join("-")}-${stack.count}-${look}`}
+                  key={`stack-${stack.stack.map((place) => place.id).join("-")}-${stack.count}-${form}-${look}`}
                   lng={stack.lng}
                   lat={stack.lat}
                   count={stack.count}
                   stack={stack.stack.map((place) => place.marker)}
+                  form={form}
                   dimmed={dimmed}
                   onPress={() => {
                     void haptic("light");
@@ -892,12 +1105,22 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               ))}
             </>
           )}
+          {crosses
+            ? [...crosses].map((key) => {
+                const [lng = 0, lat = 0] = key.split(",").map(Number);
+                return <GroundCross key={`cross-${key}`} lng={lng} lat={lat} />;
+              })
+            : null}
         </MapView>
         <Animated.View
           pointerEvents="none"
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: colors.page },
+            {
+              backgroundColor: usesGoogleMaps()
+                ? mapPalettes[scheme].ground
+                : mapPalettes[scheme].appleGround,
+            },
             veilStyle,
           ]}
         />

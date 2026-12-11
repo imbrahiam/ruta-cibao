@@ -92,6 +92,8 @@ export const ICONS = {
   clipboardCheck: symbol("list.clipboard", "fact_check", "list.clipboard.fill"),
   clock: symbol("clock", "schedule", "clock.fill"),
   close: symbol("xmark", "close"),
+  xCircle: symbol("xmark.circle", "cancel", "xmark.circle.fill"),
+  minusCircle: symbol("minus.circle", "do_not_disturb_on", "minus.circle.fill"),
   closeCircle: symbol("xmark.circle", "cancel", "xmark.circle.fill"),
   /** The server did not answer (the phone itself is online). */
   cloudAlert: symbol(
@@ -185,8 +187,8 @@ export const ICONS = {
   penLine: symbol("square.and.pencil", "edit_square"),
   phone: symbol("phone", "call", "phone.fill"),
   pill: symbol("pills", "pill", "pills.fill"),
-  /** A town or a place's whereabouts; the bare `mappin` needle reads as "!" at 14-16 pt. */
-  pin: symbol("mappin.and.ellipse", "location_on"),
+  /** "Pick a location", at 18 pt or more; a municipality uses `building`. */
+  pin: symbol("mappin", "location_on"),
   pinOff: symbol("mappin.slash", "location_off"),
   pinPlus: symbol("mappin.and.ellipse", "add_location_alt"),
   plus: symbol("plus", "add"),
@@ -195,6 +197,8 @@ export const ICONS = {
   /** Undo, or go back to how it was. */
   rotateCcw: symbol("arrow.counterclockwise", "undo"),
   route: symbol("signpost.right", "route", "signpost.right.fill"),
+  /** A length between two points (500 m, route distance). */
+  distance: symbol("arrow.left.and.right", "straighten"),
   ruler: symbol("ruler", "straighten", "ruler.fill"),
   scale: symbol("scalemass", "balance", "scalemass.fill"),
   search: symbol("magnifyingglass", "search"),

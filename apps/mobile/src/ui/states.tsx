@@ -25,13 +25,14 @@ import {
   useTheme,
 } from "./theme";
 
-type StateTone = "neutral" | "offline" | "danger";
+type StateTone = "neutral" | "offline" | "danger" | "warning";
 
-/** Empty is friendly (pine), offline is quiet (grey), a failure is danger. */
+/** Empty is friendly (pine), offline is quiet (grey), the server down is a warning, a failure is danger. */
 const TILE: Record<StateTone, { fill: keyof Palette; ink: keyof Palette }> = {
   neutral: { fill: "brandSoft", ink: "accentInk" },
   offline: { fill: "paper3", ink: "textSecondary" },
   danger: { fill: "dangerSoft", ink: "dangerInk" },
+  warning: { fill: "warningSoft", ink: "warningInk" },
 };
 
 type StateAction = { label: string; icon?: IconName; onPress: () => void };
@@ -46,7 +47,7 @@ type StateViewProps = {
   action?: StateAction;
   /** The page's main way forward (signing in): a full pill instead of a tonal one. */
   prominent?: boolean;
-  /** `neutral` for empty, `offline` for no internet, `danger` for a failure. */
+  /** `neutral` for empty, `offline` for no internet, `warning` for the server down, `danger` for a failure. */
   tone?: StateTone;
   /** Space kept clear at the bottom (a tab bar, an action bar), so the centre is the visible area's. */
   inset?: number;
@@ -173,13 +174,13 @@ export function ErrorStateView({
     },
     serverDown: {
       icon: "cloudAlert",
-      tone: "offline",
+      tone: "warning",
       title: t("serverDown"),
       body: t("serverDownBody"),
     },
     failed: { icon: "alertCircle", tone: "danger", title: t("errorTitle") },
   };
-  const state = look[kind];
+  const state = { ...look[kind], title: titleOverride ?? look[kind].title };
   const next =
     action ??
     (onRetry
@@ -195,7 +196,7 @@ export function ErrorStateView({
     <StateView
       icon={state.icon}
       tone={state.tone}
-      title={titleOverride ?? state.title}
+      title={state.title}
       body={state.body}
       action={next}
     />
@@ -437,7 +438,6 @@ const styles = StyleSheet.create({
   inline: {
     alignItems: "flex-start",
     gap: space.sm + 2,
-    paddingHorizontal: space.gutter,
     paddingTop: space.lg,
   },
   inlineTile: {

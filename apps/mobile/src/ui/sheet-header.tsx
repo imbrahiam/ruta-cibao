@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl";
 import { ScrollEdge } from "./scroll-edge";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
-import { space, useTheme } from "./theme";
+import { space, useLargeText, useTheme } from "./theme";
 
 /**
  * The top of every sheet: a title, an optional line under it, and the one
@@ -20,6 +20,7 @@ export function SheetHeader({
   lede,
   onClose = () => router.back(),
   leading,
+  trailing,
   scrolled = false,
   edgeColor,
 }: {
@@ -28,6 +29,8 @@ export function SheetHeader({
   onClose?: () => void;
   /** A badge or icon drawn before the title (e.g. a category disc). */
   leading?: ReactNode;
+  /** An action drawn before the close button (a "…" menu). */
+  trailing?: ReactNode;
   /** The body under the header has scrolled: draw the fade. */
   scrolled?: boolean;
   /** The sheet's surface, which the fade starts from (white sheet by default). */
@@ -35,6 +38,7 @@ export function SheetHeader({
 }) {
   const tc = useTranslations("common");
   const { colors } = useTheme();
+  const largeText = useLargeText();
   return (
     <View
       style={[styles.row, scrolled && styles.raised]}
@@ -42,7 +46,11 @@ export function SheetHeader({
     >
       {leading}
       <View style={styles.text}>
-        <Text variant="sheetTitle" accessibilityRole="header" numberOfLines={2}>
+        <Text
+          variant="sheetTitle"
+          accessibilityRole="header"
+          numberOfLines={largeText ? 4 : 3}
+        >
           {title}
         </Text>
         {lede ? (
@@ -51,6 +59,7 @@ export function SheetHeader({
           </Text>
         ) : null}
       </View>
+      {trailing}
       <NavButton icon="close" label={tc("close")} onPress={onClose} />
       <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
     </View>

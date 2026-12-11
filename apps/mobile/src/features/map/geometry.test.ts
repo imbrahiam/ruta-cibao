@@ -6,13 +6,19 @@ import {
   clampZoom,
   distanceClass,
   FOCUS_ZOOM,
+  insetBand,
   insideBand,
   type MapPoint,
   type MapSize,
+  markerAnchor,
+  markerCenterOffset,
+  matchesNeedReveal,
   measuredZoom,
   nearest,
   offTarget,
   project,
+  regionFromBounds,
+  revealAim,
   revealBand,
   revealMove,
   revealPoint,
@@ -28,6 +34,12 @@ const SIZE: MapSize = { width: 430, height: 932 };
 const CHROME = { top: 124, bottom: 84 };
 const SHEET = 420;
 const SABANETA: MapPoint = { lng: -71.3416, lat: 19.4747 };
+/**
+ * As `markers.tsx` and `traffic-signs.tsx` draw them: a thumbnail's tip is 38
+ * below its selected frame's centre (frame 64, pad 5, pointer 7), a notice's
+ * point 19 below its sign's centre (disc 30, pad 7, point 5).
+ */
+const STANDING = { place: 38, traffic: 19 };
 
 function close(a: number, b: number, digits = 6) {
   expect(a).toBeCloseTo(b, digits);
@@ -111,7 +123,7 @@ describe("revealBand", () => {
     expect(band.bottom).toBeGreaterThan(band.top);
   });
 
-  test("keeps 32 at the sides for several places, 48 for one", () => {
+  test("keeps 32 at the sides for several places, 48 for one or a route", () => {
     expect(revealBand(SIZE, CHROME.top, SHEET)).toEqual({
       top: 124 + 24,
       right: 430 - 32,
@@ -126,14 +138,69 @@ describe("revealBand", () => {
 });
 
 describe("revealPoint", () => {
-  test("centres the standing thumbnail, so the tip sits 32 below the middle", () => {
+  test("puts the drawing's middle, not its tip, at the band's centre", () => {
     const band = revealBand(SIZE, CHROME.top, SHEET, true);
-    const aim = revealPoint(band);
+    const aim = revealPoint(band, STANDING.place);
     expect(aim.x).toBe(bandCenter(band).x);
-    expect(aim.y).toBe(bandCenter(band).y + 32);
-    // The thumbnail (64 above its tip) stays inside the band.
-    expect(aim.y - 64).toBeGreaterThanOrEqual(band.top);
+    expect(aim.y).toBe(bandCenter(band).y + 38);
+    // The selected thumbnail (64, its ring and gap) stays inside the band.
+    expect(aim.y - 38 - 32 - 4.5).toBeGreaterThanOrEqual(band.top);
     expect(standingBand(band).top).toBe(band.top + 64);
+  });
+
+  test("never aims a tip below the band", () => {
+    const band = { top: 100, right: 300, bottom: 120, left: 50 };
+    expect(revealPoint(band, 38).y).toBe(120);
+  });
+});
+
+describe("revealAim", () => {
+  const band = revealBand(SIZE, CHROME.top, SHEET, true);
+  const middle = bandCenter(band);
+
+  test("one place: its thumbnail's centre at the band's centre", () => {
+    expect(revealAim(band, true, "place", STANDING)).toEqual({
+      x: middle.x,
+      y: middle.y + 38,
+    });
+  });
+
+  test("one road notice: its sign's centre at the band's centre", () => {
+    expect(revealAim(band, true, "traffic", STANDING)).toEqual({
+      x: middle.x,
+      y: middle.y + 19,
+    });
+  });
+
+  test("a route: the plain centre, nothing stands on its line", () => {
+    expect(revealAim(band, false, "route", STANDING)).toEqual(middle);
+    expect(revealAim(band, true, "route", STANDING)).toEqual(middle);
+  });
+
+  test("several places: the middle of the band their tips stand in", () => {
+    expect(revealAim(band, false, "place", STANDING)).toEqual(
+      bandCenter(standingBand(band)),
+    );
+  });
+});
+
+describe("insetBand", () => {
+  test("keeps each edge clear by its own amount", () => {
+    expect(
+      insetBand(
+        { width: 430, height: 320 },
+        { top: 103, right: 48, bottom: 24, left: 48 },
+      ),
+    ).toEqual({ top: 103, right: 382, bottom: 296, left: 48 });
+  });
+
+  test("never turns inside out", () => {
+    const band = insetBand(
+      { width: 100, height: 100 },
+      { top: 90, right: 80, bottom: 90, left: 80 },
+    );
+    expect(band.bottom).toBeGreaterThan(band.top);
+    expect(band.right).toBeGreaterThan(band.left);
   });
 });
 
@@ -200,7 +267,7 @@ describe("revealTarget", () => {
     if (!target) throw new Error("expected a target");
     expect(target.single).toBe(false);
     expect(target.zoom).toBeLessThan(17);
-    const aim = revealPoint(band);
+    const aim = revealAim(band, false, "place", STANDING);
     const room = standingBand(band);
     for (const point of points) {
       const onScreen = screenPoint(point, target.focus, target.zoom, SIZE);
@@ -218,6 +285,32 @@ describe("revealTarget", () => {
         left: room.left - 1e-6,
       };
       expect(insideBand(shifted, edge)).toBe(true);
+    }
+  });
+
+  test("a route's path fills the plain band, with no standing room", () => {
+    // Mostly north to south, so the band's height decides the zoom.
+    const path = [SABANETA, { lng: -71.34, lat: 19.52 }];
+    const wide = revealBand(SIZE, CHROME.top, SHEET, true);
+    const route = revealTarget(path, wide, { kind: "route" });
+    const places = revealTarget(path, wide);
+    if (!route || !places) throw new Error("expected targets");
+    expect(route.zoom).toBeGreaterThan(places.zoom);
+    const aim = revealAim(wide, route.single, "route", STANDING);
+    for (const point of path) {
+      const onScreen = screenPoint(point, route.focus, route.zoom, SIZE);
+      const shifted = {
+        x: onScreen.x - SIZE.width / 2 + aim.x,
+        y: onScreen.y - SIZE.height / 2 + aim.y,
+      };
+      expect(
+        insideBand(shifted, {
+          top: wide.top - 1e-6,
+          right: wide.right + 1e-6,
+          bottom: wide.bottom + 1e-6,
+          left: wide.left - 1e-6,
+        }),
+      ).toBe(true);
     }
   });
 
@@ -378,7 +471,7 @@ describe("revealMove", () => {
 
 describe("five selections in a row", () => {
   const band = revealBand(SIZE, CHROME.top, SHEET, true);
-  const aim = revealPoint(band);
+  const aim = revealAim(band, true, "place", STANDING);
   const places: MapPoint[] = [
     { lng: -71.3416, lat: 19.4747 },
     { lng: -71.3392, lat: 19.4761 },
@@ -426,5 +519,110 @@ describe("nearest", () => {
       points[1],
       points[2],
     ]);
+  });
+});
+
+describe("matchesNeedReveal", () => {
+  const band = revealBand(SIZE, 196, CHROME.bottom);
+
+  test("moves when no match is in the free map", () => {
+    expect(matchesNeedReveal([], band)).toBe(true);
+    // Under the chips and under the tab bar do not count.
+    expect(
+      matchesNeedReveal([{ x: 215, y: 150 }, { x: 215, y: 900 }, null], band),
+    ).toBe(true);
+  });
+
+  test("stays for one match in view", () => {
+    expect(matchesNeedReveal([{ x: 215, y: 500 }], band)).toBe(false);
+  });
+
+  test("moves when the matches in view sit in one pile", () => {
+    expect(
+      matchesNeedReveal(
+        [
+          { x: 215, y: 500 },
+          { x: 240, y: 530 },
+          { x: 200, y: 510 },
+        ],
+        band,
+      ),
+    ).toBe(true);
+  });
+
+  test("stays when the matches in view are spread out", () => {
+    expect(
+      matchesNeedReveal(
+        [
+          { x: 215, y: 500 },
+          { x: 290, y: 500 },
+        ],
+        band,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("marker ground", () => {
+  // A place's thumbnail marker: 74 by 80, tip at 37, 75.
+  const thumb = { width: 74, height: 80 };
+  const tip = { x: 37, y: 75 };
+
+  test("Google: the tip as a fraction of the view", () => {
+    const anchor = markerAnchor(thumb, tip);
+    close(anchor.x, 0.5);
+    close(anchor.y, 75 / 80);
+  });
+
+  test("MapKit: the view's centre lifted 35 above the tip", () => {
+    expect(markerCenterOffset(thumb, tip)).toEqual({ x: 0, y: -35 });
+  });
+
+  test("a centred marker needs no offset and the middle anchor", () => {
+    const disc = { width: 44, height: 44 };
+    const middle = { x: 22, y: 22 };
+    expect(markerCenterOffset(disc, middle)).toEqual({ x: 0, y: 0 });
+    expect(markerAnchor(disc, middle)).toEqual({ x: 0.5, y: 0.5 });
+  });
+
+  test("a stack touches at its front card, left of and below its frame's centre", () => {
+    // 84 by 74, front card centred at 26, 44.
+    expect(
+      markerCenterOffset({ width: 84, height: 74 }, { x: 26, y: 44 }),
+    ).toEqual({ x: 16, y: -7 });
+  });
+
+  test("both basemaps put the ground on the coordinate", () => {
+    const size = { width: 44, height: 48 };
+    const ground = { x: 22, y: 41 };
+    const coordinate = { x: 200, y: 300 };
+    // Google: the view's top left sits at coordinate - anchor * size.
+    const anchor = markerAnchor(size, ground);
+    const googleTip = {
+      x: coordinate.x - anchor.x * size.width + ground.x,
+      y: coordinate.y - anchor.y * size.height + ground.y,
+    };
+    // MapKit: the view's centre sits at coordinate + offset.
+    const offset = markerCenterOffset(size, ground);
+    const appleTip = {
+      x: coordinate.x + offset.x - size.width / 2 + ground.x,
+      y: coordinate.y + offset.y - size.height / 2 + ground.y,
+    };
+    close(googleTip.x, coordinate.x);
+    close(googleTip.y, coordinate.y);
+    expect(appleTip).toEqual(coordinate);
+  });
+});
+
+describe("regionFromBounds", () => {
+  test("the region between two corners", () => {
+    const region = regionFromBounds(
+      { latitude: 19.5, longitude: -71.3 },
+      { latitude: 19.4, longitude: -71.4 },
+    );
+    close(region.latitude, 19.45);
+    close(region.longitude, -71.35);
+    close(region.latitudeDelta, 0.1);
+    close(region.longitudeDelta, 0.1);
   });
 });

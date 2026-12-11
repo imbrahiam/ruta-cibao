@@ -60,7 +60,7 @@ export const FormMissingProvider = FormMissing.Provider;
 const SUCCESS_HOLD = 900;
 
 /** The fade on the `ActionBar`'s top edge, so content passes under it. */
-const FADE_HEIGHT = space.lg;
+const FADE_HEIGHT = space.xl;
 
 /** Label, spinner and check cross-fade instead of swapping in one frame. */
 const FADE = {
@@ -152,7 +152,7 @@ export function PillButton({
             ? colors.dangerSoft
             : colors.paper3;
   const foreground = off
-    ? colors.textTertiary
+    ? colors.textSecondary
     : kind === "ink"
       ? tint
         ? colors.onAccent
@@ -366,7 +366,7 @@ export function ActionBar({
         style={[
           styles.fade,
           {
-            experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(ground, 0)}, ${ground})`,
+            experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(ground, 0)} 0%, ${withAlpha(ground, 0.85)} 55%, ${ground} 100%)`,
           },
         ]}
       />

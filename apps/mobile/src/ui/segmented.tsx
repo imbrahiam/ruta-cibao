@@ -29,10 +29,14 @@ export type SegmentedProps<T extends string> = {
 /**
  * Two to four mutually exclusive choices, using each platform's system
  * control tinted with the pine ink (mint in dark), with a selection tick on
- * change. The drawn control is only used outside iOS and Android.
+ * change. The drawn control is used outside iOS and Android, and on iOS in
+ * dark, where the system thumb cannot be recoloured.
  */
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
-  if (Platform.OS === "ios") return <NativeSegmented {...props} />;
+  const { scheme } = useTheme();
+  // The system thumb stays mid-grey in dark; the drawn one is a bordered card.
+  if (Platform.OS === "ios" && scheme === "light")
+    return <NativeSegmented {...props} />;
   if (Platform.OS === "android") return <ComposeSegmented {...props} />;
   return <DrawnSegmented {...props} />;
 }
@@ -117,7 +121,7 @@ function DrawnSegmented<T extends string>({
   onChange,
   accessibilityLabel,
 }: SegmentedProps<T>) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const reduced = useReducedMotion();
   const [layouts, setLayouts] = useState<Partial<Record<T, LayoutRectangle>>>(
     {},
@@ -145,7 +149,15 @@ function DrawnSegmented<T extends string>({
       style={[styles.track, { backgroundColor: colors.paper3 }]}
     >
       <Animated.View
-        style={[styles.thumb, { backgroundColor: colors.card }, thumb]}
+        style={[
+          styles.thumb,
+          { backgroundColor: colors.card },
+          scheme === "dark" && {
+            borderWidth: 1,
+            borderColor: colors.line,
+          },
+          thumb,
+        ]}
       />
       {options.map((option) => {
         const selected = option.value === value;

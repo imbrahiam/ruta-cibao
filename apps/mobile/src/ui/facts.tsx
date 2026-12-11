@@ -5,8 +5,11 @@ import type { TypeVariant } from "./theme";
 
 export type Fact = { text: string; icon?: IconName };
 
-/** A town: pin. */
-export const townFact = (name: string): Fact => ({ text: name, icon: "pin" });
+/** A town: building. */
+export const townFact = (name: string): Fact => ({
+  text: name,
+  icon: "building",
+});
 /** A relative or clock time: clock. */
 export const timeFact = (text: string): Fact => ({ text, icon: "clock" });
 /** A date: calendar. */

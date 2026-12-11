@@ -26,7 +26,7 @@ export function useScrollEdge(threshold = 4) {
 }
 
 /**
- * A soft fade from the page colour to clear, hung on the edge of a custom
+ * A soft three-stop fade (solid, 90 % at 40 %, clear), hung on the edge of a custom
  * header (or a bottom bar) so content scrolls under it instead of being cut.
  * Absolute and touch-transparent: place it as the last child of the header
  * with `top: "100%"` (or the bottom edge) through `style`.
@@ -49,6 +49,7 @@ export function ScrollEdge({
   const reduced = useReducedMotion();
   const solid = color ?? colors.page;
   const clear = withAlpha(solid, 0);
+  const soft = withAlpha(solid, 0.9);
   const direction = edge === "top" ? "180deg" : "0deg";
   return (
     <Animated.View
@@ -59,7 +60,7 @@ export function ScrollEdge({
         {
           height,
           opacity: visible ? 1 : 0,
-          experimental_backgroundImage: `linear-gradient(${direction}, ${solid}, ${clear})`,
+          experimental_backgroundImage: `linear-gradient(${direction}, ${solid} 0%, ${soft} 40%, ${clear} 100%)`,
           transitionProperty: "opacity",
           transitionDuration: reduced ? 0 : timing.fast,
           transitionTimingFunction: curve.out,
