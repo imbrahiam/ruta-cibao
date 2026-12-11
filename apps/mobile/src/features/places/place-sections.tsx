@@ -1,5 +1,5 @@
 import type { ContentTarget } from "@ruta/contracts";
-import { useEffect, useRef, useState } from "react";
+import { Children, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   Linking,
@@ -228,8 +228,6 @@ function TileLabel({ color, children }: { color: string; children: string }) {
       variant="callout"
       weight="600"
       numberOfLines={1}
-      adjustsFontSizeToFit
-      minimumFontScale={0.85}
       maxFontSizeMultiplier={1.3}
       style={{ color }}
     >
@@ -263,10 +261,7 @@ function DirectionsTile({ destination }: { destination: Destination }) {
   );
 }
 
-/**
- * "Más" in the map sheet: report the place or hide its author. The native
- * menu answers on the glyph; the word under it is the tile's caption.
- */
+/** "Más" in the map sheet: report the place or hide its author, from anywhere on the tile. */
 function MoreTile({
   target,
   onHidden,
@@ -277,18 +272,60 @@ function MoreTile({
   surface: string;
 }) {
   const t = useTranslations("place");
-  const { colors } = useTheme();
   return (
-    <View style={[styles.slot, styles.tile, { backgroundColor: surface }]}>
-      <View style={styles.moreMenu}>
-        <ContentMenu target={target} onHidden={onHidden} />
-      </View>
+    <ContentMenu
+      target={target}
+      onHidden={onHidden}
+      tile={{
+        label: t("more"),
+        style: [styles.slot, styles.tile, { backgroundColor: surface }],
+      }}
+    />
+  );
+}
+
+/**
+ * The tiles share one row while every word still fits at 14 pt; on a narrow
+ * screen or a larger text size they go two by two instead of shrinking.
+ */
+function TileRow({
+  labels,
+  children,
+}: {
+  labels: string[];
+  children: ReactNode;
+}) {
+  const tiles = Children.toArray(children);
+  const [row, setRow] = useState(0);
+  const [word, setWord] = useState(0);
+  const share = (row - space.sm * (tiles.length - 1)) / tiles.length;
+  const split =
+    tiles.length > 2 && row > 0 && word > 0 && share < word + space.xs * 2;
+  return (
+    <View
+      style={styles.tileRows}
+      onLayout={(event) => setRow(event.nativeEvent.layout.width)}
+    >
+      {split ? (
+        <>
+          <View style={styles.tiles}>{tiles.slice(0, 2)}</View>
+          <View style={styles.tiles}>{tiles.slice(2)}</View>
+        </>
+      ) : (
+        <View style={styles.tiles}>{tiles}</View>
+      )}
       <View
+        style={styles.measureOnly}
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
+        onLayout={(event) => setWord(event.nativeEvent.layout.width)}
       >
-        <TileLabel color={colors.text}>{t("more")}</TileLabel>
+        {labels.map((label) => (
+          <TileLabel key={label} color="transparent">
+            {label}
+          </TileLabel>
+        ))}
       </View>
     </View>
   );
@@ -321,8 +358,15 @@ export function PlaceActions({
   // Tiles sit on the sheet's white or on the page's grey field.
   const surface = onClose ? colors.paper3 : colors.card;
 
+  const labels = [
+    directions ? t("directions") : null,
+    t(saved.selected ? "savedLabel" : "save"),
+    share.label,
+    onClose ? (isMine ? null : t("more")) : t("onMap"),
+  ].filter((label) => label !== null);
+
   return (
-    <View style={styles.tiles}>
+    <TileRow labels={labels}>
       {directions ? <DirectionsTile destination={directions} /> : null}
       <ActionTile
         icon={saved.selected ? "bookmarkCheck" : "bookmark"}
@@ -352,7 +396,7 @@ export function PlaceActions({
           surface={surface}
         />
       )}
-    </View>
+    </TileRow>
   );
 }
 
@@ -373,11 +417,13 @@ export function RouteActions({
 }) {
   const t = useTranslations();
   return (
-    <View style={styles.tiles}>
+    <TileRow
+      labels={[t("place.directions"), t("common.share"), t("place.onMap")]}
+    >
       <DirectionsTile destination={{ point: start, name }} />
       <ActionTile icon="share" label={t("common.share")} onPress={onShare} />
       <ActionTile icon="map" label={t("place.onMap")} onPress={onMap} />
-    </View>
+    </TileRow>
   );
 }
 
@@ -445,6 +491,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   // Still laid out, so its width is known when the row grows again.
   measureOnly: { position: "absolute", opacity: 0 },
+  tileRows: { gap: space.sm },
   tiles: { flexDirection: "row", gap: space.sm },
   slot: { flex: 1 },
   tile: {
@@ -456,5 +503,4 @@ const styles = StyleSheet.create({
     gap: space.xs,
     paddingHorizontal: space.xs,
   },
-  moreMenu: { height: 36, alignItems: "center", justifyContent: "center" },
 });

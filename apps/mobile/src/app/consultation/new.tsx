@@ -3,19 +3,20 @@ import type { OpenConsultationInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { uploadConsultationPhoto } from "@/features/consultations/photos";
-import { useDiscardGuard } from "@/features/contributions/form-screen";
+import {
+  DraftCard,
+  SentView,
+  useDiscardGuard,
+} from "@/features/contributions/form-screen";
 import {
   type PickedLocation,
   setPickedLocation,
   usePickedLocation,
 } from "@/features/map/picked-location";
-import { NotificationsPrompt } from "@/features/notifications/permission-card";
 import { useFormDraft } from "@/features/offline/drafts";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
@@ -27,19 +28,16 @@ import {
 } from "@/features/places/photos";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { ActionBar, PillButton } from "@/ui/button";
 import { CategoryBadge } from "@/ui/category-badge";
 import { Field, type TextInputHandle } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { OptionRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
-import { Rise } from "@/ui/rise";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { SuccessMark } from "@/ui/success-mark";
-import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { radius, raised, space, timing, useTheme } from "@/ui/theme";
+import { radius, raised, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const MAX_PHOTOS = 4;
@@ -90,7 +88,6 @@ export default function NewConsultationScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const categories = useQuery(orpc.consultations.categories.queryOptions());
@@ -307,76 +304,25 @@ export default function NewConsultationScreen() {
 
   if (sent !== null || queued) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.page }]}>
+      <>
         <Stack.Screen options={{ gestureEnabled: true }} />
-        <ScrollView
-          contentContainerStyle={[
-            styles.sent,
-            {
-              paddingTop: insets.top + space.xxl,
-              paddingBottom:
-                ACTION_BAR_SPACE + (sent ? 52 + space.sm : 0) + insets.bottom,
-            },
-          ]}
-        >
-          {sent ? (
-            <SuccessMark />
-          ) : (
-            <Rise>
-              <View
-                style={[styles.disc, { backgroundColor: colors.warningSoft }]}
-              >
-                <Icon
-                  name="cloudOff"
-                  size={36}
-                  color="warningInk"
-                  weight="semibold"
-                />
-              </View>
-            </Rise>
-          )}
-          <Rise order={1} style={styles.sentCopy}>
-            <Text
-              variant="headline"
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-            >
-              {sent ? t("opened") : to("queuedToast")}
-            </Text>
-            <Text variant="lead">
-              {sent ? t("openedBody") : to("queuedToastBody")}
-            </Text>
-          </Rise>
-          <NotificationsPrompt />
-        </ScrollView>
-        <ActionBar
-          secondary={
-            sent ? (
-              <PillButton
-                label={tc("done")}
-                kind="quiet"
-                onPress={() => router.back()}
-              />
-            ) : undefined
+        <SentView
+          title={sent ? t("opened") : to("queuedToast")}
+          message={sent ? t("openedBody") : to("queuedToastBody")}
+          queued={!sent}
+          action={
+            sent
+              ? {
+                  icon: "arrowRight",
+                  label: t("viewMine"),
+                  // Replaces the sheet in one step: the case is pushed on the
+                  // stack as the sheet slides away, never beneath a live sheet.
+                  onPress: () => router.replace(`/consultation/${sent}`),
+                }
+              : null
           }
-        >
-          {sent ? (
-            <PillButton
-              icon="arrowRight"
-              label={t("viewMine")}
-              // Replaces the sheet in one step: the case is pushed on the
-              // stack as the sheet slides away, never beneath a live sheet.
-              onPress={() => router.replace(`/consultation/${sent}`)}
-            />
-          ) : (
-            <PillButton
-              icon="checkCircle"
-              label={tc("done")}
-              onPress={() => router.back()}
-            />
-          )}
-        </ActionBar>
-      </View>
+        />
+      </>
     );
   }
 
@@ -636,61 +582,7 @@ function ChoiceSkeleton({ grid }: { grid: boolean }) {
   );
 }
 
-/**
- * "Seguir donde lo dejaste": the form holds what was typed last time.
- * The same card as the contribution forms' (`form-screen.tsx`).
- */
-function DraftCard({
-  onKeep,
-  onRestart,
-}: {
-  onKeep: () => void;
-  onRestart: () => void;
-}) {
-  const t = useTranslations("contribute.draft");
-  const { colors } = useTheme();
-  return (
-    <Animated.View
-      exiting={FadeOut.duration(timing.fast)}
-      layout={LinearTransition.duration(timing.base)}
-    >
-      <Card style={styles.draft}>
-        <View style={styles.draftLead}>
-          <View
-            style={[styles.draftTile, { backgroundColor: colors.brandSoft }]}
-          >
-            <Icon name="rotate" size={22} color="accentInk" weight="semibold" />
-          </View>
-          <View style={styles.draftCopy}>
-            <Text variant="heading" accessibilityRole="header">
-              {t("title")}
-            </Text>
-            <Text tone="secondary">{t("body")}</Text>
-          </View>
-        </View>
-        <View style={styles.draftActions}>
-          <PillButton
-            label={t("keep")}
-            kind="tonal"
-            compact
-            fill={false}
-            onPress={onKeep}
-          />
-          <PillButton
-            label={t("restart")}
-            kind="quiet"
-            compact
-            fill={false}
-            onPress={onRestart}
-          />
-        </View>
-      </Card>
-    </Animated.View>
-  );
-}
-
 const TILE_HEIGHT = 112;
-const MARK = 88;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -723,25 +615,4 @@ const styles = StyleSheet.create({
   },
   options: { gap: space.sm },
   location: { alignItems: "flex-start", gap: space.sm, paddingTop: space.sm },
-  sent: { gap: space.lg, paddingHorizontal: space.gutter },
-  sentCopy: { gap: space.sm + 4, alignItems: "flex-start" },
-  disc: {
-    width: MARK,
-    height: MARK,
-    borderRadius: MARK / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  draft: { gap: space.md },
-  draftLead: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
-  draftTile: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  draftCopy: { flex: 1, gap: space.xs },
-  draftActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 });

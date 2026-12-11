@@ -1,7 +1,7 @@
 import { MAX_SUGGESTION_PHOTOS, submitPlaceInput } from "@ruta/contracts";
 import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
@@ -83,7 +83,10 @@ export default function SubmitPlaceScreen() {
   const [id] = useState(requestId);
   const categories = useQuery(orpc.places.categories.queryOptions());
   const mine = useQuery(orpc.places.contributions.queryOptions());
-  const draft = useFormDraft<PlaceDraft>("place", BLANK);
+  // Opened from a search that found nothing: the name typed there.
+  const { name: searched } = useLocalSearchParams<{ name?: string }>();
+  const [blank] = useState(() => ({ ...BLANK, name: searched?.trim() ?? "" }));
+  const draft = useFormDraft<PlaceDraft>("place", blank);
   const { set } = draft;
   const picked = useFormLocation(draft.value.location);
   const {
@@ -206,7 +209,8 @@ export default function SubmitPlaceScreen() {
     (category !== null ||
       photos.length > 0 ||
       picked !== null ||
-      [name, description, address, phone, whatsapp, hours].some(
+      name.trim() !== blank.name ||
+      [description, address, phone, whatsapp, hours].some(
         (text) => text.trim().length > 0,
       ));
   const restart = () => {

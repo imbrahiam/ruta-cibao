@@ -29,7 +29,7 @@ export function SheetHeader({
     <View style={styles.row}>
       {leading}
       <View style={styles.text}>
-        <Text variant="sheetTitle" accessibilityRole="header">
+        <Text variant="sheetTitle" accessibilityRole="header" numberOfLines={2}>
           {title}
         </Text>
         {lede ? (

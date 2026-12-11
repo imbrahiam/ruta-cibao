@@ -4,7 +4,11 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { ACTION_BAR_SPACE, FormBusyProvider } from "./button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBarHeightProvider,
+  FormBusyProvider,
+} from "./button";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
 import { curve, metrics, radius, space, timing, useTheme } from "./theme";
@@ -76,18 +80,23 @@ export function FormStep({
         };
   const progress =
     step !== undefined && total ? Math.min(Math.max(step / total, 0), 1) : null;
+  // The bar's real height (a second pill, a helper line, the home inset), so
+  // the last line of the step always ends above it.
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + insets.bottom);
+  const measureBar = (height: number) =>
+    setBar((now) => (Math.abs(now - height) < 0.5 ? now : height));
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <View style={styles.screen} pointerEvents={busy ? "none" : "auto"}>
         <KeyboardAwareScrollView
-          bottomOffset={ACTION_BAR_SPACE}
+          bottomOffset={bar}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           contentContainerStyle={{
             paddingTop: insets.top + 72,
             paddingHorizontal: space.gutter,
-            paddingBottom: ACTION_BAR_SPACE + insets.bottom,
+            paddingBottom: bar + space.md,
           }}
         >
           <Animated.View key={step ?? "step"} style={[styles.column, enter]}>
@@ -139,7 +148,9 @@ export function FormStep({
           </View>
         ) : null}
       </View>
-      <FormBusyProvider value={busy}>{actions}</FormBusyProvider>
+      <ActionBarHeightProvider value={measureBar}>
+        <FormBusyProvider value={busy}>{actions}</FormBusyProvider>
+      </ActionBarHeightProvider>
     </View>
   );
 }

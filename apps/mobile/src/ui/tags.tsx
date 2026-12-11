@@ -9,6 +9,7 @@ import {
   floating,
   type Palette,
   radius,
+  type Scheme,
   space,
   useTheme,
   withAlpha,
@@ -26,7 +27,10 @@ type ChipProps = {
    * matches the pins. Wins over `icon`.
    */
   category?: { icon: string | null | undefined; color?: string | null };
-  /** Over the map: a white pill with a shadow, filled pine when picked. */
+  /**
+   * Over the map: an opaque card pill with a hairline and a light shadow,
+   * filled pine when picked, with a trailing close glyph that clears it.
+   */
   floating?: boolean;
   /** Kept for old call sites; a chip looks the same on any surface. */
   onBrand?: boolean;
@@ -69,6 +73,12 @@ export function Chip({
     ? {
         backgroundColor: selected ? colors.accent : colors.card,
         borderColor: "transparent",
+        ...(selected
+          ? null
+          : {
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.hairline,
+            }),
       }
     : selected
       ? { backgroundColor: colors.brandSoft, borderColor: colors.accentInk }
@@ -88,7 +98,7 @@ export function Chip({
         styles.chip,
         { height: 40, paddingHorizontal: space.md - 2, gap: space.sm },
         surface,
-        lifted && !selected ? floating(scheme) : null,
+        lifted && !selected ? chipShadow(scheme) : null,
         disabled && { opacity: 0.6 },
       ]}
     >
@@ -111,6 +121,9 @@ export function Chip({
       >
         {label}
       </Text>
+      {lifted && selected ? (
+        <Icon name="close" size={14} color={foreground} weight="semibold" />
+      ) : null}
       {count && count > 0 ? (
         <View style={[styles.count, { backgroundColor: colors.accent }]}>
           <Text
@@ -125,6 +138,18 @@ export function Chip({
       ) : null}
     </PressableScale>
   );
+}
+
+/** The map's floating shadow, lighter: a chip sits low and in a row of many. */
+function chipShadow(scheme: Scheme) {
+  const shadow = floating(scheme);
+  return {
+    ...shadow,
+    shadowOpacity: shadow.shadowOpacity / 2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  };
 }
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";

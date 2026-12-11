@@ -54,6 +54,7 @@ export function PlaceSheetHeader({
         directions={{
           point: place?.location ?? placePoint(feature),
           name: item.name,
+          address: place?.address,
         }}
       />
     </View>

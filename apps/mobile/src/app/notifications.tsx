@@ -5,7 +5,6 @@ import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { InboxList } from "@/features/contributions/inbox-list";
 import { useMarkRead, useNotices } from "@/features/contributions/notices";
-import { largeTitleOptions } from "@/ui/navigation";
 import { haptic } from "@/ui/pressable";
 import { StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
@@ -41,7 +40,6 @@ export default function NotificationsScreen() {
     <>
       <Stack.Screen
         options={{
-          ...largeTitleOptions(),
           title: tn("title"),
           headerRight:
             Platform.OS === "android" && unread > 0

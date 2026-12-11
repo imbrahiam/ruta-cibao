@@ -21,6 +21,9 @@ import { radius, space, useTheme } from "@/ui/theme";
 const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL;
 const SITE = "https://rutacibao.app";
 const TOWNS = ["sabaneta", "moncion", "almacigos"] as const;
+/** The welcome's photo on Wikimedia Commons (see `assets/images/CREDITS.md`). */
+const WELCOME_PHOTO_SOURCE =
+  "https://commons.wikimedia.org/wiki/File:Presa_de_Monci%C3%B3n.jpg";
 
 /** The mark settles with a spring; under Reduce Motion it only fades in. */
 function SettlingMark() {
@@ -111,6 +114,12 @@ export default function AboutScreen() {
             onPress={() => void Linking.openURL(`${SITE}/privacy`)}
           />
           <ListRow title={t("maps")} subtitle={t("mapsCredit")} icon="map" />
+          <ListRow
+            title={t("welcomePhoto")}
+            subtitle={t("welcomePhotoCredit")}
+            icon="image"
+            onPress={() => void Linking.openURL(WELCOME_PHOTO_SOURCE)}
+          />
           <ListRow
             title={t("license")}
             chip={{ label: t("licenseName") }}

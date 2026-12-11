@@ -175,6 +175,7 @@ export default function ReplyScreen() {
             setFailed(false);
           }}
           multiline
+          fill
           // Staff see the statuses first; a neighbour starts typing.
           autoFocus={!isOfficial}
           editable={!send.isPending}
@@ -201,6 +202,7 @@ class Cancelled extends Error {}
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: {
+    flexGrow: 1,
     paddingHorizontal: space.gutter,
     paddingTop: space.xs,
     gap: space.lg,

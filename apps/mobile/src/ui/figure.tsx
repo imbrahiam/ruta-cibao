@@ -6,13 +6,15 @@ import { Text } from "./text";
 import { curve, type Palette, space, type, useTheme } from "./theme";
 
 type FigureSize = "figure" | "figureSm" | "inline";
-type FigureTone = "default" | "secondary" | "accent" | "onAccent";
+/** `onAccent` on a pine fill, `onPrimary` inside the main ink pill (a count). */
+type FigureTone = "default" | "secondary" | "accent" | "onAccent" | "onPrimary";
 
 const TONE: Record<FigureTone, keyof Palette> = {
   default: "text",
   secondary: "textSecondary",
   accent: "accentInk",
   onAccent: "onAccent",
+  onPrimary: "onPrimary",
 };
 
 /** A figure in a row of text reads as a 17/600 value, not a display number. */
@@ -103,6 +105,8 @@ export function Figure({
   const duration = reduced ? REDUCED : size === "inline" ? 280 : 450;
   const frames = useRollFrames(travel, reduced);
   const ink = colors[TONE[tone]];
+  // On a fill the unit and caption take the fill's own ink, not grey.
+  const onFill = tone === "onAccent" || tone === "onPrimary";
   const digitStyle = [base, styles.digit, { color: ink }];
 
   // Columns line up from the last digit, so 9 → 10 adds one on the left.
@@ -179,10 +183,10 @@ export function Figure({
           <Text
             variant="lead"
             weight="500"
-            tone={tone === "onAccent" ? "onAccent" : "secondary"}
+            tone="secondary"
             numberOfLines={1}
             maxFontSizeMultiplier={MAX_SCALE}
-            style={styles.unit}
+            style={[styles.unit, onFill && { color: ink }]}
           >
             {unit}
           </Text>
@@ -191,7 +195,8 @@ export function Figure({
       {caption ? (
         <Text
           variant="callout"
-          tone={tone === "onAccent" ? "onAccent" : "secondary"}
+          tone="secondary"
+          style={onFill ? { color: ink } : undefined}
         >
           {caption}
         </Text>

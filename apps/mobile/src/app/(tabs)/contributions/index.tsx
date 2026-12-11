@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe, useMemberAction } from "@/features/auth/session";
@@ -11,13 +11,13 @@ import { BrandHeader } from "@/ui/brand-header";
 import { PillButton } from "@/ui/button";
 import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
-import { RowGroup } from "@/ui/list";
+import { Row, RowGroup } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { RankEmblem } from "@/ui/reputation";
 import { Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { badgeColors, space, useTheme } from "@/ui/theme";
+import { space, useTheme } from "@/ui/theme";
 
 /** Declared by `app/notifications.tsx`. */
 const NOTIFICATIONS = "/notifications" as Href;
@@ -167,45 +167,23 @@ function ContributeOptions({
   onChoose: (href: Href) => void;
 }) {
   const t = useTranslations("contributions");
-  const { colors, scheme } = useTheme();
   return (
     <View style={styles.section}>
       <Text variant="title" accessibilityRole="header">
         {title}
       </Text>
       <RowGroup>
-        {CONTRIBUTE_OPTIONS.map((option) => {
-          const look = badgeColors(KIND_TONE[option.key], scheme);
-          return (
-            <Pressable
-              key={option.key}
-              onPress={() => onChoose(option.href)}
-              accessibilityRole="button"
-              accessibilityLabel={`${t(option.title)}. ${t(option.body)}`}
-              testID={`contributions-${option.key}`}
-              style={({ pressed }) => [
-                styles.option,
-                pressed && { backgroundColor: colors.paper3 },
-              ]}
-            >
-              <View style={[styles.tile, { backgroundColor: look.wash }]}>
-                <Icon
-                  name={option.icon}
-                  size={20}
-                  color={look.ink}
-                  weight="semibold"
-                />
-              </View>
-              <View style={styles.optionText}>
-                <Text variant="bodyStrong">{t(option.title)}</Text>
-                <Text variant="callout" tone="secondary" numberOfLines={2}>
-                  {t(option.body)}
-                </Text>
-              </View>
-              <Icon name="chevronRight" size={18} color="textTertiary" />
-            </Pressable>
-          );
-        })}
+        {CONTRIBUTE_OPTIONS.map((option) => (
+          <Row
+            key={option.key}
+            icon={option.icon}
+            tone={KIND_TONE[option.key]}
+            title={t(option.title)}
+            subtitle={t(option.body)}
+            onPress={() => onChoose(option.href)}
+            testID={`contributions-${option.key}`}
+          />
+        ))}
       </RowGroup>
     </View>
   );
@@ -217,23 +195,6 @@ const styles = StyleSheet.create({
   standing: { gap: space.sm + 4, paddingTop: space.sm },
   rankRow: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
   section: { gap: space.sm + 4 },
-  option: {
-    minHeight: 56,
-    paddingHorizontal: space.md,
-    paddingVertical: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  tile: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  optionText: { flex: 1, gap: 2 },
   signedOut: {
     gap: space.lg,
     paddingHorizontal: space.gutter,

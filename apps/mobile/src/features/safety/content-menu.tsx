@@ -6,24 +6,49 @@ import {
   RNHostView,
 } from "@expo/ui/jetpack-compose";
 import { semantics, testID } from "@expo/ui/jetpack-compose/modifiers";
-import { Host, Label, Menu, Button as NativeButton } from "@expo/ui/swift-ui";
 import {
+  Host,
+  Image,
+  Label,
+  Menu,
+  Button as NativeButton,
+  Text as NativeText,
+  VStack,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
   buttonBorderShape,
   buttonStyle,
+  contentShape,
   disabled,
+  font,
+  foregroundStyle,
   frame,
   labelStyle,
+  lineLimit,
+  menuIndicator,
+  menuStyle,
+  shapes,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ContentTarget } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
-import { Alert, Platform, View } from "react-native";
+import { useState } from "react";
+import {
+  Alert,
+  Platform,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Icon } from "@/ui/icon";
 import { GlassSurface, type IconButtonProps } from "@/ui/surfaces";
+import { Text } from "@/ui/text";
 import { floating, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { safetyErrorKey } from "./errors";
@@ -176,6 +201,7 @@ export function ContentMenu({
   onShare,
   variant = "plain",
   size,
+  tile,
 }: {
   target: ContentTarget;
   onHidden?: () => void;
@@ -183,10 +209,18 @@ export function ContentMenu({
   onShare?: () => void;
   variant?: IconButtonProps["variant"];
   size?: number;
+  /**
+   * Drawn as a labelled action tile ("Más" in the map sheet) that opens the
+   * menu from anywhere on it; `style` is the tile's own shape and fill.
+   */
+  tile?: { label: string; style: StyleProp<ViewStyle> };
 }) {
   const tu = useTranslations("safetyUi");
   const { colors, scheme } = useTheme();
   const { actions, pending } = useContentActions(target, onHidden, onShare);
+  if (tile) {
+    return <ContentMenuTile {...tile} actions={actions} pending={pending} />;
+  }
   const controlSize = Math.max(size ?? 44, Platform.OS === "android" ? 48 : 44);
   const circle = {
     width: controlSize,
@@ -273,22 +307,172 @@ export function ContentMenu({
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
-          {actions.map((action) => (
-            <DropdownMenuItem
-              key={action.id}
-              enabled={action.id === "share" || !pending}
-              elementColors={
-                action.destructive ? { textColor: colors.danger } : undefined
-              }
-              onClick={action.onPress}
-            >
-              <DropdownMenuItem.Text>
-                <ComposeText>{action.label}</ComposeText>
-              </DropdownMenuItem.Text>
-            </DropdownMenuItem>
-          ))}
+          <DropdownItems actions={actions} pending={pending} />
         </DropdownMenu.Items>
       </DropdownMenu>
     </ComposeHost>
   );
 }
+
+function DropdownItems({
+  actions,
+  pending,
+}: {
+  actions: MenuAction[];
+  pending: boolean;
+}) {
+  const { colors } = useTheme();
+  return actions.map((action) => (
+    <DropdownMenuItem
+      key={action.id}
+      enabled={action.id === "share" || !pending}
+      elementColors={
+        action.destructive ? { textColor: colors.danger } : undefined
+      }
+      onClick={action.onPress}
+    >
+      <DropdownMenuItem.Text>
+        <ComposeText>{action.label}</ComposeText>
+      </DropdownMenuItem.Text>
+    </DropdownMenuItem>
+  ));
+}
+
+/** Matches `ActionTile` in `places/place-sections.tsx`: a 22 glyph over a 14 pt word. */
+const TILE_GLYPH = 22;
+const TILE_TEXT = 14;
+
+function ContentMenuTile({
+  label,
+  style,
+  actions,
+  pending,
+}: {
+  label: string;
+  style: StyleProp<ViewStyle>;
+  actions: MenuAction[];
+  pending: boolean;
+}) {
+  const tu = useTranslations("safetyUi");
+  const { colors, scheme } = useTheme();
+  // Android's menu anchors to a hosted view of a known size: the tile's own.
+  const [box, setBox] = useState<{ width: number; height: number }>();
+  const face = (
+    <View
+      pointerEvents="none"
+      style={[styles.tileFace, box]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Icon name="ellipsis" size={TILE_GLYPH} color="text" weight="semibold" />
+      <Text
+        variant="callout"
+        weight="600"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+
+  if (Platform.OS === "ios") {
+    return (
+      <View style={style}>
+        <Host colorScheme={scheme} style={StyleSheet.absoluteFill}>
+          <Menu
+            testID="content-menu"
+            label={
+              <VStack
+                spacing={4}
+                modifiers={[
+                  frame({ maxWidth: 10000, maxHeight: 10000 }),
+                  contentShape(shapes.rectangle()),
+                ]}
+              >
+                <Image
+                  systemName="ellipsis"
+                  size={TILE_GLYPH}
+                  color={colors.text}
+                />
+                <NativeText
+                  modifiers={[
+                    font({ size: TILE_TEXT, weight: "semibold" }),
+                    foregroundStyle(colors.text),
+                    lineLimit(1),
+                  ]}
+                >
+                  {label}
+                </NativeText>
+              </VStack>
+            }
+            modifiers={[
+              menuStyle("button"),
+              buttonStyle("plain"),
+              menuIndicator("hidden"),
+              accessibilityLabel(tu("menuLabel")),
+              disabled(pending),
+            ]}
+          >
+            {actions.map((action) => (
+              <NativeButton
+                key={action.id}
+                label={action.label}
+                systemImage={action.icon}
+                role={action.destructive ? "destructive" : undefined}
+                onPress={action.onPress}
+              />
+            ))}
+          </Menu>
+        </Host>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={style}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setBox((now) =>
+          now && Math.abs(now.width - width) < 0.5 && now.height === height
+            ? now
+            : { width, height },
+        );
+      }}
+    >
+      {box ? (
+        <ComposeHost
+          matchContents
+          colorScheme={scheme}
+          seedColor={colors.text}
+          style={styles.tileHost}
+        >
+          <DropdownMenu>
+            <DropdownMenu.Trigger>
+              <RNHostView
+                matchContents
+                modifiers={[
+                  semantics({ contentDescription: tu("menuLabel") }),
+                  testID("content-menu"),
+                ]}
+              >
+                {face}
+              </RNHostView>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Items>
+              <DropdownItems actions={actions} pending={pending} />
+            </DropdownMenu.Items>
+          </DropdownMenu>
+        </ComposeHost>
+      ) : (
+        face
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tileFace: { alignItems: "center", justifyContent: "center", gap: 4 },
+  tileHost: { position: "absolute", top: 0, left: 0 },
+});

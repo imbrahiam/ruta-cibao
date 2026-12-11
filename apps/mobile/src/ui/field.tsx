@@ -35,6 +35,11 @@ type FieldProps = Omit<TextInputProps, "style"> & {
   error?: string;
   /** Content before the input, e.g. a country code. */
   prefix?: string;
+  /**
+   * Multiline only: the box takes the rest of its parent's height, as the
+   * text of a compose sheet does (the parent must let it grow).
+   */
+  fill?: boolean;
 };
 
 /**
@@ -50,6 +55,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
     helper,
     error,
     prefix,
+    fill = false,
     onFocus,
     onBlur,
     onChangeText,
@@ -90,14 +96,16 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
       ? colors.fieldFocus
       : colors.fieldBorder;
   const strong = focused || !!error;
+  const grow = fill && multiline;
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, grow && styles.grow]}>
       <Text variant="label">{label}</Text>
       <View
         style={[
           styles.box,
           multiline && styles.multiline,
+          grow && styles.grow,
           {
             borderColor: border,
             borderWidth: strong ? 2 : 1,
@@ -137,6 +145,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             type.lead,
             styles.input,
             multiline && styles.inputMultiline,
+            grow && styles.inputFill,
             { color: colors.text },
           ]}
         />
@@ -460,6 +469,8 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
     paddingVertical: 0,
   },
+  grow: { flex: 1 },
+  inputFill: { alignSelf: "stretch", minHeight: 160 },
   otpRow: { flexDirection: "row", gap: space.sm, justifyContent: "center" },
   otpCell: {
     width: 48,

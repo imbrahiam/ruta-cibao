@@ -26,7 +26,8 @@ import { queryClient, wireQueryLifecycle } from "@/lib/query";
 import { reportError } from "@/lib/report-error";
 import { preloadIconFonts } from "@/ui/icon";
 import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
-import { palettes, useScheme } from "@/ui/theme";
+import { largeTitleOptions } from "@/ui/navigation";
+import { palettes, timing, useScheme } from "@/ui/theme";
 import { ToastProvider } from "@/ui/toast";
 
 SplashScreen.preventAutoHideAsync();
@@ -140,22 +141,25 @@ function formSheet(detents: number[] | "fitToContents") {
 
 /**
  * Detail pages put their hero under the system bar on iOS: a transparent
- * header with the round back chevron and the scroll edge effect. Android keeps
- * the screens' own floating buttons.
+ * header with the round back chevron (ink, like every `NavButton`) and the
+ * scroll edge effect. Android keeps the screens' own floating buttons.
  */
-const detailHeader =
-  Platform.OS === "ios"
+function detailHeader(scheme: "light" | "dark") {
+  return Platform.OS === "ios"
     ? ({
         headerShown: true,
         headerTransparent: true,
         title: "",
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
+        headerTintColor: palettes[scheme].text,
       } as const)
     : ({ headerShown: false } as const);
+}
 
-function RootStack() {
+function RootStack({ scheme }: { scheme: "light" | "dark" }) {
   const reportSheet = formSheet([0.75, 1]);
+  const detail = detailHeader(scheme);
   return (
     <Stack screenOptions={{ headerBackButtonDisplayMode: "minimal" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -164,14 +168,23 @@ function RootStack() {
       <Stack.Screen name="staff/note" options={formSheet([1])} />
       <Stack.Screen
         name="search"
-        options={{ ...fullScreenModal, animation: "fade" }}
+        // Choosing a result fades the screen out quickly over the map's move.
+        options={{
+          ...fullScreenModal,
+          animation: "fade",
+          animationDuration: timing.fast,
+        }}
       />
-      <Stack.Screen name="place/[slug]" options={detailHeader} />
+      <Stack.Screen
+        name="notifications"
+        options={{ presentation: "card", ...largeTitleOptions() }}
+      />
+      <Stack.Screen name="place/[slug]" options={detail} />
       <Stack.Screen name="place/report" options={reportSheet} />
       <Stack.Screen name="safety/report" options={reportSheet} />
       <Stack.Screen name="place/claim" options={pageSheet} />
-      <Stack.Screen name="route/[id]" options={detailHeader} />
-      <Stack.Screen name="consultation/[slug]" options={detailHeader} />
+      <Stack.Screen name="route/[id]" options={detail} />
+      <Stack.Screen name="consultation/[slug]" options={detail} />
       <Stack.Screen name="consultation/reply" options={formSheet([1])} />
       <Stack.Screen name="consultation/new" options={pageSheet} />
       <Stack.Screen name="contribute" options={formSheet("fitToContents")} />
@@ -234,7 +247,7 @@ export default function RootLayout() {
               <BottomSheetModalProvider>
                 <ToastProvider>
                   <StatusBar style="auto" />
-                  <RootStack />
+                  <RootStack scheme={scheme} />
                   <AppListeners />
                   <WelcomeGate step={welcomeStep} />
                   <LaunchVeil />

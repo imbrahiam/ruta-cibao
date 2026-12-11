@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { ContentMenu } from "@/features/safety/content-menu";
@@ -101,7 +101,7 @@ function RouteTags({ route }: { route: EcoRoute }) {
 
 /**
  * A route's facts, services, stops and safety note. On its page it starts
- * with the name and tags; in the map sheet (`preview`) those live in the
+ * with the name, tags and `actions`; in the map sheet (`preview`) those live in the
  * sheet's fixed header and the stops are shortened.
  */
 export function RouteContent({
@@ -109,11 +109,14 @@ export function RouteContent({
   stops,
   onPlace,
   preview = false,
+  actions,
 }: {
   route: EcoRoute;
   stops: readonly TrailStop[];
   onPlace: (id: string) => void;
   preview?: boolean;
+  /** On the page: the action tiles, right under the name and tags. */
+  actions?: ReactNode;
 }) {
   const t = useTranslations("routes");
   const placesCount = stops.length - 2;
@@ -127,6 +130,7 @@ export function RouteContent({
             {route.name}
           </Text>
           <RouteTags route={route} />
+          {actions}
         </>
       )}
       <RouteFacts route={route} />

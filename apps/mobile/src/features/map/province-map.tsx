@@ -412,7 +412,10 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             if (after.current.empty) fillIfEmpty();
           }, HOLD_MS);
         },
-        locate: (point, { zoom } = {}) =>
+        locate: (point, { zoom } = {}) => {
+          // Asked for before the map could show it (the first fix at
+          // launch): it opens there, with no flight over blank tiles.
+          const live = ready.current && size.current !== null;
           whenReady(() => {
             const view = size.current;
             if (!view) return;
@@ -421,9 +424,10 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               point,
               zoom ?? Math.max(currentZoom(), LOCATE_ZOOM),
               revealBand(view, chrome.top, chrome.bottom),
-              !reduced,
+              live && !reduced,
             );
-          }),
+          });
+        },
       }),
       [
         reveal,

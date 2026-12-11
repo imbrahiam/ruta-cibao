@@ -146,15 +146,21 @@ export default function RouteScreen() {
           </View>
           <View style={styles.content}>
             <SavedCopyNotice date={route.savedCopyAt} />
-            {share ? (
-              <RouteActions
-                start={start}
-                name={route.name}
-                onShare={share.onPress}
-                onMap={() => openRouteOnMap(route.id)}
-              />
-            ) : null}
-            <RouteContent route={route} stops={stops} onPlace={onPlace} />
+            <RouteContent
+              route={route}
+              stops={stops}
+              onPlace={onPlace}
+              actions={
+                share ? (
+                  <RouteActions
+                    start={start}
+                    name={route.name}
+                    onShare={share.onPress}
+                    onMap={() => openRouteOnMap(route.id)}
+                  />
+                ) : null
+              }
+            />
           </View>
         </ScrollView>
       )}

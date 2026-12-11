@@ -111,7 +111,8 @@ export function DirectionsMenu({
         font({ size: size.text, weight: "semibold" }),
         foregroundStyle(colors.onPrimary),
         lineLimit(1),
-        minimumScaleFactor(0.85),
+        // A tile never shrinks its word under 14 pt: its row wraps instead.
+        ...(look === "pill" ? [minimumScaleFactor(0.85)] : []),
       ]}
     >
       {label}

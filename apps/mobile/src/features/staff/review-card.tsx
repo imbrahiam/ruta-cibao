@@ -187,8 +187,16 @@ export function ReviewCard({
                     key={action.label}
                     label={t(`action.${action.label}`)}
                     icon={actionIcons[action.label]}
+                    // A destructive main action (Retirar) is never filled,
+                    // but its danger tint keeps it the card's one clear action.
                     kind={
-                      destructive ? "danger" : action.primary ? "ink" : "quiet"
+                      destructive
+                        ? action.primary
+                          ? "dangerTonal"
+                          : "danger"
+                        : action.primary
+                          ? "ink"
+                          : "quiet"
                     }
                     compact
                     fill={false}

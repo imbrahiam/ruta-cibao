@@ -110,8 +110,11 @@ export function FormScreen({
   );
 }
 
-/** "Seguir donde lo dejaste": the form holds what was typed last time. */
-function DraftCard({
+/**
+ * "Seguir donde lo dejaste": the form holds what was typed last time. Shared
+ * by every form that keeps a draft (the contribution forms, a new case).
+ */
+export function DraftCard({
   onKeep,
   onRestart,
 }: {
@@ -201,21 +204,27 @@ function EarnedPoints({ before, after }: { before: number; after: number }) {
   );
 }
 
+type SentAction = { label: string; icon?: IconName; onPress: () => void };
+
 /**
  * A submitted form's last word: the success mark (or a cloud when it is
  * saved on the phone until there is signal), what happened in one headline,
  * the points it earned rolling up, the offer to be told when someone answers,
- * and the next step, to see it among your contributions or to be done.
+ * and the next step: by default to see it among your contributions, or a
+ * form's own (`action`), with a quiet "Hecho" under it.
  */
 export function SentView({
   title,
   message,
   queued = false,
+  action,
 }: {
   title: string;
   message: string;
   /** Saved on this phone and waiting for a signal. */
   queued?: boolean;
+  /** The main pill instead of "Ver estado"; `null` leaves "Hecho" as the only, main pill. */
+  action?: SentAction | null;
 }) {
   const t = useTranslations("contribute");
   const tc = useTranslations("common");
@@ -235,7 +244,10 @@ export function SentView({
           styles.sent,
           {
             paddingTop: insets.top + space.xxl,
-            paddingBottom: ACTION_BAR_SPACE + SECOND_PILL + insets.bottom,
+            paddingBottom:
+              ACTION_BAR_SPACE +
+              (action === null ? 0 : SECOND_PILL) +
+              insets.bottom,
           },
         ]}
       >
@@ -275,21 +287,34 @@ export function SentView({
         {earned ? <EarnedPoints {...earned} /> : null}
         <NotificationsPrompt />
       </ScrollView>
-      <ActionBar
-        secondary={
+      {action === null ? (
+        <ActionBar>
           <PillButton
+            icon="checkCircle"
             label={tc("done")}
-            kind="quiet"
             onPress={() => router.back()}
             testID="sent-done"
           />
-        }
-      >
-        <PillButton
-          label={t("viewStatus")}
-          onPress={() => router.dismissTo("/contributions")}
-        />
-      </ActionBar>
+        </ActionBar>
+      ) : (
+        <ActionBar
+          secondary={
+            <PillButton
+              label={tc("done")}
+              kind="quiet"
+              onPress={() => router.back()}
+              testID="sent-done"
+            />
+          }
+        >
+          <PillButton
+            {...(action ?? {
+              label: t("viewStatus"),
+              onPress: () => router.dismissTo("/contributions"),
+            })}
+          />
+        </ActionBar>
+      )}
     </View>
   );
 }

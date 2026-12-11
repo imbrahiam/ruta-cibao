@@ -31,6 +31,13 @@ import {
 const FormBusy = createContext(false);
 export const FormBusyProvider = FormBusy.Provider;
 
+/**
+ * Set by a screen that pads its content by the `ActionBar`'s real height
+ * (`FormStep`): the bar reports its height here whenever it changes.
+ */
+const BarHeight = createContext<((height: number) => void) | null>(null);
+export const ActionBarHeightProvider = BarHeight.Provider;
+
 /** How long a pill shows its check after `success` turns on. */
 const SUCCESS_HOLD = 900;
 
@@ -45,9 +52,16 @@ const FADE = {
  * The native `PillStyle`: `ink` is the one main action (pine in light, a light
  * pill with a dark label in dark mode, or the colour of the thing it acts on),
  * `tonal` a softer pine, `quiet` a grey slab, `outline` a ring, `danger` a
- * slab with danger ink.
+ * slab with danger ink, `dangerTonal` a danger-tinted slab: the main action
+ * of a card whose actions are all destructive (Retirar), never filled.
  */
-type PillKind = "ink" | "tonal" | "outline" | "quiet" | "danger";
+type PillKind =
+  | "ink"
+  | "tonal"
+  | "outline"
+  | "quiet"
+  | "danger"
+  | "dangerTonal";
 
 type PillButtonProps = {
   label: string;
@@ -109,7 +123,9 @@ export function PillButton({
         ? colors.brandSoft
         : kind === "outline"
           ? "transparent"
-          : colors.paper3;
+          : kind === "dangerTonal"
+            ? colors.dangerSoft
+            : colors.paper3;
   const foreground = off
     ? colors.textTertiary
     : kind === "ink"
@@ -122,7 +138,9 @@ export function PillButton({
           ? colors.accentInk
           : kind === "danger"
             ? colors.danger
-            : colors.text;
+            : kind === "dangerTonal"
+              ? colors.dangerInk
+              : colors.text;
 
   return (
     <PressableScale
@@ -278,10 +296,16 @@ export function ActionBar({
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, space.md);
   const ground = onSheet ? colors.background : colors.page;
+  const reportHeight = useContext(BarHeight);
   return (
     <KeyboardStickyView
       offset={{ closed: 0, opened: bottom - space.md }}
       style={styles.bar}
+      onLayout={
+        reportHeight
+          ? (event) => reportHeight(event.nativeEvent.layout.height)
+          : undefined
+      }
     >
       <View
         pointerEvents="none"

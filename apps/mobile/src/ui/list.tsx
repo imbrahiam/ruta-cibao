@@ -16,6 +16,8 @@ export type RowProps = {
   /** A count in a pine pill (unread, pending). Hidden at zero. */
   badge?: number;
   icon?: IconName;
+  /** A colour of its own for the glyph (a kind's tone): its soft wash behind, its ink on the glyph. */
+  tone?: string;
   onPress?: () => void;
   destructive?: boolean;
   /** Where it leads; default is on whenever the row is pressable. */
@@ -38,6 +40,7 @@ export function Row({
   chip,
   badge,
   icon,
+  tone,
   onPress,
   destructive,
   chevron,
@@ -46,8 +49,9 @@ export function Row({
   selected,
   testID,
 }: RowProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const showChevron = chevron ?? (!!onPress && !destructive);
+  const look = tone ? badgeColors(tone, scheme) : null;
 
   const body = (
     <View style={styles.row}>
@@ -56,14 +60,16 @@ export function Row({
           style={[
             styles.tile,
             {
-              backgroundColor: destructive ? colors.dangerSoft : colors.paper3,
+              backgroundColor: destructive
+                ? colors.dangerSoft
+                : (look?.wash ?? colors.paper3),
             },
           ]}
         >
           <Icon
             name={icon}
             size={20}
-            color={destructive ? colors.danger : colors.text}
+            color={destructive ? colors.danger : (look?.ink ?? colors.text)}
             weight="semibold"
           />
         </View>
@@ -131,7 +137,7 @@ export function Row({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={[title, chip?.label ?? value]
+      accessibilityLabel={[title, subtitle, chip?.label ?? value]
         .filter(Boolean)
         .join(", ")}
       accessibilityHint={accessibilityHint}
