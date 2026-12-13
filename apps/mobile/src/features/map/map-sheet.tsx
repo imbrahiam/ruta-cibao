@@ -355,8 +355,12 @@ export function MapSheet({
   shown.current = presented;
   const liveKey = useRef(key);
   liveKey.current = key;
+  /** The pending settle of a close, so a finish from gorhom cancels it. */
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Down for good: what it held goes, and the screen hears it once. */
   const finish = useCallback(() => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = null;
     at.current = -1;
     toward.current = -1;
     setHeld(null);
@@ -367,7 +371,8 @@ export function MapSheet({
   // already": the rise went on and left a blank sheet over the map, the tab
   // bar back under it. Now only a sheet that is down and going nowhere skips
   // the slide; any other is closed, and a close gorhom drops (it saw nothing
-  // to close) is settled once the slide would have ended.
+  // to close) is settled at once when its snap was dropped, else once the
+  // slide would have ended.
   useEffect(() => {
     if (key) {
       body.current?.scrollTo({ y: 0, animated: false });
@@ -384,12 +389,28 @@ export function MapSheet({
       return;
     }
     if (!wasClosing) sheet.current?.close();
-    const timer = setTimeout(() => {
+    // A snap gorhom dropped leaves `toward` at 0 while the sheet rests at -1,
+    // and nothing is left to wait for.
+    const frame = requestAnimationFrame(() => {
+      if (
+        !liveKey.current &&
+        toward.current === 0 &&
+        at.current === -1 &&
+        animatedIndex.get() <= -1
+      ) {
+        finish();
+      }
+    });
+    settle.current = setTimeout(() => {
       if (liveKey.current) return;
       if (animatedIndex.get() <= -1) finish();
       else sheet.current?.close();
     }, CLOSE_SETTLE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (settle.current) clearTimeout(settle.current);
+      settle.current = null;
+    };
   }, [key, finish, animatedIndex]);
   useEffect(() => {
     if (!key || presented !== key) return;
