@@ -119,9 +119,10 @@ export function WeeklyReportScreen() {
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       <View style={[styles.top, { paddingTop: top + space.xs }]}>
+        {/* A sheet of its own, with nothing pushed inside it: always a close. */}
         <NavButton
-          icon={router.canGoBack() ? "chevronLeft" : "close"}
-          label={router.canGoBack() ? tc("back") : tc("close")}
+          icon="close"
+          label={tc("close")}
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace("/")
           }
