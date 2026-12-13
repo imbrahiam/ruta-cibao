@@ -57,6 +57,12 @@ export const ActionBarHeightProvider = BarHeight.Provider;
 const FormMissing = createContext<readonly string[]>([]);
 export const FormMissingProvider = FormMissing.Provider;
 
+/**
+ * Set by the `ActionBar` when it hides the "Falta:" line: the disabled main
+ * pill carries that text as its accessibility hint instead.
+ */
+const MissingHint = createContext<string | undefined>(undefined);
+
 /** How long a pill shows its check after `success` turns on. */
 const SUCCESS_HOLD = 900;
 
@@ -140,6 +146,7 @@ export function PillButton({
   const celebrating = useSuccessHold(success);
   const inactive = disabled || loading || (formBusy && kind !== "ink");
   const off = kind === "ink" && disabled;
+  const missingHint = useContext(MissingHint);
   // A forward glyph follows the label (it points where the action goes); the
   // icon grows with the label, a little less than the text does.
   const trailing = icon === "arrowRight" || icon === "chevronRight";
@@ -188,7 +195,7 @@ export function PillButton({
       haptic={haptic}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={accessibilityHint}
+      accessibilityHint={accessibilityHint ?? (off ? missingHint : undefined)}
       accessibilityState={{ disabled: inactive, busy: loading, selected }}
       hitSlop={compact ? 2 : 0}
       containerStyle={fill ? styles.fill : null}
@@ -344,6 +351,8 @@ export function ActionBar({
   const missing = useContext(FormMissing);
   // On a short window the keyboard leaves no room for the line; the pill is grey.
   const compact = useCompactKeyboard();
+  const missingText =
+    missing.length > 0 ? tc("missing", { fields: missing.join(", ") }) : "";
   const [height, setHeight] = useState<number | null>(null);
   const keyboard = useKeyboardState((state) =>
     state.isVisible ? state.height : 0,
@@ -383,15 +392,19 @@ export function ActionBar({
           { backgroundColor: ground, paddingBottom: bottom },
         ]}
       >
-        {missing.length > 0 && !compact ? (
+        {missingText && !compact ? (
           <View style={styles.missing} accessibilityLiveRegion="polite">
             <Icon name="info" size={18} color="textSecondary" />
             <Text variant="callout" tone="secondary" style={styles.missingText}>
-              {tc("missing", { fields: missing.join(", ") })}
+              {missingText}
             </Text>
           </View>
         ) : null}
-        {children}
+        <MissingHint.Provider
+          value={compact ? missingText || undefined : undefined}
+        >
+          {children}
+        </MissingHint.Provider>
         {secondary}
       </View>
     </KeyboardStickyView>
