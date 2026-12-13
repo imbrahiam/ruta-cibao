@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
+import { categoryIcon, Icon, type IconName } from "@/ui/icon";
 import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
@@ -22,8 +22,9 @@ const META_INK = "rgba(255, 255, 255, 0.85)";
 
 /**
  * An editorial place card: a full-bleed picture with a scrim at the bottom,
- * the name and one line saying what it is and where ("Parque o plaza en
- * Monción"). It opens the place's page.
+ * the name, and what it is and where as two facts, each with its glyph. They
+ * share a line when both fit and take one each when they do not, so neither
+ * is ever cut. It opens the place's page.
  */
 export function PlaceCard({
   place,
@@ -73,25 +74,32 @@ export function PlaceCard({
           >
             {place.name}
           </Text>
-          <View style={styles.line}>
-            <Icon
-              name="building"
-              size={16}
-              color={META_INK}
-              weight="semibold"
+          <View style={styles.facts}>
+            <Fact
+              icon={categoryIcon(place.categoryIcon)}
+              text={place.categoryName}
             />
-            <Text
-              variant="label"
-              weight="600"
-              numberOfLines={1}
-              style={[styles.meta, { color: META_INK }]}
-            >
-              {meta}
-            </Text>
+            <Fact icon="building" text={place.municipalityName} />
           </View>
         </View>
       </View>
     </PressableScale>
+  );
+}
+
+function Fact({ icon, text }: { icon: IconName; text: string }) {
+  return (
+    <View style={styles.fact}>
+      <Icon name={icon} size={16} color={META_INK} weight="semibold" />
+      <Text
+        variant="label"
+        weight="600"
+        numberOfLines={1}
+        style={[styles.meta, { color: META_INK }]}
+      >
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -140,6 +148,12 @@ const styles = StyleSheet.create({
   scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "60%" },
   caption: { padding: 16, gap: 4 },
   name: { fontSize: 20, lineHeight: 25 },
-  line: { flexDirection: "row", alignItems: "center", gap: 6 },
+  facts: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2 },
+  fact: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    maxWidth: "100%",
+  },
   meta: { flexShrink: 1 },
 });
