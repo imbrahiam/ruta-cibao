@@ -222,7 +222,11 @@ export function MineList({
       >
         {header}
         <QueuedContributions />
-        <View style={list.isError ? undefined : styles.body}>{body}</View>
+        {/* Only the empty state takes the room left: a short history keeps
+            the ways to contribute right under it. */}
+        <View style={list.data?.length === 0 ? styles.body : undefined}>
+          {body}
+        </View>
         {footer}
       </ScrollView>
     </TabScrollMarker>
