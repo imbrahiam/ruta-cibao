@@ -92,8 +92,6 @@ export async function reportTraffic(
       const age = Date.now() - new Date(input.observedAt).getTime();
       if (age > TRAFFIC_REPORT_TTL_MINUTES * 60000 || age < -60000)
         throw new TrafficError("stale_report");
-      const allowance = await consumeRateLimit(viewer.userId, REPORT_POLICY);
-      if (!allowance.allowed) throw new TrafficError("rate_limited");
       // A transaction owns one connection, so these run in sequence: parallel
       // queries on it are deprecated by pg and would not overlap anyway.
       const [category] = await tx
@@ -142,6 +140,16 @@ export async function reportTraffic(
         .limit(1);
 
       if (nearby) throw new TrafficError("duplicate", nearby.id);
+
+      // Counted only for a report that will be filed, and in this transaction
+      // so a failure below gives the attempt back: a refused duplicate or a
+      // point outside the province does not use up the hour's allowance.
+      const allowance = await consumeRateLimit(
+        viewer.userId,
+        REPORT_POLICY,
+        tx,
+      );
+      if (!allowance.allowed) throw new TrafficError("rate_limited");
 
       const expiresAt = new Date(
         new Date(input.observedAt).getTime() +

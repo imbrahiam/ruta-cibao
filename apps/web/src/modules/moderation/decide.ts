@@ -58,7 +58,8 @@ export class ModerationError extends Error {
     this.name = "ModerationError";
   }
 }
-function revalidatePlaceCaches() {
+/** Drops the cached map of places (GeoJSON and tiles) so a change shows at once. */
+export function revalidatePlaceCaches() {
   try {
     revalidateTag(PLACES_GEOJSON_TAG, { expire: 0 });
     revalidateTag(PLACES_TILES_TAG, { expire: 0 });
@@ -248,7 +249,7 @@ export async function decidePhoto(
   viewer: ModeratorViewer,
   input: DecidePhotoInput,
 ) {
-  await withIdempotency({
+  const outcome = await withIdempotency({
     key: input.requestId,
     userId: viewer.userId,
     request: input,
@@ -298,6 +299,9 @@ export async function decidePhoto(
       return { published };
     },
   });
+
+  // The map's thumbnails come from published photos: the new one shows now.
+  if (outcome.result.published) revalidatePlaceCaches();
 
   return { status: "ok" as const };
 }

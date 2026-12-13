@@ -124,10 +124,12 @@ export async function listComments(
         eq(memberProfiles.userId, comments.authorUserId),
       )
       .where(filters)
+      // The id breaks ties, so two comments with the same timestamp keep
+      // one order from page to page and none is skipped or repeated.
       .orderBy(
-        input.kind === "consultation"
-          ? asc(comments.createdAt)
-          : desc(comments.createdAt),
+        ...(input.kind === "consultation"
+          ? [asc(comments.createdAt), asc(comments.id)]
+          : [desc(comments.createdAt), desc(comments.id)]),
       )
       .offset(input.offset)
       .limit(input.limit),

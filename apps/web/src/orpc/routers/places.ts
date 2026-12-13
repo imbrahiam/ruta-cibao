@@ -10,6 +10,7 @@ import {
 import { recordAudit } from "@/lib/audit";
 import { geocode, isGeocodingEnabled } from "@/lib/geocode";
 import { consumeRateLimit, getRequestClientKey } from "@/lib/rate-limit";
+import { revalidatePlaceCaches } from "@/modules/moderation/decide";
 import { browsePlaces, listContributions } from "@/modules/places/discover";
 import { cachedGooglePhotoAttribution } from "@/modules/places/google-photo";
 import {
@@ -470,9 +471,14 @@ export const placesRouter = {
   /** Tells the app about a photo that finished uploading. */
   attachPhoto: impl.places.attachPhoto
     .use(member)
-    .handler(({ context, input }) =>
-      attachPhoto(context.db, context.viewer, input).catch(asPhotoError),
-    ),
+    .handler(async ({ context, input }) => {
+      const result = await attachPhoto(context.db, context.viewer, input).catch(
+        asPhotoError,
+      );
+      // Staff photos publish at once; the map's thumbnail must follow.
+      if (result.status === "published") revalidatePlaceCaches();
+      return result;
+    }),
 
   /** The active taxonomy, for the layer filter chips. */
   categories: impl.places.categories.handler(({ context }) =>
