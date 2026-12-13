@@ -149,6 +149,7 @@ export function TrafficSheetHeader({
           kind: "traffic",
           ref: report.id,
         })}
+        variant="glass"
       />
       {report.isMine ? null : (
         <ContentMenu
