@@ -8,6 +8,7 @@ import { useTranslations } from "use-intl";
 import { CrashView } from "@/ui/crash-view";
 import { largeTitleOptions } from "@/ui/navigation";
 import { radius, useTheme } from "@/ui/theme";
+import { WindowInsets } from "@/ui/window-insets";
 
 export const unstable_settings = { anchor: "index" };
 
@@ -88,6 +89,8 @@ export default function AccountLayout() {
           <AccountSheetContent routeKey={route.key}>
             {children}
           </AccountSheetContent>
+        ) : options.presentation === "fullScreenModal" ? (
+          <WindowInsets>{children}</WindowInsets>
         ) : (
           children
         )
