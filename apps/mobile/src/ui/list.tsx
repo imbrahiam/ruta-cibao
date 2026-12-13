@@ -1,5 +1,11 @@
-import { type ReactNode, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Icon, type IconName } from "./icon";
 import { haptic } from "./pressable";
 import { type BadgeTone, StatusTag } from "./tags";
@@ -240,14 +246,20 @@ export function GroupHeader({
  * measures again at one. Keyed by the title, so a new title starts at two.
  */
 function RowTitle({ children }: { children: string }) {
+  const { fontScale } = useWindowDimensions();
   const [single, setSingle] = useState(false);
+  const [width, setWidth] = useState(0);
+  // A new width or text size may need the second line again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: width and fontScale are the triggers
+  useEffect(() => setSingle(false), [width, fontScale]);
   return (
     <Text
       variant="bodyStrong"
       numberOfLines={single ? 1 : 2}
+      onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
       onTextLayout={
         Platform.OS === "android"
-          ? (event) => setSingle(event.nativeEvent.lines.length <= 1)
+          ? (event) => setSingle(event.nativeEvent.lines.length === 1)
           : undefined
       }
     >
