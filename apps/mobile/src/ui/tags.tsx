@@ -2,7 +2,7 @@ import { BlurView } from "expo-blur";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReduceTransparency } from "./a11y";
 import { CategoryBadge } from "./category-badge";
-import { categoryIcon, Icon, type IconName } from "./icon";
+import { Icon, type IconName } from "./icon";
 import { PressableScale } from "./pressable";
 import { Text } from "./text";
 import {
@@ -70,24 +70,19 @@ export function Chip({
   const foreground = disabled
     ? colors.textTertiary
     : selected
-      ? lifted
-        ? colors.onPrimary
-        : colors.brandDeep
+      ? colors.brandDeep
       : colors.text;
 
-  const surface = lifted
-    ? {
-        backgroundColor: selected ? colors.primary : colors.card,
-        borderColor: "transparent",
-        ...(selected
-          ? null
-          : {
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.hairline,
-            }),
-      }
-    : selected
-      ? { backgroundColor: colors.brandSoft, borderColor: colors.accentInk }
+  // One pick everywhere: over the map too it is the soft green with the
+  // pine outline (it was a pine fill there and the outline on Descubrir).
+  const surface = selected
+    ? { backgroundColor: colors.brandSoft, borderColor: colors.accentInk }
+    : lifted
+      ? {
+          backgroundColor: colors.card,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+        }
       : {
           backgroundColor: colors.paper3,
           borderColor: contrast ? colors.line : "transparent",
@@ -117,21 +112,7 @@ export function Chip({
       ]}
     >
       {category ? (
-        lifted && selected ? (
-          // On the pine pill the tile would be a muddy square: the bare glyph.
-          <Icon
-            name={categoryIcon(category.icon)}
-            size={20}
-            color={foreground}
-            weight="semibold"
-          />
-        ) : (
-          <CategoryBadge
-            icon={category.icon}
-            color={category.color}
-            size={24}
-          />
-        )
+        <CategoryBadge icon={category.icon} color={category.color} size={24} />
       ) : icon ? (
         <Icon
           name={icon}
@@ -149,9 +130,6 @@ export function Chip({
       >
         {label}
       </Text>
-      {lifted && selected ? (
-        <Icon name="close" size={14} color={foreground} weight="semibold" />
-      ) : null}
       {count && count > 0 ? (
         <View style={[styles.count, { backgroundColor: colors.accent }]}>
           <Text

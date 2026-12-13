@@ -351,7 +351,9 @@ export default function NotificationSettingsScreen() {
                 }}
               />
             ) : null}
-            <ListSection>
+            {/* Titled like "En este dispositivo" below, so the page's two
+                groups read at one size and the filters inside stay labels. */}
+            <ListSection title={t("received")}>
               <Row
                 title={t("caseUpdates")}
                 subtitle={t("caseHint")}

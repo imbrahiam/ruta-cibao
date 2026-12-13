@@ -18,6 +18,8 @@ import { PlacePicture } from "./place-picture";
 export const PLACE_CARD = {
   width: 238,
   height: 244,
+  /** A shelf where no place has a photo: the symbol and a two-line caption. */
+  compactHeight: 176,
   radius: radius.hero,
 } as const;
 

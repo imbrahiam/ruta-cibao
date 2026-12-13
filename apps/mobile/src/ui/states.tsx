@@ -39,6 +39,7 @@ import {
   useLargeText,
   useTheme,
 } from "./theme";
+import { SheetTopContext } from "./window-insets";
 
 type StateTone = "neutral" | "offline" | "danger" | "warning";
 
@@ -71,11 +72,24 @@ type StateViewProps = {
   tone?: StateTone;
   /** Space kept clear at the bottom (a tab bar, an action bar), so the centre is the visible area's. */
   inset?: number;
+  /**
+   * `screen` (the default) puts the block at the centre of the screen's
+   * height; `area` keeps it at the centre of the area it is given, for a host
+   * that has already sized that area to what is visible (the search above
+   * the keyboard).
+   */
+  centre?: "screen" | "area";
   testID?: string;
 };
 
 /** How many frames a moving area is followed before it is placed anyway. */
 const SETTLE_READS = 45;
+/**
+ * How many frames in a row must agree before the area counts as still: a
+ * scroll view under a native header gets its content inset a few frames
+ * after two frames already agree, and moves its content 20 pt then.
+ */
+const STILL_READS = 8;
 
 /**
  * How far a block centred in its area must move to sit at the centre of the
@@ -83,9 +97,11 @@ const SETTLE_READS = 45;
  * reads low. The move never takes the block outside its area, and the block
  * stays hidden until the area has stopped moving.
  */
-function useScreenCentre(bottomInset: number) {
+function useScreenCentre(bottomInset: number, enabled: boolean) {
   const area = useRef<ComponentRef<typeof View>>(null);
   const { height: screen } = useWindowDimensions();
+  // Inside a sheet the measure is from the sheet's top, not the window's.
+  const sheetTop = useContext(SheetTopContext);
   const navigation = useContext(NavigationContext);
   const [block, setBlock] = useState(0);
   const [shift, setShift] = useState<number | null>(null);
@@ -94,36 +110,40 @@ function useScreenCentre(bottomInset: number) {
   /** Bumped by each measure and on unmount: an older read stops placing. */
   const generation = useRef(0);
 
-  // Reads where the area is until two frames agree: a sheet or page still
-  // sliding in reports where it is, not where it lands, and placing the block
-  // from that would show it in one spot and then move it.
+  // Reads where the area is until it has stayed put for several frames: a
+  // sheet or page still sliding in, or a scroll view still getting its
+  // header's inset, reports where it is, not where it lands, and placing the
+  // block from that would show it in one spot and then move it.
   const measure = useCallback(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     generation.current += 1;
     const mine = generation.current;
     let last: number | null = null;
+    let still = 0;
     let reads = 0;
+    if (!enabled) {
+      setShift(0);
+      return;
+    }
     const read = () => {
       frame.current = null;
       area.current?.measureInWindow((_x, y, _width, height) => {
         if (mine !== generation.current || !height || !block) return;
         reads += 1;
-        if (
-          (last === null || Math.abs(last - y) > 0.5) &&
-          reads < SETTLE_READS
-        ) {
-          last = y;
+        still = last !== null && Math.abs(last - y) <= 0.5 ? still + 1 : 0;
+        last = y;
+        if (still < STILL_READS && reads < SETTLE_READS) {
           frame.current = requestAnimationFrame(read);
           return;
         }
         const free = height - bottomInset;
         const room = Math.max(0, (free - block) / 2 - space.md);
-        const wanted = screen / 2 - (y + free / 2);
+        const wanted = screen / 2 - (sheetTop + y + free / 2);
         setShift(Math.round(Math.max(-room, Math.min(room, wanted))));
       });
     };
     read();
-  }, [block, bottomInset, screen]);
+  }, [block, bottomInset, enabled, screen, sheetTop]);
 
   useEffect(() => {
     measure();
@@ -166,11 +186,12 @@ export function StateView({
   prominent = false,
   tone = "neutral",
   inset = 0,
+  centre: within = "screen",
   testID,
 }: StateViewProps) {
   const { colors } = useTheme();
   const tile = TILE[tone];
-  const centre = useScreenCentre(inset);
+  const centre = useScreenCentre(inset, within === "screen");
   return (
     <View
       ref={centre.area}

@@ -508,6 +508,9 @@ export function GestionScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   content: {
+    // At least the visible height, so an empty desk's state can sit at the
+    // screen's centre instead of hugging the header.
+    flexGrow: 1,
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",

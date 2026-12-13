@@ -12,6 +12,8 @@ import { curve, space, TOUCH, timing, useTheme } from "./theme";
 
 /** The row the system header (or Android's floating buttons) takes under the status bar. */
 export const DETAIL_HEADER_ROW = 44;
+/** How far the top scrim over a photo reaches below the header row. */
+const SCRIM_BELOW_ROW = 20;
 /**
  * Android's floating buttons sit `space.xs` below the status bar and are a
  * 48 pt target: the band reaches past them, so nothing scrolls under a button.
@@ -100,6 +102,30 @@ export function DetailChrome({
           <Stack.Screen options={options} />
           <DetailClose fallback={fallback} tint={tint} />
         </>
+      ) : null}
+      {overPhoto ? (
+        // The scrim under the clock and the buttons stays with the screen,
+        // not with the photo: scrolled a little, the photo's own scrim used to
+        // leave a pale sky under white status bar icons.
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.band,
+            {
+              height:
+                insets.top +
+                (Platform.OS === "android"
+                  ? ANDROID_BAND_ROW
+                  : DETAIL_HEADER_ROW) +
+                SCRIM_BELOW_ROW,
+              experimental_backgroundImage: OVER_PHOTO.scrimTop,
+              opacity: light ? 1 : 0,
+              transitionProperty: "opacity",
+              transitionDuration: reduced ? 0 : timing.fast,
+              transitionTimingFunction: curve.out,
+            },
+          ]}
+        />
       ) : null}
       <Animated.View
         pointerEvents="none"

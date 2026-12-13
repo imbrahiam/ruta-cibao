@@ -43,7 +43,19 @@ function useShelfLayout() {
   const row = width - insets.left - insets.right - space.gutter * 2;
   const scale = Math.min(Math.max(fontScale, 1), MAX_CARD_SCALE);
   return {
-    places(count: number) {
+    places(count: number, photos: boolean) {
+      // A shelf with no photo at all has nothing to fill a tall card: its
+      // cards hold the kind's symbol and the caption, at their own height.
+      if (!photos) {
+        const height = Math.round(PLACE_CARD.compactHeight * scale);
+        if (count <= 2)
+          return {
+            scroll: false,
+            width: count === 1 ? row : (row - SHELF_GAP) / 2,
+            height,
+          };
+        return { scroll: true, width: Math.min(PLACE_CARD.width, row), height };
+      }
       const height = Math.round(PLACE_CARD.height * scale);
       if (count === 1)
         return {
@@ -278,7 +290,10 @@ export function DiscoverScreen() {
           </View>
         ) : null}
         {feed.shelves.map((item, index) => {
-          const cards = shelf.places(item.places.length);
+          const cards = shelf.places(
+            item.places.length,
+            item.places.some((place) => place.imageUrl),
+          );
           return (
             <View key={item.id}>
               <GroupHeader

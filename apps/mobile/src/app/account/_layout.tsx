@@ -8,7 +8,7 @@ import { useTranslations } from "use-intl";
 import { CrashView } from "@/ui/crash-view";
 import { largeTitleOptions } from "@/ui/navigation";
 import { radius, useTheme } from "@/ui/theme";
-import { WindowInsets } from "@/ui/window-insets";
+import { SheetFrame, WindowInsets } from "@/ui/window-insets";
 
 export const unstable_settings = { anchor: "index" };
 
@@ -82,18 +82,7 @@ export default function AccountLayout() {
         headerLargeTitleEnabled: false,
         contentStyle: { backgroundColor: colors.page },
         // Android draws the round chevron in the bar's left view instead.
-        // The pages here keep a small centred title over dense blocks: the
-        // soft edge let a scrolled line read through beside "Perfil" and
-        // tinted the glass back with whatever passed under it (a violet rank
-        // emblem). The hard edge covers what scrolls under the bar.
-        ...(Platform.OS === "ios"
-          ? {
-              headerBackVisible: true,
-              ...(isLiquidGlassAvailable()
-                ? ({ scrollEdgeEffects: { top: "hard" } } as const)
-                : null),
-            }
-          : null),
+        ...(Platform.OS === "ios" ? { headerBackVisible: true } : null),
       }}
       screenLayout={({ children, options, route }) =>
         Platform.OS === "android" && options.presentation === "formSheet" ? (
@@ -102,6 +91,9 @@ export default function AccountLayout() {
           </AccountSheetContent>
         ) : options.presentation === "fullScreenModal" ? (
           <WindowInsets>{children}</WindowInsets>
+        ) : options.presentation === "formSheet" ? (
+          // A sheet of its own over the account sheet: its own top.
+          <SheetFrame>{children}</SheetFrame>
         ) : (
           children
         )

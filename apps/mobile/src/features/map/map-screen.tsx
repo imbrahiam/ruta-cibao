@@ -323,8 +323,12 @@ export function MapScreen() {
     setSelection(null);
     setLinked(null);
     setPresented(null);
-    // The next opening, of this item too, measures its sheet afresh.
+    // The next opening, of this item too, measures its sheet afresh and
+    // reveals it again: cleared and chosen again in one go, the screen never
+    // renders without a sheet key, so the last reveal must be forgotten here
+    // or the same place at the same height would never rise.
     setSheetCover(null);
+    revealed.current = null;
   }, []);
 
   const sheetClosed = useCallback(() => {

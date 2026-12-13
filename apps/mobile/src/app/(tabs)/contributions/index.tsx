@@ -1,4 +1,5 @@
 import { type Href, router } from "expo-router";
+import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -29,7 +30,8 @@ import { radius, space, useTheme } from "@/ui/theme";
 export default function ContributionsScreen() {
   const t = useTranslations("contributions");
   const { colors } = useTheme();
-  const { left, right } = useSafeAreaInsets();
+  const { left, right, bottom } = useSafeAreaInsets();
+  const [visible, setVisible] = useState(0);
   const contentMargins = { marginLeft: left, marginRight: right };
   const { signedIn, isPending } = useMe();
   const asMember = useMemberAction();
@@ -55,7 +57,15 @@ export default function ContributionsScreen() {
         <TabScrollMarker style={contentMargins}>
           <ScrollView
             contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={styles.signedOut}
+            onLayout={(event) => setVisible(event.nativeEvent.layout.height)}
+            contentContainerStyle={[
+              styles.signedOut,
+              // At least the height left above the tab bar, which the tour
+              // spreads over (the system inset leaves it out of the layout).
+              visible > 0 && {
+                minHeight: visible - TAB_BAR_ROW - bottom,
+              },
+            ]}
             onScroll={onScroll}
             scrollEventThrottle={16}
           >
@@ -187,6 +197,9 @@ function ContributeSection({
     </View>
   );
 }
+
+/** The system tab bar's row above the home indicator, in points. */
+const TAB_BAR_ROW = 49;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

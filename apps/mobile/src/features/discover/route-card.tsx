@@ -264,5 +264,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   body: { flex: 1, padding: space.md, gap: space.sm },
-  level: { flexDirection: "row" },
+  // The level and the facts rest on the card's bottom edge with the same
+  // inset as the top: room left over by a one-line fact row goes above them,
+  // not under them.
+  level: { flexDirection: "row", marginTop: "auto" },
 });

@@ -22,7 +22,7 @@ import { Field } from "@/ui/field";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { useScrollEdge } from "@/ui/scroll-edge";
-import { SheetBar } from "@/ui/sheet-header";
+import { SheetBar, SheetBody } from "@/ui/sheet-header";
 import { ErrorStateView } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
@@ -136,100 +136,102 @@ export function RedeemSheet() {
         scrolled={edge.scrolled}
         edgeColor={colors.page}
       />
-      <KeyboardAwareScrollView
-        bottomOffset={bar - barRest + space.md + HELPER_LINE}
-        keyboardShouldPersistTaps="handled"
-        onScroll={edge.onScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={[
-          sheetContent,
-          { paddingBottom: bar + space.md },
-        ]}
-      >
-        {inviter ? (
-          <View style={styles.done}>
-            <SuccessMark />
-            <PersonAvatar
-              name={inviter}
-              image={reputation?.invite.invitedBy?.image}
-              size={64}
-            />
-            <View style={styles.doneName}>
-              <Text variant="callout" tone="secondary" align="center">
-                {t("invitedBy")}
-              </Text>
-              <Text variant="title" align="center">
-                {inviter}
+      <SheetBody>
+        <KeyboardAwareScrollView
+          bottomOffset={bar - barRest + space.md + HELPER_LINE}
+          keyboardShouldPersistTaps="handled"
+          onScroll={edge.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            sheetContent,
+            { paddingBottom: bar + space.md },
+          ]}
+        >
+          {inviter ? (
+            <View style={styles.done}>
+              <SuccessMark />
+              <PersonAvatar
+                name={inviter}
+                image={reputation?.invite.invitedBy?.image}
+                size={64}
+              />
+              <View style={styles.doneName}>
+                <Text variant="callout" tone="secondary" align="center">
+                  {t("invitedBy")}
+                </Text>
+                <Text variant="title" align="center">
+                  {inviter}
+                </Text>
+              </View>
+              <Text tone="secondary" align="center">
+                {t("redeemedThanks", { name: inviter })}
               </Text>
             </View>
-            <Text tone="secondary" align="center">
-              {t("redeemedThanks", { name: inviter })}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.form}>
-            <Text variant="headline" accessibilityRole="header">
-              {t("redeemTitle")}
-            </Text>
-            <Text variant="lead">{t("redeemBody")}</Text>
-            {unanswered ? (
-              <ErrorStateView
-                layout="inline"
-                offline={failure !== "failed"}
-                onRetry={() => void submit()}
+          ) : (
+            <View style={styles.form}>
+              <Text variant="headline" accessibilityRole="header">
+                {t("redeemTitle")}
+              </Text>
+              <Text variant="lead">{t("redeemBody")}</Text>
+              {unanswered ? (
+                <ErrorStateView
+                  layout="inline"
+                  offline={failure !== "failed"}
+                  onRetry={() => void submit()}
+                />
+              ) : null}
+              <Field
+                label={t("redeemPlaceholder")}
+                value={code}
+                onChangeText={(value) => {
+                  setCode(
+                    value
+                      .toUpperCase()
+                      .replace(/[^0-9A-Z]/g, "")
+                      .slice(0, 8),
+                  );
+                  setFailure(null);
+                }}
+                error={failureText ?? undefined}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoFocus
+                editable={!working}
+                returnKeyType="done"
+                onSubmitEditing={() => void submit()}
               />
-            ) : null}
-            <Field
-              label={t("redeemPlaceholder")}
-              value={code}
-              onChangeText={(value) => {
-                setCode(
-                  value
-                    .toUpperCase()
-                    .replace(/[^0-9A-Z]/g, "")
-                    .slice(0, 8),
-                );
-                setFailure(null);
-              }}
-              error={failureText ?? undefined}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              autoFocus
-              editable={!working}
-              returnKeyType="done"
-              onSubmitEditing={() => void submit()}
-            />
-          </View>
-        )}
-      </KeyboardAwareScrollView>
-      <ActionBarHeightProvider value={setBar}>
-        <FormMissingProvider
-          value={
-            code.length < 8
-              ? [t("redeemCharsLeft", { count: 8 - code.length })]
-              : []
-          }
-        >
-          <ActionBar>
-            {inviter ? (
-              <PillButton
-                label={tc("close")}
-                icon="close"
-                onPress={() => router.back()}
-              />
-            ) : (
-              <PillButton
-                label={unanswered ? tc("retry") : t("redeemAction")}
-                icon={unanswered ? "rotate" : "ticket"}
-                haptic="light"
-                loading={working}
-                disabled={me?.kind !== "member" || code.length < 8}
-                onPress={() => void submit()}
-              />
-            )}
-          </ActionBar>
-        </FormMissingProvider>
-      </ActionBarHeightProvider>
+            </View>
+          )}
+        </KeyboardAwareScrollView>
+        <ActionBarHeightProvider value={setBar}>
+          <FormMissingProvider
+            value={
+              code.length < 8
+                ? [t("redeemCharsLeft", { count: 8 - code.length })]
+                : []
+            }
+          >
+            <ActionBar>
+              {inviter ? (
+                <PillButton
+                  label={tc("close")}
+                  icon="close"
+                  onPress={() => router.back()}
+                />
+              ) : (
+                <PillButton
+                  label={unanswered ? tc("retry") : t("redeemAction")}
+                  icon={unanswered ? "rotate" : "ticket"}
+                  haptic="light"
+                  loading={working}
+                  disabled={me?.kind !== "member" || code.length < 8}
+                  onPress={() => void submit()}
+                />
+              )}
+            </ActionBar>
+          </FormMissingProvider>
+        </ActionBarHeightProvider>
+      </SheetBody>
     </View>
   );
 }

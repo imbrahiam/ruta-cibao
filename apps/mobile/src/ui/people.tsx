@@ -3,6 +3,9 @@ import { useCoverPhoto } from "./cover-photo";
 import { Text } from "./text";
 import { personTone, useTheme } from "./theme";
 
+/** How far the initials step away from a corner badge, as a share of the avatar. */
+const BADGE_CLEARANCE = 0.09;
+
 /** First letters of the first two words, upper case; "?" for no name. */
 export function initialsOf(name: string | null | undefined): string {
   const letters = (name ?? "")
@@ -23,10 +26,16 @@ export function PersonAvatar({
   name,
   image,
   size = 40,
+  badged = false,
 }: {
   name: string | null | undefined;
   image?: string | null;
   size?: number;
+  /**
+   * A badge sits on the bottom-right corner (a consultation's kind): the
+   * initials move up and left so the badge never covers a letter.
+   */
+  badged?: boolean;
 }) {
   const { scheme } = useTheme();
   const photo = useCoverPhoto(image);
@@ -52,6 +61,14 @@ export function PersonAvatar({
             color: tone.ink,
             fontSize: size * 0.38,
             lineHeight: size * 0.5,
+            ...(badged
+              ? {
+                  transform: [
+                    { translateX: -size * BADGE_CLEARANCE },
+                    { translateY: -size * BADGE_CLEARANCE },
+                  ],
+                }
+              : null),
           }}
           allowFontScaling={false}
         >

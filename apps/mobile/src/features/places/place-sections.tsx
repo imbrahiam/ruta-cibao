@@ -51,9 +51,63 @@ import {
   useTheme,
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
+import {
+  type DayRun,
+  isEveryDay,
+  parseOpeningHours,
+  shortTime,
+} from "./opening-hours";
 import type { PlaceInfo, usePlaceSave } from "./place-data";
 
 type Place = NonNullable<PlaceInfo>;
+/**
+ * The hours as a person says them: "Lun a vie, 8:00 a 12:00 y 14:00 a 18:00",
+ * one line per rule. Text that is not in OpenStreetMap's form is shown as
+ * written.
+ */
+function useHoursText() {
+  const t = useTranslations("place");
+  const list = (items: string[]) =>
+    items.length > 1
+      ? t("hoursList", {
+          items: items.slice(0, -1).join(", "),
+          last: items[items.length - 1] ?? "",
+        })
+      : (items[0] ?? "");
+  const day = (run: DayRun) =>
+    run.from === run.to
+      ? t("hoursDay", { day: run.from })
+      : t("hoursRun", {
+          from: t("hoursDay", { day: run.from }),
+          to: t("hoursDay", { day: run.to }),
+        });
+  return (raw: string) => {
+    const hours = parseOpeningHours(raw);
+    if (!hours) return raw;
+    if (hours.always) return t("hoursAlways");
+    return hours.rules
+      .map(({ days, times }) => {
+        const line = t("hoursRule", {
+          days: isEveryDay(days)
+            ? t("hoursEveryDay")
+            : list((days ?? []).map(day)),
+          times: times
+            ? list(
+                times.map((run) =>
+                  t("hoursRun", {
+                    from: shortTime(run.from),
+                    to: shortTime(run.to),
+                  }),
+                ),
+              )
+            : t("hoursClosed"),
+        });
+        return line.charAt(0).toLocaleUpperCase("es") + line.slice(1);
+      })
+      .join("\n");
+  };
+}
+
 const TRUST = {
   established: { tone: "success", icon: "shieldCheck" },
   confirmed: { tone: "success", icon: "checkCircle" },
@@ -482,7 +536,10 @@ export function PlaceFacts({
   const description = place?.description;
   const long = (description?.length ?? 0) > LONG_DESCRIPTION;
   const address = place?.address;
-  const hours = contact?.openingHours;
+  const hoursText = useHoursText();
+  const hours = contact?.openingHours
+    ? hoursText(contact.openingHours)
+    : undefined;
   const phone = contact?.contactPhone;
   const whatsapp = contact?.whatsapp;
   const openContact = (url: string) =>

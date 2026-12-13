@@ -17,7 +17,7 @@ import {
 } from "@/ui/button";
 import { Field, OtpInput } from "@/ui/field";
 import { haptic } from "@/ui/pressable";
-import { SheetBar } from "@/ui/sheet-header";
+import { SheetBar, SheetBody } from "@/ui/sheet-header";
 import { Notice, Reveal, StateView } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
@@ -167,121 +167,125 @@ export function StepUpSheet() {
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       <SheetBar title={t("stepUpTitle")} />
-      <KeyboardAwareScrollView
-        bottomOffset={bar - barRest + space.md}
-        contentContainerStyle={[
-          styles.sheet,
-          {
-            paddingLeft: Math.max(space.gutter, left),
-            paddingRight: Math.max(space.gutter, right),
-            paddingBottom: bar + space.md,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {prompt.mode === "enroll" ? (
-          <StateView icon="shieldCheck" title={t("enrollOnWeb")} />
-        ) : (
-          <View style={styles.body}>
-            <Text variant="lead">{t("stepUpBody")}</Text>
-            {recovery ? (
-              <Field
-                label={t("recoveryCode")}
-                value={code}
-                onChangeText={(value) => {
-                  setCode(value);
-                  setFailure(null);
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-                maxLength={32}
-                editable={!busy}
-                returnKeyType="done"
-                onSubmitEditing={() => void verify(code, true)}
-                testID="step-up-recovery"
-              />
-            ) : (
-              <View
-                style={busy ? styles.busy : undefined}
-                pointerEvents={busy ? "none" : "auto"}
-              >
-                <OtpInput
-                  label={t("totpCode")}
+      <SheetBody>
+        <KeyboardAwareScrollView
+          bottomOffset={bar - barRest + space.md}
+          contentContainerStyle={[
+            styles.sheet,
+            {
+              paddingLeft: Math.max(space.gutter, left),
+              paddingRight: Math.max(space.gutter, right),
+              paddingBottom: bar + space.md,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {prompt.mode === "enroll" ? (
+            <StateView icon="shieldCheck" title={t("enrollOnWeb")} />
+          ) : (
+            <View style={styles.body}>
+              <Text variant="lead">{t("stepUpBody")}</Text>
+              {recovery ? (
+                <Field
+                  label={t("recoveryCode")}
                   value={code}
-                  error={failure !== null}
-                  autoFocus
-                  onChange={(value) => {
-                    if (inFlight.current) return;
+                  onChangeText={(value) => {
                     setCode(value);
                     setFailure(null);
-                    if (value.length === 6) void verify(value, false);
                   }}
-                  testID="step-up-code"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={32}
+                  editable={!busy}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void verify(code, true)}
+                  testID="step-up-recovery"
                 />
-              </View>
-            )}
-            {failureText ? (
-              <Notice
-                icon="alertCircle"
-                tone="danger"
-                fill="none"
-                live="assertive"
-                title={failureText}
+              ) : (
+                <View
+                  style={busy ? styles.busy : undefined}
+                  pointerEvents={busy ? "none" : "auto"}
+                >
+                  <OtpInput
+                    label={t("totpCode")}
+                    value={code}
+                    error={failure !== null}
+                    autoFocus
+                    onChange={(value) => {
+                      if (inFlight.current) return;
+                      setCode(value);
+                      setFailure(null);
+                      if (value.length === 6) void verify(value, false);
+                    }}
+                    testID="step-up-code"
+                  />
+                </View>
+              )}
+              {failureText ? (
+                <Notice
+                  icon="alertCircle"
+                  tone="danger"
+                  fill="none"
+                  live="assertive"
+                  title={failureText}
+                />
+              ) : null}
+              <PillButton
+                label={recovery ? t("useAuthenticator") : t("useRecovery")}
+                icon={recovery ? "smartphone" : "key"}
+                kind="tonal"
+                compact
+                fill={false}
+                disabled={busy}
+                testID="step-up-switch"
+                onPress={() => {
+                  setCode("");
+                  setFailure(null);
+                  setRecovery(!recovery);
+                }}
               />
-            ) : null}
-            <PillButton
-              label={recovery ? t("useAuthenticator") : t("useRecovery")}
-              icon={recovery ? "smartphone" : "key"}
-              kind="tonal"
-              compact
-              fill={false}
-              disabled={busy}
-              testID="step-up-switch"
-              onPress={() => {
-                setCode("");
-                setFailure(null);
-                setRecovery(!recovery);
-              }}
-            />
-          </View>
-        )}
-      </KeyboardAwareScrollView>
-      <ActionBarHeightProvider
-        value={(height) =>
-          setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
-        }
-      >
-        <ActionBar>
-          {prompt.mode === "enroll" ? (
-            <PillButton
-              label={tc("close")}
-              icon="close"
-              kind="quiet"
-              onPress={() => router.back()}
-            />
-          ) : (
-            <PillButton
-              label={tc("continue")}
-              icon="shieldCheck"
-              loading={busy}
-              disabled={
-                recovery ? code.trim().length < RECOVERY_MIN : code.length !== 6
-              }
-              accessibilityHint={
-                recovery
-                  ? code.trim().length < RECOVERY_MIN
-                    ? t("recoveryCodeNeeded")
-                    : undefined
-                  : code.length !== 6
-                    ? t("stepUpCodeNeeded")
-                    : undefined
-              }
-              testID="step-up-continue"
-              onPress={() => void verify(code, recovery)}
-            />
+            </View>
           )}
-        </ActionBar>
-      </ActionBarHeightProvider>
+        </KeyboardAwareScrollView>
+        <ActionBarHeightProvider
+          value={(height) =>
+            setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
+          }
+        >
+          <ActionBar>
+            {prompt.mode === "enroll" ? (
+              <PillButton
+                label={tc("close")}
+                icon="close"
+                kind="quiet"
+                onPress={() => router.back()}
+              />
+            ) : (
+              <PillButton
+                label={tc("continue")}
+                icon="shieldCheck"
+                loading={busy}
+                disabled={
+                  recovery
+                    ? code.trim().length < RECOVERY_MIN
+                    : code.length !== 6
+                }
+                accessibilityHint={
+                  recovery
+                    ? code.trim().length < RECOVERY_MIN
+                      ? t("recoveryCodeNeeded")
+                      : undefined
+                    : code.length !== 6
+                      ? t("stepUpCodeNeeded")
+                      : undefined
+                }
+                testID="step-up-continue"
+                onPress={() => void verify(code, recovery)}
+              />
+            )}
+          </ActionBar>
+        </ActionBarHeightProvider>
+      </SheetBody>
     </View>
   );
 }

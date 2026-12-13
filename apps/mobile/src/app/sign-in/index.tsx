@@ -2,6 +2,7 @@ import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import {
   requestCode,
@@ -23,7 +24,7 @@ import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { Segmented } from "@/ui/segmented";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { space, useLargeText } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const TERMS_URL = "https://rutacibao.app/terms";
@@ -42,6 +43,12 @@ export default function SignInScreen() {
   const input = useRef<TextInputHandle>(null);
   // On a short window the terms shrink to one line, still a link.
   const compact = useCompactKeyboard();
+  // With the keypad up the action bar stands right under the field: the
+  // terms take one row (the short sentence beside its button) so the button
+  // is never under the bar's "Falta" line.
+  const keyboard = useKeyboardState((state) => state.isVisible);
+  const largeText = useLargeText();
+  const termsRow = keyboard && !largeText;
 
   // The address the field currently holds, once it is complete.
   const address =
@@ -224,15 +231,21 @@ export default function SignInScreen() {
         </FieldMessage>
       ) : null}
 
-      {/* The terms are a real button on every window height; a short window
-          (keyboard up) keeps the shorter sentence. */}
-      <View style={styles.terms}>
-        <Text variant="callout" tone="secondary">
-          {compact ? t("termsShort") : t("terms")}
+      {/* The terms are a real button on every window height; with the
+          keypad up they keep the shorter sentence, on one row. */}
+      <View style={termsRow ? styles.termsRow : styles.terms}>
+        <Text
+          variant="callout"
+          tone="secondary"
+          style={termsRow ? styles.termsWords : undefined}
+        >
+          {compact || termsRow ? t("termsShort") : t("terms")}
         </Text>
         <PillButton
           label={t("termsAction")}
-          icon="fileText"
+          // On a short window with the keypad up the glyph gives its width
+          // to the sentence, which then takes two lines instead of three.
+          icon={compact ? undefined : "fileText"}
           kind="quiet"
           compact
           fill={false}
@@ -248,4 +261,6 @@ const styles = StyleSheet.create({
   field: { gap: space.sm },
   wait: { flexDirection: "row", alignItems: "center", gap: space.sm },
   terms: { alignItems: "flex-start", gap: space.sm },
+  termsRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  termsWords: { flex: 1 },
 });

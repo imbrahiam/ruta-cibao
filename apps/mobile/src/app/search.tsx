@@ -37,7 +37,7 @@ import { PillButton } from "@/ui/button";
 import { CardSlice } from "@/ui/card-slice";
 import { CategoryBadge } from "@/ui/category-badge";
 import { type Fact, townFact } from "@/ui/facts";
-import { clearOfCaret } from "@/ui/field";
+import { INPUT_TEXT, InputSlot } from "@/ui/field";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { ACTIVITY_LEAD, ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
@@ -46,13 +46,29 @@ import { ErrorStateView, Reveal, StateView } from "@/ui/states";
 import { GlassGroup, GlassSurface, IconButton, NavButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { CONTROL_CAP, PIN_TONES, space, type, useTheme } from "@/ui/theme";
+import { CONTROL_CAP, PIN_TONES, space, useTheme } from "@/ui/theme";
 
 function fold(text: string) {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLocaleLowerCase("es");
+}
+
+function wordsOf(text: string) {
+  return text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/**
+ * Every word typed is somewhere in the fields: "parque moncion" is a park
+ * (by its name or its kind) in Monción, whatever order the words come in.
+ */
+function matchesEveryWord(needle: string, fields: readonly string[]) {
+  const typed = wordsOf(needle);
+  return (
+    typed.length > 0 &&
+    typed.every((word) => fields.some((field) => field.includes(word)))
+  );
 }
 
 function placeRank(
@@ -64,15 +80,23 @@ function placeRank(
   const title = fold(name);
   if (
     title.startsWith(needle) ||
-    title.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(needle))
+    wordsOf(title).some((word) => word.startsWith(needle))
   )
     return 0;
   if (title.includes(needle)) return 1;
   if (
-    fold(categoryName).includes(needle) ||
-    fold(towns.get(municipality) ?? "").includes(needle)
-  )
-    return 2;
+    matchesEveryWord(needle, [
+      title,
+      fold(categoryName),
+      fold(towns.get(municipality) ?? ""),
+    ])
+  ) {
+    // Between 2 and 3: the more of the words are in the name itself, the
+    // higher ("Parque Central de Monción" before "Presa de Monción").
+    const typed = wordsOf(needle);
+    const elsewhere = typed.filter((word) => !title.includes(word)).length;
+    return 2 + (0.9 * elsewhere) / typed.length;
+  }
   return 3;
 }
 
@@ -145,6 +169,15 @@ export default function SearchScreen() {
   );
   const input = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
+  const [listHeight, setListHeight] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const listBottom =
+    keyboard > 0 ? keyboard + space.md : insets.bottom + space.lg;
+  /** What is left of the list's visible height for an empty state. */
+  const emptyHeight = Math.max(
+    0,
+    listHeight - space.md - listBottom - headerHeight,
+  );
   const [recent, setRecent] = useState(recents);
   const places = usePlaceCollection();
   const routes = useMapRoutes();
@@ -183,7 +216,10 @@ export default function SearchScreen() {
     }
     const routeRows = allRoutes
       .filter((route) =>
-        fold(`${route.name} ${route.municipalityName}`).includes(needle),
+        matchesEveryWord(needle, [
+          fold(route.name),
+          fold(route.municipalityName),
+        ]),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "es"));
     const placeRows = [...matches.values()].sort(
@@ -273,23 +309,29 @@ export default function SearchScreen() {
       >
         <GlassSurface shape="capsule" style={styles.field}>
           <Icon name="search" size={20} color="textSecondary" />
-          <TextInput
-            ref={input}
-            testID="search-field"
-            accessibilityLabel={t("map.searchLabel")}
-            placeholder={clearOfCaret(t("map.searchPlaceholder"))}
-            // As the map capsule's placeholder, so the field reads as it.
-            placeholderTextColor={colors.textSecondary}
-            selectionColor={colors.fieldFocus}
-            autoFocus
-            autoCorrect={false}
-            returnKeyType="search"
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={rememberQuery}
-            maxFontSizeMultiplier={CONTROL_CAP}
-            style={[type.lead, styles.input, { color: colors.text }]}
-          />
+          {/* The placeholder drawn on the typed text's centre line (UIKit sets
+              its own 2 pt lower), in the map capsule's grey. */}
+          <InputSlot
+            single
+            placeholder={query ? undefined : t("map.searchPlaceholder")}
+            scale={CONTROL_CAP}
+            tone="textSecondary"
+          >
+            <TextInput
+              ref={input}
+              testID="search-field"
+              accessibilityLabel={t("map.searchLabel")}
+              selectionColor={colors.fieldFocus}
+              autoFocus
+              autoCorrect={false}
+              returnKeyType="search"
+              value={query}
+              onChangeText={setQuery}
+              onSubmitEditing={rememberQuery}
+              maxFontSizeMultiplier={CONTROL_CAP}
+              style={[INPUT_TEXT, styles.input, { color: colors.text }]}
+            />
+          </InputSlot>
           {query ? (
             <IconButton
               icon="close"
@@ -310,252 +352,270 @@ export default function SearchScreen() {
         />
       </GlassGroup>
       <Reveal style={styles.screen}>
-        <FlashList
-          data={rows}
-          contentContainerStyle={[
-            styles.list,
-            {
-              paddingLeft: insets.left + space.gutter,
-              paddingRight: insets.right + space.gutter,
-              paddingBottom:
-                keyboard > 0 ? keyboard + space.md : insets.bottom + space.lg,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          getItemType={(row) => ("title" in row ? "header" : "result")}
-          keyExtractor={(row) =>
-            "title" in row
-              ? row.title
-              : "route" in row
-                ? `route-${row.route.id}`
-                : `place-${row.place.properties.id}`
-          }
-          ListHeaderComponent={
-            <>
-              <SavedCopyNotice date={places.data?.savedCopyAt} />
-              {needle && resultCount > 0 && !pending ? (
-                // Read out when the number changes, so a screen reader hears the outcome.
-                <Text
-                  variant="callout"
-                  tone="secondary"
-                  accessibilityLiveRegion="polite"
-                  style={styles.count}
-                >
-                  {t("search.results", { count: resultCount })}
-                </Text>
-              ) : null}
-              {!needle ? (
-                <>
+        <View
+          style={styles.screen}
+          onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
+        >
+          <FlashList
+            data={rows}
+            contentContainerStyle={[
+              styles.list,
+              {
+                paddingLeft: insets.left + space.gutter,
+                paddingRight: insets.right + space.gutter,
+                paddingBottom: listBottom,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            getItemType={(row) => ("title" in row ? "header" : "result")}
+            keyExtractor={(row) =>
+              "title" in row
+                ? row.title
+                : "route" in row
+                  ? `route-${row.route.id}`
+                  : `place-${row.place.properties.id}`
+            }
+            ListHeaderComponent={
+              <View
+                onLayout={(event) =>
+                  setHeaderHeight(event.nativeEvent.layout.height)
+                }
+              >
+                <SavedCopyNotice date={places.data?.savedCopyAt} />
+                {needle && resultCount > 0 && !pending ? (
+                  // Read out when the number changes, so a screen reader hears the outcome.
                   <Text
                     variant="callout"
                     tone="secondary"
-                    style={styles.prompt}
+                    accessibilityLiveRegion="polite"
+                    style={styles.count}
                   >
-                    {t("search.prompt")}
+                    {t("search.results", { count: resultCount })}
                   </Text>
-                  {recent.length ? (
-                    <>
-                      <GroupHeader
-                        title={t("search.recent")}
-                        first
-                        trailing={
-                          <PillButton
-                            label={t("common.clear")}
-                            icon="trash"
-                            kind="quiet"
-                            compact
-                            fill={false}
-                            onPress={clearRecents}
-                            testID="search-recent-clear"
-                          />
-                        }
-                      />
-                      <View style={styles.chips}>
-                        {recent.map((term) => (
-                          <Chip
-                            key={term}
-                            label={term}
-                            icon="search"
-                            onPress={() => setQuery(term)}
-                          />
-                        ))}
-                      </View>
-                    </>
-                  ) : null}
-                  {hasSuggestions ? (
-                    <>
-                      <GroupHeader
-                        title={t("map.filterPlaces")}
-                        first={!recents.length}
-                      />
-                      <RowGroup>
-                        {allRoutes.length ? (
-                          <ActivityRow
-                            testID="search-suggest-routes"
-                            title={t("map.routes")}
-                            meta={t("map.routesCount", {
-                              count: allRoutes.length,
-                            })}
-                            leading={
-                              <CategoryBadge
-                                icon={null}
-                                glyph="trail"
-                                color={PIN_TONES.trail}
-                                size={ACTIVITY_LEAD}
-                              />
-                            }
-                            onPress={() => {
-                              filterMap({ kind: "routes" });
-                              close();
-                            }}
-                          />
-                        ) : null}
-                        {categories.map((category) => (
-                          <ActivityRow
-                            key={category.id}
-                            testID={`search-suggest-${category.id}`}
-                            title={category.name}
-                            meta={t("discover.count", {
-                              count: category.count,
-                            })}
-                            leading={
-                              <CategoryBadge
-                                icon={category.icon}
-                                color={category.color}
-                                size={ACTIVITY_LEAD}
-                              />
-                            }
-                            onPress={() => {
-                              filterMap({
-                                kind: "category",
-                                ref: category.id,
-                              });
-                              close();
-                            }}
-                          />
-                        ))}
-                      </RowGroup>
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-            </>
-          }
-          ListEmptyComponent={
-            needle && pending ? (
-              <RowsSkeleton rows={3} lead={ACTIVITY_LEAD} />
-            ) : failed ? (
-              <ErrorStateView
-                layout="inline"
-                offline={
-                  failed.state === "offline" ||
-                  isNetworkError(failed.source.error)
-                }
-                // Offline (paused) sources retry too, not only failed ones.
-                onRetry={() => {
-                  for (const { source, state } of sources)
-                    if (state === "error" || state === "offline")
-                      void source.refetch();
-                }}
-              />
-            ) : needle ? (
-              <StateView
-                icon="search"
-                title={t("search.emptyTitle")}
-                body={t("search.emptyBody")}
-                action={{
-                  label: t("contributions.examplePlaceTitle"),
-                  icon: "plus",
-                  onPress: () => {
-                    Keyboard.dismiss();
-                    const name = query.trim();
-                    asMember(() =>
-                      router.replace({
-                        pathname: "/contribute/place",
-                        params: { name },
-                      }),
-                    );
-                  },
-                }}
-              />
-            ) : null
-          }
-          renderItem={({ item, index }) => {
-            if ("title" in item)
-              return <GroupHeader title={t(item.title)} first={index === 0} />;
-            const place = "place" in item ? item.place.properties : null;
-            const route = "route" in item ? item.route : null;
-            const name = place?.name ?? route?.name ?? "";
-            const town = place
-              ? towns.get(place.municipality)
-              : route?.municipalityName;
-            const category = place?.categoryName ?? route?.categoryName;
-            const facts: Fact[] = [];
-            if (category)
-              facts.push({
-                text: category,
-                icon: place ? categoryIcon(place.icon) : "trail",
-              });
-            if (town) facts.push(townFact(town));
-            const apart: Fact[] = [];
-            if ("place" in item && sameName.has(fold(name))) {
-              // Look-alike names read apart by their street and distance.
-              const meters = here
-                ? metersBetween(here, placePoint(item.place))
-                : null;
-              const distance =
-                meters === null
-                  ? null
-                  : meters < 1000
-                    ? t("place.meters", { value: Math.round(meters / 10) * 10 })
-                    : t("place.kilometers", {
-                        value: format.number(meters / 1000, {
-                          maximumFractionDigits: 1,
-                        }),
-                      });
-              const street = place?.street;
-              if (street) apart.push({ text: street });
-              if (distance) apart.push({ text: distance, icon: "distance" });
+                ) : null}
+                {!needle ? (
+                  <>
+                    <Text
+                      variant="callout"
+                      tone="secondary"
+                      style={styles.prompt}
+                    >
+                      {t("search.prompt")}
+                    </Text>
+                    {recent.length ? (
+                      <>
+                        <GroupHeader
+                          title={t("search.recent")}
+                          first
+                          trailing={
+                            <PillButton
+                              label={t("common.clear")}
+                              icon="trash"
+                              kind="quiet"
+                              compact
+                              fill={false}
+                              onPress={clearRecents}
+                              testID="search-recent-clear"
+                            />
+                          }
+                        />
+                        <View style={styles.chips}>
+                          {recent.map((term) => (
+                            <Chip
+                              key={term}
+                              label={term}
+                              icon="search"
+                              onPress={() => setQuery(term)}
+                            />
+                          ))}
+                        </View>
+                      </>
+                    ) : null}
+                    {hasSuggestions ? (
+                      <>
+                        <GroupHeader
+                          title={t("map.filterPlaces")}
+                          first={!recents.length}
+                        />
+                        <RowGroup>
+                          {allRoutes.length ? (
+                            <ActivityRow
+                              testID="search-suggest-routes"
+                              title={t("map.routes")}
+                              meta={t("map.routesCount", {
+                                count: allRoutes.length,
+                              })}
+                              leading={
+                                <CategoryBadge
+                                  icon={null}
+                                  glyph="trail"
+                                  color={PIN_TONES.trail}
+                                  size={ACTIVITY_LEAD}
+                                />
+                              }
+                              onPress={() => {
+                                filterMap({ kind: "routes" });
+                                close();
+                              }}
+                            />
+                          ) : null}
+                          {categories.map((category) => (
+                            <ActivityRow
+                              key={category.id}
+                              testID={`search-suggest-${category.id}`}
+                              title={category.name}
+                              meta={t("discover.count", {
+                                count: category.count,
+                              })}
+                              leading={
+                                <CategoryBadge
+                                  icon={category.icon}
+                                  color={category.color}
+                                  size={ACTIVITY_LEAD}
+                                />
+                              }
+                              onPress={() => {
+                                filterMap({
+                                  kind: "category",
+                                  ref: category.id,
+                                });
+                                close();
+                              }}
+                            />
+                          ))}
+                        </RowGroup>
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
+              </View>
             }
-            return (
-              <ResultRow
-                slice={item.slice}
-                testID={
-                  place
-                    ? `search-result-${place.slug}`
-                    : `search-result-${route?.id}`
-                }
-                title={name}
-                facts={apart.length ? apart : facts}
-                leading={
-                  place ? (
-                    <PlaceThumb
-                      thumbnailUrl={place.thumbnailUrl ?? place.thumb}
-                      source={place.thumbnailSource}
-                      icon={place.icon}
-                      color={place.color}
-                      size={ACTIVITY_LEAD}
-                    />
-                  ) : (
-                    <CategoryBadge
-                      icon={null}
-                      glyph="trail"
-                      color={PIN_TONES.trail}
-                      size={ACTIVITY_LEAD}
-                    />
-                  )
-                }
-                onPress={() => {
-                  rememberQuery();
-                  if (place) focusOnMap("place", place.slug);
-                  if (route) focusOnMap("route", route.id);
-                  close();
-                }}
-              />
-            );
-          }}
-        />
+            ListEmptyComponent={
+              needle && pending ? (
+                <RowsSkeleton rows={3} lead={ACTIVITY_LEAD} />
+              ) : failed ? (
+                <ErrorStateView
+                  layout="inline"
+                  offline={
+                    failed.state === "offline" ||
+                    isNetworkError(failed.source.error)
+                  }
+                  // Offline (paused) sources retry too, not only failed ones.
+                  onRetry={() => {
+                    for (const { source, state } of sources)
+                      if (state === "error" || state === "offline")
+                        void source.refetch();
+                  }}
+                />
+              ) : needle ? (
+                // The list hugs what it holds: the state gets the whole visible
+                // height under the field and above the keyboard, and sits at
+                // its centre.
+                <View style={{ minHeight: emptyHeight }}>
+                  <StateView
+                    centre="area"
+                    icon="search"
+                    title={t("search.emptyTitle")}
+                    body={t("search.emptyBody")}
+                    action={{
+                      label: t("contributions.examplePlaceTitle"),
+                      icon: "plus",
+                      onPress: () => {
+                        Keyboard.dismiss();
+                        const name = query.trim();
+                        asMember(() =>
+                          router.replace({
+                            pathname: "/contribute/place",
+                            params: { name },
+                          }),
+                        );
+                      },
+                    }}
+                  />
+                </View>
+              ) : null
+            }
+            renderItem={({ item, index }) => {
+              if ("title" in item)
+                return (
+                  <GroupHeader title={t(item.title)} first={index === 0} />
+                );
+              const place = "place" in item ? item.place.properties : null;
+              const route = "route" in item ? item.route : null;
+              const name = place?.name ?? route?.name ?? "";
+              const town = place
+                ? towns.get(place.municipality)
+                : route?.municipalityName;
+              const category = place?.categoryName ?? route?.categoryName;
+              const facts: Fact[] = [];
+              if (category)
+                facts.push({
+                  text: category,
+                  icon: place ? categoryIcon(place.icon) : "trail",
+                });
+              if (town) facts.push(townFact(town));
+              const apart: Fact[] = [];
+              if ("place" in item && sameName.has(fold(name))) {
+                // Look-alike names read apart by their street and distance.
+                const meters = here
+                  ? metersBetween(here, placePoint(item.place))
+                  : null;
+                const distance =
+                  meters === null
+                    ? null
+                    : meters < 1000
+                      ? t("place.meters", {
+                          value: Math.round(meters / 10) * 10,
+                        })
+                      : t("place.kilometers", {
+                          value: format.number(meters / 1000, {
+                            maximumFractionDigits: 1,
+                          }),
+                        });
+                const street = place?.street;
+                if (street) apart.push({ text: street });
+                if (distance) apart.push({ text: distance, icon: "distance" });
+              }
+              return (
+                <ResultRow
+                  slice={item.slice}
+                  testID={
+                    place
+                      ? `search-result-${place.slug}`
+                      : `search-result-${route?.id}`
+                  }
+                  title={name}
+                  facts={apart.length ? apart : facts}
+                  leading={
+                    place ? (
+                      <PlaceThumb
+                        thumbnailUrl={place.thumbnailUrl ?? place.thumb}
+                        source={place.thumbnailSource}
+                        icon={place.icon}
+                        color={place.color}
+                        size={ACTIVITY_LEAD}
+                      />
+                    ) : (
+                      <CategoryBadge
+                        icon={null}
+                        glyph="trail"
+                        color={PIN_TONES.trail}
+                        size={ACTIVITY_LEAD}
+                      />
+                    )
+                  }
+                  onPress={() => {
+                    rememberQuery();
+                    if (place) focusOnMap("place", place.slug);
+                    if (route) focusOnMap("route", route.id);
+                    close();
+                  }}
+                />
+              );
+            }}
+          />
+        </View>
       </Reveal>
     </View>
   );

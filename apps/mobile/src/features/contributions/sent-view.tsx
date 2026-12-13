@@ -116,11 +116,14 @@ function EarnedPoints({
         unit={tr("pointsLabel")}
         size={short ? "inline" : "figureSm"}
         accessibilityLabel={tr("points", { count: after })}
-        style={styles.figure}
-      />
-      <StatusTag
-        label={t("pointsGained", { count: after - before })}
-        tone="accent"
+        trailing={
+          <View style={styles.gained}>
+            <StatusTag
+              label={t("pointsGained", { count: after - before })}
+              tone="accent"
+            />
+          </View>
+        }
       />
     </View>
   );
@@ -440,5 +443,6 @@ const styles = StyleSheet.create({
     rowGap: space.sm,
   },
   pointsLarge: { alignItems: "flex-start" },
-  figure: { alignSelf: "baseline" },
+  // The chip rides the figure's line, a gap past its unit.
+  gained: { marginLeft: space.sm },
 });

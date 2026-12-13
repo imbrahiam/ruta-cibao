@@ -195,7 +195,8 @@ export default function VerifyScreen() {
         <PillButton
           label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
           icon={wait > 0 ? "clock" : "rotateCcw"}
-          kind="quiet"
+          // Once it can be pressed it reads as an action, not as grey text.
+          kind="tonal"
           compact
           fill={false}
           tabular

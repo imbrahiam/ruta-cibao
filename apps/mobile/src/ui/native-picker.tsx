@@ -40,6 +40,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
+import { fieldSurface } from "./field";
 import { Icon } from "./icon";
 import { Text } from "./text";
 import { radius, space, type, useTheme } from "./theme";
@@ -76,12 +77,8 @@ export function NativePicker({
   const { colors, scheme } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const current = options.find((option) => option.value === value)?.label;
-  const box = [
-    styles.box,
-    error
-      ? { borderColor: colors.danger, borderWidth: 2 }
-      : { borderColor: colors.fieldBorder, borderWidth: 1 },
-  ];
+  // The surface every typed field has, so it reads as one of them.
+  const box = [styles.box, fieldSurface(colors, { error: !!error })];
   return (
     <View style={styles.field}>
       <Text variant="label" accessibilityElementsHidden>
@@ -101,8 +98,9 @@ export function NativePicker({
                 <HStack
                   spacing={space.sm}
                   modifiers={[
-                    frame({ minHeight: BOX - 2 }),
-                    padding({ leading: space.md - 1, trailing: space.md - 1 }),
+                    // Inside the field's 2 pt ring, with a typed field's inset.
+                    frame({ minHeight: BOX - 4 }),
+                    padding({ leading: space.md - 2, trailing: space.md - 2 }),
                     contentShape(shapes.rectangle()),
                   ]}
                 >

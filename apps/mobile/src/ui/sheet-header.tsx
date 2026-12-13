@@ -156,7 +156,24 @@ export function SheetBar({
   );
 }
 
+/**
+ * What a form sheet holds under its header: the scroll view and its action
+ * bar, in a view of their own. iOS form sheets (react-native-screens) look for
+ * a scroll view among the sheet's top views and, unless it sits right after a
+ * lone header, stretch it over the whole sheet from its top edge: the body
+ * then covered the header, and its close took no taps (Invitar). Inside this
+ * view the scroll view is not found and keeps the place the layout gives it.
+ */
+export function SheetBody({ children }: { children: ReactNode }) {
+  return (
+    <View collapsable={false} style={styles.body}>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  body: { flex: 1 },
   bar: {
     justifyContent: "center",
     paddingHorizontal: space.gutter,

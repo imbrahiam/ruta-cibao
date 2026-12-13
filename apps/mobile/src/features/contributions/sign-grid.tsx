@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { TrafficSign, trafficSignKind } from "@/features/map/traffic-signs";
+import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
 import { Icon } from "@/ui/icon";
 import { ACTIVITY_LEAD } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
@@ -7,7 +7,7 @@ import { Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { radius, raised, space, useLargeText, useTheme } from "@/ui/theme";
 
-/** The sign inside a tile: the same 48 as a category's glyph tile. */
+/** The sign's tile: the same 48 as a category's glyph tile and a notice's row. */
 const SIGN = ACTIVITY_LEAD;
 const TILE_HEIGHT = 112;
 /** Where the selected ring grows to: padding gives up 1 pt as the border grows. */
@@ -16,7 +16,8 @@ const TILE_PAD = 8;
 type Category = { id: string; name: string; icon?: string | null };
 
 /**
- * What is on the road, as a grid of the same signs the map draws: three across,
+ * What is on the road, as a grid of the same sign tiles the notice rows draw
+ * (`TrafficBadge`): three across,
  * the pick outlined in pine on the soft pine with a check, so it reads without
  * colour too. In light the other tiles keep a 1 pt line, so a white card still
  * has an edge. At large text the grid becomes one row per sign (the sign, then
@@ -66,9 +67,10 @@ export function SignGrid({
                 picked ? styles.ring : styles.edge,
               ]}
             >
-              <TrafficSign
+              <TrafficBadge
                 kind={trafficSignKind(category.name, category.icon)}
                 size={SIGN}
+                shape="tile"
               />
               <Text
                 variant={row ? "bodyStrong" : "callout"}

@@ -365,9 +365,14 @@ export function MapSheet({
   });
   const fade = useBottomSheetTimingConfigs({ duration: 200 });
 
+  // Told again whenever the presentation starts over (`presented` back to
+  // none): the screen forgets the height when a selection is cleared, and the
+  // same item chosen again keeps the same key and peek, so nothing else would
+  // say it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `presented` re-sends the peek after a reset
   useEffect(() => {
     if (key && ready && itemKey === key) onPeek(key, peek);
-  }, [key, itemKey, ready, peek, onPeek]);
+  }, [key, itemKey, ready, peek, onPeek, presented]);
 
   // `closing`: nothing should be up. `at`: the detent the sheet last settled
   // at (-1: closed), as gorhom reports it, not the one last asked for: a snap

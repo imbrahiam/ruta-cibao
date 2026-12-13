@@ -1,12 +1,14 @@
 import {
   type ComponentRef,
   forwardRef,
+  type ReactNode,
   useEffect,
   useImperativeHandle,
   useRef,
   useState,
 } from "react";
 import {
+  Text as NativeText,
   Pressable,
   StyleSheet,
   TextInput,
@@ -30,6 +32,7 @@ import { Text } from "./text";
 import {
   CONTROL_CAP,
   ease,
+  type Palette,
   radius,
   space,
   TYPE_CAP,
@@ -73,8 +76,8 @@ type FieldProps = Omit<TextInputProps, "style"> & {
 
 /** Multi-line text grows to this share of the window, then scrolls inside. */
 const MULTILINE_MAX = 0.4;
-/** A multi-line box's padding (16 + 14) and its two 2 pt borders, around the text. */
-const MULTILINE_CHROME = 34;
+/** What a multi-line box adds around its text (its padding, its rings). */
+const MULTILINE_CHROME = 32;
 
 /**
  * The one label above a field or a group of fields (photos, a location):
@@ -150,6 +153,45 @@ export function FieldMessage({
  * a red border. Multi-line text starts 120 high and grows to 40 % of the
  * window, then scrolls inside, so the line being typed stays in view.
  */
+/**
+ * Where a single-line field's text input sits, with the placeholder drawn
+ * under it in the input's own metrics, so both share the box's centre line.
+ * A multi-line field keeps the system placeholder on its first line.
+ */
+export function InputSlot({
+  single,
+  placeholder,
+  scale,
+  tone = "textTertiary",
+  children,
+}: {
+  single: boolean;
+  placeholder?: string;
+  scale?: number | null;
+  /** The placeholder's ink. */
+  tone?: "textTertiary" | "textSecondary";
+  children: ReactNode;
+}) {
+  const { colors } = useTheme();
+  if (!single) return children;
+  return (
+    <View style={styles.slot}>
+      {placeholder ? (
+        <NativeText
+          numberOfLines={1}
+          maxFontSizeMultiplier={scale ?? undefined}
+          accessible={false}
+          importantForAccessibility="no"
+          style={[SINGLE_LINE, styles.placeholder, { color: colors[tone] }]}
+        >
+          {placeholder}
+        </NativeText>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
 export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
   {
     label,
@@ -196,12 +238,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           : textContentType === "name"
             ? "name"
             : undefined);
-  const border = error
-    ? colors.danger
-    : focused
-      ? colors.accentInk
-      : colors.fieldBorder;
-  const strong = focused || !!error;
+  const surface = fieldSurface(colors, { focused, error: !!error });
   const grow = fill && multiline;
   const lineHeight = type.lead.lineHeight * Math.min(fontScale, TYPE_CAP.lead);
 
@@ -214,15 +251,9 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           multiline && styles.multiline,
           multiline && minHeight ? { minHeight } : null,
           grow && styles.grow,
-          {
-            // A surface of its own, so the box reads as somewhere to type
-            // even while it is empty.
-            backgroundColor: colors.card,
-            borderColor: border,
-            borderWidth: strong ? 2 : 1,
-            // The border grows inward by 1 pt; keep the text where it was.
-            paddingHorizontal: strong ? space.md - 2 : space.md - 1,
-          },
+          surface,
+          // The ring grows inward; the text stays where it was.
+          { paddingHorizontal: space.md - FIELD_RING },
         ]}
       >
         {icon ? <Icon name={icon} size={20} color="textSecondary" /> : null}
@@ -231,47 +262,63 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
             {prefix}
           </Text>
         ) : null}
-        <TextInput
-          ref={inner}
-          {...input}
-          placeholder={clearOfCaret(input.placeholder)}
-          onChangeText={(value) => {
-            setTyped(value);
-            onChangeText?.(value);
-          }}
-          textContentType={textContentType}
-          autoComplete={autoComplete}
-          multiline={multiline}
-          scrollEnabled={multiline ? true : input.scrollEnabled}
-          accessibilityLabel={label}
-          accessibilityHint={error ?? helper}
-          placeholderTextColor={colors.textTertiary}
-          selectionColor={colors.accentInk}
-          onFocus={(event) => {
-            setFocused(true);
-            onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            setFocused(false);
-            onBlur?.(event);
-          }}
-          style={[
-            type.lead,
-            styles.input,
-            multiline && styles.inputMultiline,
-            multiline &&
-              !grow && { maxHeight: Math.round(windowHeight * MULTILINE_MAX) },
-            multiline &&
-              !!minHeight && { minHeight: minHeight - MULTILINE_CHROME },
-            multiline &&
-              !!lines && {
-                minHeight: 0,
-                maxHeight: Math.ceil(lineHeight * lines),
-              },
-            grow && styles.inputFill,
-            { color: colors.text },
-          ]}
-        />
+        {/* One line draws its own placeholder: UIKit sets a text field's
+            placeholder 2 pt under its typed text, so it sat off the box's
+            centre line while the typed text and the caret were on it. */}
+        <InputSlot
+          single={!multiline}
+          placeholder={!multiline && !text ? input.placeholder : undefined}
+          scale={input.maxFontSizeMultiplier}
+        >
+          <TextInput
+            ref={inner}
+            {...input}
+            placeholder={
+              multiline ? clearOfCaret(input.placeholder) : undefined
+            }
+            onChangeText={(value) => {
+              setTyped(value);
+              onChangeText?.(value);
+            }}
+            textContentType={textContentType}
+            autoComplete={autoComplete}
+            multiline={multiline}
+            scrollEnabled={multiline ? true : input.scrollEnabled}
+            accessibilityLabel={label}
+            accessibilityHint={error ?? helper}
+            placeholderTextColor={colors.textTertiary}
+            selectionColor={colors.accentInk}
+            onFocus={(event) => {
+              setFocused(true);
+              onFocus?.(event);
+            }}
+            onBlur={(event) => {
+              setFocused(false);
+              onBlur?.(event);
+            }}
+            style={[
+              // One line takes the size without the line height: iOS sets the
+              // glyphs at the bottom of a taller line box, so the text sat
+              // 3.5 pt under the box's centre line, apart from the caret.
+              multiline ? type.lead : SINGLE_LINE,
+              styles.input,
+              multiline && styles.inputMultiline,
+              multiline &&
+                !grow && {
+                  maxHeight: Math.round(windowHeight * MULTILINE_MAX),
+                },
+              multiline &&
+                !!minHeight && { minHeight: minHeight - MULTILINE_CHROME },
+              multiline &&
+                !!lines && {
+                  minHeight: 0,
+                  maxHeight: Math.ceil(lineHeight * lines),
+                },
+              grow && styles.inputFill,
+              { color: colors.text },
+            ]}
+          />
+        </InputSlot>
         {clearable ? (
           <PressableScale
             accessibilityRole="button"
@@ -283,7 +330,8 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
               setTyped("");
               onChangeText?.("");
             }}
-            style={[styles.clear, { backgroundColor: colors.paper3 }]}
+            // The card on the grey well, so the disc stays visible.
+            style={[styles.clear, { backgroundColor: colors.card }]}
           >
             <Icon
               name="close"
@@ -398,14 +446,7 @@ export function OtpInput({
                 key={cell}
                 style={[
                   styles.otpCell,
-                  {
-                    borderColor: error
-                      ? colors.danger
-                      : active
-                        ? colors.accentInk
-                        : colors.fieldBorder,
-                    borderWidth: active || error ? 2 : 1,
-                  },
+                  fieldSurface(colors, { focused: active, error: !!error }),
                 ]}
               >
                 <Text
@@ -526,37 +567,28 @@ export function SegmentedField({
     pending = "";
     used += 1;
   }
-  const border = error
-    ? colors.danger
-    : focused
-      ? colors.accentInk
-      : colors.fieldBorder;
-  const strong = focused || !!error;
+  const surface = fieldSurface(colors, { focused, error: !!error });
 
   return (
     <Animated.View
       style={[
         styles.box,
         styles.segmented,
+        surface,
         {
-          backgroundColor: colors.card,
-          borderColor: border,
-          borderWidth: strong ? 2 : 1,
-          paddingLeft: prefix
-            ? strong
-              ? PREFIX_INSET - 2
-              : PREFIX_INSET - 1
-            : strong
-              ? space.md - 2
-              : space.md - 1,
-          paddingRight: strong ? space.md - 2 : space.md - 1,
+          paddingLeft: (prefix ? PREFIX_INSET : space.md) - FIELD_RING,
+          paddingRight: space.md - FIELD_RING,
         },
         shake,
       ]}
     >
       {prefix ? (
         <View
-          style={[styles.prefixTile, { backgroundColor: colors.paper3 }]}
+          style={[
+            styles.prefixTile,
+            // The card on the grey well, so the tile stays visible.
+            { backgroundColor: colors.card },
+          ]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
@@ -676,6 +708,41 @@ function Caret({ color }: { color: string }) {
 /** The prefix tile sits this far from the box's edges, the same on three sides. */
 const PREFIX_INSET = 8;
 
+/**
+ * The one surface every input shares (typed fields, the phone and code
+ * boxes, the select): a quiet grey well with no line at rest, and a 2 pt ring
+ * that says focus (accent) or a failure (danger). The ring is always 2 pt
+ * wide (clear at rest), so nothing moves when it shows. A white card on the
+ * warm page shouted, and vanished on a white sheet; the well reads as
+ * "somewhere to type" on both, in light and dark.
+ */
+export function fieldSurface(
+  colors: Palette,
+  { focused = false, error = false }: { focused?: boolean; error?: boolean },
+) {
+  return {
+    backgroundColor: colors.paper3,
+    borderColor: error
+      ? colors.danger
+      : focused
+        ? colors.accentInk
+        : "transparent",
+    borderWidth: FIELD_RING,
+  };
+}
+
+/** The width of a field's ring, taken off its padding. */
+const FIELD_RING = 2;
+
+/**
+ * The text style of one typed line: the reading size without a line height.
+ * iOS sets a text input's glyphs at the bottom of a taller line box, so a
+ * line height pushed the text under the box's centre line, apart from the
+ * caret. Every single-line input uses this (the map search field too).
+ */
+const { lineHeight: _leadLine, ...SINGLE_LINE } = type.lead;
+export const INPUT_TEXT = SINGLE_LINE;
+
 const styles = StyleSheet.create({
   wrap: { gap: space.xs + 2 },
   box: {
@@ -688,7 +755,9 @@ const styles = StyleSheet.create({
   },
   multiline: {
     alignItems: "flex-start",
-    paddingTop: space.sm + 4,
+    // The first line's 24 pt line box sets its glyphs low: 10 pt puts that
+    // line where a single-line field's text sits (26 pt under the top edge).
+    paddingTop: space.sm + 2,
     paddingBottom: 14,
   },
   prefix: { paddingRight: space.xs },
@@ -711,6 +780,9 @@ const styles = StyleSheet.create({
     opacity: 0.011,
   },
   input: { flex: 1, paddingVertical: space.sm + 4 },
+  slot: { flex: 1, alignSelf: "stretch", justifyContent: "center" },
+  /** Clear of the caret, which the system draws at the text's origin. */
+  placeholder: { position: "absolute", left: 3, right: 0 },
   clear: {
     width: 24,
     height: 24,

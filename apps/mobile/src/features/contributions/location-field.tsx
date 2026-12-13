@@ -12,6 +12,7 @@ import {
   usePickedLocation,
 } from "@/features/map/picked-location";
 import { PillButton } from "@/ui/button";
+import { fieldSurface } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
@@ -99,12 +100,8 @@ export function LocationField({
         accessibilityLabel={`${title}. ${where}`}
         accessibilityHint={required ? undefined : tc("optional")}
         testID="location-field"
-        style={[
-          styles.box,
-          error
-            ? { borderColor: colors.danger, borderWidth: 2 }
-            : { borderColor: colors.fieldBorder, borderWidth: 1 },
-        ]}
+        // The surface every input shares, so the place reads as a field.
+        style={[styles.box, fieldSurface(colors, { error: !!error })]}
       >
         {point ? (
           <View style={styles.preview} pointerEvents="none">
@@ -289,11 +286,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   row: {
-    minHeight: BOX - 2,
+    minHeight: BOX - 4,
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    paddingHorizontal: space.md - 1,
+    paddingHorizontal: space.md - 2,
     paddingVertical: space.xs,
   },
   value: { flex: 1 },

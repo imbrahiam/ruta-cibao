@@ -15,7 +15,7 @@ import { Field } from "@/ui/field";
 import { Icon, type IconName } from "@/ui/icon";
 import { OptionRow, RowGroup } from "@/ui/list";
 import { useScrollEdge } from "@/ui/scroll-edge";
-import { SheetHeader } from "@/ui/sheet-header";
+import { SheetBody, SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { metrics, space, useTheme } from "@/ui/theme";
 
@@ -84,87 +84,89 @@ export function ReportSheet<R extends string>({
           edgeColor={colors.page}
         />
       </View>
-      <KeyboardAwareScrollView
-        // With the keyboard up the bar rides on it: the details keep their
-        // typed line above the part of the bar that stands over the keyboard.
-        bottomOffset={bar - barRest + space.md}
-        onScroll={edge.onScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: bar + space.md },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        <View style={styles.column}>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel={t("safety.report.reasonLabel")}
-          >
-            <RowGroup>
-              {reasons.map((item) => (
-                <OptionRow
-                  key={item.id}
-                  icon={item.icon}
-                  label={item.label}
-                  selected={reason === item.id}
-                  onPress={() => setReason(item.id)}
-                  testID={`report-reason-${item.id}`}
-                />
-              ))}
-            </RowGroup>
-          </View>
-          <Field
-            label={
-              detailsRequired
-                ? t("place.reportDetails")
-                : t("safety.report.detailsLabel")
-            }
-            helper={
-              detailsRequired
-                ? t("place.reportDetailsRequired")
-                : t("safety.report.detailsHint")
-            }
-            value={details}
-            onChangeText={setDetails}
-            editable={!sending}
-            multiline
-            lines={DETAILS_LINES}
-            maxLength={DETAILS_MAX}
-          />
-          {error ? (
-            <View style={styles.error} accessibilityLiveRegion="assertive">
-              <Icon name="alertCircle" size={18} color="dangerInk" />
-              <Text variant="callout" tone="danger" style={styles.errorText}>
-                {error}
-              </Text>
+      <SheetBody>
+        <KeyboardAwareScrollView
+          // With the keyboard up the bar rides on it: the details keep their
+          // typed line above the part of the bar that stands over the keyboard.
+          bottomOffset={bar - barRest + space.md}
+          onScroll={edge.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: bar + space.md },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          <View style={styles.column}>
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel={t("safety.report.reasonLabel")}
+            >
+              <RowGroup>
+                {reasons.map((item) => (
+                  <OptionRow
+                    key={item.id}
+                    icon={item.icon}
+                    label={item.label}
+                    selected={reason === item.id}
+                    onPress={() => setReason(item.id)}
+                    testID={`report-reason-${item.id}`}
+                  />
+                ))}
+              </RowGroup>
             </View>
-          ) : null}
-        </View>
-      </KeyboardAwareScrollView>
-      <ActionBarHeightProvider
-        value={(height) =>
-          setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
-        }
-      >
-        <FormMissingProvider value={missing}>
-          <ActionBar>
-            <PillButton
-              icon="flag"
-              label={error ? t("common.retry") : t("safety.report.submit")}
-              disabled={missing.length > 0}
-              loading={sending}
-              haptic="light"
-              testID="report-submit"
-              onPress={() => {
-                if (reason === null || missing.length > 0) return;
-                onSubmit({ reason, details: trimmed || undefined });
-              }}
+            <Field
+              label={
+                detailsRequired
+                  ? t("place.reportDetails")
+                  : t("safety.report.detailsLabel")
+              }
+              helper={
+                detailsRequired
+                  ? t("place.reportDetailsRequired")
+                  : t("safety.report.detailsHint")
+              }
+              value={details}
+              onChangeText={setDetails}
+              editable={!sending}
+              multiline
+              lines={DETAILS_LINES}
+              maxLength={DETAILS_MAX}
             />
-          </ActionBar>
-        </FormMissingProvider>
-      </ActionBarHeightProvider>
+            {error ? (
+              <View style={styles.error} accessibilityLiveRegion="assertive">
+                <Icon name="alertCircle" size={18} color="dangerInk" />
+                <Text variant="callout" tone="danger" style={styles.errorText}>
+                  {error}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </KeyboardAwareScrollView>
+        <ActionBarHeightProvider
+          value={(height) =>
+            setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
+          }
+        >
+          <FormMissingProvider value={missing}>
+            <ActionBar>
+              <PillButton
+                icon="flag"
+                label={error ? t("common.retry") : t("safety.report.submit")}
+                disabled={missing.length > 0}
+                loading={sending}
+                haptic="light"
+                testID="report-submit"
+                onPress={() => {
+                  if (reason === null || missing.length > 0) return;
+                  onSubmit({ reason, details: trimmed || undefined });
+                }}
+              />
+            </ActionBar>
+          </FormMissingProvider>
+        </ActionBarHeightProvider>
+      </SheetBody>
     </View>
   );
 }

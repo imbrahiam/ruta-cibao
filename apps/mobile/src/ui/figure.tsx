@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   type StyleProp,
   StyleSheet,
@@ -64,6 +64,7 @@ type Shown = {
 export function Figure({
   value,
   unit,
+  trailing,
   caption,
   size = "figure",
   id,
@@ -74,6 +75,8 @@ export function Figure({
 }: {
   value: number;
   unit?: string;
+  /** Beside the unit, on the figure's baseline (a "+1" gained chip). */
+  trailing?: ReactNode;
   caption?: string;
   size?: FigureSize;
   /** What the number belongs to; a new id shows its value without rolling. */
@@ -206,6 +209,7 @@ export function Figure({
             {unit}
           </Text>
         ) : null}
+        {trailing}
       </View>
       {caption ? (
         <Text

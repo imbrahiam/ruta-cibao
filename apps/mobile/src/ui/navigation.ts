@@ -26,8 +26,10 @@ function HeaderBack() {
 
 /**
  * Tab roots and list pages use the system large title that collapses into the
- * bar on scroll. Content scrolling under the transparent bar is softened by
- * the system: the scroll edge effect on iOS 26, a chrome blur before it.
+ * bar on scroll. Content scrolling under the transparent bar is covered by
+ * the system: the hard scroll edge effect on iOS 26 (the soft one let a
+ * scrolled row read through beside the small title: "Salud" over a clinic's
+ * name), a chrome blur before it.
  *
  * The screen's scroll view must be its first native descendant (follow first
  * children from the screen: no view, header menu or banner before it), with
@@ -47,7 +49,7 @@ export function largeTitleOptions(page?: string): NativeStackNavigationOptions {
     headerBackButtonDisplayMode: "minimal",
     ...(ios
       ? isLiquidGlassAvailable()
-        ? ({ scrollEdgeEffects: { top: "soft" } } as const)
+        ? ({ scrollEdgeEffects: { top: "hard" } } as const)
         : ({ headerBlurEffect: "systemChromeMaterial" } as const)
       : {
           headerBackVisible: false,

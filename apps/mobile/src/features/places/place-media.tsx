@@ -43,8 +43,6 @@ export { HEADER_ROW };
  * header row and room for the glyph, a line and the add-photo pill.
  */
 export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 160;
-/** The top scrim under the clock and the glass buttons, in three stops. */
-const SCRIM_BELOW_STATUS_BAR = 64;
 const CREDIT_INSET = space.md;
 const STORY_HEIGHT = 3;
 const STORY_BOTTOM = space.md;
@@ -261,8 +259,8 @@ function HeroPhoto({
 
 /**
  * The place page's photos, edge to edge and up under the status bar and the
- * transparent header: a dark scrim at the top keeps the back and menu
- * buttons legible, story bars at the bottom say there is more.
+ * transparent header (`DetailChrome` keeps a dark scrim under the clock and
+ * the buttons), story bars at the bottom say there is more.
  */
 function Hero({ place }: { place: Place }) {
   const window = useWindowDimensions();
@@ -331,16 +329,6 @@ function Hero({ place }: { place: Place }) {
               }}
             />
           )}
-        />
-        <View
-          pointerEvents="none"
-          style={[
-            styles.scrim,
-            {
-              height: insets.top + SCRIM_BELOW_STATUS_BAR,
-              experimental_backgroundImage: OVER_PHOTO.scrimTop,
-            },
-          ]}
         />
         {several ? <StoryBars photos={stored} page={page} /> : null}
         {gallery.viewer}
@@ -475,7 +463,6 @@ const styles = StyleSheet.create({
   noPhotoCopy: { flex: 1, alignItems: "flex-start", gap: space.sm },
   /** The sheet's photo card sits on the gutter the header and tiles keep. */
   panelFrame: { marginHorizontal: space.gutter },
-  scrim: { position: "absolute", top: 0, left: 0, right: 0 },
   credit: {
     position: "absolute",
     left: CREDIT_INSET,

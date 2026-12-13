@@ -133,6 +133,8 @@ export function FormStep({
   // text it stays, on two lines at most: it is the instruction.
   const compact = useCompactKeyboard();
   const showLead = Boolean(lead) && !compact;
+  // Without step dots the top row is free for the title on a short window.
+  const titleInBar = compact && !(step !== undefined && total);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
@@ -154,9 +156,24 @@ export function FormStep({
             total={total}
             label={tc("stepOf", { step, total })}
           />
+        ) : titleInBar ? (
+          // A short window with the keyboard up: the step's title moves
+          // into this row, so it can never sit under the row's way out.
+          <Text
+            variant="bodyStrong"
+            accessibilityRole="header"
+            accessibilityHint={lead}
+            numberOfLines={1}
+            style={styles.barTitle}
+          >
+            {title}
+          </Text>
         ) : (
           <View style={styles.spacer} />
         )}
+        {titleInBar && onExit && !trailing ? (
+          <View style={styles.barBalance} />
+        ) : null}
         {trailing}
       </View>
       <View style={styles.screen}>
@@ -164,7 +181,11 @@ export function FormStep({
           // With the keyboard up the bar rides on it: the step keeps the
           // typed line and the helper under it above the part of the bar that
           // stands over the keyboard.
-          bottomOffset={bar - barRest + space.md + HELPER_LINE}
+          // On a short window with the keyboard up the bar has no "Falta"
+          // line and the step no sentence: the helper fits beside the bar's
+          // fade, and asking for its line too scrolled the step's top under
+          // the top row.
+          bottomOffset={bar - barRest + space.md + (compact ? 0 : HELPER_LINE)}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           onScroll={edge.onScroll}
@@ -192,23 +213,32 @@ export function FormStep({
             paddingBottom: bar + space.md,
           }}
         >
-          <Animated.View key={step ?? "step"} style={[styles.column, enter]}>
-            <Text
-              variant={compact ? "sheetTitle" : "headline"}
-              accessibilityRole="header"
-              accessibilityHint={lead && !showLead ? lead : undefined}
-              numberOfLines={2}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-            >
-              {title}
-            </Text>
+          <Animated.View
+            key={step ?? "step"}
+            style={[styles.column, compact && styles.tight, enter]}
+          >
+            {titleInBar ? null : (
+              <Text
+                variant={compact ? "sheetTitle" : "headline"}
+                accessibilityRole="header"
+                accessibilityHint={lead && !showLead ? lead : undefined}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {title}
+              </Text>
+            )}
             {showLead ? (
               <Text variant="lead" numberOfLines={largeText ? 2 : undefined}>
                 {lead}
               </Text>
             ) : null}
-            {children ? <View style={styles.body}>{children}</View> : null}
+            {children ? (
+              <View style={[styles.body, compact && styles.tightBody]}>
+                {children}
+              </View>
+            ) : null}
           </Animated.View>
         </KeyboardAwareScrollView>
         {busy ? (
@@ -243,7 +273,14 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   body: { flexGrow: 1, gap: space.md, paddingTop: space.sm },
+  // A short window with the keyboard up closes the rhythm to half, so the
+  // headline stays clear of the top row while the field and its line show.
+  tight: { gap: space.sm },
+  tightBody: { gap: space.sm, paddingTop: 0 },
   spacer: { flex: 1 },
+  barTitle: { flex: 1, textAlign: "center" },
+  /** As wide as the way out, so the title is centred on the screen. */
+  barBalance: { width: 44 },
   /** Hangs from the top of the body, just under the fixed row. */
   edge: { top: 0 },
 });

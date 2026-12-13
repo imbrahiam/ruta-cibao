@@ -317,6 +317,7 @@ export function TrafficSummary({ report }: { report: TrafficReport }) {
               value={report.lengthMeters}
               unit={t("traffic.metersUnit")}
               size="inline"
+              style={styles.measureFigure}
               id={`traffic-length-${report.id}`}
               accessibilityLabel={t("directions.distanceMeters", {
                 distance: format.number(report.lengthMeters),
@@ -340,4 +341,7 @@ const styles = StyleSheet.create({
   answerSlot: { flex: 1, flexBasis: 0 },
   measure: { flexDirection: "row", alignItems: "center", gap: space.md },
   measureCopy: { flex: 1 },
+  // An inline figure centres itself across a row; in this column it shares
+  // the label's left edge.
+  measureFigure: { alignSelf: "flex-start" },
 });

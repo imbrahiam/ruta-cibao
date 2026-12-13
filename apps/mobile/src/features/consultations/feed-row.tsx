@@ -98,6 +98,7 @@ export function FeedRow({
                 name={item.openedBy}
                 image={item.openedByImage}
                 size={AVATAR}
+                badged
               />
               <View style={[styles.badge, { borderColor: colors.card }]}>
                 <CategoryBadge

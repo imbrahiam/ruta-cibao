@@ -27,6 +27,7 @@ import {
   Platform,
   Share,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -93,12 +94,19 @@ function ContactFace({ contact }: { contact: InviteContact }) {
 /** The quiet compact pill, drawn as a view so a native menu can wear it. */
 function MenuPill({ label }: { label: string }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <View
       pointerEvents="none"
       style={[styles.menuPill, { backgroundColor: colors.paper3 }]}
     >
-      <Icon name="message" size={18} color="text" weight="semibold" />
+      {/* The compact `PillButton`'s glyph, so both "Invitar" are one width. */}
+      <Icon
+        name="message"
+        size={Math.round(16 * Math.min(fontScale, 1.6))}
+        color="text"
+        weight="semibold"
+      />
       <Text variant="callout" weight="600" numberOfLines={1}>
         {label}
       </Text>

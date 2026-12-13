@@ -43,7 +43,7 @@ import { LaunchVeil, setLaunchVeilAwaits } from "@/ui/launch-veil";
 import { largeTitleOptions } from "@/ui/navigation";
 import { palettes, timing, useScheme } from "@/ui/theme";
 import { setNavigationSettling, ToastProvider } from "@/ui/toast";
-import { WindowInsetsContext } from "@/ui/window-insets";
+import { SheetFrame, WindowInsetsContext } from "@/ui/window-insets";
 
 SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 250, fade: true });
@@ -114,7 +114,7 @@ function SheetInsets({ children }: { children: ReactNode }) {
   return (
     <WindowInsetsContext.Provider value={insets}>
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
-        {children}
+        <SheetFrame>{children}</SheetFrame>
       </SafeAreaInsetsContext.Provider>
     </WindowInsetsContext.Provider>
   );

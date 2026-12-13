@@ -3,7 +3,7 @@ import { MAX_COMMENT_LENGTH } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
@@ -31,7 +31,7 @@ import { SheetBar } from "@/ui/sheet-header";
 import { Notice } from "@/ui/states";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, type, useLargeText, useTheme } from "@/ui/theme";
+import { space, type, useTheme } from "@/ui/theme";
 
 const OFFICIAL_MAX = 2_000;
 const OFFICIAL_MIN = 10;
@@ -75,7 +75,6 @@ export default function ReplyScreen() {
   const tc = useTranslations("common");
   const tn = useTranslations("consultations");
   const { colors } = useTheme();
-  const large = useLargeText();
   const edge = useScrollEdge();
   const barRest = useActionBarRest();
   const [bar, setBar] = useState(ACTION_BAR_SPACE);
@@ -248,28 +247,15 @@ export default function ReplyScreen() {
           {isOfficial ? (
             <View style={styles.statuses}>
               <FieldLabel>{t("statusAfter")}</FieldLabel>
-              {large ? (
-                // At large text the chips wrap: none waits off-screen.
-                <View
-                  style={styles.wrap}
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel={t("statusAfter")}
-                >
-                  {statusChips}
-                </View>
-              ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel={t("statusAfter")}
-                  style={styles.chipRow}
-                  contentContainerStyle={styles.chips}
-                >
-                  {statusChips}
-                </ScrollView>
-              )}
+              {/* The chips wrap: a sideways row ran its last chip into the
+                  screen's edge for the few points it did not fit. */}
+              <View
+                style={styles.wrap}
+                accessibilityRole="radiogroup"
+                accessibilityLabel={t("statusAfter")}
+              >
+                {statusChips}
+              </View>
             </View>
           ) : null}
           <Field
@@ -345,6 +331,4 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   statuses: { gap: space.sm },
   /** The chips run to the sheet's edges and scroll under them. */
-  chipRow: { marginHorizontal: -space.gutter },
-  chips: { gap: space.sm, paddingHorizontal: space.gutter },
 });
