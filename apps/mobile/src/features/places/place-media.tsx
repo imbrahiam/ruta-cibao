@@ -308,14 +308,16 @@ function Hero({ place }: { place: Place }) {
         {several ? <StoryBars photos={stored} page={page} /> : null}
         {gallery.viewer}
       </View>
-      {credit && !failed.has(stored[page] ?? "") ? (
+      {credits.some(Boolean) ? (
+        // The line is kept while any photo has a credit, so a swipe never
+        // moves the page.
         <Text
           variant="callout"
           tone="secondary"
           numberOfLines={1}
           style={styles.heroCredit}
         >
-          {credit}
+          {credit && !failed.has(stored[page] ?? "") ? credit : "\u00a0"}
         </Text>
       ) : null}
     </View>
