@@ -18,6 +18,8 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
+  withRepeat,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
@@ -25,7 +27,7 @@ import { useTranslations } from "use-intl";
 import { Icon } from "./icon";
 import { haptic } from "./pressable";
 import { Text } from "./text";
-import { radius, space, TYPE_CAP, type, useTheme } from "./theme";
+import { ease, radius, space, TYPE_CAP, type, useTheme } from "./theme";
 
 /** What a `ref` on a text input resolves to. */
 export type TextInputHandle = ComponentRef<typeof TextInput>;
@@ -397,9 +399,12 @@ type SegmentedFieldProps = {
    * `######` for a code, `(###) ###-####` for a phone number.
    */
   pattern: string;
-  /** What an untyped digit shows, in tertiary ink. */
-  slot?: string;
-  /** Before the digits, inside the box (a country code). */
+  /**
+   * An example in the pattern's shape, shown in tertiary ink only while the
+   * field is empty (`809 555 0123`).
+   */
+  placeholder?: string;
+  /** Before the digits, on a soft tile inside the box (a country code). */
   prefix?: string;
   /** Takes the system's SMS autofill. */
   oneTimeCode?: boolean;
@@ -415,17 +420,18 @@ type SegmentedFieldProps = {
 };
 
 /**
- * One bordered box for a number made of digits (a phone number, a code):
- * typed digits in full ink, the rest of the pattern as a tertiary
- * placeholder ("_" slots, so nothing reads as already typed), one real input
- * on top so autofill, paste and backspace work.
+ * One bordered box for a number made of digits (a phone number, a code). The
+ * digits typed so far are grouped by the pattern in full ink, with the app's
+ * own caret after the last one; an example shows only while it is empty, so
+ * nothing ever reads as already typed. One real input lies on top so autofill,
+ * paste and backspace work.
  */
 export function SegmentedField({
   label,
   value,
   onChange,
   pattern,
-  slot = "_",
+  placeholder,
   prefix,
   oneTimeCode,
   onComplete,
@@ -438,14 +444,21 @@ export function SegmentedField({
   const input = useRef<TextInputHandle>(null);
   const shake = useErrorShake(error, input);
   const length = [...pattern].filter((char) => char === "#").length;
+  // The typed digits in the pattern's groups; a separator appears with the
+  // digit after it, never trailing.
+  let typed = "";
+  let pending = "";
   let used = 0;
-  const cells = [...pattern].map((char, index) => {
-    const digit = char === "#";
-    const typed = used < value.length;
-    const shown = digit ? (value[used] ?? slot) : char;
-    if (digit) used += 1;
-    return { key: `${index}-${char}`, shown, typed };
-  });
+  for (const char of pattern) {
+    if (char !== "#") {
+      pending += char;
+      continue;
+    }
+    if (used >= value.length) break;
+    typed += pending + value[used];
+    pending = "";
+    used += 1;
+  }
   const border = error
     ? colors.danger
     : focused
@@ -461,46 +474,67 @@ export function SegmentedField({
         {
           borderColor: border,
           borderWidth: strong ? 2 : 1,
-          paddingHorizontal: strong ? space.md - 2 : space.md - 1,
+          paddingLeft: prefix
+            ? strong
+              ? PREFIX_INSET - 2
+              : PREFIX_INSET - 1
+            : strong
+              ? space.md - 2
+              : space.md - 1,
+          paddingRight: strong ? space.md - 2 : space.md - 1,
         },
         shake,
       ]}
     >
       {prefix ? (
-        <Text variant="lead" weight="600" tabular>
-          {prefix}
-        </Text>
+        <View
+          style={[styles.prefixTile, { backgroundColor: colors.paper3 }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text variant="lead" weight="600" tone="secondary" tabular>
+            {prefix}
+          </Text>
+        </View>
       ) : null}
-      <Text
-        variant="lead"
-        weight="600"
-        tabular
+      <View
+        style={styles.segmentedValue}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {cells.map((cell) => (
-          <Text
-            key={cell.key}
-            variant="lead"
-            weight="600"
-            tone={cell.typed ? "primary" : "tertiary"}
-          >
-            {cell.shown}
+        {typed ? (
+          <Text variant="lead" weight="600" tabular numberOfLines={1}>
+            {typed}
           </Text>
-        ))}
-      </Text>
+        ) : null}
+        {focused ? (
+          // Remounted on every digit, so it stays solid while typing.
+          <Caret key={value.length} color={colors.accentInk} />
+        ) : null}
+        {!typed && placeholder ? (
+          <Text
+            variant="lead"
+            weight="500"
+            tone="tertiary"
+            tabular
+            numberOfLines={1}
+          >
+            {placeholder}
+          </Text>
+        ) : null}
+      </View>
       <TextInput
         ref={input}
         testID={testID}
         value={value}
         onChangeText={(text) => {
           const raw = text.replace(/\D/g, "");
-          const typed = error ? restartAfterError(value, raw) : raw;
+          const entered = error ? restartAfterError(value, raw) : raw;
           // A pasted or autofilled number may carry the country code (+1 809...).
           const digits = (
-            prefix && typed.length === length + 1 && typed.startsWith("1")
-              ? typed.slice(1)
-              : typed
+            prefix && entered.length === length + 1 && entered.startsWith("1")
+              ? entered.slice(1)
+              : entered
           ).slice(0, length);
           onChange(digits);
           if (digits.length === length && value.length < length) {
@@ -515,6 +549,7 @@ export function SegmentedField({
         autoComplete={oneTimeCode ? "one-time-code" : "tel-national"}
         autoFocus={autoFocus}
         selectionColor={colors.accentInk}
+        caretHidden
         accessibilityLabel={label}
         accessibilityHint={typeof error === "string" ? error : undefined}
         onFocus={() => setFocused(true)}
@@ -524,6 +559,32 @@ export function SegmentedField({
     </Animated.View>
   );
 }
+
+/** The insertion point of a drawn field: a pine bar that breathes, steady with Reduce Motion. */
+function Caret({ color }: { color: string }) {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    if (reduced) return;
+    opacity.set(
+      withDelay(
+        500,
+        withRepeat(
+          withTiming(0, { duration: 500, easing: ease.inOut }),
+          -1,
+          true,
+        ),
+      ),
+    );
+  }, [reduced, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return (
+    <Animated.View style={[styles.caret, { backgroundColor: color }, style]} />
+  );
+}
+
+/** The prefix tile sits this far from the box's edges, the same on three sides. */
+const PREFIX_INSET = 8;
 
 const styles = StyleSheet.create({
   wrap: { gap: space.xs + 2 },
@@ -541,7 +602,17 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   prefix: { paddingRight: space.xs },
-  segmented: { gap: space.sm },
+  segmented: { gap: space.sm + 2 },
+  /** Concentric with the box: its radius less the inset. */
+  prefixTile: {
+    height: 52 - PREFIX_INSET * 2,
+    paddingHorizontal: space.sm + 2,
+    borderRadius: radius.field - 4,
+    borderCurve: "continuous",
+    justifyContent: "center",
+  },
+  segmentedValue: { flex: 1, flexDirection: "row", alignItems: "center" },
+  caret: { width: 2, height: 24, borderRadius: 1, marginHorizontal: 1 },
   /** Transparent and over the box, so a tap anywhere focuses it and the system sees a real input. */
   segmentedInput: {
     ...StyleSheet.absoluteFill,

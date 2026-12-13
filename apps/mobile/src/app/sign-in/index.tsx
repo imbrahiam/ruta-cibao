@@ -134,8 +134,8 @@ export default function SignInScreen() {
             testID="sign-in-phone"
             label={t("phoneLabel")}
             prefix="+1"
-            pattern="(###) ###-####"
-            slot="_"
+            pattern="### ### ####"
+            placeholder="809 555 0123"
             value={digits}
             onChange={(next) => {
               setDigits(next);

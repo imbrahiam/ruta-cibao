@@ -5,8 +5,6 @@ import {
   SingleChoiceSegmentedButtonRow,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { Host, Text as NativeText, Picker } from "@expo/ui/swift-ui";
-import { controlSize, pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useState } from "react";
 import { type LayoutRectangle, Platform, StyleSheet, View } from "react-native";
 import Animated, {
@@ -27,16 +25,13 @@ export type SegmentedProps<T extends string> = {
 };
 
 /**
- * Two to four mutually exclusive choices, using each platform's system
- * control tinted with the pine ink (mint in dark), with a selection tick on
- * change. The drawn control is used outside iOS and Android, and on iOS in
- * dark, where the system thumb cannot be recoloured.
+ * Two to four mutually exclusive choices. iOS draws its own control in both
+ * schemes, so light and dark share one size and the selected segment keeps
+ * the same clear margin inside the track (the system control's thumb fills
+ * its track and cannot be recoloured in dark). Android uses the Material
+ * segmented row tinted with the pine ink.
  */
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
-  const { scheme } = useTheme();
-  // The system thumb stays mid-grey in dark; the drawn one is a bordered card.
-  if (Platform.OS === "ios" && scheme === "light")
-    return <NativeSegmented {...props} />;
   if (Platform.OS === "android") return <ComposeSegmented {...props} />;
   return <DrawnSegmented {...props} />;
 }
@@ -81,40 +76,6 @@ function ComposeSegmented<T extends string>({
   );
 }
 
-function NativeSegmented<T extends string>({
-  options,
-  value,
-  onChange,
-  accessibilityLabel,
-}: SegmentedProps<T>) {
-  const { colors, scheme } = useTheme();
-  return (
-    <Host
-      matchContents={{ vertical: true }}
-      colorScheme={scheme}
-      seedColor={colors.accentInk}
-      style={styles.host}
-    >
-      <Picker
-        label={accessibilityLabel}
-        selection={value}
-        onSelectionChange={(next) => {
-          void haptic("selection");
-          onChange(next as T);
-        }}
-        // Large control size: labels reach 15 pt; the regular one reads thin.
-        modifiers={[pickerStyle("segmented"), controlSize("large")]}
-      >
-        {options.map((option) => (
-          <NativeText key={option.value} modifiers={[tag(option.value)]}>
-            {option.label}
-          </NativeText>
-        ))}
-      </Picker>
-    </Host>
-  );
-}
-
 function DrawnSegmented<T extends string>({
   options,
   value,
@@ -152,10 +113,9 @@ function DrawnSegmented<T extends string>({
         style={[
           styles.thumb,
           { backgroundColor: colors.card },
-          scheme === "dark" && {
-            borderWidth: 1,
-            borderColor: colors.line,
-          },
+          scheme === "dark"
+            ? { borderWidth: 1, borderColor: colors.line }
+            : [styles.thumbLift, { shadowColor: colors.shadow }],
           thumb,
         ]}
       />
@@ -193,21 +153,31 @@ function DrawnSegmented<T extends string>({
   );
 }
 
+/** Clear track around the selected segment, the same on every side. */
+const INSET = 5;
+
 const styles = StyleSheet.create({
   host: { alignSelf: "stretch" },
   track: {
     flexDirection: "row",
     borderRadius: radius.input,
     borderCurve: "continuous",
-    padding: 3,
+    padding: INSET,
   },
   thumb: {
     position: "absolute",
-    top: 3,
-    bottom: 3,
+    top: INSET,
+    bottom: INSET,
     left: 0,
-    borderRadius: radius.input - 3,
+    borderRadius: radius.input - INSET,
     borderCurve: "continuous",
+  },
+  /** Light only: the thumb rests a step above the track. */
+  thumbLift: {
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   segment: { flex: 1 },
   label: { fontSize: 15, lineHeight: 20 },
