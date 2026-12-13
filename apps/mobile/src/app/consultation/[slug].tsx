@@ -4,6 +4,8 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   RefreshControl,
   ScrollView,
@@ -80,7 +82,16 @@ export default function ConsultationScreen() {
   const published = data?.publicationStatus === "published";
   const back = () => leaveDetail(CONSULTATIONS);
 
-  const { scrolled: edgeVisible, onScroll } = useScrollEdge();
+  const { scrolled: edgeVisible, onScroll: onTitleScroll } = useScrollEdge();
+  // The iOS bar insets the list by its own height, so at rest the offset is
+  // minus that height: the band comes in on the first points of scroll.
+  const { scrolled: covered, onScroll: onCoverScroll } = useScrollEdge(
+    Platform.OS === "ios" ? 4 - headerHeight : 4,
+  );
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onTitleScroll(event);
+    onCoverScroll(event);
+  };
   const scroller = useRef<ScrollViewInstance>(null);
   const [repliesAt, setRepliesAt] = useState<number | null>(null);
   const scrolled = useRef(false);
@@ -183,6 +194,11 @@ export default function ConsultationScreen() {
           >
             <View style={horizontal}>
               <View style={[styles.column, styles.intro]}>
+                <StatusTag
+                  label={data.categoryName}
+                  icon={categoryIcon(data.categoryIcon)}
+                  style={styles.category}
+                />
                 <Text variant="headline" accessibilityRole="header">
                   {data.title}
                 </Text>
@@ -198,15 +214,10 @@ export default function ConsultationScreen() {
                         ? t("you")
                         : (data.openedBy ?? tt("resident"))}
                     </Text>
-                    <Text variant="callout" tone="secondary" numberOfLines={1}>
+                    <Text variant="callout" tone="secondary" numberOfLines={2}>
                       {`${data.municipalityName}, ${ago(data.createdAt)}`}
                     </Text>
                   </View>
-                  <StatusTag
-                    label={data.categoryName}
-                    icon={categoryIcon(data.categoryIcon)}
-                    style={styles.category}
-                  />
                 </View>
                 <Text variant="lead">{data.body}</Text>
               </View>
@@ -314,6 +325,7 @@ export default function ConsultationScreen() {
             <DetailChrome
               title={data.title}
               scrolled={edgeVisible}
+              covered={covered}
               height={headerHeight}
               fallback={CONSULTATIONS}
             />
@@ -434,7 +446,7 @@ const styles = StyleSheet.create({
   intro: { gap: space.md },
   byline: { flexDirection: "row", alignItems: "center", gap: 12 },
   bylineText: { flex: 1, gap: 2 },
-  category: { alignSelf: "center", maxWidth: "45%" },
+  category: { alignSelf: "flex-start" },
   loading: { flex: 1 },
   map: {
     height: MAP_HEIGHT,

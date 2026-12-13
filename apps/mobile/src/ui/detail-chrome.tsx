@@ -36,12 +36,20 @@ const BAND_FADE = 16;
 export function DetailChrome({
   title,
   scrolled,
+  covered = scrolled,
   height,
   fallback,
   overPhoto = false,
 }: {
   title: string;
   scrolled: boolean;
+  /**
+   * Content has begun to pass under the bar: the band shows. A page that
+   * opens on its own large title passes this as soon as it moves, so the
+   * title never runs under the clock and the buttons, while `scrolled` (the
+   * title has gone) still decides when the bar names the page.
+   */
+  covered?: boolean;
   /** The band's height; the status bar plus the header row by default. */
   height?: number;
   /** Where the close leaves to when nothing is beneath the page. */
@@ -92,7 +100,7 @@ export function DetailChrome({
                   ? ANDROID_BAND_ROW
                   : DETAIL_HEADER_ROW),
             backgroundColor: colors.page,
-            opacity: scrolled ? 1 : 0,
+            opacity: covered ? 1 : 0,
             transitionProperty: "opacity",
             transitionDuration: reduced ? 0 : timing.fast,
             transitionTimingFunction: curve.out,
