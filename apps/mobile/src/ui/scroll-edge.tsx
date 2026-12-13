@@ -28,8 +28,8 @@ export function useScrollEdge(threshold = 4) {
 /**
  * A soft three-stop fade (solid, 90 % at 40 %, clear), hung on the edge of a custom
  * header (or a bottom bar) so content scrolls under it instead of being cut.
- * Absolute and touch-transparent: place it as the last child of the header
- * with `top: "100%"` (or the bottom edge) through `style`.
+ * Absolute and touch-transparent: place it as the last child of the header;
+ * it hangs just outside that edge.
  */
 export function ScrollEdge({
   visible,
@@ -56,7 +56,10 @@ export function ScrollEdge({
       pointerEvents="none"
       style={[
         styles.edge,
-        edge === "top" ? styles.top : styles.bottom,
+        // Hung by its own height from the parent's edge. A percentage here is
+        // read against the parent's content box, so under a padded header the
+        // fade landed inside it, over its buttons.
+        edge === "top" ? { bottom: -height } : { top: -height },
         {
           height,
           opacity: visible ? 1 : 0,
@@ -73,6 +76,4 @@ export function ScrollEdge({
 
 const styles = StyleSheet.create({
   edge: { position: "absolute", left: 0, right: 0 },
-  top: { top: "100%" },
-  bottom: { bottom: "100%" },
 });
