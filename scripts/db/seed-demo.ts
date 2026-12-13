@@ -23,7 +23,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appTargetHref } from "@ruta/shared/app-target";
 import { keyParam } from "@ruta/shared/open-keys";
 import { formatPhone } from "@ruta/shared/phone";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db, pool } from "@/db";
 import {
   auditEvents,
@@ -1564,6 +1564,9 @@ async function main() {
 
   // ── Trust votes on places ──────────────────────────────────────────────
   let confirmationCount = 0;
+  // Places the desk published last week: their publication date is the one
+  // their audit rows tell, and the catch-up below leaves them alone.
+  const deskPublished: string[] = [];
   for (const municipality of MUNICIPALITY_IDS) {
     const published = await db
       .select({ id: places.id })
@@ -1586,13 +1589,23 @@ async function main() {
           "place.submitted",
           "place.published",
         ].entries()) {
+          const createdAt = new Date(
+            week + (20 + index * 26 + step * 5) * HOUR,
+          );
+          if (step === 1) {
+            deskPublished.push(place.id);
+            await db
+              .update(places)
+              .set({ publishedAt: createdAt })
+              .where(eq(places.id, place.id));
+          }
           await audit(`place:${place.id}:${action}`, {
             action,
             subjectType: "place",
             subjectId: place.id,
             municipalityId: municipality,
             actorUserId: step === 0 ? idOf(sender) : adminId,
-            createdAt: new Date(week + (20 + index * 26 + step * 5) * HOUR),
+            createdAt,
           });
         }
       }
@@ -1763,20 +1776,58 @@ async function main() {
   // are): the report's "Total en el mapa" counts what was published by the
   // week's end, and would read 0 next to a full map. Only imported rows move,
   // and only their publication, so Descubrir's "recent" order is untouched.
-  await db
-    .update(places)
-    .set({ publishedAt: new Date(week.getTime() - 7 * 24 * HOUR) })
-    .where(
-      sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${week}`,
+  // The places the desk published last week keep that date.
+  //
+  // This and the reports' reset below rewrite rows that were not seeded, so
+  // they run only on a hosted demo (`DEMO_DEPLOYMENT`) and only for the
+  // seed's municipalities.
+  if (env.DEMO_DEPLOYMENT) {
+    await db
+      .update(places)
+      .set({ publishedAt: new Date(week.getTime() - 7 * 24 * HOUR) })
+      .where(
+        and(
+          sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${week}`,
+          inArray(places.municipalityId, [...MUNICIPALITY_IDS]),
+          deskPublished.length > 0
+            ? notInArray(places.id, deskPublished)
+            : undefined,
+        ),
+      );
+    // A report built by an earlier run (or by older code) is frozen at that
+    // run's figures and `buildWeeklyReport` leaves a ready one alone, so the
+    // demo's are put back to pending and rebuilt: they always match the data
+    // this run just wrote. The PDF is prepared again on request, and the
+    // "generated" rows of the old build go, so a rerun leaves one per report.
+    const reset = and(
+      eq(weeklyReports.periodStart, week),
+      inArray(weeklyReports.municipalityId, [...MUNICIPALITY_IDS]),
     );
-  // A report built by an earlier run (or by older code) is frozen at that
-  // run's figures and `buildWeeklyReport` leaves a ready one alone, so the
-  // demo's are put back to pending and rebuilt: they always match the data
-  // this run just wrote. The PDF is prepared again on request.
-  await db
-    .update(weeklyReports)
-    .set({ status: "pending", pdfStorageKey: null })
-    .where(eq(weeklyReports.periodStart, week));
+    const stale = await db
+      .select({ id: weeklyReports.id })
+      .from(weeklyReports)
+      .where(reset);
+    if (stale.length > 0) {
+      await db.delete(auditEvents).where(
+        and(
+          eq(auditEvents.action, "report.generated"),
+          eq(auditEvents.subjectType, "weekly_report"),
+          inArray(
+            auditEvents.subjectId,
+            stale.map((row) => row.id),
+          ),
+        ),
+      );
+    }
+    await db
+      .update(weeklyReports)
+      .set({ status: "pending", pdfStorageKey: null })
+      .where(reset);
+  } else {
+    console.log(
+      "weekly reports kept as they are (set DEMO_DEPLOYMENT=1 on a demo stack to rebuild them)",
+    );
+  }
   for (const municipality of MUNICIPALITY_IDS)
     await buildWeeklyReport(municipality, week);
   console.log(`weekly reports: ${MUNICIPALITY_IDS.length}`);
