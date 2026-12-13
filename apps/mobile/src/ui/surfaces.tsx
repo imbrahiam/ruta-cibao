@@ -4,7 +4,13 @@ import {
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import { type ReactNode, useState } from "react";
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import {
+  ActivityIndicator,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { useIncreaseContrast, useReduceTransparency } from "./a11y";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
@@ -12,6 +18,7 @@ import {
   floating,
   motion,
   type Palette,
+  palettes,
   radius,
   raised,
   space,
@@ -25,6 +32,11 @@ type CardProps = {
   padded?: boolean;
   /** The one big card of a screen: roomier and rounder. */
   hero?: boolean;
+  /**
+   * `paper3` swaps the white card for the quiet grey in light, where the card
+   * sits on a sheet (also white) and would not stand out; same as `RowGroup`.
+   */
+  fill?: "card" | "paper3";
   accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;
@@ -37,16 +49,18 @@ export function Card({
   style,
   padded = true,
   hero = false,
+  fill = "card",
   accessibilityLabel,
   accessibilityHint,
   testID,
 }: CardProps) {
   const { colors, scheme } = useTheme();
+  const soft = fill === "paper3" && scheme === "light";
   const surface = [
     styles.card,
-    raised(scheme),
+    !soft && raised(scheme),
     {
-      backgroundColor: colors.card,
+      backgroundColor: soft ? colors.paper3 : colors.card,
       borderRadius: hero ? radius.hero : radius.card,
       padding: padded ? (hero ? space.gutter : space.md) : 0,
     },
@@ -101,6 +115,8 @@ export type IconButtonProps = {
   haptic?: Haptic;
   selected?: boolean;
   disabled?: boolean;
+  /** Waiting on something it started (a location fix): a spinner in place of the glyph, a second press blocked. */
+  loading?: boolean;
   /** Over a photo: a dark tint under a white glyph, in both colour schemes. */
   overPhoto?: boolean;
   /** No shadow: a control inside a native bar, where a shadow clips to a square. */
@@ -108,10 +124,30 @@ export type IconButtonProps = {
   testID?: string;
 };
 
-/** The tint and glyph of a control that sits on a photo's dark scrim. */
+/**
+ * Colours over a photo, the same in both schemes (a photo is not themed): the
+ * tint and glyph of a control on it, the edge of that control, the caption's
+ * white and its softer glyph, and the scrims that let white read on a photo.
+ */
 export const OVER_PHOTO = {
   tint: "rgba(0,0,0,0.45)",
   glyph: "#FFFFFF",
+  edge: "rgba(255,255,255,0.28)",
+  text: "#FFFFFF",
+  textSoft: "rgba(255,255,255,0.85)",
+  /** Under a caption at the photo's bottom. */
+  scrimBottom: "linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.84))",
+  /** Under the clock and the glass buttons at the photo's top. */
+  scrimTop:
+    "linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))",
+} as const;
+
+/**
+ * Colours over the live map, the same in both schemes (the basemap is not the
+ * page): the white rim that keeps a face from melting into the tiles.
+ */
+export const ON_MAP = {
+  rim: palettes.light.card,
 } as const;
 
 let glassAvailable: boolean | null = null;
@@ -145,6 +181,7 @@ export function IconButton({
   haptic = "none",
   selected,
   disabled,
+  loading = false,
   overPhoto,
   flat,
   testID,
@@ -170,12 +207,18 @@ export function IconButton({
   const glass = variant === "glass" && glassy;
   const lifted = variant === "floating" || (variant === "glass" && !glass);
 
-  const content = <Icon name={icon} size={glyphSize} color={color} />;
+  const content = loading ? (
+    <ActivityIndicator
+      color={color in colors ? colors[color as keyof Palette] : color}
+    />
+  ) : (
+    <Icon name={icon} size={glyphSize} color={color} />
+  );
 
   return (
     <PressableScale
       testID={testID}
-      onPress={onPress}
+      onPress={loading ? undefined : onPress}
       disabled={disabled}
       haptic={haptic}
       // Interactive glass answers the touch itself; a scale on top doubles it.
@@ -183,7 +226,7 @@ export function IconButton({
       hitSlop={size < TARGET ? Math.ceil((TARGET - size) / 2) : 0}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected, disabled, busy: loading }}
       style={[
         styles.round,
         disc,
@@ -192,7 +235,7 @@ export function IconButton({
           {
             backgroundColor: photo ? OVER_PHOTO.tint : colors.card,
             borderWidth: 1,
-            borderColor: photo ? "rgba(255,255,255,0.28)" : colors.line,
+            borderColor: photo ? OVER_PHOTO.edge : colors.line,
           },
         ],
         variant === "plain" && { backgroundColor: colors.paper3 },

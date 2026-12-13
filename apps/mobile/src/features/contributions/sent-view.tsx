@@ -20,21 +20,23 @@ import { orpc } from "@/lib/api";
 import { ActionBar, ActionBarHeightProvider, PillButton } from "@/ui/button";
 import { CategoryBadge } from "@/ui/category-badge";
 import { CoverPhoto } from "@/ui/cover-photo";
+import { townFact } from "@/ui/facts";
 import { Figure } from "@/ui/figure";
 import { Icon, type IconName } from "@/ui/icon";
-import { ActivityRow } from "@/ui/list";
+import { ACTIVITY_LEAD, ActivityRow, GroupHeader } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
 import { Rise } from "@/ui/rise";
+import { Notice } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 import { Timeline } from "@/ui/timeline";
 
 /** The sent screen's mark. */
 const MARK = 88;
-const THUMB = 48;
+const THUMB = ACTIVITY_LEAD;
 /** The points start rolling this long after the mark lands. */
 const ROLL_DELAY = 250;
 /** The most the screen waits for the keyboard to finish leaving. */
@@ -96,13 +98,14 @@ function useEarnedPoints() {
 function EarnedPoints({ before, after }: { before: number; after: number }) {
   const tr = useTranslations("reputation");
   const t = useTranslations("sent");
+  const large = useLargeText();
   const [value, setValue] = useState(before);
   useEffect(() => {
     const roll = setTimeout(() => setValue(after), ROLL_DELAY);
     return () => clearTimeout(roll);
   }, [after]);
   return (
-    <View style={styles.points}>
+    <View style={[styles.points, large && styles.pointsLarge]}>
       <Figure
         id="earned-points"
         value={value}
@@ -156,10 +159,8 @@ function NextSteps({
 }) {
   const t = useTranslations("sent");
   return (
-    <View style={styles.next}>
-      <Text variant="title" accessibilityRole="header">
-        {t("next")}
-      </Text>
+    <View>
+      <GroupHeader title={t("next")} first />
       <Timeline
         steps={steps.map((step, index) => ({
           key: step.label,
@@ -203,6 +204,7 @@ export function SentView({
   const tp = useTranslations("contributions.status");
   const tt = useTranslations("traffic");
   const format = useFormatter();
+  const large = useLargeText();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const earned = useEarnedPoints();
@@ -253,7 +255,7 @@ export function SentView({
   const leading = summary.photoUri ? (
     <CoverPhoto source={summary.photoUri} style={styles.thumb} />
   ) : summary.sign ? (
-    <TrafficBadge kind={summary.sign} size={THUMB} />
+    <TrafficBadge kind={summary.sign} size={THUMB} shape="tile" />
   ) : (
     <CategoryBadge icon={summary.icon} color={summary.color} size={THUMB} />
   );
@@ -315,10 +317,17 @@ export function SentView({
         <Rise order={2}>
           <Card padded={false} style={styles.summary}>
             <ActivityRow
+              testID="sent-summary"
               title={summary.title}
               leading={leading}
+              // At large text the town leaves the right edge, so the title keeps its width.
+              facts={
+                large && summary.municipality
+                  ? [townFact(summary.municipality)]
+                  : undefined
+              }
               trailing={
-                summary.municipality ? (
+                summary.municipality && !large ? (
                   <StatusTag label={summary.municipality} icon="building" />
                 ) : undefined
               }
@@ -341,14 +350,7 @@ export function SentView({
         {queued ? null : (
           <Rise order={5}>
             <NotificationsPrompt />
-            {told ? (
-              <View style={styles.told}>
-                <Icon name="bell" size={18} color="textSecondary" />
-                <Text tone="secondary" style={styles.toldText}>
-                  {told}
-                </Text>
-              </View>
-            ) : null}
+            {told ? <Notice icon="bell" body={told} fill="none" /> : null}
           </Rise>
         )}
       </ScrollView>
@@ -376,6 +378,7 @@ export function SentView({
             <PillButton
               {...(action ?? {
                 label: t("viewStatus"),
+                icon: "arrowRight" as const,
                 onPress: () => router.dismissTo("/contributions"),
               })}
             />
@@ -401,13 +404,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  copy: { gap: space.sm + 4, alignItems: "flex-start" },
+  copy: { gap: space.md, alignItems: "flex-start" },
   summary: { overflow: "hidden", paddingHorizontal: space.md },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.input },
-  next: { gap: space.md },
   /** The chip's words sit on the figure's baseline, as one line of type. */
-  points: { flexDirection: "row", alignItems: "baseline", gap: space.md },
+  points: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: space.md,
+    rowGap: space.sm,
+  },
+  pointsLarge: { alignItems: "flex-start" },
   figure: { alignSelf: "baseline" },
-  told: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
-  toldText: { flex: 1 },
 });

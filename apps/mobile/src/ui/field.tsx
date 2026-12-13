@@ -24,10 +24,18 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
-import { Icon } from "./icon";
-import { haptic } from "./pressable";
+import { Icon, type IconName } from "./icon";
+import { haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
-import { ease, radius, space, TYPE_CAP, type, useTheme } from "./theme";
+import {
+  CONTROL_CAP,
+  ease,
+  radius,
+  space,
+  TYPE_CAP,
+  type,
+  useTheme,
+} from "./theme";
 
 /** What a `ref` on a text input resolves to. */
 export type TextInputHandle = ComponentRef<typeof TextInput>;
@@ -38,6 +46,8 @@ type FieldProps = Omit<TextInputProps, "style"> & {
   error?: string;
   /** Content before the input, e.g. a country code. */
   prefix?: string;
+  /** A glyph before the input, for a field that searches or filters. */
+  icon?: IconName;
   /**
    * Multiline only: the box takes the rest of its parent's height, as the
    * text of a compose sheet does (the parent must let it grow).
@@ -85,6 +95,31 @@ export function FieldLabel({
 }
 
 /**
+ * The one line under a field that says what is wrong with it: a glyph and the
+ * words in danger `callout`, read out when it appears. `Field`, `OtpInput` and
+ * a screen's own field wrapper all draw this, so an error reads the same
+ * everywhere; `icon` tells a lost connection from a wrong entry.
+ */
+export function FieldMessage({
+  children,
+  icon = "alertCircle",
+  live = "polite",
+}: {
+  children: string;
+  icon?: IconName;
+  live?: "polite" | "assertive";
+}) {
+  return (
+    <View style={styles.message} accessibilityLiveRegion={live}>
+      <Icon name={icon} size={18} color="danger" />
+      <Text variant="callout" tone="danger" style={styles.messageText}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/**
  * A labelled text input, 52 high with a 12 pt radius: a 1 pt border that
  * becomes a 2 pt accent ring while typing, and an inline clear button on
  * single-line inputs. 17pt text so iOS never zooms; the label is visible
@@ -99,6 +134,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
     helper,
     error,
     prefix,
+    icon,
     fill = false,
     lines,
     minHeight,
@@ -157,6 +193,9 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           multiline && minHeight ? { minHeight } : null,
           grow && styles.grow,
           {
+            // A surface of its own, so the box reads as somewhere to type
+            // even while it is empty.
+            backgroundColor: colors.card,
             borderColor: border,
             borderWidth: strong ? 2 : 1,
             // The border grows inward by 1 pt; keep the text where it was.
@@ -164,6 +203,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           },
         ]}
       >
+        {icon ? <Icon name={icon} size={20} color="textSecondary" /> : null}
         {prefix ? (
           <Text tone="secondary" style={styles.prefix}>
             {prefix}
@@ -210,25 +250,29 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
           ]}
         />
         {clearable ? (
-          <Pressable
+          <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={tc("close")}
-            hitSlop={8}
+            accessibilityLabel={tc("clear")}
+            // A 24 pt disc, reached from 44 pt around it.
+            hitSlop={10}
             onPress={() => {
               inner.current?.clear();
               setTyped("");
               onChangeText?.("");
             }}
-            style={[styles.clear, { backgroundColor: colors.textDisabled }]}
+            style={[styles.clear, { backgroundColor: colors.paper3 }]}
           >
-            <Icon name="close" size={16} color="onStatus" weight="semibold" />
-          </Pressable>
+            <Icon
+              name="close"
+              size={14}
+              color="textSecondary"
+              weight="semibold"
+            />
+          </PressableScale>
         ) : null}
       </View>
       {error ? (
-        <Text variant="callout" tone="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <FieldMessage>{error}</FieldMessage>
       ) : helper ? (
         <Text variant="callout" tone="secondary">
           {helper}
@@ -341,7 +385,12 @@ export function OtpInput({
                   },
                 ]}
               >
-                <Text variant="title2" weight="600" tabular>
+                <Text
+                  variant="title2"
+                  weight="600"
+                  tabular
+                  maxFontSizeMultiplier={CONTROL_CAP}
+                >
                   {value[index] ?? ""}
                 </Text>
               </View>
@@ -377,12 +426,7 @@ export function OtpInput({
         </Animated.View>
       </Pressable>
       {typeof error === "string" && error ? (
-        <View style={styles.otpError} accessibilityLiveRegion="polite">
-          <Icon name="alertCircle" size={18} color="danger" />
-          <Text variant="callout" tone="danger" style={styles.otpErrorText}>
-            {error}
-          </Text>
-        </View>
+        <FieldMessage>{error}</FieldMessage>
       ) : null}
     </View>
   );
@@ -472,6 +516,7 @@ export function SegmentedField({
         styles.box,
         styles.segmented,
         {
+          backgroundColor: colors.card,
           borderColor: border,
           borderWidth: strong ? 2 : 1,
           paddingLeft: prefix
@@ -492,7 +537,13 @@ export function SegmentedField({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <Text variant="lead" weight="600" tone="secondary" tabular>
+          <Text
+            variant="lead"
+            weight="600"
+            tone="secondary"
+            tabular
+            maxFontSizeMultiplier={CONTROL_CAP}
+          >
             {prefix}
           </Text>
         </View>
@@ -503,7 +554,16 @@ export function SegmentedField({
         importantForAccessibility="no-hide-descendants"
       >
         {typed ? (
-          <Text variant="lead" weight="600" tabular numberOfLines={1}>
+          <Text
+            variant="lead"
+            weight="600"
+            tabular
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={CONTROL_CAP}
+            style={styles.segmentedDigits}
+          >
             {typed}
           </Text>
         ) : null}
@@ -518,6 +578,8 @@ export function SegmentedField({
             tone="tertiary"
             tabular
             numberOfLines={1}
+            maxFontSizeMultiplier={CONTROL_CAP}
+            style={styles.segmentedDigits}
           >
             {placeholder}
           </Text>
@@ -563,6 +625,9 @@ export function SegmentedField({
 /** The insertion point of a drawn field: a pine bar that breathes, steady with Reduce Motion. */
 function Caret({ color }: { color: string }) {
   const reduced = useReducedMotion();
+  // As tall as the digits it follows, at any text size the field allows.
+  const { fontScale } = useWindowDimensions();
+  const height = Math.round(24 * Math.min(Math.max(fontScale, 1), CONTROL_CAP));
   const opacity = useSharedValue(1);
   useEffect(() => {
     if (reduced) return;
@@ -579,7 +644,9 @@ function Caret({ color }: { color: string }) {
   }, [reduced, opacity]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   return (
-    <Animated.View style={[styles.caret, { backgroundColor: color }, style]} />
+    <Animated.View
+      style={[styles.caret, { height, backgroundColor: color }, style]}
+    />
   );
 }
 
@@ -605,14 +672,15 @@ const styles = StyleSheet.create({
   segmented: { gap: space.sm + 2 },
   /** Concentric with the box: its radius less the inset. */
   prefixTile: {
-    height: 52 - PREFIX_INSET * 2,
+    minHeight: 52 - PREFIX_INSET * 2,
     paddingHorizontal: space.sm + 2,
     borderRadius: radius.field - 4,
     borderCurve: "continuous",
     justifyContent: "center",
   },
   segmentedValue: { flex: 1, flexDirection: "row", alignItems: "center" },
-  caret: { width: 2, height: 24, borderRadius: 1, marginHorizontal: 1 },
+  segmentedDigits: { flexShrink: 1 },
+  caret: { width: 2, borderRadius: 1, marginHorizontal: 1 },
   /** Transparent and over the box, so a tap anywhere focuses it and the system sees a real input. */
   segmentedInput: {
     ...StyleSheet.absoluteFill,
@@ -621,9 +689,9 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, paddingVertical: space.sm + 4 },
   clear: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -635,12 +703,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   inputFill: { alignSelf: "stretch", minHeight: 160 },
   otp: { gap: space.sm },
-  otpError: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  otpErrorText: { flex: 1 },
+  message: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  messageText: { flex: 1 },
   otpRow: { flexDirection: "row", gap: space.sm },
   otpCell: {
     flex: 1,
-    height: 52,
+    minHeight: 52,
     borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",

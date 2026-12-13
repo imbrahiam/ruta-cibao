@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { Icon } from "@/ui/icon";
-import { curve, useTheme, withAlpha } from "@/ui/theme";
+import { curve, radius, useTheme, withAlpha } from "@/ui/theme";
 
 /**
  * The art's height at its first sketch's size: the pin and its stand. The
@@ -26,12 +26,15 @@ export function beaconScale(height: number): number {
  */
 export function BeaconStage({
   scale = 1.4,
+  playing = true,
 }: {
   /** The art's size; `beaconScale` fits it to the room it has. */
   scale?: number;
+  /** Off while its page is out of view: the rings rest instead of pulsing unseen. */
+  playing?: boolean;
 }) {
   const { colors, scheme } = useTheme();
-  const reduced = useReducedMotion();
+  const still = useReducedMotion() || !playing;
   return (
     <View
       style={[
@@ -54,9 +57,9 @@ export function BeaconStage({
                 scheme === "dark" ? 0.8 : 0.3,
               ),
               bottom: (2 - ring * 7) * scale,
-              opacity: reduced ? 0.5 : undefined,
+              opacity: still ? 0.5 : undefined,
             },
-            reduced
+            still
               ? null
               : {
                   animationName: {
@@ -74,7 +77,7 @@ export function BeaconStage({
       ))}
       <View style={{ marginBottom: 18 * scale }}>
         <Icon
-          name="teardropPin"
+          name="pin"
           size={82 * scale}
           color={colors.accentInk}
           weight="regular"
@@ -91,5 +94,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-end",
   },
-  ring: { position: "absolute", borderRadius: 999, borderWidth: 1.5 },
+  ring: { position: "absolute", borderRadius: radius.pill, borderWidth: 1.5 },
 });

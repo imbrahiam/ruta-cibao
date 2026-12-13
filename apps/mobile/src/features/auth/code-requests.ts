@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { transportProblem } from "@/features/offline/transport";
 import { authClient } from "@/lib/auth";
 import { type SignInErrorKey, signInErrorKey } from "./errors";
 
@@ -50,10 +51,19 @@ export async function requestCode(
   let result: Awaited<ReturnType<typeof send>>;
   try {
     result = await send();
-  } catch {
+  } catch (caught) {
     // expected: no answer (offline, server down). The client throws instead
     // of returning an error, and a caller left waiting would never release.
-    return { ok: false, error: "sendFailed" };
+    const problem = await transportProblem(caught);
+    return {
+      ok: false,
+      error:
+        problem === "offline"
+          ? "sendOffline"
+          : problem === "serverDown"
+            ? "sendServerDown"
+            : "sendFailed",
+    };
   }
   const now = Date.now();
   if (!result.error) {

@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { type ReactNode, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { orpc } from "@/lib/api";
-import { ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
+import { ACTIVITY_LEAD, ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
-import { ErrorStateView, Reveal, Skeleton } from "@/ui/states";
+import { RowsSkeleton } from "@/ui/rows-skeleton";
+import { ErrorStateView, Reveal } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { radius, space } from "@/ui/theme";
 
 export function NearbyPlaces({
   slug,
@@ -42,11 +42,12 @@ export function NearbyPlaces({
     <View>
       <GroupHeader title={t("nearby")} first />
       {nearby.isPending ? (
-        <Skeleton height={160} rounded={radius.card} />
+        <RowsSkeleton rows={3} lead={ACTIVITY_LEAD} />
       ) : !items ? (
         <ErrorStateView
           offline={isNetworkError(nearby.error)}
           onRetry={() => void nearby.refetch()}
+          layout="inline"
         />
       ) : (
         <Arrive reveal={waited.current}>
@@ -61,39 +62,40 @@ export function NearbyPlaces({
                       }),
                     });
               return (
-                <View key={item.slug} style={styles.row}>
-                  <ActivityRow
-                    title={item.name}
-                    accessibilityLabel={`${item.name}, ${distance}`}
-                    leading={
-                      <PlaceThumb
-                        icon={item.category.icon}
-                        color={item.category.color}
-                        thumbnailUrl={item.thumbnailUrl}
-                        source={item.thumbnailSource}
-                        size={48}
-                      />
-                    }
-                    trailing={
-                      <Text
-                        variant="callout"
-                        tone="secondary"
-                        tabular
-                        numberOfLines={1}
-                      >
-                        {distance}
-                      </Text>
-                    }
-                    onPress={() => {
-                      if (onPlace) onPlace(item.slug);
-                      else
-                        router.push({
-                          pathname: "/place/[slug]",
-                          params: { slug: item.slug },
-                        });
-                    }}
-                  />
-                </View>
+                <ActivityRow
+                  key={item.slug}
+                  testID={`nearby-place-${item.slug}`}
+                  title={item.name}
+                  meta={item.category.name}
+                  accessibilityLabel={`${item.name}, ${item.category.name}, ${distance}`}
+                  leading={
+                    <PlaceThumb
+                      icon={item.category.icon}
+                      color={item.category.color}
+                      thumbnailUrl={item.thumbnailUrl}
+                      source={item.thumbnailSource}
+                      size={ACTIVITY_LEAD}
+                    />
+                  }
+                  trailing={
+                    <Text
+                      variant="callout"
+                      tone="secondary"
+                      tabular
+                      numberOfLines={1}
+                    >
+                      {distance}
+                    </Text>
+                  }
+                  onPress={() => {
+                    if (onPlace) onPlace(item.slug);
+                    else
+                      router.push({
+                        pathname: "/place/[slug]",
+                        params: { slug: item.slug },
+                      });
+                  }}
+                />
               );
             })}
           </RowGroup>
@@ -112,5 +114,3 @@ function Arrive({
 }) {
   return reveal ? <Reveal>{children}</Reveal> : children;
 }
-
-const styles = StyleSheet.create({ row: { paddingHorizontal: space.md } });

@@ -57,7 +57,7 @@ export function ChoiceDialogHost() {
   };
   const tint = {
     accent: colors.accentInk,
-    danger: colors.danger,
+    danger: colors.dangerInk,
     neutral: colors.text,
   } as const;
   return (
@@ -94,9 +94,11 @@ export function ChoiceDialogHost() {
         ) : null}
         <AlertDialog.ConfirmButton>
           <Column horizontalAlignment="end">
-            {question.choices.map((choice) => (
+            {question.choices.map((choice, index) => (
               <TextButton
-                key={choice.label}
+                // Two answers may share a label.
+                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of answers
+                key={`${index}-${choice.label}`}
                 colors={{ contentColor: tint[choice.tone] }}
                 onClick={() => answer(choice.onPress)}
               >

@@ -5,7 +5,6 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ReactNode, useState } from "react";
 import {
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,11 +14,18 @@ import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
 import { API_ORIGIN } from "@/lib/config";
+import { queryState } from "@/lib/query";
 import { openTarget } from "@/lib/targets";
 import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
 import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
-import { GroupHeader } from "@/ui/list";
+import {
+  ACTIVITY_LEAD,
+  ActivityRow,
+  GroupHeader,
+  ROW_GAP,
+  RowGroup,
+} from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import {
   ErrorStateView,
@@ -28,9 +34,7 @@ import {
   SkeletonLine,
   StateView,
 } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
-import { space, timing, useTheme } from "@/ui/theme";
+import { radius, space, timing, useLargeText, useTheme } from "@/ui/theme";
 import { useMarkRead, useNotices } from "./notices";
 import {
   KIND_TONE,
@@ -39,7 +43,7 @@ import {
   noticeOutcome,
 } from "./status";
 
-const LEAD = 44;
+const LEAD = ACTIVITY_LEAD;
 const PREVIEW = 44;
 const BADGE = 20;
 const ANSWERED = "notifications.consultationAnswered";
@@ -65,8 +69,8 @@ const OUTCOME: Record<
 /**
  * The inbox: who wrote, what it is about and when, in one card per group.
  * What the notice is about leads (an avatar, a sign or a category) with how it
- * ended on its corner; an unread notice has a bolder title, and says so in its
- * accessibility label, never by colour alone. At most 50 notices, so it is a
+ * ended on its corner; an unread notice rests on the soft pine under "Nuevas",
+ * and says so in its accessibility label, never by colour alone. At most 50 notices, so it is a
  * plain scroll view and cards can animate.
  */
 export function InboxList() {
@@ -74,6 +78,7 @@ export function InboxList() {
   const tn = useTranslations("notifications");
   const root = useTranslations();
   const { colors } = useTheme();
+  const large = useLargeText();
   const ago = useAgo();
   const list = useNotices();
   const markRead = useMarkRead();
@@ -110,10 +115,12 @@ export function InboxList() {
     const outcome = noticeOutcome(item.messageKey);
     const when = ago(item.createdAt);
     return (
-      <Pressable
+      <ActivityRow
+        title={heading}
+        meta={reply ? `${title}\n${when}` : when}
+        highlighted={unread}
         onPress={() => open(item)}
-        accessible
-        accessibilityRole="button"
+        testID={`inbox-${item.id}`}
         accessibilityLabel={[
           unread ? tn("unread") : null,
           heading,
@@ -125,113 +132,115 @@ export function InboxList() {
         accessibilityActions={
           unread ? [{ name: MARK_READ, label: tn("markRead") }] : undefined
         }
-        onAccessibilityAction={(event) => {
-          if (event.nativeEvent.actionName === MARK_READ) {
-            markRead.mutate({ id: item.id });
-          }
+        onAccessibilityAction={(name) => {
+          if (name === MARK_READ) markRead.mutate({ id: item.id });
         }}
-        style={({ pressed }) => [
-          styles.row,
-          pressed && { backgroundColor: colors.paper3 },
-        ]}
-      >
-        <View style={styles.lead}>
-          {item.actorName ? (
-            <PersonAvatar
-              name={item.actorName}
-              image={item.actorImage}
-              size={LEAD}
-            />
-          ) : item.categoryIcon ? (
-            <CategoryBadge
-              icon={item.categoryIcon}
-              color={item.categoryColor}
-              size={LEAD}
-            />
-          ) : (
-            <GlyphDisc
-              icon={item.messageKey === ANSWERED ? "chat" : "bell"}
-              size={LEAD}
-              tint={item.messageKey === ANSWERED ? "brand" : "neutral"}
-              tone={kind ? KIND_TONE[kind] : null}
-            />
-          )}
-          {outcome ? (
-            <View
-              style={[styles.badge, { backgroundColor: colors.card }]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <Icon
-                name={OUTCOME[outcome].icon}
-                size={BADGE}
-                color={OUTCOME[outcome].ink}
-                weight="semibold"
+        leading={
+          <View style={styles.lead}>
+            {item.actorName ? (
+              <PersonAvatar
+                name={item.actorName}
+                image={item.actorImage}
+                size={LEAD}
               />
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.text}>
-          <Text
-            weight={unread ? "600" : "400"}
-            tone={unread ? "primary" : "secondary"}
-            numberOfLines={3}
-          >
-            {heading}
-          </Text>
-          {reply ? (
-            <Text variant="callout" tone="secondary" numberOfLines={2}>
-              {title}
-            </Text>
-          ) : null}
-          <Text variant="callout" tone="tertiary">
-            {when}
-          </Text>
-        </View>
-        {preview ? (
-          <CoverPhoto
-            source={preview}
-            style={styles.preview}
-            fallback={
-              <PhotoFallback
-                icon={
-                  item.categoryIcon ? categoryIcon(item.categoryIcon) : "image"
-                }
+            ) : item.categoryIcon ? (
+              <CategoryBadge
+                icon={item.categoryIcon}
                 color={item.categoryColor}
-                glyph={22}
+                size={LEAD}
               />
-            }
-          />
-        ) : null}
-      </Pressable>
+            ) : (
+              <GlyphDisc
+                icon={item.messageKey === ANSWERED ? "chat" : "bell"}
+                size={LEAD}
+                tint={item.messageKey === ANSWERED ? "brand" : "neutral"}
+                tone={kind ? KIND_TONE[kind] : null}
+              />
+            )}
+            {outcome ? (
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor: unread ? colors.brandSoft : colors.card,
+                  },
+                ]}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Icon
+                  name={OUTCOME[outcome].icon}
+                  size={BADGE}
+                  color={OUTCOME[outcome].ink}
+                  weight="semibold"
+                />
+              </View>
+            ) : null}
+          </View>
+        }
+        trailing={
+          // At large text the thumbnail would squeeze the heading: it is left out.
+          preview && !large ? (
+            <CoverPhoto
+              source={preview}
+              style={styles.preview}
+              fallback={
+                <PhotoFallback
+                  icon={
+                    item.categoryIcon
+                      ? categoryIcon(item.categoryIcon)
+                      : "image"
+                  }
+                  color={item.categoryColor}
+                  glyph={22}
+                />
+              }
+            />
+          ) : undefined
+        }
+      />
     );
   };
 
-  const empty = list.isSuccess && list.data.items.length === 0;
+  const state = queryState(list, (data) => data.items.length === 0);
+  const empty = state === "empty";
   let body: ReactNode;
-  if (list.isPending) {
+  if (state === "loading") {
     body = (
-      <Card padded={false}>
-        {[0, 1, 2, 3].map((index) => (
-          <View key={index} style={styles.row}>
-            <Skeleton width={LEAD} height={LEAD} rounded={LEAD / 2} />
-            <View style={styles.text}>
-              <SkeletonLine width="85%" />
-              <SkeletonLine width="30%" lineHeight={20} />
+      <View>
+        <View style={styles.skeletonTitle}>
+          <Skeleton width={96} height={24} />
+        </View>
+        <RowGroup>
+          {[0, 1, 2].map((index) => (
+            <View key={index} style={styles.skeleton}>
+              <Skeleton width={LEAD} height={LEAD} rounded={LEAD / 2} />
+              <View style={styles.text}>
+                <SkeletonLine width="85%" />
+                <SkeletonLine width="30%" lineHeight={20} />
+              </View>
+              {index === 0 ? (
+                <Skeleton
+                  width={PREVIEW}
+                  height={PREVIEW}
+                  rounded={radius.field}
+                />
+              ) : null}
             </View>
-          </View>
-        ))}
-      </Card>
+          ))}
+        </RowGroup>
+      </View>
     );
-  } else if (list.isError) {
+  } else if (state === "error" || state === "offline" || !list.data) {
     body = (
       <ErrorStateView
         layout="inline"
         error={list.error}
+        offline={state === "offline"}
         onRetry={() => void list.refetch()}
       />
     );
-  } else if (list.data.items.length === 0) {
+  } else if (empty) {
     body = (
       <StateView
         icon="bell"
@@ -252,11 +261,11 @@ export function InboxList() {
       children.push(
         <Animated.View key={key} layout={MOVE} exiting={LEAVE}>
           <GroupHeader title={title} first={first} />
-          <Card padded={false} style={styles.group}>
+          <RowGroup>
             {group.map((item) => (
               <View key={item.id}>{row(item)}</View>
             ))}
-          </Card>
+          </RowGroup>
         </Animated.View>,
       );
       first = false;
@@ -296,14 +305,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.gutter,
     paddingBottom: space.xxl + space.xl,
   },
-  group: { overflow: "hidden" },
-  row: {
+  skeleton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.md,
+    gap: ROW_GAP,
     paddingHorizontal: space.md,
     paddingVertical: space.md,
   },
+  /** Where a `GroupHeader` would sit: 8 above (the first), 12 below. */
+  skeletonTitle: { paddingTop: space.sm, paddingBottom: 12 },
   lead: { width: LEAD, height: LEAD },
   /** On the subject's corner, ringed in the card's colour. */
   badge: {
@@ -320,7 +330,7 @@ const styles = StyleSheet.create({
   preview: {
     width: PREVIEW,
     height: PREVIEW,
-    borderRadius: 10,
+    borderRadius: radius.field,
     borderCurve: "continuous",
   },
 });

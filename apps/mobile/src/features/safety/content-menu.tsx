@@ -17,14 +17,16 @@ import type { ContentTarget } from "@ruta/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, Pressable, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
+import { askConfirm } from "@/ui/confirm";
 import { Icon } from "@/ui/icon";
+import { PressableScale } from "@/ui/pressable";
 import { GlassSurface, type IconButtonProps, OVER_PHOTO } from "@/ui/surfaces";
-import { floating, useTheme } from "@/ui/theme";
+import { floating, TOUCH, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { safetyErrorKey } from "./errors";
 import { refreshHiddenTargets } from "./hidden-targets";
@@ -84,14 +86,14 @@ function useContentActions(
 
   const confirmBlock = () =>
     asMember(() =>
-      Alert.alert(t("block.title"), t("block.body"), [
-        { text: tc("cancel"), style: "cancel" },
-        {
-          text: t("block.confirm"),
-          style: "destructive",
-          onPress: () => block.mutate({ requestId: requestId(), target }),
-        },
-      ]),
+      askConfirm({
+        title: t("block.title"),
+        message: t("block.body"),
+        confirmLabel: t("block.confirm"),
+        cancelLabel: tc("cancel"),
+        destructive: true,
+        onConfirm: () => block.mutate({ requestId: requestId(), target }),
+      }),
     );
 
   const actions: MenuAction[] = [
@@ -140,7 +142,7 @@ function NativeContentHeaderMenu({
   overPhoto,
 }: Parameters<typeof ContentHeaderMenu>[0]) {
   const tu = useTranslations("safetyUi");
-  const { actions } = useContentActions(target, onHidden, onShare);
+  const { actions, pending } = useContentActions(target, onHidden, onShare);
   return (
     <Stack.Toolbar
       placement="right"
@@ -156,6 +158,7 @@ function NativeContentHeaderMenu({
             key={action.id}
             icon={action.icon}
             destructive={action.destructive}
+            disabled={pending && action.id !== "share"}
             onPress={action.onPress}
           >
             {action.label}
@@ -197,7 +200,7 @@ export function ContentMenu({
   const { colors, scheme } = useTheme();
   const { actions, pending } = useContentActions(target, onHidden, onShare);
   const [open, setOpen] = useState(false);
-  const controlSize = Math.max(size ?? 44, Platform.OS === "android" ? 48 : 44);
+  const controlSize = Math.max(size ?? TOUCH, TOUCH);
   const circle = {
     width: controlSize,
     height: controlSize,
@@ -261,13 +264,19 @@ export function ContentMenu({
   // Compose's menu is controlled: the circle opens it, a pick or a tap outside closes it.
   return (
     <ComposeHost matchContents colorScheme={scheme} seedColor={colors.text}>
-      <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
+      <DropdownMenu
+        expanded={open}
+        onDismissRequest={() => setOpen(false)}
+        color={colors.card}
+      >
         <DropdownMenu.Trigger>
           <RNHostView matchContents>
-            <Pressable
+            <PressableScale
               testID="content-menu"
               accessibilityRole="button"
               accessibilityLabel={tu("menuLabel")}
+              accessibilityState={{ expanded: open, busy: pending }}
+              disabled={pending}
               onPress={() => setOpen(true)}
               style={[
                 circle,
@@ -280,10 +289,10 @@ export function ContentMenu({
             >
               <Icon
                 name="ellipsis"
-                size={22}
+                size={Math.round(controlSize * 0.45)}
                 color={overPhoto ? OVER_PHOTO.glyph : "text"}
               />
-            </Pressable>
+            </PressableScale>
           </RNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
@@ -313,7 +322,9 @@ function DropdownItems({
       key={action.id}
       enabled={action.id === "share" || !pending}
       elementColors={
-        action.destructive ? { textColor: colors.danger } : undefined
+        action.destructive
+          ? { textColor: colors.dangerInk }
+          : { textColor: colors.text }
       }
       onClick={() => {
         onClose();

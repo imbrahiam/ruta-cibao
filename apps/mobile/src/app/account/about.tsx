@@ -13,11 +13,11 @@ import { useTranslations } from "use-intl";
 import { usesGoogleMaps } from "@/features/map/basemap";
 import { BrandMark } from "@/ui/brand";
 import { Icon } from "@/ui/icon";
-import { ListRow, ListSection } from "@/ui/list";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { Rise } from "@/ui/rise";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, spring, useTheme } from "@/ui/theme";
+import { metrics, radius, space, spring, useTheme } from "@/ui/theme";
 
 const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL;
 const SITE = "https://rutacibao.app";
@@ -51,6 +51,7 @@ export default function AboutScreen() {
   const t = useTranslations("about");
   const ta = useTranslations("account");
   const { colors } = useTheme();
+  const external = <Icon name="arrowUpRight" size={18} color="textTertiary" />;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -85,11 +86,16 @@ export default function AboutScreen() {
           {TOWNS.map((town) => (
             <View
               key={town}
-              style={[styles.town, { backgroundColor: colors.brandSoft }]}
+              style={[styles.town, { backgroundColor: colors.paper3 }]}
               accessible
               accessibilityLabel={t(`town.${town}`)}
             >
-              <Icon name="building" size={22} color="accent" />
+              <Icon
+                name="building"
+                size={22}
+                color="accentInk"
+                weight="semibold"
+              />
               <Text
                 variant="callout"
                 weight="600"
@@ -104,54 +110,75 @@ export default function AboutScreen() {
       </Rise>
 
       <Rise order={5}>
-        <ListSection>
-          <ListRow
+        <RowGroup>
+          <Row
             title={t("website")}
             icon="globe"
+            chevron={false}
+            accessory={external}
             onPress={() => void Linking.openURL(SITE)}
+            testID="about-website"
           />
-          <ListRow
+          <Row
             title={ta("privacy")}
             icon="shieldCheck"
+            chevron={false}
+            accessory={external}
             onPress={() => void Linking.openURL(`${SITE}/privacy`)}
+            testID="about-privacy"
           />
-          <ListRow
+          {SOURCE_URL ? (
+            <Row
+              title={t("source")}
+              icon="code"
+              chevron={false}
+              accessory={external}
+              onPress={() => void Linking.openURL(SOURCE_URL)}
+              testID="about-source"
+            />
+          ) : null}
+        </RowGroup>
+      </Rise>
+
+      <Rise order={6}>
+        <GroupHeader title={t("credits")} first />
+        <RowGroup>
+          <Row
             title={t("maps")}
             subtitle={
               usesGoogleMaps() ? t("mapsCredit") : t("mapsCreditNative")
             }
             icon="map"
           />
-          <ListRow
+          <Row
             title={t("placeData")}
             subtitle={t("placeDataCredit")}
             icon="fileText"
+            chevron={false}
+            accessory={external}
             onPress={() => void Linking.openURL(PLACE_DATA_SOURCE)}
+            testID="about-place-data"
           />
-          <ListRow
+          <Row
             title={t("welcomePhoto")}
             subtitle={t("welcomePhotoCredit")}
             icon="image"
+            chevron={false}
+            accessory={external}
             onPress={() => void Linking.openURL(WELCOME_PHOTO_SOURCE)}
+            testID="about-photo"
           />
-          <ListRow
+          <Row
             title={t("license")}
             chip={{ label: t("licenseName") }}
             icon="scale"
           />
-          {SOURCE_URL ? (
-            <ListRow
-              title={t("source")}
-              icon="code"
-              onPress={() => void Linking.openURL(SOURCE_URL)}
-            />
-          ) : null}
-        </ListSection>
+        </RowGroup>
       </Rise>
 
       <View style={styles.contest}>
-        <Icon name="trophy" size={18} color="textTertiary" />
-        <Text variant="callout" tone="tertiary" style={styles.contestText}>
+        <Icon name="trophy" size={18} color="textSecondary" />
+        <Text variant="callout" tone="secondary" style={styles.contestText}>
           {t("contest")}
         </Text>
       </View>
@@ -160,8 +187,15 @@ export default function AboutScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.gutter, gap: space.md, paddingBottom: space.xxl },
-  hero: { alignItems: "center", gap: space.sm + 2, paddingVertical: space.lg },
+  content: {
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
+    padding: space.gutter,
+    gap: space.md,
+    paddingBottom: space.xxl,
+  },
+  hero: { alignItems: "center", gap: space.sm, paddingVertical: space.lg },
   towns: { flexDirection: "row", gap: space.sm },
   town: {
     flex: 1,
@@ -171,7 +205,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     borderRadius: radius.card,
     borderCurve: "continuous",
-    minHeight: 96,
   },
   contest: {
     flexDirection: "row",

@@ -1,22 +1,12 @@
-import type { JSX } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, {
-  Circle,
-  ClipPath,
-  Defs,
-  Ellipse,
-  G,
-  Path,
-  Polygon,
-  Rect,
-} from "react-native-svg";
+import { Icon, type IconName } from "@/ui/icon";
+import { badgeColors, PIN_TONES, useTheme } from "@/ui/theme";
 
 /**
- * What a road notice is, as an illustrated sign drawn in code (the way
- * navigation apps show reports): a striped barricade for a closed road, a cone
- * for a blocked lane, the hazard triangle, a rain cloud for floods, cars for
- * slow traffic, and the rest of the set ready for new categories. Ported from
- * the native `TrafficSign.swift`, on the same 100 × 100 grid.
+ * What a road notice is, drawn with the system's own symbols (SF Symbols on
+ * iOS, Material Symbols on Android) in the colour of how serious it is: red
+ * for a road that is closed or blocked, amber for a hazard, blue for water
+ * and the police. A category outside this set reads as a hazard.
  */
 export type TrafficSignKind =
   | "barricade"
@@ -45,21 +35,20 @@ export function trafficSignKind(
   return "hazard";
 }
 
-const RED_SIGN = { line: "#D7352B", wash: "#F9C3B6" };
-const YELLOW_SIGN = { line: "#E39A0C", wash: "#F9E0A6" };
-const SIGN_COLORS = {
-  barricade: RED_SIGN,
-  cone: RED_SIGN,
-  crash: RED_SIGN,
-  flood: { line: "#2F6C96", wash: "#C7DDEE" },
-  police: { line: "#3B5BA8", wash: "#CFD9F2" },
-  pothole: YELLOW_SIGN,
-  hazard: YELLOW_SIGN,
-  cars: YELLOW_SIGN,
-} satisfies Record<TrafficSignKind, { line: string; wash: string }>;
+const SIGNS = {
+  barricade: { icon: "octagonX", tone: PIN_TONES.blocked },
+  cone: { icon: "trafficCone", tone: PIN_TONES.blocked },
+  crash: { icon: "crash", tone: PIN_TONES.blocked },
+  flood: { icon: "flood", tone: PIN_TONES.sky },
+  police: { icon: "police", tone: PIN_TONES.sky },
+  pothole: { icon: "pothole", tone: PIN_TONES.caution },
+  hazard: { icon: "warning", tone: PIN_TONES.caution },
+  cars: { icon: "trafficJam", tone: PIN_TONES.caution },
+} satisfies Record<TrafficSignKind, { icon: IconName; tone: string }>;
 
+/** The colour of a notice's stretch of road on the map. */
 export function signLineColor(kind: TrafficSignKind): string {
-  return SIGN_COLORS[kind].line;
+  return SIGNS[kind].tone;
 }
 
 /** A closed road's stretch is drawn as a barrier, with a marker at either end. */
@@ -67,324 +56,95 @@ export function signStriped(kind: TrafficSignKind): boolean {
   return kind === "barricade" || kind === "cone";
 }
 
-const INK = "#2B2B2E";
-const RED = "#E2402F";
-const ORANGE = "#F2812B";
-const YELLOW = "#F7C51E";
-const BLUE = "#2F7FD0";
-const NAVY = "#2D4B9A";
-const GREY = "#A3A9AF";
 const WHITE = "#FFFFFF";
 
-const line = {
-  stroke: INK,
-  strokeWidth: 5,
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
-} as const;
-
-function Barricade() {
-  const stripes: string[] = [];
-  for (let x = -20; x <= 100; x += 22) {
-    stripes.push(`${x},50 ${x + 11},50 ${x + 25},22 ${x + 14},22`);
-  }
-  return (
-    <>
-      <Defs>
-        <ClipPath id="board">
-          <Rect x={8} y={22} width={84} height={28} rx={5} />
-        </ClipPath>
-      </Defs>
-      {[26, 74].map((x) => (
-        <Rect
-          key={x}
-          x={x - 4}
-          y={46}
-          width={8}
-          height={40}
-          fill={GREY}
-          {...line}
-        />
-      ))}
-      <Rect x={8} y={22} width={84} height={28} rx={5} fill={WHITE} />
-      <G clipPath="url(#board)">
-        {stripes.map((points) => (
-          <Polygon key={points} points={points} fill={RED} />
-        ))}
-      </G>
-      <Rect x={8} y={22} width={84} height={28} rx={5} fill="none" {...line} />
-    </>
-  );
-}
-
-function Cone() {
-  const body = "42,10 58,10 76,80 24,80";
-  return (
-    <>
-      <Defs>
-        <ClipPath id="cone">
-          <Polygon points={body} />
-        </ClipPath>
-      </Defs>
-      <Polygon points={body} fill={ORANGE} />
-      <G clipPath="url(#cone)">
-        <Rect x={0} y={32} width={100} height={11} fill={WHITE} />
-        <Rect x={0} y={56} width={100} height={11} fill={WHITE} />
-      </G>
-      <Polygon points={body} fill="none" {...line} />
-      <Rect
-        x={14}
-        y={80}
-        width={72}
-        height={10}
-        rx={3}
-        fill={ORANGE}
-        {...line}
-      />
-    </>
-  );
-}
-
-function Hazard() {
-  return (
-    <>
-      <Polygon
-        points="50,10 92,84 8,84"
-        fill={YELLOW}
-        {...line}
-        strokeWidth={6}
-      />
-      <Rect x={45} y={34} width={10} height={28} rx={5} fill={INK} />
-      <Circle cx={50} cy={72.5} r={5.5} fill={INK} />
-    </>
-  );
-}
-
-/** A stretch of road seen ahead, its centre line, and a hole broken into it. */
-function Pothole() {
-  const road = "36,12 64,12 92,88 8,88";
-  return (
-    <>
-      <Defs>
-        <ClipPath id="road">
-          <Polygon points={road} />
-        </ClipPath>
-      </Defs>
-      <Polygon points={road} fill="#6E747B" />
-      <G clipPath="url(#road)">
-        {[
-          [14, 10],
-          [34, 13],
-          [58, 16],
-        ].map(([y = 0, h = 0]) => (
-          <Rect key={y} x={47.5} y={y} width={5} height={h} fill={YELLOW} />
-        ))}
-      </G>
-      <Polygon points={road} fill="none" {...line} />
-      <Ellipse
-        cx={44}
-        cy={67}
-        rx={22}
-        ry={11}
-        fill="#9EA4AA"
-        stroke={INK}
-        strokeWidth={4}
-      />
-      <Ellipse cx={44} cy={68} rx={16} ry={7} fill={INK} />
-    </>
-  );
-}
-
-/** Stroked wide, then filled again, so only the outer edge of the outline shows. */
-function Cloud() {
-  const shapes = (props: object) => (
-    <>
-      <Ellipse cx={27} cy={45} rx={17} ry={15} {...props} />
-      <Ellipse cx={49} cy={34} rx={21} ry={20} {...props} />
-      <Ellipse cx={72} cy={44} rx={18} ry={16} {...props} />
-      <Rect x={20} y={40} width={62} height={20} rx={10} {...props} />
-    </>
-  );
-  return (
-    <>
-      {shapes({
-        fill: INK,
-        stroke: INK,
-        strokeWidth: 10,
-        strokeLinejoin: "round",
-      })}
-      {shapes({ fill: "#D3D8DE" })}
-      {[
-        [30, 70],
-        [50, 74],
-        [70, 70],
-      ].map(([x = 0, y = 0]) => (
-        <Path
-          key={x}
-          d={`M${x} ${y} L${x - 6} ${y + 16}`}
-          stroke={BLUE}
-          strokeWidth={7}
-          strokeLinecap="round"
-        />
-      ))}
-    </>
-  );
-}
-
-function Car({ x, y, color }: { x: number; y: number; color: string }) {
-  return (
-    <>
-      <Polygon
-        points={`${x + 8},${y + 13} ${x + 14},${y} ${x + 32},${y} ${x + 38},${y + 13}`}
-        fill="#CFE3F2"
-        {...line}
-      />
-      <Rect
-        x={x}
-        y={y + 12}
-        width={46}
-        height={18}
-        rx={6}
-        fill={color}
-        {...line}
-      />
-      {[x + 6, x + 30].map((wx) => (
-        <Circle key={wx} cx={wx + 5.5} cy={y + 29.5} r={5.5} fill={INK} />
-      ))}
-    </>
-  );
-}
-
-function Cars() {
-  return (
-    <>
-      <Car x={46} y={14} color={YELLOW} />
-      <Car x={28} y={36} color={ORANGE} />
-      <Car x={8} y={58} color={RED} />
-    </>
-  );
-}
-
-function Crash() {
-  const burst = Array.from({ length: 16 }, (_, index) => {
-    const angle = (index * Math.PI) / 8 - Math.PI / 2;
-    const radius = index % 2 === 0 ? 26 : 13;
-    return `${50 + Math.cos(angle) * radius},${34 + Math.sin(angle) * radius}`;
-  }).join(" ");
-  return (
-    <>
-      <Car x={2} y={48} color={BLUE} />
-      <Car x={52} y={48} color="#2FA36B" />
-      <Polygon points={burst} fill={YELLOW} {...line} />
-    </>
-  );
-}
-
-function Police() {
-  return (
-    <>
-      <Circle cx={50} cy={62} r={26} fill="#C98B5E" {...line} />
-      <Path d="M18 46 Q50 4 82 46 Z" fill={NAVY} {...line} />
-      <Rect x={16} y={43} width={68} height={9} rx={4} fill={INK} />
-      <Circle cx={50} cy={30} r={6} fill={YELLOW} />
-      {[41, 59].map((cx) => (
-        <Circle key={cx} cx={cx} cy={63} r={3} fill={INK} />
-      ))}
-      <Path
-        d="M40 74 Q50 82 60 74"
-        fill="none"
-        stroke={INK}
-        strokeWidth={4}
-        strokeLinecap="round"
-      />
-    </>
-  );
-}
-
-const ART: Record<TrafficSignKind, () => JSX.Element> = {
-  barricade: Barricade,
-  cone: Cone,
-  pothole: Pothole,
-  hazard: Hazard,
-  flood: Cloud,
-  cars: Cars,
-  crash: Crash,
-  police: Police,
-};
-
-/** The illustrated sign alone, for a grid of report kinds or a sheet's heading. */
+/**
+ * The notice's symbol alone, in its own colour (lifted in dark so it reads on
+ * a dark surface), for a button or a line of text. Decorative: the label next
+ * to it names the notice.
+ */
 export function TrafficSign({
   kind,
   size,
+  color,
 }: {
   kind: TrafficSignKind;
   size: number;
+  /** The glyph's ink; the notice's own colour when left out. */
+  color?: string;
 }) {
-  const Art = ART[kind];
+  const { scheme } = useTheme();
+  const { icon, tone } = SIGNS[kind];
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 100 100"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Art />
-    </Svg>
+    <Icon
+      name={icon}
+      size={size}
+      color={color ?? badgeColors(tone, scheme).ink}
+      weight="semibold"
+      filled
+    />
   );
 }
 
-/** The sign on its soft round disc, as a sheet's heading or a report grid shows it. */
+/**
+ * The symbol on a soft tile of its colour, the way a category's badge is
+ * drawn: a sheet's heading, a row in a list. Decorative: the title or label
+ * next to it names the notice.
+ */
 export function TrafficBadge({
   kind,
   size,
+  shape = "disc",
 }: {
   kind: TrafficSignKind;
   size: number;
+  /** `tile` is the rounded square a category's badge draws, for rows that list both. */
+  shape?: "disc" | "tile";
 }) {
+  const { scheme } = useTheme();
   return (
     <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       style={[
         styles.badge,
         {
           width: size,
           height: size,
-          borderRadius: size / 2,
-          backgroundColor: SIGN_COLORS[kind].wash,
+          borderRadius: shape === "tile" ? size * 0.3 : size / 2,
+          backgroundColor: badgeColors(SIGNS[kind].tone, scheme).wash,
         },
       ]}
     >
-      <TrafficSign kind={kind} size={size * 0.66} />
+      <TrafficSign kind={kind} size={Math.round(size * 0.5)} />
     </View>
   );
 }
 
-/** The marker's disc and its point, in points. */
-const TRAFFIC_MARKER = { diameter: 30, tip: 5, pad: 7 } as const;
-/**
- * The point's two sides, drawn like the disc's shadow: a white point alone
- * vanishes on the light basemap, and the eye then reads the disc's bottom,
- * 4 to 6 pt above the road, as where the notice stands.
- */
-const TIP_EDGE = "rgba(0, 0, 0, 0.28)";
-/** The marker view's whole frame, shadow room included. */
+/** The marker's tile, in points: smaller than a place's, so notices never crowd them. */
+const TRAFFIC_MARKER = { size: 36, rim: 2.5, pad: 6 } as const;
+/** The marker view's whole frame, with room for the shadow and the selection ring. */
 export const TRAFFIC_MARKER_SIZE = {
-  width: TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.pad * 2,
-  height:
-    TRAFFIC_MARKER.diameter + TRAFFIC_MARKER.tip - 1 + TRAFFIC_MARKER.pad * 2,
+  width: TRAFFIC_MARKER.size + TRAFFIC_MARKER.pad * 2,
+  height: TRAFFIC_MARKER.size + TRAFFIC_MARKER.pad * 2,
 } as const;
-/** Where the point touches the road, from the view's top left. */
+/** A notice has no pointer: its tile sits centred on its spot. */
 export const TRAFFIC_GROUND = {
   x: TRAFFIC_MARKER_SIZE.width / 2,
-  y: TRAFFIC_MARKER_SIZE.height - TRAFFIC_MARKER.pad,
+  y: TRAFFIC_MARKER_SIZE.height / 2,
 } as const;
-/** From the point up to the sign's centre. */
-export const TRAFFIC_STANDING =
-  TRAFFIC_GROUND.y - (TRAFFIC_MARKER.pad + TRAFFIC_MARKER.diameter / 2);
+/** From the ground up to the sign's centre: none, they are the same point. */
+export const TRAFFIC_STANDING = 0;
+
+/** The selected marker's ring, as wide as a selected place's. */
+const SELECTED_RING = 2.5;
 
 /**
- * A notice on the map: its sign in a round marker with a white ring and a
- * short point that stands on the road. A plain view; the map snapshots it.
+ * A notice on the map, in the same shape as a place: its symbol in white on
+ * a rounded tile of its colour with a white rim, centred on its spot, no
+ * pointer. Selected, it gains
+ * the primary ring a selected place has, right outside the rim (drawn in the
+ * shadow room, so nothing moves). A plain view; the map snapshots it.
  */
 export function TrafficMarker({
   kind,
@@ -393,65 +153,75 @@ export function TrafficMarker({
   kind: TrafficSignKind;
   selected?: boolean;
 }) {
-  const { diameter, tip, pad } = TRAFFIC_MARKER;
-  const pothole = kind === "pothole";
+  const { colors } = useTheme();
+  const { size, rim, pad } = TRAFFIC_MARKER;
+  const corner = Math.round(size * 0.3);
   return (
     <View
       pointerEvents="none"
       style={{ padding: pad, alignItems: "center" }}
       collapsable={false}
     >
+      {selected ? (
+        <View
+          style={[
+            styles.selectedRing,
+            {
+              top: pad - SELECTED_RING,
+              width: size + SELECTED_RING * 2,
+              height: size + SELECTED_RING * 2,
+              borderRadius: corner + SELECTED_RING,
+              borderColor: colors.accentInk,
+            },
+          ]}
+        />
+      ) : null}
       <View
         style={[
-          styles.markerDisc,
-          {
-            width: diameter,
-            height: diameter,
-            borderRadius: diameter / 2,
-            shadowOpacity: selected ? 0.32 : 0.24,
-          },
+          styles.markerTile,
+          { width: size, height: size, borderRadius: corner, padding: rim },
         ]}
       >
         <View
           style={[
-            StyleSheet.absoluteFill,
-            styles.markerWash,
+            styles.markerFace,
             {
-              borderRadius: diameter / 2,
-              backgroundColor: SIGN_COLORS[kind].wash,
+              borderRadius: Math.max(corner - rim, 2),
+              backgroundColor: SIGNS[kind].tone,
             },
           ]}
-        />
-        <View style={pothole ? styles.potholeLift : null}>
-          <TrafficSign kind={kind} size={diameter * (pothole ? 0.57 : 0.66)} />
+        >
+          <TrafficSign
+            kind={kind}
+            size={Math.round(size * 0.5)}
+            color={WHITE}
+          />
         </View>
       </View>
-      <Svg width={8} height={tip} style={styles.tip}>
-        <Polygon points={`0,0 8,0 4,${tip}`} fill={WHITE} />
-        <Path
-          d={`M0.5 0 L4 ${tip - 0.5} L7.5 0`}
-          stroke={TIP_EDGE}
-          strokeWidth={1}
-          strokeLinejoin="round"
-          fill="none"
-        />
-      </Svg>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: { alignItems: "center", justifyContent: "center" },
-  markerDisc: {
+  markerTile: {
     backgroundColor: WHITE,
-    alignItems: "center",
-    justifyContent: "center",
+    borderCurve: "continuous",
     shadowColor: "#000000",
-    shadowRadius: 3,
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  markerWash: { margin: 2.5 },
-  potholeLift: { transform: [{ translateY: -0.5 }] },
-  tip: { marginTop: -1 },
+  markerFace: {
+    flex: 1,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectedRing: {
+    position: "absolute",
+    borderWidth: SELECTED_RING,
+    borderCurve: "continuous",
+  },
 });

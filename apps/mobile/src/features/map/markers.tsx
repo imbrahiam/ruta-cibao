@@ -9,7 +9,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Polygon } from "react-native-svg";
 import { useFormatter, useTranslations } from "use-intl";
 import { PhotoFallback, photoUri } from "@/ui/cover-photo";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
@@ -27,23 +26,26 @@ import { SETTLE_MS, ViewMarker } from "./view-marker";
  * rim loses the marker.
  */
 const WHITE = "#FFFFFF";
-/** Room for the shadow, the gap and outline, and the add-photo badge. */
+/** Room for the shadow, the selection ring and the add-photo badge. */
 const PAD = 5;
-const TIP = { width: 12, height: 7 } as const;
-/** A place's photo, and the size it grows to while it is the one in hand. */
+/**
+ * A place's tile, and the little it grows while it is the one in hand: one
+ * look and nearly one size, selected or not.
+ */
 const THUMB = 48;
-const THUMB_SELECTED = 64;
-/** A thumbnail at rest is the selected one scaled down from its tip... */
+const THUMB_SELECTED = 52;
+/** A tile at rest is the selected one scaled down around its centre... */
 const REST = THUMB / THUMB_SELECTED;
 /** ...and smaller still at province zoom, where the basemap is sparse. */
 const REST_COMPACT = 40 / THUMB_SELECTED;
 /** Below this zoom, resting thumbnails are compact (and stacks fold to one card). */
 export const COMPACT_ZOOM = STACK_FAN_ZOOM;
 /**
- * The selected thumbnail: a white gap, then the pine ring outside it, so the
- * pine reads as pine on any tile and white holds on both basemaps.
+ * Every tile keeps a white rim, like a stack's cards. Selecting one adds the
+ * primary ring right outside that rim and nothing else: the rim keeps the
+ * ring apart from a tile of the same colour, and white holds on both basemaps.
  */
-const GAP = 2;
+const RIM = 3;
 const OUTLINE = 2.5;
 const STACK_CARD = 42;
 const STACK_STEP = 9;
@@ -70,17 +72,22 @@ const ENTER_SCALE = 0.8;
 const ENTER_AT_ONCE = 8;
 
 /**
- * Every thumbnail is laid out at its selected size (the marker's bounds never
+ * Every tile is laid out at its selected size (the marker's bounds never
  * change, so Android never clips the grown frame and the ground stays put)
- * and drawn at rest scaled to 48 from its tip.
+ * and drawn at rest scaled to 48 around its centre.
  */
-const FRAME = { size: THUMB_SELECTED, ring: 4 } as const;
-const MARKER_HEIGHT = PAD * 2 + THUMB_SELECTED + TIP.height - 1;
-const THUMB_MARKER = { width: THUMB_SELECTED + PAD * 2, height: MARKER_HEIGHT };
-/** Where a thumbnail touches the ground: its tip. */
-const THUMB_GROUND = { x: THUMB_MARKER.width / 2, y: MARKER_HEIGHT - PAD };
-/** From the tip up to the selected thumbnail's centre. */
-export const THUMB_STANDING = THUMB_GROUND.y - (PAD + THUMB_SELECTED / 2);
+const FRAME = { size: THUMB_SELECTED, ring: RIM } as const;
+const THUMB_MARKER = {
+  width: THUMB_SELECTED + PAD * 2,
+  height: THUMB_SELECTED + PAD * 2,
+};
+/** A tile has no pointer: it sits centred on its place. */
+const THUMB_GROUND = {
+  x: THUMB_MARKER.width / 2,
+  y: THUMB_MARKER.height / 2,
+};
+/** From the ground up to the tile's centre: none, they are the same point. */
+export const THUMB_STANDING = 0;
 /**
  * A stack's frame is fixed at its largest form (three fanned cards and the
  * count above them); every form is drawn around the front card's centre,
@@ -119,10 +126,11 @@ function claimEntrance(id: string, reduced: boolean): boolean {
 }
 
 /**
- * A photo in a rounded square, edge to edge, framed by a thick ring in its
- * tone. Without a photo, or when it fails, the frame is filled with the tone
- * and the category glyph in white (an intentional category tile) and, for a
- * place that has no photo yet, the add-photo badge just outside its corner.
+ * A photo in a rounded square, edge to edge, inside a rim (white on a place
+ * and on a stack's cards). Without a photo, or when it fails, the tile is
+ * filled with the tone and the category glyph in white (an intentional
+ * category tile) and, for a place that has no photo yet, the add-photo badge
+ * just outside its corner.
  */
 function ThumbFrame({
   photo,
@@ -220,23 +228,21 @@ function ThumbFrame({
 }
 
 /**
- * A frame standing on a short pointer, so the spot is exact. One value
- * scales it from the pointer's tip both ways: selecting springs it from 48
- * (40 when `compact`) to 64, deselecting shrinks it back in 180 ms. Reduced
- * motion: the size changes without motion.
+ * A tile centred on its place, with no pointer under it. Selecting adds the
+ * primary ring around its rim and springs it from 48 (40 when `compact`) to
+ * 52; deselecting takes both back in 180 ms. Reduced motion: no motion.
  */
 function Standing({
   selected,
   compact = false,
   enters = false,
-  tone,
   outline,
   children,
 }: {
   selected: boolean;
   compact?: boolean;
   enters?: boolean;
-  tone: string;
+  /** The selection ring's colour. */
   outline: string;
   children: ReactNode;
 }) {
@@ -271,8 +277,7 @@ function Standing({
               style={[
                 styles.outline,
                 {
-                  borderRadius:
-                    Math.round(THUMB_SELECTED * 0.3) + GAP + OUTLINE,
+                  borderRadius: Math.round(THUMB_SELECTED * 0.3) + OUTLINE,
                   borderColor: outline,
                 },
               ]}
@@ -280,12 +285,6 @@ function Standing({
           ) : null}
           {children}
         </View>
-        <Svg width={TIP.width} height={TIP.height} style={styles.tip}>
-          <Polygon
-            points={`0,0 ${TIP.width},0 ${TIP.width / 2},${TIP.height}`}
-            fill={selected ? outline : tone}
-          />
-        </Svg>
       </Animated.View>
     </View>
   );
@@ -346,7 +345,6 @@ export function PlaceMarker({
         selected={selected}
         compact={compact}
         enters={enters}
-        tone={tone}
         outline={colors.accentInk}
       >
         <ThumbFrame
@@ -356,6 +354,7 @@ export function PlaceMarker({
           icon={categoryIcon(place.icon)}
           size={FRAME.size}
           ring={FRAME.ring}
+          ringColor={WHITE}
           missing
           badge={BADGE / restScale(compact)}
           onSettled={onSettled}
@@ -402,12 +401,7 @@ export function RouteStartMarker({
       ready={settled}
       onPress={onPress}
     >
-      <Standing
-        selected={false}
-        compact={compact}
-        tone={PIN_TONES.trail}
-        outline={PIN_TONES.trail}
-      >
+      <Standing selected={false} compact={compact} outline={PIN_TONES.trail}>
         <ThumbFrame
           photo={uri}
           tone={PIN_TONES.trail}
@@ -415,6 +409,7 @@ export function RouteStartMarker({
           icon="trail"
           size={FRAME.size}
           ring={FRAME.ring}
+          ringColor={WHITE}
           missing={false}
           onSettled={onSettled}
         />
@@ -559,7 +554,7 @@ export function ClusterMarker({
 
 /**
  * Development only (`MAP_DEBUG`): a 9 pt cross centred on a coordinate, to
- * check that a marker's tip touches the place it stands for.
+ * check that a marker sits on the place it stands for.
  */
 export function GroundCross({ lng, lat }: { lng: number; lat: number }) {
   const { colors } = useTheme();
@@ -683,15 +678,14 @@ export function RouteMapOverlay({
 
 const styles = StyleSheet.create({
   standing: { padding: PAD, alignItems: "center" },
-  grows: { alignItems: "center", transformOrigin: "50% 100%" },
+  grows: { alignItems: "center" },
   outline: {
     position: "absolute",
-    top: -(GAP + OUTLINE),
-    right: -(GAP + OUTLINE),
-    bottom: -(GAP + OUTLINE),
-    left: -(GAP + OUTLINE),
+    top: -OUTLINE,
+    right: -OUTLINE,
+    bottom: -OUTLINE,
+    left: -OUTLINE,
     borderWidth: OUTLINE,
-    backgroundColor: WHITE,
     borderCurve: "continuous",
   },
   badge: {
@@ -709,7 +703,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   photo: { flex: 1, overflow: "hidden" },
-  tip: { marginTop: -1 },
   stack: { flex: 1 },
   stackCard: { position: "absolute" },
   countDisc: {

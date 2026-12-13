@@ -4,7 +4,11 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
-import { useDiscardGuard } from "@/features/contributions/form-screen";
+import {
+  RestoredNotice,
+  useDiscardGuard,
+  useRestoredNotice,
+} from "@/features/contributions/form-screen";
 import { useFormDraft } from "@/features/offline/drafts";
 import {
   ACTION_BAR_SPACE,
@@ -52,7 +56,7 @@ export function askDecisionNote(next: NoteRequest) {
  */
 export function DecisionNoteSheet() {
   const t = useTranslations("gestion");
-  const tc = useTranslations("consultations");
+  const tl = useTranslations("consultations");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const edge = useScrollEdge();
@@ -64,6 +68,7 @@ export function DecisionNoteSheet() {
     "",
   );
   const note = draft.value;
+  const restored = useRestoredNotice(draft.restored, note);
   const submitted = useRef<string | null>(null);
   const mounted = useRef(false);
   const pulled = useRef(false);
@@ -142,7 +147,9 @@ export function DecisionNoteSheet() {
               { paddingBottom: bar + space.md },
             ]}
           >
+            {restored ? <RestoredNotice onRestart={draft.discard} /> : null}
             <Field
+              testID="decision-note-field"
               label={t("noteTitle")}
               value={note}
               onChangeText={draft.set}
@@ -153,7 +160,7 @@ export function DecisionNoteSheet() {
               helper={
                 ready
                   ? undefined
-                  : tc("lettersLeft", {
+                  : tl("lettersLeft", {
                       count: MIN_NOTE_LENGTH - trimmed.length,
                     })
               }
@@ -170,6 +177,13 @@ export function DecisionNoteSheet() {
                 icon="check"
                 kind={isDestructive(asked.action.label) ? "dangerTonal" : "ink"}
                 disabled={!ready}
+                accessibilityHint={
+                  ready
+                    ? undefined
+                    : tl("lettersLeft", {
+                        count: MIN_NOTE_LENGTH - trimmed.length,
+                      })
+                }
                 haptic="light"
                 testID="decision-note-confirm"
                 onPress={() => {

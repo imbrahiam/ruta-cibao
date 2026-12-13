@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Clipboard from "expo-clipboard";
 import { router, Stack, useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { signOutLocally, useMe } from "@/features/auth/session";
 import { clearDrafts } from "@/features/offline/drafts";
@@ -14,15 +14,30 @@ import { describeProblem } from "@/features/offline/transport";
 import { api, orpc } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  FormMissingProvider,
+  PillButton,
+  useActionBarRest,
+} from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Field } from "@/ui/field";
-import { Icon } from "@/ui/icon";
+import type { IconName } from "@/ui/icon";
+import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
-import { EmptyState, Skeleton } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
-import { Badge } from "@/ui/tags";
+import {
+  ErrorStateView,
+  Notice,
+  Reveal,
+  Skeleton,
+  StateView,
+} from "@/ui/states";
+import { SuccessMark } from "@/ui/success-mark";
+import { Card, IconButton } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 
 /** Maximum session age accepted by `me.requestDeletion` on the server. */
 const FRESH_SESSION_MS = 5 * 60_000;
@@ -60,17 +75,24 @@ const REASONS = [
 const DELETION_DETAILS = [
   {
     title: "deletedTitle",
-    icon: "trash",
-    color: "dangerInk",
-    bullets: ["deletedAccount", "deletedContributions", "deletedDevice"],
+    bullets: [
+      { key: "deletedAccount", icon: "user" },
+      { key: "deletedContributions", icon: "send" },
+      { key: "deletedDevice", icon: "smartphone" },
+    ],
   },
   {
     title: "keptTitle",
-    icon: "building",
-    color: "textSecondary",
-    bullets: ["keptResponses", "keptDirectory", "keptAudit"],
+    bullets: [
+      { key: "keptResponses", icon: "message" },
+      { key: "keptDirectory", icon: "building" },
+      { key: "keptAudit", icon: "lock" },
+    ],
   },
-] as const;
+] as const satisfies ReadonlyArray<{
+  title: string;
+  bullets: ReadonlyArray<{ key: string; icon: IconName }>;
+}>;
 
 type DeletionErrorKey = (typeof REASONS)[number] | "generic";
 
@@ -146,9 +168,11 @@ export function DeleteAccountScreen() {
   const t = useTranslations("accountDeletion");
   const tc = useTranslations("common");
   const ta = useTranslations("account");
+  const tr = useTranslations("reputation");
   const delErrors = useTranslations("errors.deletion");
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useActionBarRest();
+  const [copied, setCopied] = useState(false);
   const queryClient = useQueryClient();
   const { me, signedIn, isPending: mePending } = useMe();
   const session = authClient.useSession();
@@ -336,6 +360,17 @@ export function DeleteAccountScreen() {
     await executeDeletion();
   };
 
+  const copyReceipt = async () => {
+    if (!receipt) return;
+    try {
+      await Clipboard.setStringAsync(receipt.deletionId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // expected: copying is a convenience; the id stays selectable.
+    }
+  };
+
   const errorMessage =
     errorKey === "generic" ? tc(failureBody) : errorKey && delErrors(errorKey);
 
@@ -350,33 +385,22 @@ export function DeleteAccountScreen() {
           style={{ backgroundColor: colors.page }}
           contentContainerStyle={[
             styles.content,
-            receipt && { paddingBottom: ACTION_BAR_SPACE + bottom + space.xxl },
+            receipt && { paddingBottom: ACTION_BAR_SPACE + bottom },
           ]}
         >
           {receipt ? (
-            <>
+            <Reveal style={styles.blocks}>
               <View
                 style={styles.completionHeader}
                 accessible
                 accessibilityRole="summary"
                 testID="delete-account-completion"
               >
-                <View
-                  style={[
-                    styles.statusIconWrap,
-                    {
-                      backgroundColor: completed
-                        ? colors.successSoft
-                        : colors.accentSoft,
-                    },
-                  ]}
-                >
-                  <Icon
-                    name={completed ? "checkCircle" : "clock"}
-                    size={28}
-                    color={completed ? "successInk" : "accent"}
-                  />
-                </View>
+                {completed ? (
+                  <SuccessMark />
+                ) : (
+                  <GlyphDisc icon="clock" tint="brand" size={64} />
+                )}
                 <Text variant="title2" align="center">
                   {t(
                     completed ? "receiptTitleCompleted" : "receiptTitlePending",
@@ -388,38 +412,60 @@ export function DeleteAccountScreen() {
               </View>
 
               <Card
-                style={[styles.receiptCard, { backgroundColor: colors.card }]}
+                style={styles.receiptCard}
                 testID="delete-account-receipt-card"
               >
                 <View style={styles.receiptRow}>
-                  <Text variant="subhead" weight="600" tone="secondary">
+                  <Text variant="callout" weight="600" tone="secondary">
                     {t("receiptLabel")}
                   </Text>
-                  <Badge
+                  <StatusTag
                     label={t(completed ? "statusCompleted" : "statusPending")}
                     tone={completed ? "success" : "neutral"}
                     icon={completed ? "checkCircle" : "clock"}
                   />
                 </View>
-                <Text
-                  variant="footnote"
-                  tone="secondary"
-                  tabular
-                  selectable
-                  testID="delete-account-receipt-id"
-                >
-                  {receipt.deletionId}
-                </Text>
+                <View style={styles.receiptRow}>
+                  <Text
+                    variant="callout"
+                    tone="secondary"
+                    tabular
+                    selectable
+                    style={styles.receiptId}
+                    testID="delete-account-receipt-id"
+                  >
+                    {receipt.deletionId}
+                  </Text>
+                  <IconButton
+                    icon={copied ? "check" : "copy"}
+                    label={tr("copy")}
+                    onPress={() => void copyReceipt()}
+                    haptic="selection"
+                    size={40}
+                  />
+                </View>
               </Card>
-            </>
+              {!completed &&
+              (statusQuery.isError || statusQuery.fetchStatus === "paused") ? (
+                <ErrorStateView
+                  layout="inline"
+                  offline={statusQuery.fetchStatus === "paused"}
+                  error={statusQuery.error}
+                  onRetry={() => void statusQuery.refetch()}
+                />
+              ) : null}
+            </Reveal>
           ) : checkingReceipt || mePending ? (
             <>
-              <Skeleton height={88} rounded={radius.card} />
-              <Skeleton height={160} rounded={radius.card} />
-              <Skeleton height={160} rounded={radius.card} />
+              <Skeleton height={44} rounded={radius.card} />
+              <Skeleton width="45%" height={28} />
+              <Skeleton height={180} rounded={radius.card} />
+              <Skeleton width="45%" height={28} />
+              <Skeleton height={180} rounded={radius.card} />
+              <Skeleton height={52} rounded={radius.input} />
             </>
           ) : (
-            <EmptyState
+            <StateView
               icon="userX"
               title={t("signedOutTitle")}
               body={t("signedOutBody")}
@@ -443,69 +489,45 @@ export function DeleteAccountScreen() {
         >
           <Text tone="secondary">{t("lede")}</Text>
 
-          {DELETION_DETAILS.map(({ title, icon, color, bullets }) => (
-            <Card
-              key={title}
-              style={[styles.card, { backgroundColor: colors.card }]}
-            >
-              <View style={styles.cardHeader}>
-                <Icon name={icon} size={18} color={color} />
-                <Text variant="heading">{t(title)}</Text>
-              </View>
-              {bullets.map((bullet) => (
-                <Text key={bullet} variant="subhead" tone="secondary">
-                  {t(bullet)}
-                </Text>
-              ))}
+          {DELETION_DETAILS.map(({ title, bullets }) => (
+            <View key={title}>
+              <GroupHeader title={t(title)} first />
+              <RowGroup>
+                {bullets.map(({ key, icon }) => (
+                  <Row key={key} icon={icon} title={t(key)} />
+                ))}
+              </RowGroup>
               {title === "keptTitle" ? (
-                <Text variant="footnote" tone="tertiary">
+                <Text variant="callout" tone="secondary" style={styles.note}>
                   {t("offlineNote")}
                 </Text>
               ) : null}
-            </Card>
+            </View>
           ))}
 
           {!sessionFresh ? (
-            <Card
-              style={[styles.card, { backgroundColor: colors.card }]}
+            <Notice
+              icon="shieldAlert"
+              tone="warning"
+              title={t("reauthNoticeTitle")}
+              body={t("reauthNoticeBody")}
               testID="delete-account-reauth-notice"
-            >
-              <View style={styles.cardHeader}>
-                <Icon name="shieldAlert" size={18} color="warningInk" />
-                <Text variant="heading">{t("reauthNoticeTitle")}</Text>
-              </View>
-              <Text variant="subhead" tone="secondary">
-                {t("reauthNoticeBody")}
-              </Text>
-            </Card>
+            />
           ) : null}
 
           {errorMessage ? (
-            <View
-              accessible
-              accessibilityRole="alert"
-              accessibilityLiveRegion="assertive"
+            <Notice
+              icon="alertCircle"
+              tone="danger"
+              title={
+                errorKey === "last_administrator"
+                  ? t("lastAdminTitle")
+                  : undefined
+              }
+              body={errorMessage}
+              live="assertive"
               testID="delete-account-error"
-              style={[
-                styles.errorBanner,
-                {
-                  backgroundColor: colors.dangerSoft,
-                  borderColor: colors.danger,
-                },
-              ]}
-            >
-              <Icon name="alertCircle" size={20} color="dangerInk" />
-              <View style={styles.errorTextWrap}>
-                {errorKey === "last_administrator" ? (
-                  <Text variant="subhead" weight="600" tone="danger">
-                    {t("lastAdminTitle")}
-                  </Text>
-                ) : null}
-                <Text variant="subhead" tone="danger">
-                  {errorMessage}
-                </Text>
-              </View>
-            </View>
+            />
           ) : null}
 
           <Field
@@ -554,19 +576,21 @@ export function DeleteAccountScreen() {
           />
         </ActionBar>
       ) : !checkingReceipt && !mePending && signedIn ? (
-        <ActionBar>
-          <PillButton
-            testID="delete-account-submit"
-            label={
-              sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
-            }
-            kind="danger"
-            icon="trash"
-            loading={submitting}
-            disabled={!confirmed || submitting}
-            onPress={() => void handleSubmit()}
-          />
-        </ActionBar>
+        <FormMissingProvider value={confirmed ? [] : [confirmWord]}>
+          <ActionBar>
+            <PillButton
+              testID="delete-account-submit"
+              label={
+                sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
+              }
+              kind="danger"
+              icon="trash"
+              loading={submitting}
+              disabled={!confirmed || submitting}
+              onPress={() => void handleSubmit()}
+            />
+          </ActionBar>
+        </FormMissingProvider>
       ) : null}
     </View>
   );
@@ -575,41 +599,20 @@ export function DeleteAccountScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   content: {
+    flexGrow: 1,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
     padding: space.gutter,
-    gap: space.md,
-    paddingBottom: space.xxl + space.xl,
+    gap: space.lg,
+    paddingBottom: ACTION_BAR_SPACE,
   },
-  card: {
-    gap: space.sm,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-  },
-  errorBanner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.card,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  errorTextWrap: {
-    flex: 1,
-    gap: space.xxs,
-  },
+  blocks: { gap: space.lg },
+  note: { paddingTop: space.sm },
   completionHeader: {
     alignItems: "center",
     gap: space.sm,
     paddingVertical: space.lg,
-  },
-  statusIconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
   },
   receiptCard: {
     gap: space.sm,
@@ -620,4 +623,5 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: space.sm,
   },
+  receiptId: { flex: 1 },
 });

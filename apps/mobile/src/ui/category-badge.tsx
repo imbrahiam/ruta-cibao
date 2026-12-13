@@ -15,12 +15,15 @@ const HEX = /^#[0-9a-f]{6}$/i;
  */
 export function CategoryBadge({
   icon,
+  glyph: glyphName,
   color,
   size = 40,
   inverse = false,
   onBrand = false,
 }: {
   icon: string | null | undefined;
+  /** An app glyph, for a tile that is not a catalogue category (a review queue). */
+  glyph?: IconName;
   color?: string | null;
   size?: number;
   inverse?: boolean;
@@ -54,7 +57,7 @@ export function CategoryBadge({
       importantForAccessibility="no-hide-descendants"
     >
       <Icon
-        name={categoryIcon(icon)}
+        name={glyphName ?? categoryIcon(icon)}
         size={Math.round(size * 0.52)}
         color={glyph}
         weight="semibold"

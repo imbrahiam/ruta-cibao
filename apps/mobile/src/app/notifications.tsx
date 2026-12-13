@@ -5,10 +5,12 @@ import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { InboxList } from "@/features/contributions/inbox-list";
 import { useMarkRead, useNotices } from "@/features/contributions/notices";
+import { describeProblem } from "@/features/offline/transport";
 import { haptic } from "@/ui/pressable";
 import { StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { useTheme } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 
 /**
  * Notificaciones: the ayuntamiento's answers and the review of what you sent,
@@ -19,6 +21,8 @@ import { useTheme } from "@/ui/theme";
 export default function NotificationsScreen() {
   const tn = useTranslations("notifications");
   const tc = useTranslations("contributions");
+  const tCommon = useTranslations("common");
+  const toast = useToast();
   const { colors } = useTheme();
   const { signedIn, isPending } = useMe();
   const notices = useNotices();
@@ -33,7 +37,20 @@ export default function NotificationsScreen() {
 
   const markAll = () => {
     void haptic("light");
-    markRead.mutate({});
+    // The unread count rolls back when it fails; say why instead of leaving it silent.
+    markRead.mutate(
+      {},
+      {
+        onError: async (caught) => {
+          const copy = await describeProblem(caught);
+          toast.show({
+            title: tCommon(copy.title),
+            body: tCommon(copy.body),
+            tone: "error",
+          });
+        },
+      },
+    );
   };
 
   return (

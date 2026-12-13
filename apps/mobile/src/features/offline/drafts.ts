@@ -48,6 +48,8 @@ function read<T>(
     const saved = JSON.parse(raw) as Envelope<T>;
     const age = Date.now() - Date.parse(saved.savedAt);
     if (saved.version !== version || !(age < LIFETIME)) {
+      // A dropped draft takes its photos with it: nothing else points at them.
+      deletePhotos(saved.value);
       remove(key);
       return null;
     }

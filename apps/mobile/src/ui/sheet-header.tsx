@@ -39,28 +39,39 @@ export function SheetHeader({
   const tc = useTranslations("common");
   const { colors } = useTheme();
   const largeText = useLargeText();
+  // Large text keeps the title its width: the actions drop to a row under it,
+  // only the way out stays beside it.
+  const below = largeText && trailing;
   return (
     <View
-      style={[styles.row, scrolled && styles.raised]}
+      style={[styles.head, scrolled && styles.raised]}
       onAccessibilityEscape={onClose}
     >
-      {leading}
-      <View style={styles.text}>
-        <Text
-          variant="sheetTitle"
-          accessibilityRole="header"
-          numberOfLines={largeText ? 4 : 3}
-        >
-          {title}
-        </Text>
-        {lede ? (
-          <Text variant="label" weight="400" tone="secondary">
-            {lede}
+      <View style={styles.row}>
+        {leading}
+        <View style={styles.text}>
+          <Text
+            variant="sheetTitle"
+            accessibilityRole="header"
+            numberOfLines={largeText ? 4 : 3}
+          >
+            {title}
           </Text>
-        ) : null}
+          {lede ? (
+            <Text variant="callout" tone="secondary">
+              {lede}
+            </Text>
+          ) : null}
+        </View>
+        {below ? null : trailing}
+        <NavButton
+          icon="close"
+          label={tc("close")}
+          onPress={onClose}
+          testID="sheet-close"
+        />
       </View>
-      {trailing}
-      <NavButton icon="close" label={tc("close")} onPress={onClose} />
+      {below ? <View style={styles.actions}>{trailing}</View> : null}
       <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
     </View>
   );
@@ -119,7 +130,7 @@ const styles = StyleSheet.create({
   bar: {
     justifyContent: "center",
     paddingHorizontal: space.gutter,
-    paddingVertical: 10,
+    paddingVertical: space.sm,
     minHeight: 64,
   },
   barTitle: { textAlign: "center", marginHorizontal: 56 },
@@ -130,8 +141,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: space.md - 4 },
-  text: { flex: 1, gap: 4 },
+  head: { gap: space.sm },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  text: { flex: 1, gap: space.xs },
+  actions: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },
   /** Above the scrolling body, so the fade hanging under it shows. */
   raised: { zIndex: 1 },
 });

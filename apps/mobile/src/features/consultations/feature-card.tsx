@@ -3,8 +3,10 @@ import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import { useAgo } from "@/i18n/ago";
 import { CoverPhoto } from "@/ui/cover-photo";
+import { Facts, townFact } from "@/ui/facts";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
+import { OVER_PHOTO } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { pinTone, radius, space } from "@/ui/theme";
@@ -49,7 +51,7 @@ export function FeatureCard({
             <Icon
               name={categoryIcon(item.categoryIcon)}
               size={56}
-              color="rgba(255, 255, 255, 0.85)"
+              color={OVER_PHOTO.textSoft}
               weight="regular"
             />
           </View>
@@ -59,10 +61,7 @@ export function FeatureCard({
         pointerEvents="none"
         style={[
           styles.scrim,
-          {
-            experimental_backgroundImage:
-              "linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.84))",
-          },
+          { experimental_backgroundImage: OVER_PHOTO.scrimBottom },
         ]}
       />
       <View style={styles.status}>
@@ -78,34 +77,16 @@ export function FeatureCard({
           {item.title}
         </Text>
         {/* Two facts, each whole: they share a line or take one each. */}
-        <View style={styles.facts}>
-          <View style={styles.fact}>
-            <Icon
-              name={categoryIcon(item.categoryIcon)}
-              size={14}
-              color="onAccent"
-            />
-            <Text
-              variant="callout"
-              tone="onInk"
-              numberOfLines={1}
-              style={styles.shrink}
-            >
-              {item.categoryName}
-            </Text>
-          </View>
-          <View style={styles.fact}>
-            <Icon name="building" size={14} color="onAccent" />
-            <Text
-              variant="callout"
-              tone="onInk"
-              numberOfLines={1}
-              style={styles.shrink}
-            >
-              {item.municipalityName}
-            </Text>
-          </View>
-        </View>
+        <Facts
+          facts={[
+            {
+              text: item.categoryName,
+              icon: categoryIcon(item.categoryIcon),
+            },
+            townFact(item.municipalityName),
+          ]}
+          tone="onInk"
+        />
         <View style={styles.line}>
           <Text variant="callout" tone="onInk" style={styles.flex}>
             {ago(item.createdAt)}
@@ -150,19 +131,6 @@ const styles = StyleSheet.create({
   status: { alignSelf: "flex-start", margin: space.md, marginBottom: "auto" },
   caption: { padding: space.md, gap: space.xs },
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
-  facts: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: space.sm + 4,
-    rowGap: space.xxs,
-  },
-  fact: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    maxWidth: "100%",
-  },
-  shrink: { flexShrink: 1 },
   flex: { flex: 1 },
   count: { flexDirection: "row", alignItems: "center", gap: 4 },
 });

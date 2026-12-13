@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { AppState, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
@@ -15,7 +15,7 @@ import { Figure } from "@/ui/figure";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
-import { ErrorStateView, StateView } from "@/ui/states";
+import { ErrorStateView, Reveal, SkeletonLine, StateView } from "@/ui/states";
 import { NavButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
@@ -49,6 +49,7 @@ type Failed = ReviewFailure & { action: Decision; reason?: string };
 const UNDO_MS = 5000;
 /** The latest report's week, "3 nov – 10 nov". */
 const PERIOD_DATE = { day: "numeric", month: "short" } as const;
+const DAY_MS = 86_400_000;
 
 type Waiting = {
   key: string;
@@ -66,7 +67,7 @@ export function GestionScreen() {
   const tc = useTranslations("common");
   const format = useFormatter();
   const { colors } = useTheme();
-  const { top } = useSafeAreaInsets();
+  const { top, left, right } = useSafeAreaInsets();
   const toast = useToast();
   const requireStepUp = useRequireStepUp();
   const { me, isPending } = useMe();
@@ -284,9 +285,13 @@ export function GestionScreen() {
     };
     waiting.current.set(key, entry);
     setHolding(true);
+    // One light tap as the card leaves; the success haptic would be undone by
+    // an error one if the send then fails.
+    haptic("light");
     toast.show({
       title: t(doneKeys[action.label], { name: item.title }),
       tone: "success",
+      silent: true,
       duration: UNDO_MS,
       action: { label: t("undo"), icon: "rotateCcw", onPress: () => undo(key) },
     });
@@ -309,9 +314,13 @@ export function GestionScreen() {
   });
   const report = data?.latestReport;
   // Two dates and a dash: Hermes has no `Intl.DateTimeFormat#formatRange`.
+  // The period ends at the next Monday's midnight: show the Sunday before it.
   const period = report
-    ? [report.periodStart, report.periodEnd]
-        .map((date) => format.dateTime(new Date(date), PERIOD_DATE))
+    ? [
+        new Date(report.periodStart),
+        new Date(new Date(report.periodEnd).getTime() - DAY_MS),
+      ]
+        .map((date) => format.dateTime(date, PERIOD_DATE))
         .join(" – ")
     : "";
 
@@ -319,12 +328,26 @@ export function GestionScreen() {
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       <Animated.FlatList
         itemLayoutAnimation={LinearTransition}
-        contentContainerStyle={[styles.content, { paddingTop: top + space.sm }]}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: top + space.sm,
+            paddingLeft: Math.max(space.gutter, left),
+            paddingRight: Math.max(space.gutter, right),
+          },
+        ]}
         data={sections}
         keyExtractor={({ queue }) => queue}
         initialNumToRender={2}
-        refreshing={desk.isRefetching}
-        onRefresh={userId && !holding ? () => void refetch() : undefined}
+        refreshControl={
+          userId && !holding ? (
+            <RefreshControl
+              refreshing={desk.isRefetching}
+              onRefresh={() => void refetch()}
+              tintColor={colors.accentInk}
+            />
+          ) : undefined
+        }
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.start}>
@@ -346,6 +369,17 @@ export function GestionScreen() {
                 unit={t("pendingUnit")}
                 style={styles.start}
               />
+            ) : userId && desk.isPending && !waitingOffline ? (
+              // Holds the figure's height, so the rows below do not jump.
+              <SkeletonLine width={160} lineHeight={60} barHeight={32} />
+            ) : null}
+            {data && (waitingOffline || desk.isError) ? (
+              <ErrorStateView
+                layout="banner"
+                error={desk.error}
+                offline={waitingOffline}
+                onRetry={() => void refetch()}
+              />
             ) : null}
             {report ? (
               <RowGroup>
@@ -353,9 +387,6 @@ export function GestionScreen() {
                   icon="fileChart"
                   title={t("weekly")}
                   subtitle={[report.municipalityName, period].join("\n")}
-                  accessibilityHint={[report.municipalityName, period].join(
-                    ", ",
-                  )}
                   onPress={() =>
                     router.push({
                       pathname: "/staff/report/[id]",
@@ -365,7 +396,11 @@ export function GestionScreen() {
                 />
               </RowGroup>
             ) : null}
-            {__DEV__ && userId ? (
+          </View>
+        }
+        ListFooterComponent={
+          __DEV__ && userId ? (
+            <View style={styles.dev}>
               <RowGroup>
                 <Row
                   icon="shieldCheck"
@@ -376,15 +411,24 @@ export function GestionScreen() {
                   }}
                 />
               </RowGroup>
-            ) : null}
-          </View>
+            </View>
+          ) : undefined
         }
         ListEmptyComponent={
           isPending || (userId && desk.isPending && !waitingOffline) ? (
-            <View style={styles.skeletons} accessibilityLabel={tc("loading")}>
-              <ReviewSkeleton />
-              <ReviewSkeleton />
-              <ReviewSkeleton />
+            <View
+              style={styles.skeletons}
+              accessible
+              accessibilityLabel={tc("loading")}
+            >
+              <View style={styles.skeletonTitle}>
+                <SkeletonLine width="35%" lineHeight={32} barHeight={18} />
+              </View>
+              <RowGroup>
+                <ReviewSkeleton />
+                <ReviewSkeleton />
+                <ReviewSkeleton />
+              </RowGroup>
             </View>
           ) : !userId ? (
             <StateView icon="shieldAlert" title={t("staffOnly")} />
@@ -399,14 +443,20 @@ export function GestionScreen() {
           )
         }
         renderItem={({ item: { queue, items }, index }) => (
-          <>
+          <Reveal>
             <GroupHeader
+              testID={`gestion-${queue}`}
               title={t(`queue.${queue}`)}
               first={index === 0}
               trailing={
-                <StatusTag
-                  label={format.number(counts?.[queue] ?? items.length)}
-                />
+                <View
+                  accessible
+                  accessibilityLabel={`${t(`queue.${queue}`)}: ${format.number(counts?.[queue] ?? items.length)}`}
+                >
+                  <StatusTag
+                    label={format.number(counts?.[queue] ?? items.length)}
+                  />
+                </View>
               }
             />
             <RowGroup>
@@ -444,7 +494,7 @@ export function GestionScreen() {
                 </Animated.View>
               ))}
             </RowGroup>
-          </>
+          </Reveal>
         )}
       />
       {photoViewer.viewer}
@@ -458,11 +508,13 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",
-    paddingHorizontal: space.gutter,
     paddingBottom: space.xxl,
   },
   /** One left edge: back, title, total; 24 before the first section. */
   header: { gap: space.md, paddingBottom: space.lg },
   start: { alignSelf: "flex-start" },
-  skeletons: { gap: space.md },
+  skeletons: { gap: space.sm },
+  /** The same 8 above and 12 below as a first `GroupHeader`. */
+  skeletonTitle: { paddingTop: space.sm, paddingBottom: 12 },
+  dev: { paddingTop: space.xl },
 });

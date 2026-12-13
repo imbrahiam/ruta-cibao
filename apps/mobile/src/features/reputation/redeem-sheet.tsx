@@ -10,12 +10,18 @@ import { useMe } from "@/features/auth/session";
 import { transportProblem } from "@/features/offline/transport";
 import { createSessionApiClient, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  FormMissingProvider,
+  PillButton,
+} from "@/ui/button";
 import { Field } from "@/ui/field";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
+import { ErrorStateView } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
@@ -104,17 +110,15 @@ export function RedeemSheet() {
     }
   };
 
-  const failureText = failure
-    ? failure === "rateLimited"
-      ? ts("rateLimited")
-      : failure === "failed"
-        ? tc("errorTitle")
-        : failure === "offline"
-          ? tc("offlineBody")
-          : failure === "serverDown"
-            ? `${tc("serverDown")}. ${tc("serverDownBody")}`
-            : t(failure)
-    : null;
+  // No answer from the server is a state to retry, not a problem with the code.
+  const unanswered =
+    failure === "offline" || failure === "serverDown" || failure === "failed";
+  const failureText =
+    failure && !unanswered
+      ? failure === "rateLimited"
+        ? ts("rateLimited")
+        : t(failure)
+      : null;
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
@@ -142,7 +146,7 @@ export function RedeemSheet() {
               size={64}
             />
             <View style={styles.doneName}>
-              <Text variant="callout" tone="tertiary" align="center">
+              <Text variant="callout" tone="secondary" align="center">
                 {t("invitedBy")}
               </Text>
               <Text variant="title" align="center">
@@ -159,6 +163,13 @@ export function RedeemSheet() {
               {t("redeemTitle")}
             </Text>
             <Text variant="lead">{t("redeemBody")}</Text>
+            {unanswered ? (
+              <ErrorStateView
+                layout="inline"
+                offline={failure !== "failed"}
+                onRetry={() => void submit()}
+              />
+            ) : null}
             <Field
               label={t("redeemPlaceholder")}
               value={code}
@@ -182,23 +193,32 @@ export function RedeemSheet() {
           </View>
         )}
       </KeyboardAwareScrollView>
-      <ActionBar>
-        {inviter ? (
-          <PillButton
-            label={tc("close")}
-            icon="close"
-            onPress={() => router.back()}
-          />
-        ) : (
-          <PillButton
-            label={t("redeemAction")}
-            icon="ticket"
-            loading={working}
-            disabled={me?.kind !== "member" || code.length < 8}
-            onPress={() => void submit()}
-          />
-        )}
-      </ActionBar>
+      <FormMissingProvider
+        value={
+          code.length < 8
+            ? [t("redeemCharsLeft", { count: 8 - code.length })]
+            : []
+        }
+      >
+        <ActionBar>
+          {inviter ? (
+            <PillButton
+              label={tc("close")}
+              icon="close"
+              onPress={() => router.back()}
+            />
+          ) : (
+            <PillButton
+              label={unanswered ? tc("retry") : t("redeemAction")}
+              icon={unanswered ? "rotate" : "ticket"}
+              haptic="light"
+              loading={working}
+              disabled={me?.kind !== "member" || code.length < 8}
+              onPress={() => void submit()}
+            />
+          )}
+        </ActionBar>
+      </FormMissingProvider>
     </View>
   );
 }
@@ -207,5 +227,5 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   form: { gap: space.md },
   done: { alignItems: "center", gap: space.md },
-  doneName: { gap: 2, alignItems: "center" },
+  doneName: { gap: space.xxs, alignItems: "center" },
 });

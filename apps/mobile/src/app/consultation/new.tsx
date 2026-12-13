@@ -166,18 +166,42 @@ export default function NewConsultationScreen() {
   const open = useMutation({
     mutationFn: async (input: OpenConsultationInput) => {
       const result = await api.consultations.open(input);
-      // The case exists; a photo that fails must not undo it.
+      // The case exists; a photo that fails must not undo it. One that found
+      // no network waits in the outbox, which attaches it to this case later.
       let failed = 0;
+      const unsent: LocalPhoto[] = [];
       for (const photo of value.photos) {
         try {
           await uploadConsultationPhoto(result.id, photo);
-        } catch {
-          failed += 1;
+        } catch (error) {
+          if (await transportProblem(error)) unsent.push(photo);
+          else failed += 1;
         }
       }
-      return { result, failed };
+      let queuedPhotos = 0;
+      if (unsent.length > 0 && me?.kind === "member" && me.userId) {
+        try {
+          await enqueueOutbox({
+            userId: me.userId,
+            procedure: "consultations.open",
+            input,
+            photos: unsent.map(({ uri, requestId: photoId }) => ({
+              uri,
+              requestId: photoId,
+            })),
+            created: { id: result.id, slug: result.slug },
+          });
+          queuedPhotos = unsent.length;
+        } catch {
+          // expected: a failed local save leaves those photos unsent.
+          failed += unsent.length;
+        }
+      } else {
+        failed += unsent.length;
+      }
+      return { result, failed, queuedPhotos };
     },
-    onSuccess: ({ result, failed }, input) => {
+    onSuccess: ({ result, failed, queuedPhotos }, input) => {
       draft.clear();
       Keyboard.dismiss();
       // "Ver mis aportes" must show the case at once, before the list refetches.
@@ -214,6 +238,11 @@ export default function NewConsultationScreen() {
         toast.show({
           title: tp("photos.failed", { count: failed }),
           tone: "error",
+        });
+      } else if (queuedPhotos > 0) {
+        toast.show({
+          title: tp("photos.queued", { count: queuedPhotos }),
+          tone: "info",
         });
       }
       setSent(result.slug);
@@ -618,7 +647,7 @@ function CategoryTile({
         row ? styles.row : null,
         raised(scheme),
         {
-          backgroundColor: colors.card,
+          backgroundColor: selected ? colors.brandSoft : colors.card,
           borderColor: selected
             ? colors.accentInk
             : scheme === "light"

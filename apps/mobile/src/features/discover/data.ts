@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type ApiOutputs, api, orpc } from "@/lib/api";
 import { API_ORIGIN } from "@/lib/config";
@@ -91,11 +91,18 @@ async function browse(
   return result.items.map(toPlace);
 }
 
+type Shelves = {
+  shelves: Shelf[];
+  /** Some kinds failed to load and their shelves are thinner (or missing) for it. */
+  partial: boolean;
+};
+
 /**
- * Every shelf in parallel. A kind that fails adds nothing; only when every
- * request failed (no network) does the query fail, so the screen can say so.
+ * Every shelf in parallel. A kind that fails adds nothing, and the result says
+ * so (`partial`); only when every request failed (no network) does the query
+ * fail, so the screen can say so.
  */
-async function loadShelves(municipalityId: string | null): Promise<Shelf[]> {
+async function loadShelves(municipalityId: string | null): Promise<Shelves> {
   let failures = 0;
   let requests = 0;
   let firstError: unknown;
@@ -121,7 +128,10 @@ async function loadShelves(municipalityId: string | null): Promise<Shelf[]> {
     }),
   );
   if (requests > 0 && failures === requests) throw firstError;
-  return shelves.filter((shelf) => shelf.places.length > 0);
+  return {
+    shelves: shelves.filter((shelf) => shelf.places.length > 0),
+    partial: failures > 0,
+  };
 }
 
 /**
@@ -138,19 +148,27 @@ export function useDiscoverFeed(municipalityId: string | null) {
   const shelves = useQuery({
     queryKey: ["discover", "shelves", municipalityId ?? "all"],
     queryFn: () => loadShelves(municipalityId),
+    // Switching town keeps the feed on screen until the new one arrives.
+    placeholderData: keepPreviousData,
   });
 
   const allRoutes = routes.data?.items ?? [];
   const routeList = municipalityId
     ? allRoutes.filter((route) => route.municipalityId === municipalityId)
     : allRoutes;
-  const shelfList = shelves.data ?? [];
-  const covers = useMemo(() => mergeCovers(shelves.data ?? []), [shelves.data]);
+  const shelfList = shelves.data?.shelves ?? [];
+  const covers = useMemo(() => mergeCovers(shelfList), [shelfList]);
   // Offline with nothing cached a query waits (paused) instead of failing.
   const offline =
     (shelves.isPending && shelves.fetchStatus === "paused") ||
     (routes.isPending && routes.fetchStatus === "paused");
-  const loading = !offline && (shelves.isPending || routes.isPending);
+  // The kinds are part of the first screen: waiting for them keeps the tiles
+  // from popping in later and pushing the shelves down.
+  const loading =
+    !offline &&
+    (shelves.isPending ||
+      routes.isPending ||
+      (categories.isPending && categories.fetchStatus !== "paused"));
   const empty = routeList.length === 0 && shelfList.length === 0;
 
   return {
@@ -162,6 +180,11 @@ export function useDiscoverFeed(municipalityId: string | null) {
     covers,
     loading,
     isEmpty: !loading && empty,
+    /** Something showed, but a part of it failed to load. */
+    partial:
+      !loading &&
+      !empty &&
+      (Boolean(shelves.data?.partial) || shelves.isError || routes.isError),
     /** Nothing to show because the phone is offline and nothing was kept. */
     offline: offline && empty,
     /** Nothing to show and a call behind it failed: the feed itself is down. */

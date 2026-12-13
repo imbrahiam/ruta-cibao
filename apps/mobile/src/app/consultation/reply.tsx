@@ -4,9 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useTranslations } from "use-intl";
 import { STATUS_STYLE } from "@/features/consultations/status";
 import { errorReason } from "@/features/contributions/error-reason";
@@ -16,14 +14,24 @@ import { describeProblem } from "@/features/offline/transport";
 import { useRequireStepUp } from "@/features/staff/step-up";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  ActionBarHeightProvider,
+  FormBusyProvider,
+  FormMissingProvider,
+  PillButton,
+  useActionBarRest,
+} from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Field, FieldLabel } from "@/ui/field";
-import { Icon } from "@/ui/icon";
+import { haptic } from "@/ui/pressable";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
+import { Notice } from "@/ui/states";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space, type, useLargeText, useTheme } from "@/ui/theme";
 
 const OFFICIAL_MAX = 2_000;
 const OFFICIAL_MIN = 10;
@@ -39,6 +47,8 @@ type ReplyDraft = { body: string; status: OfficialStatus };
 const BLANK: ReplyDraft = { body: "", status: "answered" };
 /** A pull past this, from the top, asks to leave (as a form step does). */
 const PULL_TO_DISMISS = 60;
+/** Room kept under the focused field for its helper line, as a form step does. */
+const HELPER_LINE = type.callout.lineHeight + space.sm;
 
 /**
  * Answering a case, as a neighbour (a public comment) or, for staff, as the
@@ -65,9 +75,10 @@ export default function ReplyScreen() {
   const tc = useTranslations("common");
   const tn = useTranslations("consultations");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const large = useLargeText();
   const edge = useScrollEdge();
-  const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
+  const barRest = useActionBarRest();
+  const [bar, setBar] = useState(ACTION_BAR_SPACE);
   const queryClient = useQueryClient();
   const requireStepUp = useRequireStepUp();
   const draft = useFormDraft<ReplyDraft>(
@@ -89,11 +100,6 @@ export default function ReplyScreen() {
   const long = body.length > max;
   const ready = trimmed.length >= (isOfficial ? OFFICIAL_MIN : 1) && !long;
   const missingCase = !slug || (isOfficial && !id);
-  const rest = insets.bottom + space.lg;
-  // The text takes the room down to the keyboard, never under it.
-  const aboveKeyboard = useAnimatedStyle(() => ({
-    paddingBottom: Math.max(rest, Math.abs(keyboardHeight.get()) + space.md),
-  }));
 
   useEffect(() => {
     if (missingCase) router.back();
@@ -153,6 +159,7 @@ export default function ReplyScreen() {
     onError: async (error) => {
       if (error instanceof Cancelled) return;
       const copy = await describeProblem(error);
+      void haptic("error");
       setFailure(
         copy.title === "errorTitle"
           ? { body: isOfficial ? t("officialReplyFailed") : t("sendFailed") }
@@ -171,72 +178,86 @@ export default function ReplyScreen() {
     send.mutate();
   };
 
+  const statusChips = OFFICIAL_STATUSES.map((item) => (
+    <Chip
+      key={item}
+      role="radio"
+      icon={STATUS_STYLE[item].icon}
+      label={tn(`statusLabel.${item}`)}
+      selected={statusAfter === item}
+      onPress={() => draft.set((value) => ({ ...value, status: item }))}
+      testID={`reply-status-${item}`}
+    />
+  ));
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <SheetBar
         title={isOfficial ? t("officialReply") : t("participantMode")}
         scrolled={edge.scrolled}
-        action={
-          <PillButton
-            icon="send"
-            label={tc("send")}
-            compact
-            fill={false}
-            disabled={!ready || missingCase}
-            loading={send.isPending}
-            haptic="light"
-            onPress={submit}
-            testID="reply-send"
-          />
-        }
+        edgeColor={colors.page}
       />
       {missingCase ? null : (
-        <Animated.View style={[styles.screen, aboveKeyboard]}>
-          <ScrollView
-            onScroll={edge.onScroll}
-            scrollEventThrottle={16}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            onScrollBeginDrag={() => {
-              pulled.current = false;
-            }}
-            onScrollEndDrag={(event) => {
-              if (
-                !guard.ask ||
-                pulled.current ||
-                event.nativeEvent.contentOffset.y >= -PULL_TO_DISMISS
-              ) {
-                return;
-              }
-              pulled.current = true;
-              guard.ask();
-            }}
-          >
-            {title || !isOfficial ? (
-              <View style={styles.context}>
-                {title ? (
-                  <Text variant="callout" tone="secondary" numberOfLines={2}>
-                    {`${t("replyContext")} ${title}`}
-                  </Text>
-                ) : null}
-                {isOfficial ? null : (
-                  <View style={styles.public}>
-                    <Icon name="globe" size={18} color="textSecondary" />
-                    <Text
-                      variant="callout"
-                      tone="secondary"
-                      style={styles.publicText}
-                    >
-                      {t("publicNote")}
+        <KeyboardAwareScrollView
+          // The bar rides on the keyboard: the line being typed and its helper
+          // stay above the part of the bar that stands over the keyboard.
+          bottomOffset={bar - barRest + space.md + HELPER_LINE}
+          onScroll={edge.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: bar + space.md },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          onScrollBeginDrag={() => {
+            pulled.current = false;
+          }}
+          onScrollEndDrag={(event) => {
+            if (
+              !guard.ask ||
+              pulled.current ||
+              event.nativeEvent.contentOffset.y >= -PULL_TO_DISMISS
+            ) {
+              return;
+            }
+            pulled.current = true;
+            guard.ask();
+          }}
+        >
+          {title || !isOfficial ? (
+            <View style={styles.context}>
+              {title ? (
+                <View style={styles.case}>
+                  <GlyphDisc icon="messageText" size={40} />
+                  <View style={styles.caseText}>
+                    <Text variant="callout" tone="secondary">
+                      {t("replyContext")}
+                    </Text>
+                    <Text variant="bodyStrong" numberOfLines={1}>
+                      {title}
                     </Text>
                   </View>
-                )}
-              </View>
-            ) : null}
-            {isOfficial ? (
-              <View style={styles.statuses}>
-                <FieldLabel>{t("statusAfter")}</FieldLabel>
+                </View>
+              ) : null}
+              {isOfficial ? null : (
+                <Notice icon="globe" body={t("publicNote")} fill="none" />
+              )}
+            </View>
+          ) : null}
+          {isOfficial ? (
+            <View style={styles.statuses}>
+              <FieldLabel>{t("statusAfter")}</FieldLabel>
+              {large ? (
+                // At large text the chips wrap: none waits off-screen.
+                <View
+                  style={styles.wrap}
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel={t("statusAfter")}
+                >
+                  {statusChips}
+                </View>
+              ) : (
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -246,56 +267,64 @@ export default function ReplyScreen() {
                   style={styles.chipRow}
                   contentContainerStyle={styles.chips}
                 >
-                  {OFFICIAL_STATUSES.map((item) => (
-                    <Chip
-                      key={item}
-                      icon={STATUS_STYLE[item].icon}
-                      label={tn(`statusLabel.${item}`)}
-                      selected={statusAfter === item}
-                      onPress={() =>
-                        draft.set((value) => ({ ...value, status: item }))
-                      }
-                      testID={`reply-status-${item}`}
-                    />
-                  ))}
+                  {statusChips}
                 </ScrollView>
-              </View>
-            ) : null}
-            <Field
-              label={isOfficial ? t("replyPlaceholder") : t("fieldLabel")}
-              labelHidden={!isOfficial}
-              value={body}
-              onChangeText={(text) => {
-                draft.set((value) => ({ ...value, body: text }));
-                setFailure(null);
-              }}
-              multiline
-              fill
-              autoFocus
-              editable={!send.isPending}
-              helper={
-                isOfficial && trimmed.length < OFFICIAL_MIN
-                  ? t("officialMinimum", { count: OFFICIAL_MIN })
-                  : t("charactersLeft", {
-                      count: Math.max(max - body.length, 0),
-                    })
-              }
-              error={long ? t("tooLong", { count: max }) : undefined}
-              testID="reply-body"
-            />
-            {failure ? (
-              <View accessibilityLiveRegion="assertive">
-                {failure.title ? (
-                  <Text variant="bodyStrong" tone="danger">
-                    {failure.title}
-                  </Text>
-                ) : null}
-                <Text tone="danger">{failure.body}</Text>
-              </View>
-            ) : null}
-          </ScrollView>
-        </Animated.View>
+              )}
+            </View>
+          ) : null}
+          <Field
+            label={isOfficial ? t("replyPlaceholder") : t("fieldLabel")}
+            labelHidden={!isOfficial}
+            value={body}
+            onChangeText={(text) => {
+              draft.set((value) => ({ ...value, body: text }));
+              setFailure(null);
+            }}
+            multiline
+            fill
+            autoFocus
+            editable={!send.isPending}
+            helper={
+              isOfficial && trimmed.length < OFFICIAL_MIN
+                ? t("officialMinimum", { count: OFFICIAL_MIN })
+                : t("charactersLeft", {
+                    count: Math.max(max - body.length, 0),
+                  })
+            }
+            error={long ? t("tooLong", { count: max }) : undefined}
+            testID="reply-body"
+          />
+        </KeyboardAwareScrollView>
       )}
+      <ActionBarHeightProvider value={setBar}>
+        <FormMissingProvider
+          value={trimmed.length === 0 ? [t("missingReply")] : []}
+        >
+          <FormBusyProvider value={send.isPending}>
+            <ActionBar>
+              {failure ? (
+                <Notice
+                  icon="alertCircle"
+                  tone="danger"
+                  title={failure.title}
+                  body={failure.body}
+                  fill="none"
+                  live="assertive"
+                  testID="reply-failure"
+                />
+              ) : null}
+              <PillButton
+                icon="send"
+                label={failure ? tc("retry") : tc("send")}
+                disabled={!ready || missingCase}
+                haptic="light"
+                onPress={submit}
+                testID="reply-send"
+              />
+            </ActionBar>
+          </FormBusyProvider>
+        </FormMissingProvider>
+      </ActionBarHeightProvider>
     </View>
   );
 }
@@ -311,8 +340,9 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   context: { gap: space.sm },
-  public: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  publicText: { flex: 1 },
+  case: { flexDirection: "row", alignItems: "center", gap: space.md },
+  caseText: { flex: 1 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   statuses: { gap: space.sm },
   /** The chips run to the sheet's edges and scroll under them. */
   chipRow: { marginHorizontal: -space.gutter },

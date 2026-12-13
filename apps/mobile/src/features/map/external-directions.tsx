@@ -17,6 +17,7 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { Linking, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
+import { haptic } from "@/ui/pressable";
 import { useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -51,7 +52,11 @@ export function useDirections({ point, name, address }: Destination) {
     copy: address
       ? () =>
           void Clipboard.setStringAsync(address).then(
-            () => toast.show({ title: t("place.addressCopied"), tone: "info" }),
+            () => {
+              // An info toast is silent: the copy confirms with its own tap.
+              void haptic("light");
+              toast.show({ title: t("place.addressCopied"), tone: "info" });
+            },
             () => toast.show({ title: t("common.errorTitle"), tone: "error" }),
           )
       : null,
@@ -82,6 +87,8 @@ export function DirectionsMenu({
   const t = useTranslations("place");
   const { scheme } = useTheme();
   const open = useDirections(destination);
+  // SwiftUI's frame has no "infinity" here: a size larger than any screen
+  // lets the clear label grow to fill the host, so the whole tile is the hit area.
   const fill = [
     frame({ maxWidth: 10000, maxHeight: 10000 }),
     contentShape(shapes.rectangle()),

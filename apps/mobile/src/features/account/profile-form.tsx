@@ -6,10 +6,20 @@ import {
   RNHostView,
 } from "@expo/ui/jetpack-compose";
 import { Host, Label, Menu, Button as NativeButton } from "@expo/ui/swift-ui";
-import { buttonStyle, controlSize } from "@expo/ui/swift-ui/modifiers";
+import {
+  buttonStyle,
+  controlSize,
+  disabled,
+} from "@expo/ui/swift-ui/modifiers";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Keyboard, Platform, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Keyboard,
+  Platform,
+  StyleSheet,
+  View,
+} from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
@@ -18,13 +28,19 @@ import { useDiscardGuard } from "@/features/contributions/form-screen";
 import { describeProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  FormMissingProvider,
+  PillButton,
+} from "@/ui/button";
 import { Field } from "@/ui/field";
 import { NativePicker } from "@/ui/native-picker";
 import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
+import { ErrorStateView, Notice, Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { metrics, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PhotoSource, useProfilePhoto } from "./profile-photo";
 
@@ -58,7 +74,11 @@ function PhotoMenu({
         <Menu
           label={<Label title={label} systemImage="photo.badge.plus" />}
           testID="profile-photo"
-          modifiers={[buttonStyle("bordered"), controlSize("large")]}
+          modifiers={[
+            buttonStyle("bordered"),
+            controlSize("large"),
+            disabled(saving),
+          ]}
         >
           <NativeButton
             label={camera}
@@ -116,6 +136,7 @@ function PhotoMenu({
 function PhotoRow() {
   const t = useTranslations("profile");
   const tp = useTranslations("contribute.photos");
+  const { colors } = useTheme();
   const { me } = useMe();
   const { change, saving } = useProfilePhoto();
   const [failed, setFailed] = useState(false);
@@ -132,30 +153,41 @@ function PhotoRow() {
   };
 
   return (
-    <View style={styles.photo}>
-      <PersonAvatar
-        name={me?.kind === "member" ? me.displayName : null}
-        image={me?.kind === "member" ? me.image : null}
-        size={64}
-      />
-      <View style={styles.photoText}>
-        <PhotoMenu
-          label={t("changePhoto")}
-          camera={tp("camera")}
-          library={tp("library")}
-          saving={saving}
-          onPick={(source) => void run(source)}
-        />
-        {failed ? (
-          <Text
-            variant="callout"
-            tone="danger"
-            accessibilityLiveRegion="polite"
-          >
-            {t("photoFailed")}
-          </Text>
-        ) : null}
+    <View style={styles.photoBlock}>
+      <View style={styles.photo}>
+        <View>
+          <PersonAvatar
+            name={me?.kind === "member" ? me.displayName : null}
+            image={me?.kind === "member" ? me.image : null}
+            size={64}
+          />
+          {saving ? (
+            <View
+              style={[styles.busy, { backgroundColor: colors.scrim }]}
+              accessibilityRole="progressbar"
+            >
+              <ActivityIndicator color={colors.onAccent} />
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.photoText}>
+          <PhotoMenu
+            label={t("changePhoto")}
+            camera={tp("camera")}
+            library={tp("library")}
+            saving={saving}
+            onPick={(source) => void run(source)}
+          />
+        </View>
       </View>
+      {failed ? (
+        <Notice
+          icon="alertCircle"
+          tone="danger"
+          body={t("photoFailed")}
+          live="assertive"
+        />
+      ) : null}
     </View>
   );
 }
@@ -213,6 +245,8 @@ export function ProfileForm({
 
   const displayName = name.trim();
   const tooShort = displayName.length < 2;
+  // The reason shows once the name was touched, so a blank new form is calm.
+  const nameTouched = name !== initialName;
 
   return (
     <View style={styles.page}>
@@ -229,7 +263,9 @@ export function ProfileForm({
         <Field
           label={t("name")}
           helper={t("nameHelper")}
-          error={error && tooShort ? t("nameError") : undefined}
+          error={
+            tooShort && (nameTouched || error) ? t("nameError") : undefined
+          }
           value={name}
           onChangeText={setName}
           maxLength={80}
@@ -239,53 +275,72 @@ export function ProfileForm({
           testID="profile-name"
         />
         <View style={styles.group}>
-          <NativePicker
-            label={t("municipality")}
-            placeholder={tc("choose")}
-            value={municipality ?? "__none"}
-            options={[
-              { value: "__none", label: tc("notSelected") },
-              ...(municipalities.data ?? []).map((item) => ({
-                value: item.id,
-                label: item.name,
-              })),
-            ]}
-            onChange={(value) => {
-              Keyboard.dismiss();
-              setMunicipality(value === "__none" ? null : value);
-            }}
-            testID="profile-municipality"
-          />
+          {municipalities.isPending &&
+          municipalities.fetchStatus !== "paused" ? (
+            <Skeleton height={52} rounded={radius.input} />
+          ) : municipalities.isError || municipalities.isPending ? (
+            <ErrorStateView
+              layout="inline"
+              error={municipalities.error}
+              offline={municipalities.fetchStatus === "paused"}
+              onRetry={() => void municipalities.refetch()}
+            />
+          ) : (
+            <NativePicker
+              label={t("municipality")}
+              placeholder={tc("choose")}
+              value={municipality ?? "__none"}
+              options={[
+                { value: "__none", label: tc("notSelected") },
+                ...(municipalities.data ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+              onChange={(value) => {
+                Keyboard.dismiss();
+                setMunicipality(value === "__none" ? null : value);
+              }}
+              testID="profile-municipality"
+            />
+          )}
           <Text variant="callout" tone="secondary">
             {t("municipalityHelper")}
           </Text>
         </View>
         {error && !tooShort ? (
-          <Text tone="danger" accessibilityLiveRegion="polite">
-            {error}
-          </Text>
+          <Notice
+            icon="alertCircle"
+            tone="danger"
+            body={error}
+            live="assertive"
+          />
         ) : null}
       </KeyboardAwareScrollView>
-      <ActionBar>
-        <PillButton
-          label={tc("save")}
-          icon="check"
-          loading={save.isPending}
-          disabled={tooShort || unchanged}
-          testID="profile-save"
-          onPress={() => {
-            if (tooShort) {
-              setError(t("nameError"));
-              return;
-            }
-            save.mutate({
-              requestId: id,
-              displayName,
-              municipalityId: municipality,
-            });
-          }}
-        />
-      </ActionBar>
+      <FormMissingProvider value={tooShort ? [t("name").toLowerCase()] : []}>
+        <ActionBar>
+          <PillButton
+            label={error && !tooShort ? tc("retry") : tc("save")}
+            icon={error && !tooShort ? "rotate" : "check"}
+            loading={save.isPending}
+            disabled={tooShort || unchanged}
+            haptic="light"
+            testID="profile-save"
+            onPress={() => {
+              if (tooShort) {
+                setError(t("nameError"));
+                return;
+              }
+              setError(null);
+              save.mutate({
+                requestId: id,
+                displayName,
+                municipalityId: municipality,
+              });
+            }}
+          />
+        </ActionBar>
+      </FormMissingProvider>
     </View>
   );
 }
@@ -300,6 +355,13 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   group: { gap: space.sm },
+  photoBlock: { gap: space.md },
+  busy: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   photo: { flexDirection: "row", alignItems: "center", gap: space.md },
   photoText: { flex: 1, gap: space.sm, alignItems: "flex-start" },
 });

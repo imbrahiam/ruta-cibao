@@ -243,6 +243,11 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
   title?: string;
   /** Photos for a place or a consultation; they are copied and sent with it. */
   photos?: readonly PhotoInput[];
+  /**
+   * What the server already made under this request id: only the photos are
+   * left to send (a case created online whose photos did not go up).
+   */
+  created?: { id: string; slug: string };
 }): Promise<OutboxItem> {
   const { requestId, title, observedAt, payload } = validateOutboxPayload(
     params.procedure,
@@ -279,8 +284,8 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
         `INSERT INTO offline_outbox (
           request_id, user_id, procedure, title, payload_json, observed_at,
           created_at, attempts, blocked, last_error, error_reason,
-          next_attempt_at, photos_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, 0, ?)`,
+          next_attempt_at, created_id, created_slug, photos_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, 0, ?, ?, ?)`,
         [
           requestId,
           params.userId,
@@ -289,6 +294,8 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
           payloadJson,
           observedAt,
           now,
+          params.created?.id ?? null,
+          params.created?.slug ?? null,
           photos.length ? JSON.stringify(photos) : null,
         ],
       );
@@ -312,8 +319,8 @@ export async function enqueueOutbox<P extends OutboxProcedure>(params: {
       lastError: null,
       errorReason: null,
       nextAttemptAt: 0,
-      createdId: null,
-      createdSlug: null,
+      createdId: params.created?.id ?? null,
+      createdSlug: params.created?.slug ?? null,
       photos,
     }
   );
@@ -455,6 +462,13 @@ export function flushOutbox(expectedUserId?: string): Promise<FlushResult> {
 
   activeFlush = (async (): Promise<FlushResult> => {
     const result: FlushResult = { sent: 0, failed: 0, blocked: 0 };
+
+    // The watchers run for the whole app: with nothing due, ask no one.
+    const queued = await refreshOutboxState();
+    const due = Date.now();
+    if (!queued.some((item) => !item.blocked && item.nextAttemptAt <= due)) {
+      return result;
+    }
 
     const net = await Network.getNetworkStateAsync().catch(() => ({
       isConnected: false,
@@ -684,7 +698,12 @@ export async function clearOutboxForUser(userId?: string): Promise<void> {
   await refreshOutboxState();
 }
 
-function ensureOutboxWatchers(): void {
+/**
+ * Sends queued items when the signal returns, when the app comes to the
+ * foreground and as backoffs come due. Start once for the whole app, so the
+ * queue moves without any outbox screen open.
+ */
+export function ensureOutboxWatchers(): void {
   if (watchersStarted) return;
   watchersStarted = true;
 

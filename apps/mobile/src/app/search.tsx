@@ -4,7 +4,6 @@ import { router } from "expo-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
-  Pressable,
   StyleSheet,
   TextInput,
   type TextInputInstance,
@@ -33,27 +32,20 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { offlineSearch } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
+import { queryState } from "@/lib/query";
 import { PillButton } from "@/ui/button";
-import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
-import { type Fact, Facts, townFact } from "@/ui/facts";
+import { CardSlice } from "@/ui/card-slice";
+import { CategoryBadge } from "@/ui/category-badge";
+import { type Fact, townFact } from "@/ui/facts";
 import { categoryIcon, Icon } from "@/ui/icon";
-import { GroupHeader } from "@/ui/list";
+import { ACTIVITY_LEAD, ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
-import { PressableScale } from "@/ui/pressable";
-import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
-import { IconButton, NavButton } from "@/ui/surfaces";
+import { RowsSkeleton } from "@/ui/rows-skeleton";
+import { ErrorStateView, Reveal, StateView } from "@/ui/states";
+import { GlassGroup, GlassSurface, IconButton, NavButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import {
-  CONTROL_CAP,
-  floating,
-  PIN_TONES,
-  radius,
-  space,
-  type,
-  useLargeText,
-  useTheme,
-} from "@/ui/theme";
+import { CONTROL_CAP, PIN_TONES, space, type, useTheme } from "@/ui/theme";
 
 function fold(text: string) {
   return text
@@ -83,20 +75,18 @@ function placeRank(
   return 3;
 }
 
+/** A result's place in its section's card, for the slice it is drawn as. */
+type Slice = { index: number; count: number };
 type Row =
   | { title: "map.routes" | "search.places" }
-  | { place: PlaceFeature }
-  | { route: EcoRoute };
+  | { place: PlaceFeature; slice: Slice }
+  | { route: EcoRoute; slice: Slice };
 const EMPTY = [] as const;
-/** A result row is at least 56 high: a 40 thumbnail, the name, then what and where. */
-const RESULT_HEIGHT = 56;
-const RESULT_IMAGE = 40;
+
 /** The map's search capsule, which this field takes the place of. */
 const FIELD_HEIGHT = 48;
 const CLEAR_SIZE = 32;
-/** A suggestion cell: a 40 badge beside the name and count, at least 60 high. */
-const CELL_HEIGHT = 60;
-const CELL_BADGE = 40;
+/** The last searches this session, newest first. */
 let recents: string[] = [];
 
 /** Metres between two points, for the "a 300 m" on look-alike results. */
@@ -113,96 +103,48 @@ function metersBetween(
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
-function SuggestionCell({
-  name,
-  count,
-  badge,
-  onPress,
-}: {
-  name: string;
-  count: string;
-  badge: ReactNode;
-  onPress: () => void;
-}) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      haptic="selection"
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${count}`}
-      style={styles.cellRow}
-    >
-      {badge}
-      <View style={styles.resultText}>
-        <Text
-          variant="body"
-          weight="600"
-          // A long category name ("Cultura y monumentos") takes a second
-          // line at the size of its neighbours, never a smaller one.
-          numberOfLines={2}
-          maxFontSizeMultiplier={CONTROL_CAP}
-        >
-          {name}
-        </Text>
-        <Text
-          variant="callout"
-          tone="secondary"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONTROL_CAP}
-        >
-          {count}
-        </Text>
-      </View>
-    </PressableScale>
-  );
-}
-
 function ResultRow({
   title,
   facts,
   leading,
+  slice,
   onPress,
+  testID,
 }: {
   title: string;
   facts: readonly Fact[];
   leading: ReactNode;
+  slice: Slice;
   onPress: () => void;
+  testID: string;
 }) {
-  const { colors } = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[title, ...facts.map((fact) => fact.text)].join(", ")}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.result,
-        { backgroundColor: pressed ? colors.paper3 : "transparent" },
-      ]}
-    >
-      {leading}
-      <View style={styles.resultText}>
-        <Text variant="bodyStrong" numberOfLines={2}>
-          {title}
-        </Text>
-        <Facts facts={facts} tone="secondary" />
-      </View>
-      <Icon name="chevronRight" size={18} color="textSecondary" />
-    </Pressable>
+    <CardSlice index={slice.index} count={slice.count}>
+      <ActivityRow
+        inset
+        testID={testID}
+        title={title}
+        facts={facts}
+        leading={leading}
+        onPress={onPress}
+        trailing={<Icon name="chevronRight" size={18} color="textTertiary" />}
+      />
+    </CardSlice>
   );
 }
 
 export default function SearchScreen() {
   const t = useTranslations();
   const format = useFormatter();
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const asMember = useMemberAction();
-  const large = useLargeText();
   const keyboard = useKeyboardState((state) =>
     state.isVisible ? state.height : 0,
   );
   const input = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
+  const [recent, setRecent] = useState(recents);
   const places = usePlaceCollection();
   const routes = useMapRoutes();
   const towns = useMunicipalityNames();
@@ -252,12 +194,18 @@ export default function SearchScreen() {
     if (routeRows.length)
       items.push(
         { title: "map.routes" },
-        ...routeRows.map((route) => ({ route })),
+        ...routeRows.map((route, index) => ({
+          route,
+          slice: { index, count: routeRows.length },
+        })),
       );
     if (placeRows.length)
       items.push(
         { title: "search.places" },
-        ...placeRows.map(({ place }) => ({ place })),
+        ...placeRows.map(({ place }, index) => ({
+          place,
+          slice: { index, count: placeRows.length },
+        })),
       );
     return items;
   }, [needle, places.data, savedSearch.data, allRoutes, towns, hidden.places]);
@@ -282,16 +230,27 @@ export default function SearchScreen() {
 
   const rememberQuery = () => {
     const term = query.trim();
-    if (term)
-      recents = [
-        term,
-        ...recents.filter((item) => fold(item) !== needle),
-      ].slice(0, 5);
+    if (!term) return;
+    recents = [term, ...recents.filter((item) => fold(item) !== needle)].slice(
+      0,
+      5,
+    );
+    setRecent(recents);
   };
+  const clearRecents = () => {
+    recents = [];
+    setRecent([]);
+  };
+  const sources = [
+    { source: places, state: queryState(places) },
+    { source: routes, state: queryState(routes) },
+  ];
   const pending =
-    places.isPending || routes.isPending || savedSearch.isFetching;
-  const failed = [places, routes].find(
-    (source) => source.isError && !source.data,
+    sources.some(({ state }) => state === "loading") || savedSearch.isFetching;
+  const resultCount = rows.filter((row) => !("title" in row)).length;
+  // Offline with nothing kept the sources wait for the network: say so.
+  const failed = sources.find(
+    ({ state }) => state === "error" || state === "offline",
   );
   const hasSuggestions = Boolean(allRoutes.length || categories.length);
 
@@ -300,7 +259,8 @@ export default function SearchScreen() {
       style={[styles.screen, { backgroundColor: colors.page }]}
       onAccessibilityEscape={close}
     >
-      <View
+      {/* The same glass capsule and round button as the map's search row. */}
+      <GlassGroup
         style={[
           styles.header,
           {
@@ -310,16 +270,11 @@ export default function SearchScreen() {
           },
         ]}
       >
-        <View
-          style={[
-            styles.field,
-            floating(scheme),
-            { backgroundColor: colors.card },
-          ]}
-        >
+        <GlassSurface shape="capsule" style={styles.field}>
           <Icon name="search" size={20} color="textSecondary" />
           <TextInput
             ref={input}
+            testID="search-field"
             accessibilityLabel={t("map.searchLabel")}
             placeholder={t("map.searchPlaceholder")}
             // As the map capsule's placeholder, so the field reads as it.
@@ -345,15 +300,15 @@ export default function SearchScreen() {
               size={CLEAR_SIZE}
             />
           ) : null}
-        </View>
+        </GlassSurface>
         <NavButton
           icon="close"
           label={t("common.close")}
           onPress={close}
           size={FIELD_HEIGHT}
         />
-      </View>
-      <Reveal key={needle ? "results" : "suggestions"} style={styles.screen}>
+      </GlassGroup>
+      <Reveal style={styles.screen}>
         <FlashList
           data={rows}
           contentContainerStyle={[
@@ -378,16 +333,45 @@ export default function SearchScreen() {
           ListHeaderComponent={
             <>
               <SavedCopyNotice date={places.data?.savedCopyAt} />
+              {needle && resultCount > 0 && !pending ? (
+                // Read out when the number changes, so a screen reader hears the outcome.
+                <Text
+                  variant="callout"
+                  tone="secondary"
+                  accessibilityLiveRegion="polite"
+                  style={styles.count}
+                >
+                  {t("search.results", { count: resultCount })}
+                </Text>
+              ) : null}
               {!needle ? (
                 <>
-                  <Text tone="secondary" style={styles.prompt}>
+                  <Text
+                    variant="callout"
+                    tone="secondary"
+                    style={styles.prompt}
+                  >
                     {t("search.prompt")}
                   </Text>
-                  {recents.length ? (
+                  {recent.length ? (
                     <>
-                      <GroupHeader title={t("search.recent")} first />
+                      <GroupHeader
+                        title={t("search.recent")}
+                        first
+                        trailing={
+                          <PillButton
+                            label={t("common.clear")}
+                            icon="trash"
+                            kind="quiet"
+                            compact
+                            fill={false}
+                            onPress={clearRecents}
+                            testID="search-recent-clear"
+                          />
+                        }
+                      />
                       <View style={styles.chips}>
-                        {recents.map((term) => (
+                        {recent.map((term) => (
                           <Chip
                             key={term}
                             label={term}
@@ -404,56 +388,53 @@ export default function SearchScreen() {
                         title={t("map.filterPlaces")}
                         first={!recents.length}
                       />
-                      <View style={styles.grid}>
+                      <RowGroup>
                         {allRoutes.length ? (
-                          <View style={large ? styles.cellFull : styles.cell}>
-                            <SuggestionCell
-                              name={t("map.routes")}
-                              count={t("map.routesCount", {
-                                count: allRoutes.length,
-                              })}
-                              badge={
-                                <GlyphDisc
-                                  icon="trail"
-                                  tone={PIN_TONES.trail}
-                                  size={CELL_BADGE}
-                                />
-                              }
-                              onPress={() => {
-                                filterMap({ kind: "routes" });
-                                close();
-                              }}
-                            />
-                          </View>
+                          <ActivityRow
+                            testID="search-suggest-routes"
+                            title={t("map.routes")}
+                            meta={t("map.routesCount", {
+                              count: allRoutes.length,
+                            })}
+                            leading={
+                              <CategoryBadge
+                                icon={null}
+                                glyph="trail"
+                                color={PIN_TONES.trail}
+                                size={ACTIVITY_LEAD}
+                              />
+                            }
+                            onPress={() => {
+                              filterMap({ kind: "routes" });
+                              close();
+                            }}
+                          />
                         ) : null}
                         {categories.map((category) => (
-                          <View
+                          <ActivityRow
                             key={category.id}
-                            style={large ? styles.cellFull : styles.cell}
-                          >
-                            <SuggestionCell
-                              name={category.name}
-                              count={t("discover.count", {
-                                count: category.count,
-                              })}
-                              badge={
-                                <CategoryBadge
-                                  icon={category.icon}
-                                  color={category.color}
-                                  size={CELL_BADGE}
-                                />
-                              }
-                              onPress={() => {
-                                filterMap({
-                                  kind: "category",
-                                  ref: category.id,
-                                });
-                                close();
-                              }}
-                            />
-                          </View>
+                            testID={`search-suggest-${category.id}`}
+                            title={category.name}
+                            meta={t("discover.count", {
+                              count: category.count,
+                            })}
+                            leading={
+                              <CategoryBadge
+                                icon={category.icon}
+                                color={category.color}
+                                size={ACTIVITY_LEAD}
+                              />
+                            }
+                            onPress={() => {
+                              filterMap({
+                                kind: "category",
+                                ref: category.id,
+                              });
+                              close();
+                            }}
+                          />
                         ))}
-                      </View>
+                      </RowGroup>
                     </>
                   ) : null}
                 </>
@@ -461,33 +442,29 @@ export default function SearchScreen() {
             </>
           }
           ListEmptyComponent={
-            pending ? (
-              <View style={styles.skeletons}>
-                {[0, 1, 2].map((key) => (
-                  <Skeleton key={key} height={64} rounded={radius.card} />
-                ))}
-              </View>
+            needle && pending ? (
+              <RowsSkeleton rows={3} lead={ACTIVITY_LEAD} />
             ) : failed ? (
               <ErrorStateView
-                offline={isNetworkError(failed.error)}
+                layout="inline"
+                offline={
+                  failed.state === "offline" ||
+                  isNetworkError(failed.source.error)
+                }
                 onRetry={() => {
                   if (places.isError) void places.refetch();
                   if (routes.isError) void routes.refetch();
                 }}
               />
             ) : needle ? (
-              <View style={styles.empty}>
-                <StateView
-                  icon="search"
-                  title={t("search.emptyTitle")}
-                  body={t("search.emptyBody")}
-                />
-                <PillButton
-                  label={t("contributions.examplePlaceTitle")}
-                  icon="plus"
-                  kind="quiet"
-                  fill={false}
-                  onPress={() => {
+              <StateView
+                icon="search"
+                title={t("search.emptyTitle")}
+                body={t("search.emptyBody")}
+                action={{
+                  label: t("contributions.examplePlaceTitle"),
+                  icon: "plus",
+                  onPress: () => {
                     Keyboard.dismiss();
                     const name = query.trim();
                     asMember(() =>
@@ -496,9 +473,9 @@ export default function SearchScreen() {
                         params: { name },
                       }),
                     );
-                  }}
-                />
-              </View>
+                  },
+                }}
+              />
             ) : null
           }
           renderItem={({ item, index }) => {
@@ -540,6 +517,12 @@ export default function SearchScreen() {
             }
             return (
               <ResultRow
+                slice={item.slice}
+                testID={
+                  place
+                    ? `search-result-${place.slug}`
+                    : `search-result-${route?.id}`
+                }
                 title={name}
                 facts={apart.length ? apart : facts}
                 leading={
@@ -549,13 +532,14 @@ export default function SearchScreen() {
                       source={place.thumbnailSource}
                       icon={place.icon}
                       color={place.color}
-                      size={RESULT_IMAGE}
+                      size={ACTIVITY_LEAD}
                     />
                   ) : (
-                    <GlyphDisc
-                      icon="trail"
-                      tone={PIN_TONES.trail}
-                      size={RESULT_IMAGE}
+                    <CategoryBadge
+                      icon={null}
+                      glyph="trail"
+                      color={PIN_TONES.trail}
+                      size={ACTIVITY_LEAD}
                     />
                   )
                 }
@@ -586,8 +570,6 @@ const styles = StyleSheet.create({
     height: FIELD_HEIGHT,
     paddingStart: space.md,
     paddingEnd: space.sm,
-    borderRadius: radius.pill,
-    borderCurve: "continuous",
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
@@ -596,29 +578,5 @@ const styles = StyleSheet.create({
   list: { paddingTop: space.md },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   prompt: { paddingVertical: space.md },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  cell: { width: "48%" },
-  cellRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.md - 4,
-    minHeight: CELL_HEIGHT,
-    paddingVertical: space.xs,
-  },
-  cellFull: { width: "100%" },
-  result: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.md - 4,
-    minHeight: RESULT_HEIGHT,
-    paddingVertical: space.xs,
-    borderRadius: radius.option,
-  },
-  resultText: { flex: 1 },
-  skeletons: { gap: space.sm },
-  empty: { alignItems: "center", gap: space.sm },
+  count: { paddingBottom: space.sm },
 });

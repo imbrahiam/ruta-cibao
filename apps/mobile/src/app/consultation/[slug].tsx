@@ -42,8 +42,14 @@ import { GroupHeader } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { useScrollEdge } from "@/ui/scroll-edge";
-import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
-import { Card, NavButton } from "@/ui/surfaces";
+import {
+  ErrorStateView,
+  Notice,
+  Reveal,
+  Skeleton,
+  StateView,
+} from "@/ui/states";
+import { NavButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
@@ -279,14 +285,12 @@ export default function ConsultationScreen() {
                 ) : null}
 
                 {!published ? (
-                  <Card
+                  <Notice
+                    icon="clock"
+                    body={tp("reviewNote")}
                     style={styles.notice}
                     testID="consultation-publication-notice"
-                  >
-                    <Text variant="callout" tone="secondary">
-                      {tp("reviewNote")}
-                    </Text>
-                  </Card>
+                  />
                 ) : null}
               </View>
             </View>
@@ -310,15 +314,23 @@ export default function ConsultationScreen() {
                       key={data.slug}
                       slug={data.slug}
                       official={data.responses.length > 0}
+                      compose={{
+                        label: isStaff
+                          ? tg("replyTitle")
+                          : tm("participantMode"),
+                        onPress: reply,
+                        testID: "consultation-reply",
+                      }}
                     />
-                  ) : null}
-                  <PillButton
-                    icon="penLine"
-                    kind="tonal"
-                    label={isStaff ? tg("replyTitle") : tm("participantMode")}
-                    onPress={reply}
-                    testID="consultation-reply"
-                  />
+                  ) : (
+                    <PillButton
+                      icon="penLine"
+                      kind="tonal"
+                      label={isStaff ? tg("replyTitle") : tm("participantMode")}
+                      onPress={reply}
+                      testID="consultation-reply"
+                    />
+                  )}
                 </View>
               </View>
             ) : null}

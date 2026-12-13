@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { PushLifecycle } from "@/features/notifications/push-lifecycle";
 import { NotificationResponseListener } from "@/features/notifications/response-listener";
+import { ensureOutboxWatchers } from "@/features/offline/outbox";
 import { registerOfflineSync } from "@/features/offline/sync-task";
 import { onSessionExpired } from "@/lib/auth";
 import { LinkRouter } from "@/lib/link-router";
@@ -28,12 +29,13 @@ function SessionExpiredToast() {
 /**
  * Everything that listens for the app as a whole and renders nothing: link
  * and notification taps, push registration, the blocking name step, the
- * session ending. Mount once inside the root layout, beneath the providers
- * and the navigator.
+ * session ending, the outbox sending when the signal returns. Mount once
+ * inside the root layout, beneath the providers and the navigator.
  */
 export function AppListeners() {
   useEffect(() => {
     void registerOfflineSync();
+    ensureOutboxWatchers();
   }, []);
 
   return (

@@ -15,14 +15,15 @@ import {
 import { useCompactKeyboard } from "./compact-keyboard";
 import { haptic } from "./pressable";
 import { ScrollEdge, useScrollEdge } from "./scroll-edge";
+import { StepProgress } from "./step-progress";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
 import {
   curve,
   metrics,
-  radius,
   space,
   timing,
+  type,
   useLargeText,
   useTheme,
 } from "./theme";
@@ -36,7 +37,7 @@ const PULL_TO_DISMISS = 60;
 /** Nothing missing (one array, so the bar's context stays stable). */
 const NONE: readonly string[] = [];
 /** Room kept under the focused field for its helper line ("Te faltan 40 letras"). */
-const HELPER_LINE = 28;
+const HELPER_LINE = type.callout.lineHeight + space.sm;
 
 /**
  * One step of a form or of signing in: a fixed row with a round close or back
@@ -122,20 +123,17 @@ export function FormStep({
           animationDuration: reduced ? timing.fast : timing.base,
           animationTimingFunction: curve.out,
         };
-  const progress =
-    step !== undefined && total ? Math.min(Math.max(step / total, 0), 1) : null;
   // The bar's real height (a second pill, the missing line, the home inset),
   // so the last line of the step always ends above it.
   const [bar, setBar] = useState(ACTION_BAR_SPACE + insets.bottom);
   const measureBar = (height: number) =>
     setBar((now) => (Math.abs(now - height) < 0.5 ? now : height));
   const top = inset === "screen" ? insets.top : 0;
-  // Large text: the sentence would push the fields off the first screen, so
-  // the headline carries it for screen readers instead.
+  // On a short window with the keyboard up the sentence goes (it stays in the
+  // headline's hint), so the headline and the field are both in view. At large
+  // text it stays, on two lines at most: it is the instruction.
   const compact = useCompactKeyboard();
-  // On a short window with the keyboard up the sentence goes too (it stays in
-  // the headline's hint), so the headline and the field are both in view.
-  const showLead = Boolean(lead) && !largeText && !compact;
+  const showLead = Boolean(lead) && !compact;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
@@ -154,25 +152,12 @@ export function FormStep({
             onPress={busy ? () => void haptic("light") : onExit}
           />
         ) : null}
-        {progress !== null && step !== undefined && total ? (
-          <View
-            style={[styles.track, { backgroundColor: colors.paper3 }]}
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: total, now: step }}
-          >
-            <Animated.View
-              style={[
-                styles.fill,
-                {
-                  backgroundColor: colors.brand,
-                  transform: [{ scaleX: progress }],
-                  transitionProperty: "transform",
-                  transitionDuration: reduced ? 0 : timing.slow,
-                  transitionTimingFunction: curve.out,
-                },
-              ]}
-            />
-          </View>
+        {step !== undefined && total ? (
+          <StepProgress
+            step={step}
+            total={total}
+            label={tc("stepOf", { step, total })}
+          />
         ) : (
           <View style={styles.spacer} />
         )}
@@ -222,7 +207,11 @@ export function FormStep({
             >
               {title}
             </Text>
-            {showLead ? <Text variant="lead">{lead}</Text> : null}
+            {showLead ? (
+              <Text variant="lead" numberOfLines={largeText ? 2 : undefined}>
+                {lead}
+              </Text>
+            ) : null}
             {children ? <View style={styles.body}>{children}</View> : null}
           </Animated.View>
         </KeyboardAwareScrollView>
@@ -259,18 +248,6 @@ const styles = StyleSheet.create({
   },
   body: { flexGrow: 1, gap: space.md, paddingTop: space.sm },
   spacer: { flex: 1 },
-  track: {
-    flex: 1,
-    height: 4,
-    borderRadius: radius.pill,
-    overflow: "hidden",
-  },
-  fill: {
-    width: "100%",
-    height: "100%",
-    borderRadius: radius.pill,
-    transformOrigin: "left",
-  },
   /** Hangs from the top of the body, just under the fixed row. */
   edge: { top: 0 },
 });

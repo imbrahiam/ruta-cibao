@@ -17,7 +17,6 @@ import {
   menuIndicator,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
-import { Image } from "expo-image";
 import {
   ActionSheetIOS,
   Alert,
@@ -26,18 +25,21 @@ import {
   View,
 } from "react-native";
 import { useTranslations } from "use-intl";
+import { PhotoFallback, useCoverPhotoState } from "@/ui/cover-photo";
 import { FieldLabel } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 import type { LocalPhoto } from "./photos";
 
 const TILE = 92;
 /** The add tile while there is no photo yet: the full row, this high. */
 const FIRST_HEIGHT = 120;
 const FIRST_GLYPH = 28;
+/** The remove button on a photo: big enough to see and to hit. */
+const REMOVE_SIZE = 36;
 
 /**
  * Camera or library, as a native action sheet; the permission prompt comes
@@ -104,10 +106,12 @@ export function PhotoStrip({
   // With no photo yet the add tile spans the row: the first photo is the
   // step's main ask, not a small square beside an empty row.
   const first = photos.length === 0;
+  const large = useLargeText();
   const addStyle = [
     first ? styles.first : styles.tile,
+    first && large && styles.firstLarge,
     styles.add,
-    { borderColor: colors.fieldBorder, backgroundColor: colors.surface },
+    { backgroundColor: colors.paper3 },
   ];
 
   return (
@@ -115,25 +119,14 @@ export function PhotoStrip({
       <FieldLabel>{t("title")}</FieldLabel>
       <View style={styles.row}>
         {photos.map((photo, index) => (
-          <View key={photo.requestId} style={styles.tile}>
-            <Image
-              source={{ uri: photo.uri }}
-              style={[styles.image, { backgroundColor: colors.fill }]}
-              contentFit="cover"
-              accessibilityLabel={t("photoLabel", { n: index + 1 })}
-            />
-            <View style={styles.remove}>
-              <IconButton
-                icon="close"
-                label={t("remove", { n: index + 1 })}
-                size={28}
-                variant="glass"
-                haptic="light"
-                onPress={() => onRemove(photo)}
-                disabled={disabled}
-              />
-            </View>
-          </View>
+          <PhotoTile
+            key={photo.requestId}
+            uri={photo.uri}
+            label={t("photoLabel", { n: index + 1 })}
+            removeLabel={t("remove", { n: index + 1 })}
+            disabled={disabled}
+            onRemove={() => onRemove(photo)}
+          />
         ))}
         {photos.length < max ? (
           Platform.OS === "ios" ? (
@@ -191,7 +184,6 @@ export function PhotoStrip({
             <PressableScale
               onPress={choose}
               disabled={disabled}
-              haptic="light"
               scaleTo={0.96}
               accessibilityRole="button"
               accessibilityLabel={t("add")}
@@ -215,7 +207,7 @@ export function PhotoStrip({
         ) : null}
       </View>
       {error ? (
-        <View style={styles.error} accessibilityLiveRegion="polite">
+        <View style={styles.error} accessibilityLiveRegion="assertive">
           <Icon name="alertCircle" size={18} color="dangerInk" />
           <Text variant="callout" tone="danger" style={styles.flex}>
             {error}
@@ -230,34 +222,79 @@ export function PhotoStrip({
   );
 }
 
+/**
+ * A chosen photo, shimmering while the file decodes, with its remove button.
+ * The tile and its button are one thing to a screen reader.
+ */
+function PhotoTile({
+  uri,
+  label,
+  removeLabel,
+  disabled,
+  onRemove,
+}: {
+  uri: string;
+  label: string;
+  removeLabel: string;
+  disabled?: boolean;
+  onRemove: () => void;
+}) {
+  const { photo, status } = useCoverPhotoState(uri, { shimmer: true });
+  return (
+    <View style={styles.tile} accessible={false}>
+      <View
+        style={StyleSheet.absoluteFill}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+      >
+        {status === "failed" ? <PhotoFallback /> : photo}
+      </View>
+      <View style={styles.remove}>
+        <IconButton
+          icon="close"
+          label={removeLabel}
+          size={REMOVE_SIZE}
+          variant="glass"
+          haptic="light"
+          onPress={onRemove}
+          disabled={disabled}
+        />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.card,
+    borderRadius: radius.option,
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  image: { width: TILE, height: TILE },
   first: {
     width: "100%",
     height: FIRST_HEIGHT,
-    borderRadius: radius.card,
+    borderRadius: radius.option,
     borderCurve: "continuous",
     overflow: "hidden",
   },
   firstContainer: { width: "100%" },
-  remove: { position: "absolute", top: 4, right: 4 },
+  /** Taller at a large text size, so the two-line label is not clipped. */
+  firstLarge: { height: undefined, minHeight: FIRST_HEIGHT * 1.5 },
+  remove: { position: "absolute", top: space.xs, right: space.xs },
   error: { flexDirection: "row", alignItems: "center", gap: space.sm },
   flex: { flex: 1 },
   off: { opacity: 0.45 },
   add: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
+    gap: space.xs,
+    // The same 2 pt edge as every pick, clear at rest.
+    borderWidth: 2,
+    borderColor: "transparent",
   },
 });

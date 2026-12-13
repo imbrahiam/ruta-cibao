@@ -5,16 +5,17 @@ import { useTranslations } from "use-intl";
 import { useMe, useMemberAction } from "@/features/auth/session";
 import { ContributeOptions } from "@/features/contributions/contribute-options";
 import { MineList } from "@/features/contributions/mine-list";
+import { SignedOutContributions } from "@/features/contributions/signed-out";
 import { useReputation } from "@/features/reputation/use-reputation";
+import { queryState } from "@/lib/query";
 import { BrandHeader } from "@/ui/brand-header";
-import { PillButton } from "@/ui/button";
 import { Figure } from "@/ui/figure";
 import { Icon } from "@/ui/icon";
-import { PressableScale } from "@/ui/pressable";
+import { GroupHeader } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { useScrollEdge } from "@/ui/scroll-edge";
-import { Skeleton } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
+import { ErrorStateView, Skeleton, SkeletonLine } from "@/ui/states";
+import { Card, IconButton } from "@/ui/surfaces";
 import { TabScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
@@ -33,6 +34,18 @@ export default function ContributionsScreen() {
   const { signedIn, isPending } = useMe();
   const asMember = useMemberAction();
   const { scrolled, onScroll } = useScrollEdge();
+  if (isPending) {
+    // Who is asking is not known yet: neither the signed-out tour nor a
+    // contributions query that a signed-out person would see fail.
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.page }]}>
+        <BrandHeader title={t("title")} scrolled={scrolled} />
+        <View style={[styles.signedOut, contentMargins]}>
+          <StandingSkeleton />
+        </View>
+      </View>
+    );
+  }
   if (!isPending && !signedIn) {
     // What you can do here, shown before asking you to sign in: each row is
     // a real action, and signing in is the one way to start any of them.
@@ -46,23 +59,9 @@ export default function ContributionsScreen() {
             onScroll={onScroll}
             scrollEventThrottle={16}
           >
-            <Text variant="lead">{t("signedOutBody")}</Text>
-            <ContributeSection
-              title={t("signedOutExamples")}
+            <SignedOutContributions
               onPick={(href) => asMember(() => router.push(href))}
             />
-            <PillButton
-              label={t("signIn")}
-              icon="user"
-              onPress={() => router.push("/sign-in")}
-              testID="contributions-sign-in"
-            />
-            <View style={styles.note}>
-              <Icon name="globe" size={18} color="textTertiary" />
-              <Text variant="callout" tone="secondary" style={styles.noteText}>
-                {t("signedOutPublic")}
-              </Text>
-            </View>
           </ScrollView>
         </TabScrollMarker>
       </View>
@@ -79,13 +78,12 @@ export default function ContributionsScreen() {
             icon="plus"
             label={t("contribute")}
             variant="glass"
-            size={44}
             onPress={() => router.push("/contribute")}
             testID="contribute-open"
           />
         }
       />
-      <View style={[styles.flex, contentMargins]}>
+      <View style={styles.flex}>
         <MineList
           onScroll={onScroll}
           header={<Standing />}
@@ -113,8 +111,17 @@ function Standing() {
   const next = reputation.data?.next;
 
   // Offline with nothing cached the query waits (paused): no standing to show.
-  if (reputation.isPending && reputation.fetchStatus !== "paused") {
-    return <Skeleton width={180} height={96} rounded={radius.field} />;
+  const state = queryState(reputation);
+  if (state === "loading") return <StandingSkeleton />;
+  if (state === "error" || state === "offline") {
+    return (
+      <ErrorStateView
+        layout="inline"
+        error={reputation.error}
+        offline={state === "offline"}
+        onRetry={() => void reputation.refetch()}
+      />
+    );
   }
   if (points === undefined || !rank) return null;
 
@@ -122,17 +129,16 @@ function Standing() {
     ? tr("toNext", { points: next.pointsToGo, rank: tr(`rank.${next.id}`) })
     : tr("top");
   return (
-    <PressableScale
+    <Card
       onPress={() => router.push("/account/rank")}
-      scaleTo={0.98}
-      accessibilityRole="button"
+      style={styles.standing}
+      testID="contributions-standing"
       accessibilityLabel={[
         tr("points", { count: points }),
         tr(`rank.${rank}`),
         progress,
       ].join(". ")}
       accessibilityHint={tr("knowMore")}
-      style={styles.standing}
     >
       <Figure
         id="my-points"
@@ -147,7 +153,22 @@ function Standing() {
         </Text>
         <Icon name="chevronRight" size={18} color="textTertiary" />
       </View>
-    </PressableScale>
+    </Card>
+  );
+}
+
+/** The figure's place while it loads: the figure's line, then the rank's row. */
+function StandingSkeleton() {
+  return (
+    <View style={styles.standing}>
+      <Skeleton width={120} height={44} />
+      <View style={styles.rankRow}>
+        <Skeleton width={28} height={28} rounded={radius.pill} />
+        <View style={styles.flex}>
+          <SkeletonLine width="55%" />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -160,10 +181,8 @@ function ContributeSection({
   onPick: (href: Href) => void;
 }) {
   return (
-    <View style={styles.section}>
-      <Text variant="title" accessibilityRole="header">
-        {title}
-      </Text>
+    <View>
+      <GroupHeader title={title} />
       <ContributeOptions idPrefix="contributions" onPick={onPick} />
     </View>
   );
@@ -172,15 +191,11 @@ function ContributeSection({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  standing: { gap: space.sm + 4, paddingTop: space.sm },
-  rankRow: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
-  section: { gap: space.sm + 4 },
+  standing: { gap: space.md, marginTop: space.sm },
+  rankRow: { flexDirection: "row", alignItems: "center", gap: space.md },
   signedOut: {
-    gap: space.lg,
     paddingHorizontal: space.gutter,
     paddingTop: space.md,
-    paddingBottom: space.xxl,
+    paddingBottom: space.lg,
   },
-  note: { flexDirection: "row", alignItems: "center", gap: space.sm + 2 },
-  noteText: { flex: 1 },
 });

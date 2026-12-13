@@ -1,23 +1,10 @@
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 
-/** Drawn by hand where one platform's symbol set has no fitting glyph. */
-export type SvgGlyph =
-  | "binoculars"
-  | "cameraOff"
-  | "church"
-  | "crown"
-  | "stamp"
-  | "teardropPin"
-  | "trafficCone"
-  | "wheat";
-
 type Entry = {
   ios: SFSymbol | null;
   /** The SF Symbol for the selected or solid state. */
   iosFilled: SFSymbol | null;
   android: AndroidSymbol | null;
-  /** Used on a platform whose symbol is null. */
-  svg?: SvgGlyph;
 };
 
 /** A symbol on both platforms; the solid SF variant defaults to the same name. */
@@ -48,12 +35,7 @@ export const ICONS = {
   bell: symbol("bell", "notifications", "bell.fill"),
   bellOff: symbol("bell.slash", "notifications_off", "bell.slash.fill"),
   bike: symbol("bicycle", "directions_bike"),
-  binoculars: {
-    ios: "binoculars",
-    iosFilled: "binoculars.fill",
-    android: null,
-    svg: "binoculars",
-  },
+  binoculars: symbol("binoculars", "travel_explore", "binoculars.fill"),
   book: symbol("book", "menu_book", "book.fill"),
   bookmark: symbol("bookmark", "bookmark", "bookmark.fill"),
   bookmarkCheck: symbol("bookmark", "bookmark_added", "bookmark.fill"),
@@ -61,13 +43,6 @@ export const ICONS = {
   bus: symbol("bus", "directions_bus", "bus.fill"),
   calendar: symbol("calendar", "calendar_month"),
   camera: symbol("camera", "photo_camera", "camera.fill"),
-  /** SF Symbols has no struck-through camera. */
-  cameraOff: {
-    ios: null,
-    iosFilled: null,
-    android: "no_photography",
-    svg: "cameraOff",
-  },
   car: symbol("car", "directions_car", "car.fill"),
   chartBar: symbol("chart.bar", "bar_chart", "chart.bar.fill"),
   chat: symbol("bubble.left", "chat_bubble", "bubble.left.fill"),
@@ -84,12 +59,8 @@ export const ICONS = {
   chevronUp: symbol("chevron.up", "keyboard_arrow_up"),
   /** A field that opens a list of choices. */
   chevronUpDown: symbol("chevron.up.chevron.down", "unfold_more"),
-  church: {
-    ios: null,
-    iosFilled: null,
-    android: "church",
-    svg: "church",
-  },
+  /** SF Symbols has no church: the columned building stands for it on iOS. */
+  church: symbol("building.columns", "church", "building.columns.fill"),
   clipboardCheck: symbol("list.clipboard", "fact_check", "list.clipboard.fill"),
   clock: symbol("clock", "schedule", "clock.fill"),
   close: symbol("xmark", "close"),
@@ -111,12 +82,8 @@ export const ICONS = {
   construction: symbol("hammer", "construction", "hammer.fill"),
   copy: symbol("doc.on.doc", "content_copy", "doc.on.doc.fill"),
   cross: symbol("cross", "medical_services", "cross.fill"),
-  crown: {
-    ios: "crown",
-    iosFilled: "crown.fill",
-    android: null,
-    svg: "crown",
-  },
+  crash: symbol("car.side.rear.and.collision.and.car.side.front", "car_crash"),
+  crown: symbol("crown", "crown", "crown.fill"),
   cube: symbol("cube", "view_in_ar", "cube.fill"),
   droplets: symbol("drop", "water_drop", "drop.fill"),
   ellipsis: symbol("ellipsis", "more_horiz"),
@@ -130,6 +97,7 @@ export const ICONS = {
   ),
   fileText: symbol("doc.text", "description", "doc.text.fill"),
   flag: symbol("flag", "flag", "flag.fill"),
+  flood: symbol("cloud.heavyrain", "flood", "cloud.heavyrain.fill"),
   fuel: symbol("fuelpump", "local_gas_station", "fuelpump.fill"),
   gauge: symbol("speedometer", "speed"),
   globe: symbol("globe", "public"),
@@ -191,6 +159,8 @@ export const ICONS = {
   pill: symbol("pills", "medication", "pills.fill"),
   /** "Pick a location", at 18 pt or more; a municipality uses `building`. */
   pin: symbol("mappin", "location_on"),
+  police: symbol("light.beacon.max", "local_police", "light.beacon.max.fill"),
+  pothole: symbol("road.lanes", "road"),
   pinOff: symbol("mappin.slash", "location_off"),
   pinPlus: symbol("mappin.and.ellipse", "add_location_alt"),
   plus: symbol("plus", "add"),
@@ -222,26 +192,18 @@ export const ICONS = {
   smartphone: symbol("iphone", "smartphone"),
   sparkles: symbol("sparkles", "auto_awesome"),
   stack: symbol("rectangle.stack", "layers", "rectangle.stack.fill"),
-  stamp: { ios: null, iosFilled: null, android: null, svg: "stamp" },
+  stamp: symbol("checkmark.seal", "approval", "checkmark.seal.fill"),
   store: symbol("storefront", "storefront", "storefront.fill"),
   sun: symbol("sun.max", "light_mode", "sun.max.fill"),
-  teardropPin: {
-    ios: null,
-    iosFilled: null,
-    android: null,
-    svg: "teardropPin",
-  },
   tent: symbol("tent", "camping", "tent.fill"),
   thumbsDown: symbol("hand.thumbsdown", "thumb_down", "hand.thumbsdown.fill"),
   thumbsUp: symbol("hand.thumbsup", "thumb_up", "hand.thumbsup.fill"),
   ticket: symbol("ticket", "confirmation_number", "ticket.fill"),
+  timer: symbol("timer", "timer"),
   toilet: symbol("toilet", "wc", "toilet.fill"),
-  trafficCone: {
-    ios: "cone",
-    iosFilled: "cone.fill",
-    android: null,
-    svg: "trafficCone",
-  },
+  /** Material Symbols has no cone: a road with its lane taken stands for it on Android. */
+  trafficCone: symbol("cone", "remove_road", "cone.fill"),
+  trafficJam: symbol("car.2", "traffic_jam", "car.2.fill"),
   trail: symbol("figure.hiking", "hiking"),
   trash: symbol("trash", "delete", "trash.fill"),
   trees: symbol("tree", "forest", "tree.fill"),
@@ -258,7 +220,8 @@ export const ICONS = {
     "exclamationmark.triangle.fill",
   ),
   waves: symbol("water.waves", "waves"),
-  wheat: { ios: null, iosFilled: null, android: null, svg: "wheat" },
+  /** Farms and produce: neither set draws wheat. */
+  wheat: symbol("carrot", "agriculture", "carrot.fill"),
   wifi: symbol("wifi", "wifi"),
   wifiOff: symbol("wifi.slash", "wifi_off"),
   wrench: symbol(

@@ -6,6 +6,7 @@ import { useNavigationState } from "expo-router/react-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
+  Linking,
   Platform,
   ScrollView,
   type ScrollViewInstance,
@@ -29,6 +30,7 @@ import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { placeDetailOptions } from "@/features/places/place-data";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { orpc } from "@/lib/api";
+import { queryState } from "@/lib/query";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
@@ -150,6 +152,8 @@ export function MapScreen() {
   const location = useLocationPermission();
   const [following, setFollowing] = useState(false);
   const locating = useRef(false);
+  /** The locate button waits on the permission prompt or the fix. */
+  const [locatingShown, setLocatingShown] = useState(false);
   const interacted = useRef(false);
   const requestVersion = useRef(0);
   const places = usePlaceCollection();
@@ -687,6 +691,7 @@ export function MapScreen() {
       return;
     }
     locating.current = true;
+    setLocatingShown(true);
     const version = ++requestVersion.current;
     interacted.current = true;
     try {
@@ -694,6 +699,11 @@ export function MapScreen() {
         toast.show({
           title: t("map.locationDenied"),
           body: t("map.locationDeniedBody"),
+          action: {
+            label: t("directions.openSettings"),
+            icon: "settings",
+            onPress: () => void Linking.openSettings(),
+          },
         });
         return;
       }
@@ -705,14 +715,17 @@ export function MapScreen() {
       if (version !== requestVersion.current) return;
       clearSelection();
       setFollowing(true);
+      // The band as it is now, not as it was when the press began: the
+      // chips or the offer may have moved while the fix was awaited.
       map.current?.locate(
         { lat: coords.latitude, lng: coords.longitude },
-        locateBand(),
+        locateBandRef.current(),
       );
     } catch {
       toast.show({ title: t("map.locationFailed"), tone: "error" });
     } finally {
       locating.current = false;
+      setLocatingShown(false);
     }
   };
 
@@ -761,7 +774,13 @@ export function MapScreen() {
     [searchBottom],
   );
 
-  const failed = places.isError && !places.data;
+  const placesState = queryState(places);
+  const routesState = queryState(routes);
+  // Offline with nothing kept, the places wait for the network: say so, never an endless row of skeleton chips.
+  const placesFailed = placesState === "error" || placesState === "offline";
+  // The routes fail quietly no more: the Rutas chip would just never appear.
+  const routesFailed = routesState === "error" || routesState === "offline";
+  const failed = placesFailed || routesFailed;
 
   // A calm moment for the offline offer: it never interrupts a first look,
   // a search or a pan. Once reached it holds for this visit to the map.
@@ -830,10 +849,19 @@ export function MapScreen() {
           // The basemap still works: the failure is a row, never a cover.
           <View style={styles.banner}>
             <ErrorStateView
-              error={places.error}
-              title={t("map.placesFailedTitle")}
+              error={placesFailed ? places.error : routes.error}
+              title={t(
+                placesFailed
+                  ? "map.placesFailedTitle"
+                  : "map.routesFailedTitle",
+              )}
+              offline={placesState === "offline" || routesState === "offline"}
               layout="banner"
-              onRetry={() => void places.refetch()}
+              // One retry for everything that failed.
+              onRetry={() => {
+                if (placesFailed) void places.refetch();
+                if (routesFailed) void routes.refetch();
+              }}
             />
           </View>
         ) : null}
@@ -864,7 +892,28 @@ export function MapScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filters}
             alwaysBounceHorizontal={false}
+            testID="map-filters"
           >
+            {allRoutes.length || categories.length ? (
+              <Chip
+                label={t("map.all")}
+                floating
+                selected={!routesOnly && categoryIds.length === 0}
+                testID="map-filter-all"
+                onPress={() => {
+                  if (!routesOnly && categoryIds.length === 0) return;
+                  if (routesOnly) {
+                    if (current.current) modeReturn.current = true;
+                    else map.current?.returnToModeCamera();
+                  }
+                  revealCategory.current = null;
+                  changeFilter(() => {
+                    setRoutesOnly(false);
+                    setCategoryIds([]);
+                  });
+                }}
+              />
+            ) : null}
             {allRoutes.length ? (
               <View
                 onLayout={(event) =>
@@ -877,6 +926,7 @@ export function MapScreen() {
                   category={{ icon: "footprints", color: PIN_TONES.trail }}
                   floating
                   selected={routesOnly}
+                  testID="map-filter-routes"
                   onPress={() => {
                     // Off goes back to where the person was before Rutas;
                     // with a sheet open, once it closes, not from under it.
@@ -891,7 +941,7 @@ export function MapScreen() {
                 />
               </View>
             ) : null}
-            {places.isPending && !categories.length
+            {placesState === "loading" && !categories.length
               ? [0, 1, 2].map((key) => (
                   <Skeleton
                     key={key}
@@ -917,6 +967,7 @@ export function MapScreen() {
                         category={category}
                         floating
                         selected={selected}
+                        testID={`map-filter-${category.id}`}
                         onPress={() => {
                           revealCategory.current = selected
                             ? null
@@ -938,7 +989,8 @@ export function MapScreen() {
           </ScrollView>
           <SavedCopyNotice
             date={places.data?.savedCopyAt}
-            style={[styles.savedCopy, { backgroundColor: colors.card }]}
+            floating
+            style={styles.savedCopy}
           />
         </Animated.View>
       </View>
@@ -950,16 +1002,23 @@ export function MapScreen() {
       />
       <Animated.View
         pointerEvents={locateHidden ? "none" : "box-none"}
+        accessibilityElementsHidden={locateHidden}
+        importantForAccessibility={
+          locateHidden ? "no-hide-descendants" : "auto"
+        }
         style={[styles.locate, { right: right + space.gutter }, locateStyle]}
       >
         <IconButton
           icon={following ? "locateFixed" : "locate"}
-          label={t("map.locate")}
+          label={t(following ? "map.following" : "map.locate")}
           selected={following}
+          loading={locatingShown}
           iconColor={following ? "accentInk" : undefined}
           onPress={() => void locate()}
+          haptic="selection"
           variant="glass"
           size={CONTROL_SIZE}
+          testID="map-locate"
         />
       </Animated.View>
       <MapSheet
@@ -991,8 +1050,8 @@ export function MapScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, gap: space.xs },
-  // 12 under the search row, with the overlay's own gap.
-  banner: { paddingHorizontal: space.gutter, paddingTop: 12 - space.xs },
+  // 12 under the search row: the overlay's own gap (4) and this.
+  banner: { paddingHorizontal: space.gutter, paddingTop: space.sm },
   filters: {
     alignItems: "center",
     gap: space.sm,
@@ -1000,11 +1059,6 @@ const styles = StyleSheet.create({
     paddingTop: space.xs,
     paddingBottom: space.sm,
   },
-  savedCopy: {
-    marginHorizontal: space.gutter,
-    borderRadius: radius.option,
-    paddingHorizontal: space.md,
-    paddingVertical: space.xs,
-  },
+  savedCopy: { marginHorizontal: space.gutter },
   locate: { position: "absolute", top: 0 },
 });

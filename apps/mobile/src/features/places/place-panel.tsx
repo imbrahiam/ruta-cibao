@@ -7,8 +7,9 @@ import { focusOnMap } from "@/features/map/focus";
 import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { PillButton } from "@/ui/button";
-import { ErrorStateView, Skeleton, SkeletonLine } from "@/ui/states";
-import { radius, space } from "@/ui/theme";
+import { RowsSkeleton } from "@/ui/rows-skeleton";
+import { ErrorStateView, Reveal } from "@/ui/states";
+import { space } from "@/ui/theme";
 import { NearbyPlaces } from "./nearby-places";
 import { usePlaceBusiness, usePlaceDetail, usePlaceSave } from "./place-data";
 import { PlacePhotos } from "./place-media";
@@ -121,12 +122,9 @@ export function PlacePanel({
             onPress={details}
           />
         </View>
-        <SavedCopyNotice date={place?.savedCopyAt} />
+        <SavedCopyNotice date={place?.savedCopyAt} fill="paper3" />
         {detail.isPending ? (
-          <View style={styles.body}>
-            <SkeletonLine width="70%" />
-            <Skeleton height={64} rounded={radius.card} />
-          </View>
+          <RowsSkeleton fill="paper3" />
         ) : detail.isError ? (
           <ErrorStateView
             offline={isNetworkError(detail.error)}
@@ -134,18 +132,23 @@ export function PlacePanel({
             layout="banner"
           />
         ) : null}
-        <PlaceFacts
-          place={place}
-          contact={place?.savedCopyAt ? place.offlineBusiness : business}
-          fill="paper3"
-        />
-        <PlaceVerification place={place} report />
-        <NearbyPlaces
-          slug={item.slug}
-          point={point}
-          enabled={Boolean(place && !place.savedCopyAt)}
-          onPlace={(slug) => focusOnMap("place", slug)}
-        />
+        {place ? (
+          // Mounted only once the place is here, so it fades in over the skeleton.
+          <Reveal style={styles.body}>
+            <PlaceFacts
+              place={place}
+              contact={place.savedCopyAt ? place.offlineBusiness : business}
+              fill="paper3"
+            />
+            <PlaceVerification place={place} report />
+            <NearbyPlaces
+              slug={item.slug}
+              point={point}
+              enabled={!place.savedCopyAt}
+              onPlace={(slug) => focusOnMap("place", slug)}
+            />
+          </Reveal>
+        ) : null}
       </View>
     </View>
   );

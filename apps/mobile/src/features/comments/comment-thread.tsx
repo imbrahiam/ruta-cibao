@@ -37,13 +37,17 @@ const CONFIRM_WINDOW = 4000;
  * `official` is true when official replies already stand above, so an empty
  * thread says nothing. Rows make room as comments come and go: a removed one
  * fades out and the rest slide up; your new one fades in from above.
+ * `compose` is the way to write one: the empty thread offers it as its own
+ * next step, otherwise it is a tonal pill under the comments.
  */
 export function CommentThread({
   slug,
   official,
+  compose,
 }: {
   slug: string;
   official: boolean;
+  compose?: { label: string; onPress: () => void; testID?: string };
 }) {
   const t = useTranslations("comments");
   const tc = useTranslations("common");
@@ -120,20 +124,32 @@ export function CommentThread({
     remove.mutate({ commentId: id });
   };
 
+  // Pages are offsets: a comment posted meanwhile shifts the next page, so
+  // the same one can come twice. Each shows once.
+  const seen = new Set<string>();
   const items = (
     comments.data?.pages.flatMap((page) => page.items) ?? []
-  ).filter((comment) => !removed.has(comment.id));
+  ).filter((comment) => {
+    if (removed.has(comment.id) || seen.has(comment.id)) return false;
+    seen.add(comment.id);
+    return true;
+  });
   const total = comments.data?.pages[0]?.total ?? 0;
   // Offline with nothing cached the query waits (paused) instead of failing.
   const stalled = comments.isPending && comments.fetchStatus === "paused";
 
-  if (
-    official &&
-    !comments.isPending &&
-    !comments.isError &&
-    items.length === 0
-  )
-    return null;
+  const empty = !comments.isPending && !comments.isError && items.length === 0;
+  const composer = compose ? (
+    <PillButton
+      icon="penLine"
+      kind="tonal"
+      label={compose.label}
+      onPress={compose.onPress}
+      testID={compose.testID}
+    />
+  ) : null;
+
+  if (official && empty) return composer;
 
   return (
     <View style={styles.thread}>
@@ -158,7 +174,20 @@ export function CommentThread({
           onRetry={() => void refetch()}
         />
       ) : items.length === 0 ? (
-        <StateView icon="chat" title={t("empty")} />
+        <StateView
+          icon="chat"
+          title={t("empty")}
+          body={compose ? t("emptyBody") : undefined}
+          action={
+            compose
+              ? {
+                  label: compose.label,
+                  icon: "penLine",
+                  onPress: compose.onPress,
+                }
+              : undefined
+          }
+        />
       ) : (
         <RowGroup>
           {items.map((comment) => (
@@ -225,6 +254,7 @@ export function CommentThread({
           onPress={() => void comments.fetchNextPage()}
         />
       ) : null}
+      {empty ? null : composer}
     </View>
   );
 }
@@ -237,7 +267,7 @@ const styles = StyleSheet.create({
   thread: { gap: space.sm, alignSelf: "stretch" },
   row: {
     flexDirection: "row",
-    gap: space.sm,
+    gap: 12,
     alignItems: "flex-start",
     padding: space.md,
   },

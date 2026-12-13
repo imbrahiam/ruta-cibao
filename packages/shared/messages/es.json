@@ -1056,6 +1056,7 @@
     "share": "Comparte tu experiencia",
     "send": "Publicar",
     "empty": "Todavía no hay comentarios.",
+    "emptyBody": "Cuenta lo que sabes y abre la conversación.",
     "emptyExperiences": "Nadie ha contado su experiencia todavía.",
     "delete": "Eliminar",
     "report": "Reportar",
@@ -1070,7 +1071,6 @@
     "sendFailed": "No se pudo publicar. Tu texto sigue aquí.",
     "actionFailed": "No se pudo completar la acción.",
     "officialReplyFailed": "No se pudo enviar la respuesta. Tu texto sigue aquí.",
-    "officialReplies": "Respuestas oficiales",
     "statusAfter": "Estado después de responder",
     "officialReply": "Respuesta oficial",
     "officialBadge": "Oficial",
@@ -1079,6 +1079,7 @@
     "replyingTo": "Respondiendo a {name}",
     "replies": "Respuestas",
     "officialMinimum": "Escribe al menos {count} letras.",
+    "missingReply": "tu respuesta",
     "tooLong": "El texto puede tener hasta {count, number} letras.",
     "charactersLeft": "{count, plural, one {Queda # letra} other {Quedan # letras}}",
     "replyTitle": "Responder",
@@ -1229,6 +1230,7 @@
     "title": "Aportar",
     "lede": "Tu aporte ayuda a toda la provincia. El equipo municipal revisa lugares y consultas antes de publicarlos.",
     "viewStatus": "Ver mis aportes",
+    "location": "Ubicación",
     "mark": "Marcar",
     "change": "Cambiar",
     "counter": "{count} de {min}",
@@ -1247,6 +1249,7 @@
       "readError": "No pudimos preparar esta foto. Elige otra e inténtalo de nuevo.",
       "uploading": "Subiendo fotos ({done} de {total})",
       "failed": "{count, plural, one {Una foto no se pudo subir} other {# fotos no se pudieron subir}}",
+      "queued": "{count, plural, one {La foto se enviará cuando vuelva la conexión} other {Las # fotos se enviarán cuando vuelva la conexión}}",
       "deniedRequired": "Puedes darlo en Ajustes. Para sugerir un lugar hace falta al menos una foto.",
       "deniedSettings": "Puedes darlo en Ajustes.",
       "rule": "Opcional, hasta {max}",
@@ -1271,7 +1274,9 @@
       "sentBody": "Tus vecinos lo verán en el mapa ahora mismo.",
       "duplicate": "Ya lo reportaron",
       "duplicateBody": "Alguien reportó lo mismo aquí cerca. Puedes confirmarlo en el mapa.",
-      "outsideProvince": "Este punto está fuera de Santiago Rodríguez. Mueve el marcador a un punto dentro de la provincia."
+      "outsideProvince": "Este punto está fuera de Santiago Rodríguez. Mueve el marcador a un punto dentro de la provincia.",
+      "rateLimited": "Ya enviaste varios reportes en la última hora. Espera un poco antes de enviar otro.",
+      "noCategories": "No hay tipos de aviso por ahora"
     },
     "place": {
       "pendingTitle": "Ya tienes un lugar en revisión",
@@ -1297,7 +1302,10 @@
       "sent": "Lugar enviado",
       "sentBody": "Lo publicaremos cuando el equipo municipal lo revise.",
       "errors": {
-        "photo": "Agrega al menos una foto del lugar para enviarlo."
+        "photo": "Agrega al menos una foto del lugar para enviarlo.",
+        "duplicate": "Ese lugar ya está en el mapa o en revisión. Si es otro, cambia el nombre o el punto.",
+        "outsideProvince": "Ese punto está fuera de Santiago Rodríguez. Marca un lugar dentro de la provincia.",
+        "category": "Esa categoría ya no está disponible. Elige otra."
       }
     },
     "consultation": {
@@ -1338,9 +1346,12 @@
   "contributions": {
     "title": "Aportes",
     "contribute": "Aportar",
-    "signedOutTitle": "Tus aportes, en un solo lugar",
-    "signedOutBody": "Sigue lo que aportas y lo que responde el ayuntamiento. Para aportar, entra con tu celular o tu correo.",
-    "signedOutExamples": "Lo que puedes hacer",
+    "signedOutLead": "Avisa al ayuntamiento y sigue aquí lo que responde.",
+    "signedOutStepSent": "Lo envías",
+    "signedOutStepReview": "Se revisa",
+    "signedOutStepAnswer": "Te responden",
+    "signedOutWays": "Lo que puedes hacer",
+    "signedOutBrowse": "Ver consultas de tus vecinos",
     "exampleTrafficTitle": "Reportar la vía",
     "exampleTrafficBody": "Un hoyo, una inundación o una vía cerrada, para tus vecinos.",
     "examplePlaceTitle": "Sugerir un lugar",
@@ -1358,6 +1369,7 @@
     "inboxCount": "Notificaciones ({count})",
     "empty": "Todavía no has aportado",
     "emptyBody": "Sugiere un lugar, reporta algo en la vía o abre una consulta.",
+    "openHint": "Abre el aporte",
     "note": "Nota del equipo municipal",
     "markAll": "Marcar todo como leído",
     "inboxEmpty": "No tienes notificaciones",
@@ -1402,6 +1414,7 @@
     "saved": "Lugares guardados",
     "passport": "Pasaporte turístico",
     "passportStamps": "Sellos en tu pasaporte",
+    "passportRecent": "Sellos recientes",
     "passportLede": "{count, plural, =0 {Aún no tienes sellos. Visita un lugar y séllalo desde su ficha.} one {Llevas # sello en tu pasaporte.} other {Llevas # sellos en tu pasaporte.}}",
     "passportEmpty": "Tu pasaporte está vacío",
     "passportEmptyBody": "Cuando visites un lugar, séllalo desde su ficha para guardar el recuerdo.",
@@ -1600,6 +1613,7 @@
     "save": "Guardar",
     "send": "Enviar",
     "back": "Atrás",
+    "backToMap": "Ir al mapa",
     "seeAll": "Ver todo",
     "loading": "Cargando…",
     "optional": "Opcional",
@@ -1618,7 +1632,9 @@
     "crashTitle": "Algo falló en la app",
     "crashBody": "Es un error nuestro, no de tu teléfono. Vuelve al inicio o inténtalo de nuevo.",
     "goHome": "Volver al inicio",
-    "currentStep": "paso actual"
+    "currentStep": "paso actual",
+    "clear": "Borrar",
+    "stepOf": "Paso {step} de {total}"
   },
   "tabs": {
     "map": "Mapa",
@@ -1668,10 +1684,16 @@
     "offlineOffer": "Guarda la provincia para usarla sin señal",
     "offlineOfferTitle": "Mapa sin señal",
     "placesFailedTitle": "No cargaron los lugares",
-    "searchShort": "Buscar"
+    "searchShort": "Buscar",
+    "searchHint": "Abre la búsqueda de lugares y rutas",
+    "all": "Todo",
+    "following": "Siguiendo tu ubicación",
+    "routesFailedTitle": "No cargaron las rutas",
+    "sheetHeight": "Altura de la ficha"
   },
   "routes": {
     "missing": "No encontramos esta ruta",
+    "missingBody": "Puede que la hayan retirado o que el enlace esté incompleto.",
     "distance": "Distancia",
     "duration": "Duración",
     "difficulty": "Dificultad",
@@ -1700,7 +1722,8 @@
     "finish": "Terminar",
     "arrived": "Llegaste al final de la ruta",
     "offTrail": "Te saliste de la ruta. Vuelve al camino marcado.",
-    "progress": "{done} de {total} paradas"
+    "progress": "{done} de {total} paradas",
+    "stopHint": "Abre el lugar en el mapa"
   },
   "explore": {
     "title": "Explorar",
@@ -1805,7 +1828,14 @@
     "creditShort": "Foto: {author}{license, select, none {} other {, {license}}}",
     "photoDetails": "Ver detalles de {name}",
     "directionsShort": "Llegar",
-    "onMapShort": "Mapa"
+    "onMapShort": "Mapa",
+    "photoOf": "Foto {number} de {total}",
+    "descriptionMore": "Ver más",
+    "descriptionLess": "Ver menos",
+    "callHint": "Abre la app de teléfono",
+    "whatsappHint": "Abre WhatsApp",
+    "openFailed": "No se pudo abrir. Inténtalo de nuevo.",
+    "claimPendingTag": "Pendiente"
   },
   "mapLayers": {
     "title": "Capas del mapa",
@@ -1837,8 +1867,7 @@
     "prompt": "Busca por nombre, categoría o municipio.",
     "recent": "Búsquedas recientes",
     "emptyTitle": "Sin resultados",
-    "emptyBody": "Revisa cómo está escrito o busca por categoría.",
-    "streetAway": "{street}, {distance}"
+    "emptyBody": "Revisa cómo está escrito o busca por categoría."
   },
   "signIn": {
     "nameTitle": "¿Cómo te llamas?",
@@ -1853,6 +1882,7 @@
     "phoneLabel": "Número de celular",
     "phoneHelper": "Números que empiezan por 809, 829 o 849.",
     "phonePlaceholder": "(809) 555-0123",
+    "phoneExample": "809 555 0123",
     "phoneInvalid": "Escribe un número dominicano de 10 dígitos que empiece por 809, 829 o 849.",
     "emailLabel": "Correo electrónico",
     "emailPlaceholder": "tu@correo.com",
@@ -1860,8 +1890,9 @@
     "sendCode": "Enviar código",
     "terms": "Al continuar aceptas las condiciones de uso y la política de privacidad de Ruta Cibao.",
     "termsShort": "Al continuar aceptas las condiciones de uso.",
+    "termsAction": "Leer las condiciones",
     "verifyTitle": "Escribe el código",
-    "verifyLede": "Lo enviamos a {destination}.",
+    "verifyLede": "Son 6 dígitos y llegan en un momento.",
     "change": "Cambiar",
     "codeLabel": "Código de 6 dígitos",
     "verify": "Confirmar",
@@ -1873,6 +1904,9 @@
     "tooManyAttempts": "Demasiados intentos. Pide un código nuevo.",
     "sendFailed": "No pudimos enviar el código. Inténtalo de nuevo en un momento.",
     "rateLimited": "Espera un momento antes de pedir otro código.",
+    "verifyRateLimited": "Demasiados intentos seguidos. Espera un momento y vuelve a confirmar.",
+    "sendOffline": "Sin conexión. Revisa tu señal y pide el código otra vez.",
+    "sendServerDown": "Ruta Cibao no responde. Pide el código otra vez en un momento.",
     "useSentCode": "Escribir el código que te enviamos",
     "waitSeconds": "Puedes pedir otro código en {seconds} s",
     "waitMinutes": "Puedes pedir otro código en {minutes} min",
@@ -1890,6 +1924,7 @@
     "municipalities": "Municipios",
     "municipalitiesHint": "Selecciona hasta tres. Sin municipios seleccionados no recibirás alertas de tránsito.",
     "municipalityLimit": "Puedes elegir hasta tres municipios.",
+    "municipalitiesCount": "{count} de 3",
     "categories": "Categorías de tránsito",
     "categoriesHint": "Sin una selección específica recibirás todas las categorías de tus municipios.",
     "allCategories": "Todas las categorías",
@@ -1914,6 +1949,7 @@
     "on": "Activado",
     "off": "Desactivado",
     "deniedTitle": "Tu teléfono no deja que Ruta Cibao te avise",
+    "deniedBody": "Mientras estén apagadas, solo verás los avisos dentro de la app. Actívalas en Ajustes, en Notificaciones.",
     "enableInSettings": "Activar en Ajustes",
     "pushInAppOnly": "Solo dentro de la app",
     "permissionRow": "Permiso del teléfono",
@@ -1982,7 +2018,8 @@
       "no_author": "Es un registro oficial del municipio: puedes reportarlo, pero no ocultar a un autor.",
       "institutional_author": "Es contenido de una cuenta oficial: puedes reportarlo, pero no ocultarla.",
       "rate_limited": "Has hecho muchas acciones seguidas. Intenta de nuevo más tarde.",
-      "generic": "No pudimos completar la acción. Intenta de nuevo."
+      "generic": "No pudimos completar la acción. Intenta de nuevo.",
+      "offline": "No hay conexión. Inténtalo de nuevo cuando tengas señal."
     }
   },
   "safetyUi": {
@@ -2071,6 +2108,7 @@
       "indexing": "Indexando búsqueda local…"
     },
     "snapshotSection": "Copia en este teléfono",
+    "featuresTitle": "Qué incluye",
     "versionDate": "Actualizada",
     "downloadedDate": "Guardada en este teléfono",
     "sizeLabel": "Tamaño",
@@ -2155,7 +2193,10 @@
     "contributeTitle": "Aporta",
     "contributeBody": "Reporta la vía o sugiere un lugar.",
     "exploreLine": "Lugares y rutas, en el mapa.",
-    "photoCredit": "Foto: {author}, {license}"
+    "photoCredit": "Foto: {author}, {license}",
+    "locationDenied": "Puedes activarla cuando quieras en Ajustes.",
+    "notificationsOn": "Listo, te avisaremos",
+    "notificationsOff": "No pudimos activarlas. Puedes hacerlo en Ajustes, en Notificaciones."
   },
   "gestion": {
     "title": "Gestión",
@@ -2214,6 +2255,8 @@
     "useRecovery": "Usar un código de recuperación",
     "useAuthenticator": "Usar la app de códigos",
     "stepUpInvalid": "Código incorrecto. Inténtalo de nuevo.",
+    "stepUpCodeNeeded": "Escribe los 6 números del código",
+    "recoveryCodeNeeded": "Escribe al menos 6 caracteres",
     "enrollOnWeb": "Activa la verificación en dos pasos en rutacibao.app/admin, desde una computadora.",
     "replyTitle": "Responder como ayuntamiento",
     "replyStatus": "Estado en que queda la consulta",
@@ -2264,6 +2307,7 @@
     "haveCode": "Ingresar código de invitación",
     "editProfile": "Editar perfil",
     "rangeFrom": "Desde {min}",
+    "yourLevel": "Tu nivel",
     "badgesTitle": "Insignias",
     "badgeEarned": "Conseguida",
     "badgeProgress": "{current} de {target}",
@@ -2340,6 +2384,7 @@
     "redeemBody": "Escribe su código de 8 letras y números.",
     "redeemPlaceholder": "Código",
     "redeemAction": "Canjear",
+    "redeemCharsLeft": "{count, plural, one {# carácter del código} other {# caracteres del código}}",
     "redeemedThanks": "Listo. {name} ganó puntos por invitarte.",
     "redeemedAlready": "Ya indicaste quién te invitó.",
     "errorUnknownCode": "Ese código no existe. Revísalo.",
@@ -2396,7 +2441,8 @@
     "emptyBody": "Prueba con otro municipio o mira el mapa.",
     "count": "{count, plural, one {# lugar} other {# lugares}}",
     "verified": "Confirmado por vecinos",
-    "placeMeta": "{category} en {town}"
+    "placeMeta": "{category} en {town}",
+    "missingCategory": "No encontramos este tipo de lugar"
   },
   "sent": {
     "next": "Lo que sigue",

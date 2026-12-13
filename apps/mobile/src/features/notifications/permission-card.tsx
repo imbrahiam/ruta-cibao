@@ -1,21 +1,13 @@
 import * as Notifications from "expo-notifications";
 import { useEffect, useState } from "react";
-import {
-  Platform,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
-import { PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
 import { Rise } from "@/ui/rise";
-import { Card } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { Notice } from "@/ui/states";
+import { timing } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 import {
   hasAskedForPush,
   markAskedForPush,
@@ -43,10 +35,12 @@ export async function promptDue(): Promise<boolean> {
 
 /**
  * The reason before the system prompt, shown in place at the moments an answer
- * can follow (a contribution or consultation was just sent): a bell, why it
- * matters, "Activar notificaciones" (which asks the system) and a quiet
- * "Ahora no". Either answer is kept, so the card never returns. Renders
- * nothing when signed out or when there is nothing left to decide.
+ * can follow (a contribution or consultation was just sent): the app's notice
+ * with a bell, why it matters, "Activar notificaciones" (which asks the
+ * system) and "Ahora no" as its close. Either answer is kept, so the card
+ * never returns; a refusal or a failed registration says so once and points to
+ * Ajustes. Renders nothing when signed out or when there is nothing left to
+ * decide.
  */
 export function NotificationsPrompt({
   style,
@@ -54,7 +48,7 @@ export function NotificationsPrompt({
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTranslations("onboarding");
-  const { colors } = useTheme();
+  const toast = useToast();
   const { signedIn } = useMe();
   const [due, setDue] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,62 +69,36 @@ export function NotificationsPrompt({
   const decide = async (enable: boolean) => {
     setBusy(true);
     await markAskedForPush().catch(() => undefined); // expected: without storage the card may return next time.
-    if (enable) await registerPush(true);
+    if (enable) {
+      const registered = await registerPush(true);
+      toast.show(
+        registered
+          ? { title: t("notificationsOn"), tone: "success" }
+          : { title: t("notificationsOff"), tone: "info" },
+      );
+    }
     setDue(false);
   };
 
   return (
-    <Animated.View exiting={FadeOut.duration(150)} style={style}>
+    <Animated.View exiting={FadeOut.duration(timing.fast)} style={style}>
       <Rise>
-        <Card style={styles.card}>
-          <View style={styles.lead}>
-            <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
-              <Icon name="bell" size={24} color="accentInk" weight="semibold" />
-            </View>
-            <View style={styles.copy}>
-              <Text variant="heading" accessibilityRole="header">
-                {t("notificationsTitle")}
-              </Text>
-              <Text variant="body" tone="secondary">
-                {t("notificationsBody")}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.actions}>
-            <PillButton
-              label={t("enableNotifications")}
-              icon="bell"
-              compact
-              fill={false}
-              loading={busy}
-              onPress={() => void decide(true)}
-            />
-            <PillButton
-              label={t("notNow")}
-              kind="quiet"
-              compact
-              fill={false}
-              disabled={busy}
-              onPress={() => void decide(false)}
-            />
-          </View>
-        </Card>
+        <Notice
+          testID="notifications-prompt"
+          icon="bell"
+          title={t("notificationsTitle")}
+          body={t("notificationsBody")}
+          action={{
+            label: t("enableNotifications"),
+            icon: "bell",
+            loading: busy,
+            onPress: () => void decide(true),
+            testID: "notifications-prompt-enable",
+          }}
+          onDismiss={busy ? undefined : () => void decide(false)}
+          dismissLabel={t("notNow")}
+        />
       </Rise>
     </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { gap: space.md },
-  lead: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
-  tile: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  copy: { flex: 1, gap: space.xs },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-});

@@ -44,9 +44,9 @@ function applySupport(
 
 /**
  * Adds or withdraws your voice on a case from anywhere it is shown. The new
- * state lands at once in the feed and the detail and is put back if the
- * request fails; the server's count replaces ours when it answers. Signed out,
- * it asks to sign in first. The tap that turns support on is the one haptic:
+ * state lands at once in the feed and the detail and that tap alone is put
+ * back if the request fails; the server's count replaces ours when it
+ * answers. Signed out, it asks to sign in first. The tap that turns support on is the one haptic:
  * none for withdrawing, none when the server answers.
  */
 export function useSupport() {
@@ -60,15 +60,26 @@ export function useSupport() {
     orpc.consultations.support.mutationOptions({
       onMutate: async ({ consultationId, supported }) => {
         await queryClient.cancelQueries({ queryKey: key });
-        const previous = queryClient.getQueriesData({ queryKey: key });
         queryClient.setQueriesData({ queryKey: key }, (data) =>
           applySupport(data, consultationId, supported, supported ? 1 : -1),
         );
-        return { previous };
       },
-      onError: async (error, _input, context) => {
-        for (const [queryKey, data] of context?.previous ?? [])
-          queryClient.setQueryData(queryKey, data);
+      onError: async (error, { consultationId, supported }) => {
+        // Only this tap is undone: a snapshot from before it would also wipe
+        // a later tap still in flight. With another tap on the same case
+        // pending, that one decides; the refetch settles the count either way.
+        const sameCase = queryClient.isMutating({
+          mutationKey: orpc.consultations.support.mutationKey(),
+          predicate: (other) =>
+            (other.state.variables as { consultationId?: string } | undefined)
+              ?.consultationId === consultationId,
+        });
+        if (sameCase <= 1) {
+          queryClient.setQueriesData({ queryKey: key }, (data) =>
+            applySupport(data, consultationId, !supported, supported ? -1 : 1),
+          );
+        }
+        void queryClient.invalidateQueries({ queryKey: key });
         const copy = await describeProblem(error);
         toast.show({
           title: tc(copy.title),

@@ -4,50 +4,73 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { API_ORIGIN } from "@/lib/config";
 import { Icon, type IconName } from "./icon";
-import {
-  badgeColors,
-  PIN_TONES,
-  pinTone,
-  timing,
-  useTheme,
-  withAlpha,
-} from "./theme";
+import { Skeleton } from "./states";
+import { badgeColors, PIN_TONES, pinTone, timing, useTheme } from "./theme";
 
 const HEX = /^#[0-9a-f]{6}$/i;
-/** In dark, a category colour washes the card this lightly (as a place with no photo does). */
-const DARK_WASH = 0.16;
+/** Taller than any slot: the slot clips the shimmer to its own height. */
+const SHIMMER_HEIGHT = 1200;
 
 /** A stored path or a full URL as the address an image loads from. */
 export function photoUri(source: string | null | undefined): string | null {
   return source ? new URL(source, `${API_ORIGIN}/`).href : null;
 }
 
+/** Where a slot's photo is: none to load, on its way, shown, or broken. */
+export type CoverPhotoStatus = "none" | "loading" | "loaded" | "failed";
+
 /**
- * A photo filling its parent edge to edge, or null when there is none or it
- * failed to load, so the caller draws its own fallback in its place.
+ * A photo filling its parent edge to edge, and where it is. `photo` is null
+ * when there is none or it failed to load, so the caller draws its own
+ * fallback in its place. With `shimmer`, a shimmering skeleton fills the slot
+ * until the photo arrives.
  */
-export function useCoverPhoto(
+export function useCoverPhotoState(
   source: string | null | undefined,
-  { onLoad }: { onLoad?: () => void } = {},
-) {
+  { onLoad, shimmer = false }: { onLoad?: () => void; shimmer?: boolean } = {},
+): { photo: ReactNode; status: CoverPhotoStatus } {
   const reduced = useReducedMotion();
   const [failedUri, setFailedUri] = useState<string | null>(null);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const uri = photoUri(source);
-  if (!uri || failedUri === uri) return null;
+  if (!uri) return { photo: null, status: "none" };
+  if (failedUri === uri) return { photo: null, status: "failed" };
+  const loaded = loadedUri === uri;
 
-  return (
-    <Image
-      source={uri}
-      recyclingKey={uri}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      cachePolicy="memory-disk"
-      transition={reduced ? 0 : timing.image}
-      onLoad={onLoad}
-      onError={() => setFailedUri(uri)}
-      accessible={false}
-    />
-  );
+  return {
+    status: loaded ? "loaded" : "loading",
+    photo: (
+      <>
+        {shimmer && !loaded ? (
+          <View style={[StyleSheet.absoluteFill, styles.slot]}>
+            <Skeleton height={SHIMMER_HEIGHT} rounded={0} />
+          </View>
+        ) : null}
+        <Image
+          source={uri}
+          recyclingKey={uri}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={reduced ? 0 : timing.image}
+          onLoad={() => {
+            setLoadedUri(uri);
+            onLoad?.();
+          }}
+          onError={() => setFailedUri(uri)}
+          accessible={false}
+        />
+      </>
+    ),
+  };
+}
+
+/** `useCoverPhotoState`'s photo alone. */
+export function useCoverPhoto(
+  source: string | null | undefined,
+  options: { onLoad?: () => void; shimmer?: boolean } = {},
+): ReactNode {
+  return useCoverPhotoState(source, options).photo;
 }
 
 /** White on a map marker, so the badge reads on any basemap. */
@@ -102,18 +125,24 @@ export function MissingPhotoBadge({
 }
 
 /**
- * What an image slot shows when it has no picture, or when its picture failed
- * to load, never a grey or dark slab. `wash` (place surfaces) is the
- * category's soft wash with its glyph in tone ink; `solid` (map markers) fills
- * the slot with the tone and draws the glyph in white at 0.46 of the slot, an
- * intentional category tile. `missing` adds the add-photo badge at the
- * top-right corner, for a place that has no photo yet.
+ * The one thing an image slot shows when it has no picture, or when its
+ * picture failed to load, never a grey or dark slab. `soft` (every place
+ * surface) is a quiet neutral surface with the category's symbol in its ink;
+ * `solid` (map markers only) fills the slot with the tone and draws the glyph
+ * in white at 0.46 of the slot, an intentional category tile. `tile` sets the
+ * symbol on a round neutral tile of that diameter, for a slot that also holds
+ * a line and an action. `missing` adds
+ * the add-photo badge at the top-right corner, for a place that has no photo
+ * yet. It fills its parent unless `fill` is off, when it sits in the flow and
+ * grows with its children (a row that holds a line and a button).
  */
 export function PhotoFallback({
   icon = "image",
   color,
-  variant = "wash",
+  variant = "soft",
   missing = false,
+  fill = true,
+  tile = 0,
   glyph,
   badge = 0,
   style,
@@ -122,29 +151,53 @@ export function PhotoFallback({
   icon?: IconName;
   /** A category's admin colour; it folds onto its pin tone. */
   color?: string | null;
-  variant?: "wash" | "solid";
+  variant?: "soft" | "solid";
   missing?: boolean;
+  fill?: boolean;
+  /** The round neutral tile's diameter under the symbol; 0 draws it bare. */
+  tile?: number;
   /** The glyph's size; defaults to fit a medium slot (`solid`: 0.46 of it). */
   glyph?: number;
   /** The add-photo badge's size, when `missing`; 0 picks one from `glyph`. */
   badge?: number;
   style?: StyleProp<ViewStyle>;
-  /** A line or an action under the glyph, for a slot large enough. */
+  /** A line or an action beside or under the glyph, for a slot large enough. */
   children?: ReactNode;
 }) {
   const { colors, scheme } = useTheme();
   const tone = color && HEX.test(color) ? pinTone(color) : null;
-  const look = tone ? badgeColors(tone, scheme) : null;
   const solid = variant === "solid";
   const [slot, setSlot] = useState(0);
-  const size = glyph ?? (solid && slot > 0 ? Math.round(slot * 0.46) : 28);
+  const size =
+    glyph ??
+    (tile > 0
+      ? Math.round(tile * 0.5)
+      : solid && slot > 0
+        ? Math.round(slot * 0.46)
+        : 28);
   const corner = badge || Math.max(22, Math.round(size * 0.75));
+  const symbol = (
+    <Icon
+      name={icon}
+      size={size}
+      color={
+        solid
+          ? colors.onPin
+          : tone
+            ? badgeColors(tone, scheme).ink
+            : colors.textSecondary
+      }
+      weight="semibold"
+    />
+  );
   return (
     <View
       style={[
-        StyleSheet.absoluteFill,
+        fill ? StyleSheet.absoluteFill : null,
         styles.center,
-        { backgroundColor: colors.surface },
+        {
+          backgroundColor: solid ? (tone ?? PIN_TONES.slate) : colors.paper3,
+        },
         style,
       ]}
       onLayout={
@@ -162,30 +215,23 @@ export function PhotoFallback({
             importantForAccessibility: "no-hide-descendants",
           } as const))}
     >
-      {/* The wash sits on an opaque surface so it reads the same over a map. */}
-      {!solid && tone && scheme === "dark" ? (
+      {tile > 0 ? (
         <View
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]}
-        />
-      ) : null}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: solid
-              ? (tone ?? PIN_TONES.slate)
-              : tone && scheme === "dark"
-                ? withAlpha(tone, DARK_WASH)
-                : (look?.wash ?? colors.paper3),
-          },
-        ]}
-      />
-      <Icon
-        name={icon}
-        size={size}
-        color={solid ? colors.onPin : (look?.ink ?? colors.textSecondary)}
-        weight="semibold"
-      />
+          style={[
+            styles.tile,
+            {
+              width: tile,
+              height: tile,
+              borderRadius: tile / 2,
+              backgroundColor: colors.card,
+            },
+          ]}
+        >
+          {symbol}
+        </View>
+      ) : (
+        symbol
+      )}
       {children}
       {missing ? (
         <MissingPhotoBadge
@@ -263,4 +309,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   corner: { position: "absolute" },
+  tile: { alignItems: "center", justifyContent: "center" },
 });

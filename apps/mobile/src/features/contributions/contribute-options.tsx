@@ -1,14 +1,7 @@
 import type { Href } from "expo-router";
-import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
-import { Icon } from "@/ui/icon";
-import { RowGroup } from "@/ui/list";
-import { PressableScale } from "@/ui/pressable";
-import { Text } from "@/ui/text";
-import { badgeColors, radius, space, useTheme } from "@/ui/theme";
+import { Row, RowGroup } from "@/ui/list";
 import { CONTRIBUTE_OPTIONS, KIND_TONE } from "./status";
-
-const TILE = 44;
 
 /**
  * The three ways to contribute as one card of rows: the contribute sheet and
@@ -23,60 +16,19 @@ export function ContributeOptions({
   onPick: (href: Href) => void;
 }) {
   const t = useTranslations("contributions");
-  const { colors, scheme } = useTheme();
   return (
     <RowGroup>
-      {CONTRIBUTE_OPTIONS.map((option) => {
-        const look = badgeColors(KIND_TONE[option.key], scheme);
-        return (
-          <PressableScale
-            key={option.key}
-            testID={`${idPrefix}-${option.key}`}
-            onPress={() => onPick(option.href)}
-            haptic="light"
-            scaleTo={0.98}
-            accessibilityRole="button"
-            accessibilityLabel={`${t(option.title)}. ${t(option.body)}`}
-            style={styles.row}
-          >
-            <View style={[styles.tile, { backgroundColor: look.wash }]}>
-              <Icon
-                name={option.icon}
-                size={22}
-                color={look.ink}
-                weight="semibold"
-              />
-            </View>
-            <View style={styles.text}>
-              <Text variant="bodyStrong">{t(option.title)}</Text>
-              <Text variant="callout" tone="secondary">
-                {t(option.body)}
-              </Text>
-            </View>
-            <Icon name="chevronRight" size={18} color={colors.textTertiary} />
-          </PressableScale>
-        );
-      })}
+      {CONTRIBUTE_OPTIONS.map((option) => (
+        <Row
+          key={option.key}
+          testID={`${idPrefix}-${option.key}`}
+          icon={option.icon}
+          tone={KIND_TONE[option.key]}
+          title={t(option.title)}
+          subtitle={t(option.body)}
+          onPress={() => onPick(option.href)}
+        />
+      ))}
     </RowGroup>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    minHeight: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingHorizontal: space.md,
-    paddingVertical: 12,
-  },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radius.input,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  text: { flex: 1, gap: space.xxs },
-});

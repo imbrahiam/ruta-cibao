@@ -4,10 +4,10 @@ import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { Figure } from "@/ui/figure";
-import { ActivityRow, GroupHeader, Row, RowGroup } from "@/ui/list";
+import { ActivityRow, GroupHeader, ROW_GAP, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, useTheme } from "@/ui/theme";
@@ -31,7 +31,7 @@ export function RankSheet() {
     >
       <SheetHeader title={t("rankSheetTitle")} />
       {reputation ? (
-        <>
+        <Reveal style={styles.loaded}>
           <Figure
             id="rank-points"
             value={reputation.points}
@@ -39,30 +39,37 @@ export function RankSheet() {
           />
           <Text variant="lead">{t("rankSheetBody")}</Text>
           <RowGroup>
-            <View style={styles.ranks}>
-              {reputation.ranks.map((step, i) => (
-                <ActivityRow
-                  key={step.id}
-                  title={t(`rank.${step.id}`)}
-                  meta={t(`rankLine.${step.id}`)}
-                  leading={
-                    <RankEmblem
-                      rank={step.id}
-                      size={40}
-                      reached={i <= rankIndex(reputation)}
-                    />
-                  }
-                  trailing={
+            {reputation.ranks.map((step, i) => (
+              <ActivityRow
+                key={step.id}
+                title={t(`rank.${step.id}`)}
+                leading={
+                  <RankEmblem
+                    rank={step.id}
+                    size={40}
+                    reached={i <= rankIndex(reputation)}
+                  />
+                }
+                trailing={
+                  step.id === reputation.rank ? (
                     <StatusTag
-                      label={t("rangeFrom", { min: step.min })}
-                      tone={step.id === reputation.rank ? "accent" : "neutral"}
+                      icon="check"
+                      label={t("yourLevel")}
+                      tone="accent"
                     />
-                  }
-                />
-              ))}
-            </View>
+                  ) : (
+                    <StatusTag label={t("rangeFrom", { min: step.min })} />
+                  )
+                }
+                meta={
+                  step.id === reputation.rank
+                    ? `${t(`rankLine.${step.id}`)}\n${t("rangeFrom", { min: step.min })}`
+                    : t(`rankLine.${step.id}`)
+                }
+              />
+            ))}
           </RowGroup>
-          <GroupHeader title={t("contributions")} first />
+          <GroupHeader title={t("contributions")} />
           <RowGroup>
             {reputation.breakdown.map((line) => (
               <Row
@@ -74,14 +81,30 @@ export function RankSheet() {
               />
             ))}
           </RowGroup>
-        </>
+        </Reveal>
       ) : isPending || (signedIn && query.isPending && !offline) ? (
-        <View accessibilityLabel={tc("loading")} style={styles.loading}>
+        <View
+          accessible
+          accessibilityLabel={tc("loading")}
+          style={styles.loading}
+        >
           <Skeleton width="35%" height={56} />
-          <Skeleton height={176} rounded={radius.card} />
+          <Skeleton height={20} width="85%" />
+          <View style={[styles.skeletons, { backgroundColor: colors.card }]}>
+            {[1, 2, 3, 4].map((row) => (
+              <View key={row} style={styles.skeletonRow}>
+                <Skeleton width={40} height={40} rounded={20} />
+                <View style={styles.skeletonText}>
+                  <Skeleton width="45%" height={16} />
+                  <Skeleton width="70%" height={14} />
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
       ) : signedIn ? (
         <ErrorStateView
+          layout="inline"
           offline={offline || isNetworkError(query.error)}
           onRetry={() => void query.refetch()}
         />
@@ -92,6 +115,7 @@ export function RankSheet() {
           body={ta("signedOutBody")}
           action={{
             label: ta("signIn"),
+            icon: "logIn",
             onPress: () => router.push("/sign-in"),
           }}
         />
@@ -101,6 +125,14 @@ export function RankSheet() {
 }
 
 const styles = StyleSheet.create({
-  ranks: { paddingHorizontal: space.md },
   loading: { gap: space.md },
+  loaded: { gap: space.md },
+  skeletons: { borderRadius: radius.card, borderCurve: "continuous" },
+  skeletonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ROW_GAP,
+    padding: space.md,
+  },
+  skeletonText: { flex: 1, gap: space.sm },
 });

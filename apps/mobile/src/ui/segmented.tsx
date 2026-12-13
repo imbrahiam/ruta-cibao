@@ -90,13 +90,22 @@ function DrawnSegmented<T extends string>({
   const x = useSharedValue(0);
   const width = useSharedValue(0);
 
+  // The thumb is placed where it belongs when first measured and only glides
+  // on a later change, so opening a screen never plays it in.
+  const [measured, setMeasured] = useState(false);
   useEffect(() => {
     const layout = layouts[value];
     if (!layout) return;
+    if (!measured) {
+      x.set(layout.x);
+      width.set(layout.width);
+      setMeasured(true);
+      return;
+    }
     const config = { duration: reduced ? 0 : 240, easing: ease.inOut };
     x.set(withTiming(layout.x, config));
     width.set(withTiming(layout.width, config));
-  }, [layouts, value, reduced, x, width]);
+  }, [layouts, value, reduced, measured, x, width]);
 
   const thumb = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }],
@@ -117,6 +126,7 @@ function DrawnSegmented<T extends string>({
             ? { borderWidth: 1, borderColor: colors.line }
             : [styles.thumbLift, { shadowColor: colors.shadow }],
           thumb,
+          !measured && styles.unmeasured,
         ]}
       />
       {options.map((option) => {
@@ -179,6 +189,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
+  unmeasured: { opacity: 0 },
   segment: { flex: 1 },
   label: { fontSize: 15, lineHeight: 20 },
   segmentInner: {

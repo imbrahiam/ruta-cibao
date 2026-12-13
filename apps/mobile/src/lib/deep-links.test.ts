@@ -37,6 +37,20 @@ test("an https share link on one of the build's hosts is accepted", () => {
   });
 });
 
+test("an https share link keeps its target when tracking is added", () => {
+  expect(
+    redirectSystemLink(
+      `https://${HOST}/s/place/cafe-mao?fbclid=abc&utm_source=whatsapp#top`,
+    ),
+  ).toBe("/");
+  expect(usePendingLink()?.target).toEqual({ kind: "place", ref: "cafe-mao" });
+});
+
+test("an https link with credentials is not accepted", () => {
+  expect(redirectSystemLink(`https://user:pw@${HOST}/s/place/x`)).toBe("/");
+  expect(usePendingLink()).toBeNull();
+});
+
 test("the legacy inbox link opens Notificaciones", () => {
   expect(redirectSystemLink("/contributions?section=inbox")).toBe(
     "/notifications",

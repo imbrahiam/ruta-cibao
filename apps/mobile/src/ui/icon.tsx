@@ -1,7 +1,6 @@
 import { SymbolView } from "expo-symbols";
 import { Platform } from "react-native";
 import { iconFonts } from "./icon-fonts";
-import { SvgIcon } from "./icon-glyphs";
 import { ICONS, type IconEntry, type IconName } from "./icon-names";
 import { type Palette, useTheme } from "./theme";
 
@@ -10,13 +9,6 @@ export type { IconName } from "./icon-names";
 
 /** Match the weight of the text beside the icon. */
 export type IconWeight = "regular" | "medium" | "semibold";
-
-/** The same three weights drawn by hand for the glyphs that are not symbols. */
-const SVG_STROKE: Record<IconWeight, number> = {
-  regular: 1.75,
-  medium: 2,
-  semibold: 2.25,
-};
 
 /**
  * Category icons are data: an official picks one in the admin panel and it is
@@ -111,18 +103,8 @@ export function Icon({
 
   const ios = filled ? entry.iosFilled : entry.ios;
   const android = entry.android;
-  if (Platform.OS === "ios" ? !ios : !android) {
-    if (!entry.svg) return null;
-    return (
-      <SvgIcon
-        glyph={entry.svg}
-        size={size}
-        color={resolved}
-        strokeWidth={SVG_STROKE[weight]}
-        filled={filled}
-      />
-    );
-  }
+  // Every icon is a system symbol on both platforms; a missing one draws nothing.
+  if (Platform.OS === "ios" ? !ios : !android) return null;
 
   const pair = iconFonts?.[weight];
   return (

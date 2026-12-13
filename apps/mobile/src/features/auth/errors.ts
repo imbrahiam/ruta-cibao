@@ -4,7 +4,9 @@ export type SignInErrorKey =
   | "codeExpired"
   | "tooManyAttempts"
   | "rateLimited"
-  | "sendFailed";
+  | "sendFailed"
+  | "sendOffline"
+  | "sendServerDown";
 
 /**
  * Maps Better Auth's error (a code, a status, or both) to one sentence the

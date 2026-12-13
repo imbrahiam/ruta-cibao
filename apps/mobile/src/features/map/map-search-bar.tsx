@@ -5,9 +5,9 @@ import { useMe } from "@/features/auth/session";
 import { AccountButton, NotificationsButton } from "@/ui/brand-header";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
-import { GlassGroup, GlassSurface, useGlass } from "@/ui/surfaces";
+import { GlassGroup, GlassSurface, ON_MAP, useGlass } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { CONTROL_CAP, palettes, space, useLargeText } from "@/ui/theme";
+import { CONTROL_CAP, space, useLargeText } from "@/ui/theme";
 
 /** The search capsule and the round buttons beside it share one height. */
 export const SEARCH_ROW_HEIGHT = 48;
@@ -30,6 +30,7 @@ export function MapSearchBar() {
         onPress={() => router.push("/search")}
         accessibilityRole="button"
         accessibilityLabel={t("searchLabel")}
+        accessibilityHint={t("searchHint")}
         containerStyle={styles.grow}
         // Interactive glass answers the touch itself.
         scaleTo={glass ? 1 : undefined}
@@ -85,6 +86,6 @@ const styles = StyleSheet.create({
     width: SEARCH_ROW_HEIGHT + 2 * RIM,
     height: SEARCH_ROW_HEIGHT + 2 * RIM,
     borderRadius: SEARCH_ROW_HEIGHT / 2 + RIM,
-    backgroundColor: palettes.light.card,
+    backgroundColor: ON_MAP.rim,
   },
 });

@@ -7,7 +7,7 @@ import { PROVINCE_BOUNDS } from "@ruta/shared/geo";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, StyleSheet, useWindowDimensions, View } from "react-native";
 import MapView, { type LatLng, Polygon } from "react-native-maps";
 import Animated, {
   useAnimatedStyle,
@@ -33,8 +33,9 @@ import {
   useLocationPermission,
 } from "@/features/map/use-location-permission";
 import { ActionBar, PillButton } from "@/ui/button";
+import { Facts } from "@/ui/facts";
 import { Icon } from "@/ui/icon";
-import { haptic } from "@/ui/pressable";
+import { Notice } from "@/ui/states";
 import { IconButton, NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import {
@@ -48,11 +49,13 @@ import {
 } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
-/** The teardrop glyph's size, and how far down its drawn tip sits (22.9 of 24 view-box units, stroke included). */
-const PIN_SIZE = 52;
-const PIN_TIP = (PIN_SIZE * 22.9) / 24;
-/** The hole's centre, 10 of 24 units down; the dot (12 high) sits on it. */
-const PIN_HOLE_TOP = (PIN_SIZE * 10) / 24 - 6;
+/** The pin is a rounded tile centred on the point: its side, its rim, its glyph. */
+const PIN_SIZE = 44;
+const PIN_RIM = 3;
+/** The tile grows this much while the map moves. */
+const PIN_LIFT = 0.08;
+/** The slashed-pin badge beside the pin outside the province: 22 with a 14 glyph. */
+const OUTSIDE_BADGE = 22;
 /** A programmatic move farther than this many screens is a cut, not a glide. */
 const FAR_SCREENS = 1.5;
 /** Development check: the camera centre must be this close to the needle tip. */
@@ -156,6 +159,9 @@ export default function PickLocationScreen() {
   const reduced = useReducedMotion();
   const lift = useSharedValue(0);
   const [summaryHeight, setSummaryHeight] = useState(100);
+  const [locating, setLocating] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const locatingNow = useRef(false);
   const actionHeight = 52 + Math.max(insets.bottom, space.md);
   const cardHeight = summaryHeight + actionHeight;
   /*
@@ -191,14 +197,7 @@ export default function PickLocationScreen() {
   // Outside the province the pin greys out and wears a slash.
   const pinColor = outside ? colors.textSecondary : palettes[scheme].pin;
   const pinStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: -lift.get() * 10 },
-      { scale: 1 + lift.get() * 0.06 },
-    ],
-  }));
-  const shadowStyle = useAnimatedStyle(() => ({
-    opacity: 0.25 - lift.get() * 0.12,
-    transform: [{ scale: 1 - lift.get() * 0.3 }],
+    transform: [{ scale: 1 + lift.get() * PIN_LIFT }],
   }));
 
   /**
@@ -280,12 +279,17 @@ export default function PickLocationScreen() {
   };
 
   const locate = async () => {
+    // A fix can take seconds: a second tap must not start a second request.
+    if (locatingNow.current) return;
+    locatingNow.current = true;
+    setLocating(true);
     moved.current = true;
     try {
       if (!(await location.request())) {
-        toast.show({ title: t("locationDenied"), tone: "info" });
+        setDenied(true);
         return;
       }
+      setDenied(false);
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
@@ -299,6 +303,9 @@ export default function PickLocationScreen() {
         body: t("locationFailedBody"),
         tone: "error",
       });
+    } finally {
+      locatingNow.current = false;
+      setLocating(false);
     }
   };
 
@@ -310,6 +317,7 @@ export default function PickLocationScreen() {
         {...basemapProps(scheme)}
         initialRegion={regionAt(center, hasInitial ? 16.5 : 14, width, height)}
         mapPadding={mapPadding}
+        accessibilityLabel={t("moveHint")}
         showsUserLocation={location.granted}
         showsMyLocationButton={false}
         showsCompass={false}
@@ -332,7 +340,6 @@ export default function PickLocationScreen() {
         onRegionChangeComplete={(region) => {
           sync.current?.arrived();
           zoom.current = zoomForRegion(region, width);
-          if (dragging.current) void haptic("light");
           dragging.current = false;
           if (!reduced) lift.set(withSpring(0, spring.snap));
           // The camera target is the centre of the padded area, which is
@@ -358,22 +365,15 @@ export default function PickLocationScreen() {
         pointerEvents="none"
         style={[styles.crosshair, { top: boxTop, bottom: cardHeight }]}
       >
-        <Animated.View style={[styles.groundShadow, shadowStyle]} />
-        <Animated.View style={[styles.pin, pinStyle]}>
-          {/* The needle's tip, not the head, is the point: the blue "you"
-              dot stays readable beside it. */}
-          <View style={styles.pinGlyph}>
-            <Icon
-              name="teardropPin"
-              size={PIN_SIZE}
-              color={pinColor}
-              weight="regular"
-              filled
-            />
-          </View>
-          <View
-            style={[styles.pinDot, { backgroundColor: palettes[scheme].onPin }]}
-          />
+        <Animated.View
+          style={[
+            styles.pin,
+            floating(scheme),
+            { backgroundColor: pinColor },
+            pinStyle,
+          ]}
+        >
+          <Icon name="pin" size={PIN_SIZE / 2} color="#FFFFFF" filled />
           {outside ? (
             <View
               style={[
@@ -384,7 +384,7 @@ export default function PickLocationScreen() {
             >
               <Icon
                 name="pinOff"
-                size={12}
+                size={14}
                 color="textSecondary"
                 weight="semibold"
               />
@@ -398,8 +398,8 @@ export default function PickLocationScreen() {
           styles.top,
           {
             top: insets.top + space.sm,
-            left: insets.left + space.md,
-            right: insets.right + space.md,
+            left: insets.left + space.gutter,
+            right: insets.right + space.gutter,
           },
         ]}
       >
@@ -407,12 +407,15 @@ export default function PickLocationScreen() {
           icon="chevronLeft"
           label={tc("back")}
           onPress={() => router.back()}
+          testID="pick-back"
         />
         <IconButton
           icon="locateFixed"
           label={t("locate")}
           variant="glass"
+          disabled={locating}
           onPress={locate}
+          testID="pick-locate"
         />
       </View>
 
@@ -431,33 +434,64 @@ export default function PickLocationScreen() {
           },
         ]}
       >
-        <Text
-          variant="sheetTitle"
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-        >
-          {where.state === "inside"
-            ? (where.municipality?.name ?? t("province"))
-            : where.state === "outside"
-              ? t("outsideTitle")
-              : t("loadingBounds")}
-        </Text>
-        <Text variant="body" tone="secondary">
+        <View style={styles.titleRow}>
+          {where.state === "inside" ? (
+            <Icon
+              name="building"
+              size={24}
+              color="textSecondary"
+              weight="semibold"
+            />
+          ) : null}
+          <Text
+            variant="sheetTitle"
+            accessibilityRole="header"
+            accessibilityLiveRegion="polite"
+            style={styles.titleText}
+          >
+            {where.state === "inside"
+              ? (where.municipality?.name ?? t("province"))
+              : where.state === "outside"
+                ? t("outsideTitle")
+                : t("loadingBounds")}
+          </Text>
+        </View>
+        <Text variant="callout" tone="secondary">
           {where.state === "outside" ? t("outsideMove") : t("hint")}
         </Text>
         {away !== null ? (
-          <View style={styles.away}>
-            <Icon name="distance" size={18} color="textSecondary" />
-            <Text variant="body" tone="secondary" style={styles.awayText}>
-              {t("distance", {
-                distance: td("distanceKilometers", {
-                  distance: format.number(away / 1000, {
-                    maximumFractionDigits: away < 10_000 ? 1 : 0,
+          <Facts
+            variant="callout"
+            tone="secondary"
+            facts={[
+              {
+                icon: "distance",
+                text: t("distance", {
+                  distance: td("distanceKilometers", {
+                    distance: format.number(away / 1000, {
+                      maximumFractionDigits: away < 10_000 ? 1 : 0,
+                    }),
                   }),
                 }),
-              })}
-            </Text>
-          </View>
+              },
+            ]}
+          />
+        ) : null}
+        {denied ? (
+          <Notice
+            icon="pinOff"
+            tone="warning"
+            title={tm("locationDenied")}
+            body={tm("locationDeniedBody")}
+            fill="paper3"
+            live="polite"
+            action={{
+              label: td("openSettings"),
+              icon: "settings",
+              onPress: () => void Linking.openSettings(),
+            }}
+            testID="pick-location-denied"
+          />
         ) : null}
       </View>
       <ActionBar>
@@ -473,6 +507,9 @@ export default function PickLocationScreen() {
             label={t("confirm")}
             icon="pin"
             disabled={where.state === "loading"}
+            accessibilityHint={
+              where.state === "loading" ? t("loadingBounds") : undefined
+            }
             haptic="light"
             testID="pick-confirm"
             onPress={() => {
@@ -507,36 +544,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  /** As much room under the pin as it is tall: the needle's tip is the centre. */
-  pin: { marginBottom: PIN_TIP, alignItems: "center" },
-  /** Ends at the tip; the glyph's box runs a little past it. */
-  pinGlyph: { width: PIN_SIZE, height: PIN_TIP },
-  pinDot: {
-    position: "absolute",
-    top: PIN_HOLE_TOP,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  outsideBadge: {
-    position: "absolute",
-    top: -3,
-    right: -1,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+  /** Centred on the point: the crosshair's centre is the coordinate. */
+  pin: {
+    width: PIN_SIZE,
+    height: PIN_SIZE,
+    borderRadius: PIN_SIZE * 0.3,
+    borderCurve: "continuous",
+    borderWidth: PIN_RIM,
+    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
-  groundShadow: {
+  outsideBadge: {
     position: "absolute",
-    width: 14,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#000",
+    top: -PIN_RIM - 6,
+    right: -PIN_RIM - 6,
+    width: OUTSIDE_BADGE,
+    height: OUTSIDE_BADGE,
+    borderRadius: OUTSIDE_BADGE / 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  away: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  awayText: { flex: 1 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  titleText: { flexShrink: 1 },
   card: {
     position: "absolute",
     left: 0,

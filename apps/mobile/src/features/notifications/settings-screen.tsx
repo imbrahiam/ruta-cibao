@@ -2,15 +2,16 @@ import type { ApiOutputs } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
+  RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useBoundaries } from "@/features/map/data";
@@ -18,15 +19,26 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Button, PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { ListRow, type ListRowProps, ListSection } from "@/ui/list";
+import {
+  ListRow,
+  ListSection,
+  ROW_GAP,
+  ROW_TILE,
+  Row,
+  RowGroup,
+} from "@/ui/list";
 import { haptic } from "@/ui/pressable";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { Card } from "@/ui/surfaces";
+import {
+  ErrorStateView,
+  Notice,
+  Reveal,
+  Skeleton,
+  SkeletonLine,
+  StateView,
+} from "@/ui/states";
 import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { permissionGranted, registerPush } from "./push";
 
@@ -34,71 +46,40 @@ type Preferences = ApiOutputs["notifications"]["getPreferences"];
 type ToggleKey = "caseUpdatesEnabled" | "trafficEnabled" | "emailEnabled";
 type Permission = "granted" | "denied" | "undetermined" | "unknown";
 
-function ToggleRow({
-  title,
-  subtitle,
-  icon,
-  value,
-  disabled,
-  onChange,
-  testID,
-}: Pick<ListRowProps, "title" | "subtitle" | "icon"> & {
-  testID: string;
-  value: boolean;
-  disabled: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  const { colors } = useTheme();
-  // The visual row is hidden from assistive tech: the Switch carries the same
-  // label/hint and is the single focusable, operable element.
-  return (
-    <View style={styles.toggleRow}>
-      <View
-        style={styles.rowLabel}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <ListRow title={title} subtitle={subtitle} icon={icon} />
-      </View>
-      <View style={styles.switchTarget}>
-        <Switch
-          testID={testID}
-          accessibilityLabel={title}
-          accessibilityHint={subtitle}
-          value={value}
-          disabled={disabled}
-          onValueChange={onChange}
-          trackColor={{ true: colors.accent }}
-        />
-      </View>
-    </View>
-  );
-}
-
 /** The phone says no: why nothing will reach it, and the one way to change that. */
 function PermissionWarning({ onOpen }: { onOpen: () => void }) {
   const t = useTranslations("notificationSettings");
-  const { colors } = useTheme();
   return (
-    <Card style={styles.warning}>
-      <View style={styles.warningLead}>
-        <View style={[styles.tile, { backgroundColor: colors.warningSoft }]}>
-          <Icon name="bellOff" size={22} color="warningInk" weight="semibold" />
+    <Notice
+      icon="bellOff"
+      tone="warning"
+      title={t("deniedTitle")}
+      body={t("deniedBody")}
+      action={{
+        label: t("enableInSettings"),
+        icon: "settings",
+        onPress: onOpen,
+        testID: "notifications-open-settings",
+      }}
+    />
+  );
+}
+
+/** Two toggle rows as they will look: tile, two lines of words, a switch. */
+function SettingsSkeleton() {
+  return (
+    <RowGroup>
+      {[0, 1].map((row) => (
+        <View key={row} style={styles.skeletonRow}>
+          <Skeleton width={ROW_TILE} height={ROW_TILE} rounded={radius.field} />
+          <View style={styles.skeletonText}>
+            <SkeletonLine width="55%" />
+            <SkeletonLine width="85%" />
+          </View>
+          <Skeleton width={51} height={31} rounded={radius.pill} />
         </View>
-        <Text variant="heading" style={styles.warningTitle}>
-          {t("deniedTitle")}
-        </Text>
-      </View>
-      <PillButton
-        label={t("enableInSettings")}
-        icon="settings"
-        kind="tonal"
-        compact
-        fill={false}
-        onPress={onOpen}
-        testID="notifications-open-settings"
-      />
-    </Card>
+      ))}
+    </RowGroup>
   );
 }
 
@@ -107,6 +88,7 @@ export default function NotificationSettingsScreen() {
   const te = useTranslations("onboarding");
   const tc = useTranslations("common");
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const toast = useToast();
   const { me, signedIn, isPending: sessionPending } = useMe();
   const hasEmail = me?.kind === "member" && !!me.email;
@@ -118,6 +100,7 @@ export default function NotificationSettingsScreen() {
   const categories = useQuery(orpc.traffic.categories.queryOptions());
   const [permission, setPermission] = useState<Permission>("unknown");
   const changing = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const openSystemSettings = async () => {
     try {
@@ -154,25 +137,26 @@ export default function NotificationSettingsScreen() {
     return () => subscription.remove();
   }, [refreshPermission, signedIn]);
 
+  // Each change lands on screen at once (the cache is the switch's state); saves
+  // go out one at a time, the latest change waiting behind the one in flight,
+  // so no tap is ever dropped or greyed out. A failure rolls back to the last
+  // state the server confirmed and says why.
+  const confirmed = useRef<Preferences | null>(null);
+  const queued = useRef<{ next: Preferences; ask: boolean } | null>(null);
   const mutation = useMutation({
     ...orpc.notifications.setPreferences.mutationOptions(),
     retry: false,
     // Offline the default would park the change and show it as saved: it must
     // fail now, roll back and say so.
     networkMode: "always",
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: options.queryKey });
-      const previous = queryClient.getQueryData<Preferences>(options.queryKey);
-      const { requestId: _id, ...next } = input;
-      queryClient.setQueryData(options.queryKey, next);
-      return { previous };
-    },
     onSuccess: (saved) => {
-      queryClient.setQueryData(options.queryKey, saved);
+      confirmed.current = saved;
+      if (!queued.current) queryClient.setQueryData(options.queryKey, saved);
     },
-    onError: async (error, _input, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(options.queryKey, context.previous);
+    onError: async (error) => {
+      queued.current = null;
+      if (confirmed.current) {
+        queryClient.setQueryData(options.queryKey, confirmed.current);
       }
       const problem = await transportProblem(error);
       toast.show(
@@ -189,13 +173,14 @@ export default function NotificationSettingsScreen() {
     },
     onSettled: () => {
       changing.current = false;
+      const waiting = queued.current;
+      queued.current = null;
+      if (waiting) send(waiting.next, waiting.ask);
     },
   });
 
-  const save = (next: Preferences, askPermission = false) => {
-    if (changing.current) return;
+  const send = (next: Preferences, askPermission: boolean) => {
     changing.current = true;
-    haptic("selection");
     mutation.mutate(
       { ...next, requestId: requestId() },
       {
@@ -208,8 +193,25 @@ export default function NotificationSettingsScreen() {
     );
   };
 
+  const save = (next: Preferences, askPermission = false) => {
+    const current = queryClient.getQueryData<Preferences>(options.queryKey);
+    if (!changing.current) confirmed.current = current ?? null;
+    queryClient.setQueryData(options.queryKey, next);
+    if (changing.current) {
+      queued.current = {
+        next,
+        ask: askPermission || (queued.current?.ask ?? false),
+      };
+      return;
+    }
+    void queryClient.cancelQueries({ queryKey: options.queryKey });
+    send(next, askPermission);
+  };
+
   const data = preferences.data;
   const toggle = (key: ToggleKey, enabled: boolean) => {
+    // The switch has no tick of its own; chips fire theirs.
+    void haptic("selection");
     if (data)
       save({ ...data, [key]: enabled }, enabled && key !== "emailEnabled");
   };
@@ -217,7 +219,7 @@ export default function NotificationSettingsScreen() {
     key: "municipalityIds" | "categoryIds",
     id: string,
   ) => {
-    if (!data || changing.current) return;
+    if (!data) return;
     const selected = data[key].includes(id);
     if (!selected && key === "municipalityIds" && data[key].length >= 3) {
       toast.show({ title: t("municipalityLimit"), tone: "info" });
@@ -242,17 +244,26 @@ export default function NotificationSettingsScreen() {
     undetermined: "neutral",
     unknown: "neutral",
   } as const;
-  // With the phone's permission off, a push toggle only reaches the app itself.
-  const pushHint = (hint: string) =>
-    permission === "denied" ? t("pushInAppOnly") : hint;
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.allSettled([
+      preferences.refetch(),
+      boundaries.refetch(),
+      categories.refetch(),
+    ]);
+    setRefreshing(false);
+  };
   const filters = [
     {
       key: "municipalityIds",
       id: "municipality",
       title: "municipalities",
       items: boundaries.data?.features.map(({ properties }) => properties),
+      hint: "municipalitiesHint",
       pending: boundaries.isPending && boundaries.fetchStatus !== "paused",
       failed: boundaries.isError || !boundaries.data?.features.length,
+      offline: boundaries.fetchStatus === "paused",
+      error: boundaries.error,
       retry: boundaries.refetch,
     },
     {
@@ -260,188 +271,238 @@ export default function NotificationSettingsScreen() {
       id: "category",
       title: "categories",
       items: categories.data,
+      hint: "categoriesHint",
       pending: categories.isPending && categories.fetchStatus !== "paused",
       failed: categories.isError || !categories.data,
+      offline: categories.fetchStatus === "paused",
+      error: categories.error,
       retry: categories.refetch,
     },
   ] as const;
 
+  const loaded = data && !preferences.isPending;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.page }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingLeft: space.gutter + insets.left,
+          paddingRight: space.gutter + insets.right,
+          paddingBottom: insets.bottom + space.xl,
+        },
+      ]}
+      refreshControl={
+        loaded ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={colors.accentInk}
+          />
+        ) : undefined
+      }
       testID="notification-settings"
     >
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
-      {sessionPending ||
-      (signedIn && preferences.isPending && !waitingOffline) ? (
-        <View style={styles.loading}>
-          <Skeleton width="100%" height={100} />
-          <Skeleton width="100%" height={150} />
-        </View>
-      ) : !signedIn ? (
-        <StateView
-          icon="bell"
-          title={t("signInTitle")}
-          body={t("signInBody")}
-          action={{
-            label: t("signIn"),
-            onPress: () => router.push("/sign-in"),
-          }}
-        />
-      ) : !data ? (
-        <ErrorStateView
-          offline={waitingOffline || isNetworkError(preferences.error)}
-          onRetry={() => void preferences.refetch()}
-        />
-      ) : (
-        <>
-          <Text tone="secondary">{t("intro")}</Text>
-          {permission === "denied" ? (
-            <PermissionWarning onOpen={() => void openSystemSettings()} />
-          ) : null}
-          {permission === "undetermined" ? (
-            <ListSection>
-              <ListRow
-                title={te("enableNotifications")}
+      <View style={styles.column}>
+        {sessionPending ||
+        (signedIn && preferences.isPending && !waitingOffline) ? (
+          <SettingsSkeleton />
+        ) : !signedIn ? (
+          <StateView
+            icon="bell"
+            title={t("signInTitle")}
+            body={t("signInBody")}
+            prominent
+            action={{
+              label: t("signIn"),
+              icon: "user",
+              onPress: () => router.push("/sign-in"),
+            }}
+            testID="notification-settings-signed-out"
+          />
+        ) : !data ? (
+          <ErrorStateView
+            offline={waitingOffline || isNetworkError(preferences.error)}
+            onRetry={() => void preferences.refetch()}
+          />
+        ) : (
+          <Reveal style={styles.column}>
+            <Text variant="callout" tone="secondary">
+              {t("intro")}
+            </Text>
+            {permission === "denied" ? (
+              <PermissionWarning onOpen={() => void openSystemSettings()} />
+            ) : null}
+            {permission === "undetermined" ? (
+              <Notice
                 icon="bell"
-                onPress={() =>
-                  void registerPush(true).finally(refreshPermission)
+                title={te("notificationsTitle")}
+                body={te("notificationsBody")}
+                action={{
+                  label: te("enableNotifications"),
+                  icon: "bell",
+                  onPress: () =>
+                    void registerPush(true).finally(refreshPermission),
+                  testID: "notifications-enable",
+                }}
+              />
+            ) : null}
+            <ListSection>
+              <Row
+                title={t("caseUpdates")}
+                subtitle={t("caseHint")}
+                icon="chat"
+                toggle={{
+                  value: data.caseUpdatesEnabled,
+                  onChange: (value) => toggle("caseUpdatesEnabled", value),
+                }}
+                testID="notifications-case"
+              />
+              <Row
+                title={t("traffic")}
+                subtitle={t("trafficHint")}
+                icon="trafficCone"
+                toggle={{
+                  value: data.trafficEnabled,
+                  onChange: (value) => toggle("trafficEnabled", value),
+                }}
+                testID="notifications-traffic"
+              />
+              {data.trafficEnabled ? (
+                <View style={styles.filters}>
+                  {filters.map((filter) => {
+                    const picked = data[filter.key].length;
+                    const atLimit =
+                      filter.key === "municipalityIds" && picked >= 3;
+                    return (
+                      <View key={filter.key} style={styles.filter}>
+                        <View style={styles.filterHead}>
+                          <Text
+                            variant="label"
+                            accessibilityRole="header"
+                            style={styles.filterTitle}
+                          >
+                            {t(filter.title)}
+                          </Text>
+                          {filter.key === "municipalityIds" ? (
+                            <Text variant="callout" tone="secondary" tabular>
+                              {t("municipalitiesCount", { count: picked })}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <Text variant="callout" tone="secondary">
+                          {t(filter.hint)}
+                        </Text>
+                        {filter.pending ? (
+                          <Skeleton
+                            width="100%"
+                            height={40}
+                            rounded={radius.pill}
+                          />
+                        ) : filter.failed ? (
+                          <ErrorStateView
+                            layout="inline"
+                            title={t("filtersFailed")}
+                            offline={filter.offline}
+                            error={filter.error ?? undefined}
+                            onRetry={() => void filter.retry()}
+                          />
+                        ) : (
+                          <View style={styles.chips}>
+                            {filter.key === "categoryIds" ? (
+                              <Chip
+                                label={t("allCategories")}
+                                selected={data.categoryIds.length === 0}
+                                onPress={() =>
+                                  save({ ...data, categoryIds: [] })
+                                }
+                                testID="notifications-categories-all"
+                              />
+                            ) : null}
+                            {filter.items?.map(({ id, name }) => {
+                              const selected = data[filter.key].includes(id);
+                              return (
+                                <Chip
+                                  key={id}
+                                  label={name}
+                                  selected={selected}
+                                  // Three picked: the rest wait for one to go.
+                                  disabled={atLimit && !selected}
+                                  onPress={() =>
+                                    toggleSelection(filter.key, id)
+                                  }
+                                  testID={`notifications-${filter.id}-${id}`}
+                                />
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {hasEmail ? (
+                <Row
+                  title={t("email")}
+                  subtitle={t("emailHint")}
+                  icon="mail"
+                  toggle={{
+                    value: data.emailEnabled,
+                    onChange: (value) => toggle("emailEnabled", value),
+                  }}
+                  testID="notifications-email"
+                />
+              ) : null}
+            </ListSection>
+            <ListSection title={t("device")} footer={t("permissionHint")}>
+              <ListRow
+                title={t("permissionRow")}
+                chip={{
+                  label: t(permissionLabel[permission]),
+                  tone: permissionTone[permission],
+                }}
+                icon="settings"
+                onPress={
+                  permission === "denied"
+                    ? () => void openSystemSettings()
+                    : undefined
                 }
-                testID="notifications-enable"
+                testID="notifications-permission"
               />
             </ListSection>
-          ) : null}
-          <ListSection
-            footer={data.trafficEnabled ? t("municipalitiesHint") : undefined}
-          >
-            <ToggleRow
-              title={t("caseUpdates")}
-              subtitle={pushHint(t("caseHint"))}
-              icon="chat"
-              value={data.caseUpdatesEnabled}
-              disabled={mutation.isPending}
-              onChange={(value) => toggle("caseUpdatesEnabled", value)}
-              testID="notifications-case"
-            />
-            <ToggleRow
-              title={t("traffic")}
-              subtitle={pushHint(t("trafficHint"))}
-              icon="trafficCone"
-              value={data.trafficEnabled}
-              disabled={mutation.isPending}
-              onChange={(value) => toggle("trafficEnabled", value)}
-              testID="notifications-traffic"
-            />
-            {data.trafficEnabled ? (
-              <View style={styles.filters}>
-                {filters.map((filter) => (
-                  <Fragment key={filter.key}>
-                    <Text
-                      variant="subhead"
-                      weight="600"
-                      accessibilityRole="header"
-                    >
-                      {t(filter.title)}
-                    </Text>
-                    {filter.key === "categoryIds" ? (
-                      <Text variant="footnote" tone="secondary">
-                        {t("categoriesHint")}
-                      </Text>
-                    ) : null}
-                    {filter.pending ? (
-                      <Skeleton width="100%" height={48} />
-                    ) : filter.failed ? (
-                      <Button
-                        label={t("retry")}
-                        icon="refresh"
-                        variant="tertiary"
-                        onPress={() => void filter.retry()}
-                        accessibilityHint={t("filtersFailed")}
-                      />
-                    ) : (
-                      <View style={styles.chips}>
-                        {filter.key === "categoryIds" ? (
-                          <Chip
-                            label={t("allCategories")}
-                            selected={data.categoryIds.length === 0}
-                            onPress={() => save({ ...data, categoryIds: [] })}
-                            testID="notifications-categories-all"
-                          />
-                        ) : null}
-                        {filter.items?.map(({ id, name }) => (
-                          <Chip
-                            key={id}
-                            label={name}
-                            selected={data[filter.key].includes(id)}
-                            onPress={() => toggleSelection(filter.key, id)}
-                            testID={`notifications-${filter.id}-${id}`}
-                          />
-                        ))}
-                      </View>
-                    )}
-                  </Fragment>
-                ))}
-              </View>
-            ) : null}
-            {hasEmail ? (
-              <ToggleRow
-                title={t("email")}
-                subtitle={t("emailHint")}
-                icon="mail"
-                value={data.emailEnabled}
-                disabled={mutation.isPending}
-                onChange={(value) => toggle("emailEnabled", value)}
-                testID="notifications-email"
-              />
-            ) : null}
-          </ListSection>
-          <ListSection title={t("device")} footer={t("permissionHint")}>
-            <ListRow
-              title={t("permissionRow")}
-              chip={{
-                label: t(permissionLabel[permission]),
-                tone: permissionTone[permission],
-              }}
-              icon="settings"
-              testID="notifications-permission"
-            />
-          </ListSection>
-        </>
-      )}
+          </Reveal>
+        )}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: space.gutter,
+  content: { flexGrow: 1, paddingTop: space.gutter },
+  /** The reading column: capped and centred, and tall enough to centre a state. */
+  column: {
+    flexGrow: 1,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
     gap: space.lg,
-    paddingBottom: space.xxl + space.xl,
   },
-  loading: { gap: space.lg },
-  warning: { gap: space.md },
-  warningLead: { flexDirection: "row", alignItems: "center", gap: space.md },
-  warningTitle: { flex: 1 },
-  tile: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
+  skeletonRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: ROW_GAP,
+    paddingHorizontal: space.md,
+    paddingVertical: 12,
   },
-  toggleRow: { flexDirection: "row", alignItems: "center" },
-  rowLabel: { flex: 1 },
-  switchTarget: {
-    minHeight: 48,
-    minWidth: 48,
-    justifyContent: "center",
-    marginRight: space.md,
-  },
-  filters: { padding: space.md, gap: space.md },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  skeletonText: { flex: 1 },
+  filters: { padding: space.md, gap: space.lg },
+  filter: { gap: space.sm },
+  filterHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  filterTitle: { flex: 1 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 });

@@ -1,13 +1,14 @@
 import { isDefinedError } from "@orpc/client";
 import { reportTrafficInput } from "@ruta/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard } from "react-native";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { useDefaultToCurrentLocation } from "@/features/contributions/current-location";
 import { errorReason } from "@/features/contributions/error-reason";
 import {
+  type FormFailure,
   FormScreen,
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
@@ -16,11 +17,14 @@ import {
   useFormLocation,
 } from "@/features/contributions/location-field";
 import { SentView } from "@/features/contributions/sent-view";
-import { SignGrid } from "@/features/contributions/sign-grid";
+import { SignGrid, SignGridSkeleton } from "@/features/contributions/sign-grid";
 import type { PickedLocation } from "@/features/map/picked-location";
 import { trafficSignKind } from "@/features/map/traffic-signs";
 import { useFormDraft } from "@/features/offline/drafts";
-import { withOfflineFallback } from "@/features/offline/fallback";
+import {
+  isNetworkError,
+  withOfflineFallback,
+} from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { offlineTrafficCategories } from "@/features/offline/traffic";
@@ -28,19 +32,24 @@ import { transportProblem } from "@/features/offline/transport";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { Field } from "@/ui/field";
-import { Icon } from "@/ui/icon";
-import { haptic } from "@/ui/pressable";
-import { ErrorStateView, Skeleton } from "@/ui/states";
-import { Text } from "@/ui/text";
-import { radius, space } from "@/ui/theme";
+import { ErrorStateView, StateView } from "@/ui/states";
 
-type Problem = "duplicate" | "outside" | "offline" | "serverDown" | "error";
+type Problem =
+  | "duplicate"
+  | "outside"
+  | "limited"
+  | "offline"
+  | "serverDown"
+  | "error";
 
 type TrafficDraft = {
   category: string | null;
   description: string;
   location: PickedLocation | null;
 };
+
+/** The detail field's height: a few lines of a road's story. */
+const DETAIL_HEIGHT = 88;
 
 const BLANK: TrafficDraft = { category: null, description: "", location: null };
 
@@ -76,7 +85,14 @@ export default function ReportTrafficScreen() {
       value.location === point ? value : { ...value, location: point },
     );
   }, [typed, point, set]);
-  const [id, setId] = useState(requestId);
+  // One request per report as sent: a resend after no answer reuses its id
+  // and the time it was seen, so the server recognises it; a changed report
+  // goes as a new one.
+  const attempt = useRef<{
+    id: string;
+    observedAt: string;
+    content: string;
+  } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sent, setSent] = useState<"sent" | "offline" | "serverDown" | null>(
     null,
@@ -125,17 +141,18 @@ export default function ReportTrafficScreen() {
             // expected: a failed local save keeps the report on screen.
           }
         }
-        void haptic("error");
         if (transport) {
           setProblem(transport);
           return;
         }
         // A refused request is not sent again under the same id.
-        setId(requestId());
+        attempt.current = null;
         if (isDefinedError(error) && error.code === "DUPLICATE_REPORT") {
           setProblem("duplicate");
         } else if (errorReason(error) === "outside_province") {
           setProblem("outside");
+        } else if (errorReason(error) === "rate_limited") {
+          setProblem("limited");
         } else {
           setProblem("error");
         }
@@ -177,19 +194,69 @@ export default function ReportTrafficScreen() {
   const send = () => {
     if (!category || !point) return;
     setProblem(null);
+    const words = description.trim() || undefined;
+    const content = JSON.stringify([category, point.lng, point.lat, words]);
+    if (attempt.current?.content !== content) {
+      attempt.current = {
+        id: requestId(),
+        observedAt: new Date().toISOString(),
+        content,
+      };
+    }
     report.mutate({
-      requestId: id,
+      requestId: attempt.current.id,
       categoryId: category,
       location: { lng: point.lng, lat: point.lat },
       shape: "point",
       extentMeters: 500,
-      observedAt: new Date().toISOString(),
-      description: description.trim() || undefined,
+      observedAt: attempt.current.observedAt,
+      description: words,
     });
   };
 
+  const failure: FormFailure | null = !problem
+    ? null
+    : problem === "duplicate"
+      ? {
+          icon: "users",
+          tone: "neutral",
+          title: t("traffic.duplicate"),
+          body: t("traffic.duplicateBody"),
+        }
+      : problem === "offline"
+        ? {
+            icon: "wifiOff",
+            tone: "offline",
+            title: tc("offline"),
+            retry: true,
+          }
+        : problem === "serverDown"
+          ? {
+              icon: "cloudAlert",
+              tone: "warning",
+              title: tc("serverDown"),
+              retry: true,
+            }
+          : problem === "error"
+            ? {
+                icon: "alertCircle",
+                tone: "danger",
+                title: tc("errorTitle"),
+                retry: true,
+              }
+            : {
+                icon: "alertCircle",
+                tone: "danger",
+                title:
+                  problem === "outside"
+                    ? t("traffic.outsideProvince")
+                    : t("traffic.rateLimited"),
+              };
+
   return (
     <FormScreen
+      testID="traffic-submit"
+      failure={failure}
       title={t("traffic.question")}
       lead={t("traffic.body")}
       submit={t("traffic.submit")}
@@ -206,30 +273,24 @@ export default function ReportTrafficScreen() {
     >
       <SavedCopyNotice date={categories.data?.savedCopyAt} />
       {categories.isPending ? (
-        <View style={styles.skeletons}>
-          {[0, 1, 2, 3, 4, 5].map((key) => (
-            <Skeleton
-              key={key}
-              width="31.5%"
-              height={112}
-              rounded={radius.option}
-            />
-          ))}
-        </View>
+        <SignGridSkeleton />
       ) : categories.isError ? (
         <ErrorStateView
           layout="inline"
           error={categories.error}
+          offline={isNetworkError(categories.error)}
           onRetry={() => void categories.refetch()}
         />
-      ) : (
+      ) : categories.data?.length ? (
         <SignGrid
-          categories={categories.data ?? []}
+          categories={categories.data}
           selected={category}
           onSelect={(next) => set((value) => ({ ...value, category: next }))}
         />
+      ) : (
+        <StateView icon="warning" title={t("traffic.noCategories")} />
       )}
-      <LocationField point={point} title={t("place.location")} required />
+      <LocationField point={point} title={t("location")} required />
       <Field
         label={t("traffic.description")}
         helper={tc("optional")}
@@ -238,36 +299,9 @@ export default function ReportTrafficScreen() {
           set((value) => ({ ...value, description: next }))
         }
         multiline
-        minHeight={88}
+        minHeight={DETAIL_HEIGHT}
         maxLength={280}
       />
-      {problem === "duplicate" ? (
-        <View style={styles.notice} accessibilityLiveRegion="polite">
-          <View style={styles.noticeTitle}>
-            <Icon name="users" size={18} color="accent" />
-            <Text variant="bodyStrong">{t("traffic.duplicate")}</Text>
-          </View>
-          <Text tone="secondary">{t("traffic.duplicateBody")}</Text>
-        </View>
-      ) : problem ? (
-        <View style={styles.noticeTitle} accessibilityLiveRegion="polite">
-          <Icon name="alertCircle" size={18} color="dangerInk" />
-          <Text variant="callout" tone="danger" style={styles.flex}>
-            {problem === "outside"
-              ? t("traffic.outsideProvince")
-              : problem === "error"
-                ? tc("errorTitle")
-                : tc(problem)}
-          </Text>
-        </View>
-      ) : null}
     </FormScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  skeletons: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  notice: { gap: space.sm, paddingVertical: space.sm },
-  noticeTitle: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  flex: { flex: 1 },
-});

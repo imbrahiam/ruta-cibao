@@ -12,7 +12,7 @@ import {
   useActionBarRest,
 } from "@/ui/button";
 import { Field } from "@/ui/field";
-import type { IconName } from "@/ui/icon";
+import { Icon, type IconName } from "@/ui/icon";
 import { OptionRow, RowGroup } from "@/ui/list";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetHeader } from "@/ui/sheet-header";
@@ -98,7 +98,10 @@ export function ReportSheet<R extends string>({
         keyboardDismissMode="interactive"
       >
         <View style={styles.column}>
-          <View accessibilityRole="radiogroup">
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={t("safety.report.reasonLabel")}
+          >
             <RowGroup>
               {reasons.map((item) => (
                 <OptionRow
@@ -131,9 +134,12 @@ export function ReportSheet<R extends string>({
             maxLength={DETAILS_MAX}
           />
           {error ? (
-            <Text tone="danger" accessibilityLiveRegion="assertive">
-              {error}
-            </Text>
+            <View style={styles.error} accessibilityLiveRegion="assertive">
+              <Icon name="alertCircle" size={18} color="dangerInk" />
+              <Text variant="callout" tone="danger" style={styles.errorText}>
+                {error}
+              </Text>
+            </View>
           ) : null}
         </View>
       </KeyboardAwareScrollView>
@@ -146,9 +152,10 @@ export function ReportSheet<R extends string>({
           <ActionBar>
             <PillButton
               icon="flag"
-              label={t("safety.report.submit")}
+              label={error ? t("common.retry") : t("safety.report.submit")}
               disabled={missing.length > 0}
               loading={sending}
+              haptic="light"
               testID="report-submit"
               onPress={() => {
                 if (reason === null || missing.length > 0) return;
@@ -171,6 +178,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.gutter,
   },
   content: { paddingTop: space.md, paddingHorizontal: space.gutter },
+  error: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  errorText: { flex: 1 },
   column: {
     width: "100%",
     maxWidth: metrics.form,

@@ -3,11 +3,17 @@ import { formatPhoneInput } from "@ruta/shared/phone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet } from "react-native";
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { errorReason } from "@/features/contributions/error-reason";
 import {
+  type FormFailure,
   FormScreen,
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
@@ -32,21 +38,25 @@ import {
 } from "@/features/places/photos";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
+import { queryState } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
-import { Icon } from "@/ui/icon";
+import { GroupHeader } from "@/ui/list";
 import { NativePicker } from "@/ui/native-picker";
-import { ErrorStateView } from "@/ui/states";
-import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { ErrorStateView, Notice, Skeleton, StateView } from "@/ui/states";
+import { radius, space, timing } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 /** A suggestion carries one to three photos; the server checks the same. */
 const MAX_PHOTOS = MAX_SUGGESTION_PHOTOS;
+/** A field's box, as `Field` draws it; the skeleton keeps its room. */
+const BOX = 52;
 const queuedInput = submitPlaceInput.omit({ photoStorageKeys: true });
 
 type PlaceDraft = {
+  /** Kept with the draft: its photos are reserved under this suggestion. */
+  requestId: string;
   category: string | null;
   name: string;
   description: string;
@@ -58,7 +68,7 @@ type PlaceDraft = {
   location: PickedLocation | null;
 };
 
-const BLANK: PlaceDraft = {
+const BLANK: Omit<PlaceDraft, "requestId"> = {
   category: null,
   name: "",
   description: "",
@@ -80,15 +90,25 @@ export default function SubmitPlaceScreen() {
   const to = useTranslations("offline");
   const { me } = useMe();
   const toast = useToast();
+  const reduced = useReducedMotion();
   const queryClient = useQueryClient();
-  const [id] = useState(requestId);
   const categories = useQuery(orpc.places.categories.queryOptions());
   const mine = useQuery(orpc.places.contributions.queryOptions());
   // Opened from a search that found nothing: the name typed there.
   const { name: searched } = useLocalSearchParams<{ name?: string }>();
-  const [blank] = useState(() => ({ ...BLANK, name: searched?.trim() ?? "" }));
-  const draft = useFormDraft<PlaceDraft>("place", blank);
+  const [blank] = useState<PlaceDraft>(() => ({
+    ...BLANK,
+    requestId: requestId(),
+    name: searched?.trim() ?? "",
+  }));
+  // The request id is not typed work: a cleared form keeps no draft. A draft
+  // reopened keeps it, so its photos reuse their reservations.
+  const draft = useFormDraft<PlaceDraft>("place", blank, {
+    version: 2,
+    ignore: ["requestId"],
+  });
   const { set } = draft;
+  const id = draft.value.requestId;
   const picked = useFormLocation(draft.value.location);
   const {
     category,
@@ -126,7 +146,13 @@ export default function SubmitPlaceScreen() {
   }, [set]);
 
   const [problem, setProblem] = useState<
-    "offline" | "serverDown" | "error" | null
+    | "offline"
+    | "serverDown"
+    | "error"
+    | "duplicate"
+    | "outsideProvince"
+    | "category"
+    | null
   >(null);
   const [limited, setLimited] = useState(false);
   const [sent, setSent] = useState<"sent" | "offline" | "serverDown" | null>(
@@ -135,8 +161,13 @@ export default function SubmitPlaceScreen() {
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [photoProblem, setPhotoProblem] = useState(false);
 
+  // Offline with nothing kept the list waits for the network: say so under the picker.
+  const categoriesState = queryState(categories);
   const chosen = categories.data?.find((item) => item.id === category);
   const kind = chosen?.kind;
+  // The list of what is already with the team decides which screen opens:
+  // until it answers, the form shows its shape instead of swapping in later.
+  const checking = queryState(mine) === "loading";
   const hasPending = (mine.data ?? []).some(
     (item) => item.kind === "place" && item.status === "pending",
   );
@@ -194,6 +225,9 @@ export default function SubmitPlaceScreen() {
           setPhotoProblem(true);
           return;
         }
+        if (reason === "duplicate") return setProblem("duplicate");
+        if (reason === "outside_province") return setProblem("outsideProvince");
+        if (reason === "invalid_category") return setProblem("category");
         setProblem(transport ?? "error");
       },
     }),
@@ -248,18 +282,53 @@ export default function SubmitPlaceScreen() {
     );
   }
 
+  if (checking) {
+    return (
+      <FormStep
+        title={t("place.question")}
+        lead={t("place.lede")}
+        onExit={() => router.back()}
+        busy
+        actions={
+          <ActionBar>
+            <PillButton label={t("place.submit")} disabled />
+          </ActionBar>
+        }
+      >
+        {[0, 1, 2].map((key) => (
+          <Skeleton key={key} height={BOX} rounded={radius.field} />
+        ))}
+      </FormStep>
+    );
+  }
+
   if (hasPending || limited) {
     return (
       <FormStep
-        title={t("place.pendingTitle")}
-        lead={t("place.pendingBody")}
+        title={t("place.title")}
         onExit={() => router.back()}
         actions={
           <ActionBar>
-            <PillButton label={tc("done")} onPress={() => router.back()} />
+            <PillButton
+              label={tc("done")}
+              onPress={() => router.back()}
+              testID="place-pending-done"
+            />
           </ActionBar>
         }
-      />
+      >
+        <StateView
+          icon="clock"
+          title={t("place.pendingTitle")}
+          body={t("place.pendingBody")}
+          action={{
+            label: t("viewStatus"),
+            icon: "arrowRight",
+            onPress: () => router.dismissTo("/contributions"),
+          }}
+          testID="place-pending"
+        />
+      </FormStep>
     );
   }
 
@@ -287,7 +356,8 @@ export default function SubmitPlaceScreen() {
       description: description.trim(),
       address: address.trim() || undefined,
       location: { lng: picked.lng, lat: picked.lat },
-      locationSource: "map" as const,
+      locationSource:
+        picked.source === "gps" ? ("gps" as const) : ("map" as const),
       business:
         kind === "business"
           ? { contactPhone: phone, whatsapp, openingHours: hours.trim() }
@@ -311,6 +381,30 @@ export default function SubmitPlaceScreen() {
     submit.mutate({ ...input, photoStorageKeys });
   };
 
+  const failure: FormFailure | null = !problem
+    ? null
+    : problem === "offline"
+      ? { icon: "wifiOff", tone: "offline", title: tc("offline"), retry: true }
+      : problem === "serverDown"
+        ? {
+            icon: "cloudAlert",
+            tone: "warning",
+            title: tc("serverDown"),
+            retry: true,
+          }
+        : problem === "error"
+          ? {
+              icon: "alertCircle",
+              tone: "danger",
+              title: tc("errorTitle"),
+              retry: true,
+            }
+          : {
+              icon: "alertCircle",
+              tone: "danger",
+              title: t(`place.errors.${problem}`),
+            };
+
   return (
     <FormScreen
       title={t("place.question")}
@@ -328,6 +422,7 @@ export default function SubmitPlaceScreen() {
       missing={missing}
       onSend={() => void send()}
       onPullToDismiss={guard.ask}
+      failure={failure}
       draft={{
         restored: draft.restored,
         value: draft.value,
@@ -366,26 +461,32 @@ export default function SubmitPlaceScreen() {
         maxLength={600}
         editable={!busy}
       />
-      <NativePicker
-        label={t("place.category")}
-        placeholder={tc("choose")}
-        value={category}
-        options={(categories.data ?? []).map((item) => ({
-          value: item.id,
-          label: item.name,
-        }))}
-        onChange={edit("category")}
-        testID="place-category"
-      />
-      {categories.isError ? (
+      {categoriesState === "loading" ? (
+        <Skeleton height={BOX} rounded={radius.field} />
+      ) : (
+        <NativePicker
+          label={t("place.category")}
+          placeholder={tc("choose")}
+          value={category}
+          options={(categories.data ?? []).map((item) => ({
+            value: item.id,
+            label: item.name,
+          }))}
+          onChange={edit("category")}
+          testID="place-category"
+        />
+      )}
+      {categoriesState === "error" || categoriesState === "offline" ? (
         <ErrorStateView
           layout="inline"
           error={categories.error}
+          offline={categoriesState === "offline"}
           onRetry={() => void categories.refetch()}
         />
       ) : null}
-      <LocationField point={picked} title={t("place.location")} required />
+      <LocationField point={picked} title={t("location")} required />
       <Field
+        testID="place-address"
         label={t("place.address")}
         helper={tc("optional")}
         value={address}
@@ -395,9 +496,15 @@ export default function SubmitPlaceScreen() {
       />
 
       {kind === "business" ? (
-        <View style={styles.group}>
-          <Text variant="title">{t("place.businessContact")}</Text>
+        <Animated.View
+          style={styles.group}
+          entering={reduced ? undefined : FadeIn.duration(timing.base)}
+          layout={reduced ? undefined : LinearTransition.duration(timing.base)}
+        >
+          <GroupHeader title={t("place.businessContact")} first />
           <Field
+            testID="place-phone"
+            editable={!busy}
             label={t("place.phone")}
             helper={tc("optional")}
             prefix="+1"
@@ -406,6 +513,8 @@ export default function SubmitPlaceScreen() {
             onChangeText={(text) => edit("phone")(formatPhoneInput(text))}
           />
           <Field
+            testID="place-whatsapp"
+            editable={!busy}
             label="WhatsApp"
             helper={tc("optional")}
             prefix="+1"
@@ -414,35 +523,22 @@ export default function SubmitPlaceScreen() {
             onChangeText={(text) => edit("whatsapp")(formatPhoneInput(text))}
           />
           <Field
+            testID="place-hours"
+            editable={!busy}
             label={t("place.hours")}
             helper={tc("optional")}
             value={hours}
             onChangeText={edit("hours")}
             maxLength={240}
           />
-        </View>
+        </Animated.View>
       ) : null}
 
-      {problem ? (
-        <View style={styles.line} accessibilityLiveRegion="polite">
-          <Icon name="alertCircle" size={18} color="dangerInk" />
-          <Text variant="callout" tone="danger" style={styles.flex}>
-            {problem === "error" ? tc("errorTitle") : tc(problem)}
-          </Text>
-        </View>
-      ) : null}
-      <View style={styles.line}>
-        <Icon name="clock" size={16} color="textTertiary" />
-        <Text variant="callout" tone="tertiary" style={styles.flex}>
-          {t("reviewNote")}
-        </Text>
-      </View>
+      <Notice icon="clock" body={t("reviewNote")} fill="none" />
     </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   group: { gap: space.md },
-  line: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

@@ -19,13 +19,11 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
-import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   Linking,
   Platform,
-  Pressable,
   Share,
   StyleSheet,
   View,
@@ -33,14 +31,17 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import { CardSlice } from "@/ui/card-slice";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
-import { ActivityRow, GroupHeader } from "@/ui/list";
+import { ACTIVITY_LEAD, ActivityRow, GroupHeader, ROW_GAP } from "@/ui/list";
 import { initialsOf } from "@/ui/people";
+import { PressableScale } from "@/ui/pressable";
+import { SheetBar } from "@/ui/sheet-header";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { personTone, radius, space, type, useTheme } from "@/ui/theme";
+import { personTone, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import {
   displayPhone,
@@ -72,7 +73,15 @@ function ContactFace({ contact }: { contact: InviteContact }) {
           onError={() => setFailed(photo)}
         />
       ) : (
-        <Text weight="600" style={{ color: tone.ink }}>
+        <Text
+          weight="600"
+          allowFontScaling={false}
+          style={{
+            color: tone.ink,
+            fontSize: ACTIVITY_LEAD * 0.38,
+            lineHeight: ACTIVITY_LEAD * 0.5,
+          }}
+        >
           {initialsOf(contact.name)}
         </Text>
       )}
@@ -88,8 +97,8 @@ function MenuPill({ label }: { label: string }) {
       pointerEvents="none"
       style={[styles.menuPill, { backgroundColor: colors.paper3 }]}
     >
-      <Icon name="message" size={16} color="text" weight="semibold" />
-      <Text style={[type.callout, { fontWeight: "600" }]} numberOfLines={1}>
+      <Icon name="message" size={18} color="text" weight="semibold" />
+      <Text variant="callout" weight="600" numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -148,13 +157,13 @@ function NumberMenu({
       <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)}>
         <DropdownMenu.Trigger>
           <ComposeRNHostView matchContents>
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`${label}, ${contact.name}`}
               onPress={() => setOpen(true)}
             >
               <MenuPill label={label} />
-            </Pressable>
+            </PressableScale>
           </ComposeRNHostView>
         </DropdownMenu.Trigger>
         <DropdownMenu.Items>
@@ -297,20 +306,17 @@ export function ContactsInvite() {
         ? t("inviteBySms")
         : t("prepareMessage");
     return (
-      <View
-        style={[
-          styles.contact,
-          { backgroundColor: colors.card },
-          index === 0 && styles.first,
-          index === shown.length - 1 && styles.last,
-        ]}
-      >
+      <CardSlice index={index} count={shown.length}>
         <ActivityRow
+          inset
+          testID={`invite-contact-${item.id}`}
           title={item.name}
           meta={first ? displayPhone(first.value) : undefined}
           leading={<ContactFace contact={item} />}
           trailing={
-            !done && canText && item.numbers.length > 1 ? (
+            done ? (
+              <StatusTag tone="success" icon="check" label={label} />
+            ) : canText && item.numbers.length > 1 ? (
               <NumberMenu
                 contact={item}
                 disabled={!message}
@@ -318,19 +324,20 @@ export function ContactsInvite() {
               />
             ) : (
               <PillButton
-                label={done ? label : t("inviteAction")}
-                icon={done ? "check" : "message"}
+                label={t("inviteAction")}
+                icon="message"
                 kind="quiet"
                 compact
                 fill={false}
                 disabled={!message}
-                accessibilityHint={`${label}, ${item.name}`}
+                haptic="light"
+                accessibilityHint={label}
                 onPress={() => invite(item)}
               />
             )
           }
         />
-      </View>
+      </CardSlice>
     );
   };
   const denied = !failed && contacts === "denied";
@@ -351,29 +358,11 @@ export function ContactsInvite() {
         styles.screen,
         {
           backgroundColor: colors.page,
-          paddingTop: Math.max(insets.top, 16),
+          paddingTop: insets.top,
         },
       ]}
     >
-      <View style={styles.bar}>
-        <IconButton
-          icon="chevronLeft"
-          label={tc("back")}
-          onPress={() => router.back()}
-          variant="glass"
-          haptic="none"
-        />
-        <Text variant="bodyStrong" accessibilityRole="header" numberOfLines={1}>
-          {t("inviteContacts")}
-        </Text>
-        <IconButton
-          icon="close"
-          label={tc("close")}
-          onPress={() => router.dismissTo("/account/profile")}
-          variant="glass"
-          haptic="none"
-        />
-      </View>
+      <SheetBar title={t("inviteContacts")} />
 
       {failed ? (
         <ErrorStateView
@@ -383,26 +372,32 @@ export function ContactsInvite() {
           }}
         />
       ) : contacts === null ? (
-        <View style={styles.padded}>
+        <View style={styles.padded} accessibilityLabel={tc("loading")}>
           <Skeleton height={52} rounded={radius.input} />
-          {Array.from({ length: 6 }, (_, index) => `row-${index}`).map(
-            (key) => (
-              <View key={key} style={[styles.row, styles.skeletonRow]}>
-                <Skeleton width={40} height={40} rounded={20} />
-                <View style={styles.skeletonText}>
-                  <Skeleton width={136} height={14} />
-                  <Skeleton width={96} height={12} />
+          <View style={[styles.skeletons, { backgroundColor: colors.card }]}>
+            {Array.from({ length: 6 }, (_, index) => `row-${index}`).map(
+              (key) => (
+                <View key={key} style={styles.skeletonRow}>
+                  <Skeleton
+                    width={ACTIVITY_LEAD}
+                    height={ACTIVITY_LEAD}
+                    rounded={ACTIVITY_LEAD / 2}
+                  />
+                  <View style={styles.skeletonText}>
+                    <Skeleton width={136} height={16} />
+                    <Skeleton width={96} height={14} />
+                  </View>
+                  <Skeleton width={96} height={40} rounded={radius.pill} />
                 </View>
-                <Skeleton width={96} height={32} rounded={16} />
-              </View>
-            ),
-          )}
+              ),
+            )}
+          </View>
         </View>
       ) : contacts === "denied" ? (
         <View
           style={[
             styles.empty,
-            { paddingBottom: ACTION_BAR_SPACE + insets.bottom + space.xxl },
+            { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
           ]}
         >
           <StateView
@@ -423,8 +418,13 @@ export function ContactsInvite() {
       ) : (
         <>
           <View style={styles.search}>
+            {/* A search field: the glyph and the placeholder say what it is. */}
             <Field
               label={t("searchContacts")}
+              labelHidden
+              icon="search"
+              placeholder={t("searchContacts")}
+              autoCapitalize="words"
               value={query}
               onChangeText={setQuery}
               autoCorrect={false}
@@ -432,8 +432,8 @@ export function ContactsInvite() {
               testID="invite-search"
             />
             <View style={styles.inlineRow}>
-              <Icon name="lock" size={15} color="textTertiary" />
-              <Text variant="callout" tone="tertiary">
+              <Icon name="lock" size={16} color="textSecondary" />
+              <Text variant="callout" tone="secondary">
                 {t("contactsPrivate")}
               </Text>
             </View>
@@ -478,14 +478,7 @@ export function ContactsInvite() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: space.sm,
-  },
-  padded: { padding: space.gutter, gap: space.md - 4 },
+  padded: { padding: space.gutter, gap: space.md },
   empty: {
     flex: 1,
     alignItems: "center",
@@ -497,33 +490,29 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingBottom: space.sm,
   },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md - 4 },
-  skeletonRow: { minHeight: 56 },
-  skeletonText: { flex: 1, gap: 6 },
+  skeletons: { borderRadius: radius.card, borderCurve: "continuous" },
+  skeletonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ROW_GAP,
+    padding: space.md,
+  },
+  skeletonText: { flex: 1, gap: space.sm },
   menuPill: {
     minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
-    gap: space.xs,
+    gap: space.sm,
     paddingHorizontal: space.md,
     borderRadius: radius.pill,
   },
-  contact: { paddingHorizontal: space.sm },
-  first: {
-    borderTopLeftRadius: radius.card,
-    borderTopRightRadius: radius.card,
-  },
-  last: {
-    borderBottomLeftRadius: radius.card,
-    borderBottomRightRadius: radius.card,
-  },
   face: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: ACTIVITY_LEAD,
+    height: ACTIVITY_LEAD,
+    borderRadius: ACTIVITY_LEAD / 2,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
-  inlineRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  inlineRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

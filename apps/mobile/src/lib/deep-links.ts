@@ -16,7 +16,8 @@ function emit() {
 /**
  * Reads a link, a path or a notification `href` into a target, with the same
  * rules as the native `AppTarget.parse`: a bare path, `<scheme>://s/...`, or an
- * https/http URL on one of this build's own hosts. Anything else is not ours.
+ * https/http URL on one of this build's own hosts, whose query and fragment
+ * are ignored. Anything else is not ours.
  */
 function parseIncomingLink(href: string): AppTarget | null {
   const schemePrefix = `${APP_SCHEME}://`;
@@ -25,8 +26,13 @@ function parseIncomingLink(href: string): AppTarget | null {
     return parseAppTarget(`/${href.slice(schemePrefix.length)}`);
   }
   if (/^https?:\/\//i.test(href)) {
+    // A shared link often comes back with tracking added (`?fbclid=`,
+    // `utm_*`, a fragment): on our own hosts only the path names the target.
     try {
-      if (!LINK_HOSTS.includes(new URL(href).host)) return null;
+      const url = new URL(href);
+      if (!LINK_HOSTS.includes(url.host) || url.username || url.password)
+        return null;
+      return parseAppTarget(url.pathname);
     } catch {
       return null;
     }

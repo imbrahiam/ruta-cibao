@@ -2,7 +2,13 @@ import es from "@ruta/shared/messages/es.json";
 import { isLoaded } from "expo-font";
 import { router } from "expo-router";
 import { useEffect } from "react";
-import { Platform, StyleSheet, useColorScheme, View } from "react-native";
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  useColorScheme,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { reportError } from "@/lib/report-error";
 import { PillButton } from "./button";
@@ -85,7 +91,8 @@ export function CrashView({
           <NavButton icon="close" label={es.common.close} onPress={onClose} />
         </View>
       ) : null}
-      <View style={styles.state}>
+      {/* Scrolls, so at the largest text size the actions stay reachable. */}
+      <ScrollView contentContainerStyle={styles.state}>
         {glyphReady() ? (
           <View style={[styles.tile, { backgroundColor: colors.dangerSoft }]}>
             <Icon
@@ -105,14 +112,19 @@ export function CrashView({
           </Text>
         </View>
         <View style={styles.actions}>
-          <PillButton label={es.common.goHome} onPress={goHome} />
+          <PillButton
+            label={es.common.goHome}
+            onPress={goHome}
+            testID="crash-home"
+          />
           <PillButton
             label={es.common.retry}
             kind="quiet"
+            testID="crash-retry"
             onPress={() => void retry()}
           />
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }

@@ -1,14 +1,16 @@
 import { router } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useOfflineStatus } from "@/features/offline/store";
-import { PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { NavButton } from "@/ui/surfaces";
-import { Text } from "@/ui/text";
-import { floating, radius, space, useTheme } from "@/ui/theme";
+import { Notice } from "@/ui/states";
+import { space, timing } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const KEY = "map.offlineOffer.dismissed";
@@ -27,9 +29,9 @@ function wasDismissed() {
  * when it makes sense: at once when the signal is gone (the moment it is
  * missed), otherwise at a `calm` moment, never over a first look or a pan.
  * On Wi-Fi "Guardar" saves it here; on mobile data it opens the offline
- * screen, which asks about the data first. Either answer, or the X, puts it
- * away for good; without signal "Guardar" only opens that screen and the
- * offer stays. Until then it comes back on every visit. It reports
+ * screen, which asks about the data first. A kept copy, that screen, or the
+ * X puts it away for good; a failed save keeps it up to try again, and
+ * without signal "Guardar" only opens that screen and the offer stays. Until then it comes back on every visit. It reports
  * its height (0 when hidden): the map counts it as chrome, so its controls
  * ride above it and no reveal lands a pin under it.
  */
@@ -47,10 +49,11 @@ export function OfflineOffer({
   onHeight: (height: number) => void;
 }) {
   const t = useTranslations();
-  const { colors, scheme } = useTheme();
   const toast = useToast();
   const offline = useOfflineStatus();
+  const reduced = useReducedMotion();
   const [dismissed, setDismissed] = useState(wasDismissed);
+  const [saving, setSaving] = useState(false);
   const shown =
     visible &&
     !dismissed &&
@@ -59,10 +62,8 @@ export function OfflineOffer({
     !offline.downloading &&
     (offline.isOffline || calm);
   useEffect(() => {
-    if (!shown) onHeight(0);
-  }, [shown, onHeight]);
-
-  if (!shown) return null;
+    if (!shown && !saving) onHeight(0);
+  }, [shown, saving, onHeight]);
 
   const putAway = () => {
     setDismissed(true);
@@ -80,54 +81,49 @@ export function OfflineOffer({
       router.push("/account/offline");
       return;
     }
-    putAway();
     if (offline.isMetered) {
+      putAway();
       router.push("/account/offline");
       return;
     }
+    // The card stays, busy, until the copy is kept; a failure leaves it up
+    // to try again instead of losing the offer for good.
+    setSaving(true);
     void offline
       .download()
-      .then(() => toast.show({ title: t("offline.downloadedToast") }))
-      .catch(() =>
-        toast.show({ title: t("common.errorTitle"), tone: "error" }),
-      );
+      .then(() => {
+        putAway();
+        toast.show({ title: t("offline.downloadedToast") });
+      })
+      .catch(() => toast.show({ title: t("common.errorTitle"), tone: "error" }))
+      .finally(() => setSaving(false));
   };
 
+  if (!shown && !saving) return null;
+
   return (
-    <View
+    <Animated.View
+      entering={reduced ? undefined : FadeIn.duration(180)}
+      exiting={reduced ? undefined : FadeOut.duration(timing.fast)}
       onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
-      style={[
-        styles.banner,
-        floating(scheme),
-        { backgroundColor: colors.card, bottom },
-      ]}
+      style={[styles.banner, { bottom }]}
     >
-      <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
-        <Icon
-          name="cloudDownload"
-          size={20}
-          color="accentInk"
-          weight="semibold"
-        />
-      </View>
-      <Text
-        variant="bodyStrong"
-        numberOfLines={2}
-        accessibilityLabel={t("map.offlineOffer")}
-        style={styles.copy}
-      >
-        {t("map.offlineOfferTitle")}
-      </Text>
-      <PillButton
-        label={t("common.save")}
-        onPress={save}
-        kind="tonal"
-        compact
-        fill={false}
-        haptic="light"
+      <Notice
+        floating
+        icon="cloudDownload"
+        title={t("map.offlineOfferTitle")}
+        body={t("map.offlineOffer")}
+        action={{
+          label: t("common.save"),
+          onPress: save,
+          haptic: "light",
+          loading: saving,
+          testID: "map-offline-save",
+        }}
+        onDismiss={saving ? undefined : putAway}
+        testID="map-offline-offer"
       />
-      <NavButton icon="close" label={t("common.close")} onPress={putAway} />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -136,21 +132,5 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: space.gutter,
     right: space.gutter,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    padding: space.sm,
-    paddingLeft: 12,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
   },
-  tile: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  copy: { flex: 1 },
 });

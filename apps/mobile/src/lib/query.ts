@@ -72,3 +72,28 @@ export function wireQueryLifecycle() {
     return () => subscription.remove();
   });
 }
+
+/** What a query has to show, read the same way on every screen. */
+export type QueryState = "loading" | "offline" | "error" | "empty" | "ready";
+
+/**
+ * Which state a screen draws for a query. Data on hand always wins (a failed
+ * refresh keeps the cached rows on screen). With nothing cached, a query that
+ * waits for the network (`fetchStatus === "paused"`) is offline, not an
+ * endless skeleton. `isEmpty` says when the data counts as nothing to show.
+ */
+export function queryState<T>(
+  query: {
+    data: T | undefined;
+    isPending: boolean;
+    isError: boolean;
+    fetchStatus: "fetching" | "paused" | "idle";
+  },
+  isEmpty?: (data: T) => boolean,
+): QueryState {
+  if (query.data !== undefined)
+    return isEmpty?.(query.data) ? "empty" : "ready";
+  if (query.fetchStatus === "paused") return "offline";
+  if (query.isError) return "error";
+  return "loading";
+}

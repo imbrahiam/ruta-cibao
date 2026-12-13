@@ -1,8 +1,13 @@
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
 import {
   type OutboxItem,
@@ -11,12 +16,28 @@ import {
 } from "@/features/offline/outbox";
 import { useOfflineStatus } from "@/features/offline/store";
 import { api } from "@/lib/api";
-import { ACTION_BAR_SPACE, ActionBar, Button, PillButton } from "@/ui/button";
-import { Icon } from "@/ui/icon";
-import { ListRow, ListSection } from "@/ui/list";
-import { Skeleton } from "@/ui/states";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  PillButton,
+  useActionBarRest,
+} from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
+import { askChoice } from "@/ui/confirm";
+import { Figure } from "@/ui/figure";
+import {
+  ACTIVITY_LEAD,
+  ActivityRow,
+  GroupHeader,
+  ROW_GAP,
+  Row,
+  RowGroup,
+} from "@/ui/list";
+import { haptic } from "@/ui/pressable";
+import { ProgressBar } from "@/ui/progress-bar";
+import { Notice, Reveal, Skeleton } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
-import { Badge } from "@/ui/tags";
+import { Badge, StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
@@ -62,13 +83,18 @@ function formatBytes(bytes: number): string {
 function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("es-DO", { dateStyle: "medium" }).format(date);
+  // The province's day, as everywhere else in the app (i18n/provider.tsx).
+  return new Intl.DateTimeFormat("es-DO", {
+    dateStyle: "medium",
+    timeZone: "America/Santo_Domingo",
+  }).format(date);
 }
 
 export default function OfflineScreen() {
   const t = useTranslations("offline");
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const rest = useActionBarRest();
+  const tc = useTranslations("common");
   const format = useFormatter();
   const toast = useToast();
   const offline = useOfflineStatus();
@@ -81,6 +107,7 @@ export default function OfflineScreen() {
     setLocalError(null);
     try {
       await offline.download();
+      void haptic("success");
       toast.show({ title: t("downloadedToast") });
     } catch {
       // expected: the error is captured in `offline.error` and rendered inline.
@@ -124,11 +151,30 @@ export default function OfflineScreen() {
     await runDownload();
   };
 
+  const [removing, setRemoving] = useState(false);
   const handleRemove = async () => {
     setLocalError(null);
-    await offline.remove();
-    toast.show({ title: t("removedToast"), tone: "info" });
+    setRemoving(true);
+    try {
+      await offline.remove();
+      toast.show({ title: t("removedToast"), tone: "info" });
+    } finally {
+      setRemoving(false);
+    }
   };
+  const confirmRemove = () =>
+    askChoice({
+      title: t("removeAction"),
+      message: t("removeHint"),
+      choices: [
+        {
+          label: t("removeAction"),
+          style: "destructive",
+          onPress: () => void handleRemove(),
+        },
+        { label: tc("cancel"), style: "cancel" },
+      ],
+    });
 
   const handleFlushOutbox = async () => {
     const result = await outbox.flush();
@@ -147,15 +193,12 @@ export default function OfflineScreen() {
         style={{ backgroundColor: colors.page }}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: ACTION_BAR_SPACE + bottom },
+          { paddingBottom: ACTION_BAR_SPACE + rest },
         ]}
       >
         <Stack.Screen options={{ title: t("title") }} />
 
-        <Card
-          style={[styles.heroCard, { backgroundColor: colors.card }]}
-          testID="offline-status-card"
-        >
+        <Card style={styles.heroCard} testID="offline-status-card">
           <View style={styles.badgeRow}>
             <Badge
               tone={offline.ready ? "success" : "neutral"}
@@ -192,166 +235,174 @@ export default function OfflineScreen() {
             <Text tone="secondary">{t("provinceTitle")}</Text>
           </View>
           {offline.snapshot && !offline.downloading ? (
-            <View accessible>
-              <Text variant="figure">
-                {format.number(offline.snapshot.placeCount)}
-              </Text>
-              <Text variant="callout" tone="secondary">
-                {t("placesRowTitle")}
-              </Text>
-            </View>
+            <Figure
+              id="offline-places"
+              value={offline.snapshot.placeCount}
+              unit={t("placesRowTitle")}
+            />
           ) : null}
-          <Text>{t("cardLede")}</Text>
-          <View style={styles.features}>
-            {FEATURES.map((feature) => (
-              <View key={feature.key} style={styles.feature}>
-                <View
-                  style={[
-                    styles.featureTile,
-                    { backgroundColor: colors.paper3 },
-                  ]}
-                >
-                  <Icon name={feature.icon} size={20} color="text" />
-                </View>
-                <View style={styles.featureText}>
-                  <Text variant="bodyStrong">{t(feature.key)}</Text>
-                  <Text variant="callout" tone="secondary">
-                    {t(`${feature.key}Note`)}
-                  </Text>
-                </View>
-              </View>
-            ))}
-          </View>
 
           {offline.downloading && offline.progress ? (
-            <View style={styles.progressBox} testID="offline-progress">
-              <Text variant="figure">
-                {format.number(percent / 100, { style: "percent" })}
+            <View
+              style={styles.progressBox}
+              testID="offline-progress"
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={t(`progressStage.${offline.progress.stage}`, {
+                percent,
+              })}
+              accessibilityValue={{ min: 0, max: 100, now: percent }}
+            >
+              <Figure id="offline-progress" value={percent} unit="%" />
+              <Text variant="callout" weight="600">
+                {t(`progressStage.${offline.progress.stage}`, { percent })}
               </Text>
-              <View style={styles.progressHeader}>
-                <Text variant="subhead" weight="600">
-                  {t(`progressStage.${offline.progress.stage}`, { percent })}
-                </Text>
-              </View>
-              <View
-                style={[styles.progressTrack, { backgroundColor: colors.fill }]}
-              >
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      backgroundColor: colors.accent,
-                      width: `${Math.max(4, Math.min(100, percent))}%`,
-                    },
-                  ]}
-                />
-              </View>
+              <ProgressBar value={Math.max(4, percent) / 100} />
             </View>
           ) : null}
         </Card>
 
         {activeError ? (
-          <Card
-            style={[
-              styles.noticeCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.hairline,
-              },
-            ]}
+          <Notice
+            icon={activeError === "offline" ? "wifiOff" : "alertCircle"}
+            tone={activeError === "offline" ? "offline" : "danger"}
+            title={t(`errors.${activeError}`)}
+            body={
+              offline.snapshot
+                ? t("keptPreviousNote", {
+                    date: formatDate(offline.snapshot.generatedAt),
+                  })
+                : undefined
+            }
+            action={{
+              label: tc("retry"),
+              icon: "rotate",
+              onPress: () => void handleRequestDownload(),
+            }}
+            live="assertive"
             testID="offline-error-card"
-          >
-            <View style={styles.noticeHeader}>
-              <Icon name="alertCircle" size={20} color="dangerInk" />
-              <Text
-                variant="subhead"
-                weight="600"
-                style={{ color: colors.dangerInk, flex: 1 }}
-              >
-                {t(`errors.${activeError}`)}
-              </Text>
-            </View>
-            {offline.snapshot ? (
-              <Text variant="footnote" style={{ color: colors.dangerInk }}>
-                {t("keptPreviousNote", {
-                  date: formatDate(offline.snapshot.generatedAt),
-                })}
-              </Text>
-            ) : null}
-          </Card>
+          />
         ) : null}
+
+        <View>
+          <GroupHeader title={t("featuresTitle")} first />
+          <RowGroup>
+            {FEATURES.map((feature) => (
+              <Row
+                key={feature.key}
+                icon={feature.icon}
+                title={t(feature.key)}
+                subtitle={t(`${feature.key}Note`)}
+                subtitleLines={4}
+              />
+            ))}
+          </RowGroup>
+        </View>
 
         {offline.loading ? (
-          <Skeleton height={160} rounded={radius.card} />
+          <View style={styles.skeletons}>
+            <Skeleton height={176} rounded={radius.card} />
+            <Skeleton height={64} rounded={radius.card} />
+          </View>
         ) : offline.snapshot ? (
-          <>
-            <ListSection title={t("snapshotSection")}>
-              <ListRow
-                title={t("versionDate")}
-                chip={{ label: formatDate(offline.snapshot.generatedAt) }}
-                icon="clock"
-                testID="offline-version-date"
-              />
-              <ListRow
-                title={t("sizeLabel")}
-                chip={{ label: formatBytes(offline.snapshot.sizeBytes) }}
-                icon="hardDrive"
-                testID="offline-version-size"
-              />
-              <ListRow
-                title={t("routesRowTitle")}
-                chip={{ label: format.number(offline.snapshot.routeCount) }}
-                icon="trail"
-              />
-              <ListRow
-                title={t("roadsRowTitle")}
-                chip={{ label: format.number(offline.snapshot.roadCount) }}
-                icon="route"
-              />
-            </ListSection>
+          <Reveal style={styles.skeletons}>
+            <View>
+              <GroupHeader title={t("snapshotSection")} first />
+              <RowGroup>
+                <Row
+                  title={t("versionDate")}
+                  chip={{ label: formatDate(offline.snapshot.generatedAt) }}
+                  icon="clock"
+                  testID="offline-version-date"
+                />
+                <Row
+                  title={t("sizeLabel")}
+                  chip={{ label: formatBytes(offline.snapshot.sizeBytes) }}
+                  icon="hardDrive"
+                  testID="offline-version-size"
+                />
+                <Row
+                  title={t("routesRowTitle")}
+                  chip={{ label: format.number(offline.snapshot.routeCount) }}
+                  icon="trail"
+                />
+                <Row
+                  title={t("roadsRowTitle")}
+                  chip={{ label: format.number(offline.snapshot.roadCount) }}
+                  icon="route"
+                />
+              </RowGroup>
+            </View>
 
-            <ListSection footer={t("removeHint")}>
-              <ListRow
-                title={t("removeAction")}
-                icon="trash"
-                destructive
-                onPress={() => void handleRemove()}
-                testID="offline-remove"
-              />
-            </ListSection>
-          </>
+            <View style={styles.removeBlock}>
+              <RowGroup>
+                <Row
+                  title={t("removeAction")}
+                  icon="trash"
+                  destructive
+                  accessory={removing ? <ActivityIndicator /> : undefined}
+                  onPress={removing ? undefined : confirmRemove}
+                  testID="offline-remove"
+                />
+              </RowGroup>
+              <Text variant="callout" tone="secondary">
+                {t("removeHint")}
+              </Text>
+            </View>
+          </Reveal>
         ) : null}
 
-        <ListSection title={t("outboxSection")}>
-          {outbox.items.length === 0 ? (
-            <ListRow title={t("outboxEmpty")} icon="send" />
-          ) : (
-            outbox.items.map((item) => (
-              <OutboxRowItem
-                key={item.requestId}
-                item={item}
-                onRetry={() => void outbox.retry(item.requestId)}
-                onRemove={async () => {
-                  await outbox.remove(item.requestId);
-                  toast.show({ title: t("outboxRemovedToast"), tone: "info" });
-                }}
-              />
-            ))
-          )}
-        </ListSection>
+        <View>
+          <GroupHeader title={t("outboxSection")} first />
+          <RowGroup>
+            {outbox.items.length === 0 ? (
+              <Row title={t("outboxEmpty")} icon="send" />
+            ) : (
+              outbox.items.map((item) => (
+                <OutboxRowItem
+                  key={item.requestId}
+                  item={item}
+                  onRetry={() => void outbox.retry(item.requestId)}
+                  onRemove={() =>
+                    askChoice({
+                      title: t("outboxRemoveAction"),
+                      choices: [
+                        {
+                          label: t("outboxRemoveAction"),
+                          style: "destructive",
+                          onPress: () =>
+                            void (async () => {
+                              await outbox.remove(item.requestId);
+                              toast.show({
+                                title: t("outboxRemovedToast"),
+                                tone: "info",
+                              });
+                            })(),
+                        },
+                        { label: tc("cancel"), style: "cancel" },
+                      ],
+                    })
+                  }
+                />
+              ))
+            )}
+          </RowGroup>
+        </View>
 
         {outbox.pendingCount > 0 ? (
-          <Button
+          <PillButton
             label={
               outbox.flushing ? t("outboxFlushing") : t("outboxFlushAction")
             }
             icon="send"
-            variant="secondary"
+            kind="tonal"
             loading={outbox.flushing}
             disabled={outbox.flushing || offline.isOffline}
+            accessibilityHint={
+              offline.isOffline ? t("offlineBadge") : undefined
+            }
             onPress={() => void handleFlushOutbox()}
             testID="offline-outbox-flush"
-            block
           />
         ) : null}
       </ScrollView>
@@ -396,46 +447,49 @@ function OutboxRowItem({
 
   return (
     <View style={styles.outboxItem} testID={`outbox-item-${item.requestId}`}>
-      <View style={styles.outboxHeader}>
-        <View style={styles.outboxText}>
-          <Text variant="heading" numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text variant="footnote" tone="tertiary">
-            {procedureLabel}
-          </Text>
-        </View>
-        <Badge
-          tone={item.blocked ? "danger" : "warning"}
-          icon={item.blocked ? "alertCircle" : "clock"}
-          label={
-            item.blocked ? t("outboxStatusBlocked") : t("outboxStatusWaiting")
-          }
-        />
-      </View>
-
-      {reason ? (
-        <Text variant="footnote" tone="danger">
-          {t(`outboxErrors.${reason}`)}
-        </Text>
-      ) : null}
-
+      <ActivityRow
+        title={item.title}
+        meta={procedureLabel}
+        leading={
+          <GlyphDisc
+            icon={item.blocked ? "alertCircle" : "send"}
+            size={ACTIVITY_LEAD}
+          />
+        }
+        trailing={
+          <StatusTag
+            tone={item.blocked ? "danger" : "warning"}
+            icon={item.blocked ? "alertCircle" : "clock"}
+            label={
+              item.blocked ? t("outboxStatusBlocked") : t("outboxStatusWaiting")
+            }
+          />
+        }
+        noteWarning
+        note={
+          reason ? (
+            <Text variant="callout">{t(`outboxErrors.${reason}`)}</Text>
+          ) : undefined
+        }
+      />
       <View style={styles.outboxActions}>
         {item.errorReason !== "stale_report" ? (
-          <Button
+          <PillButton
             label={t("outboxRetryAction")}
             icon="refresh"
-            variant="secondary"
-            size="sm"
+            kind="tonal"
+            compact
+            fill={false}
             onPress={onRetry}
             testID={`outbox-retry-${item.requestId}`}
           />
         ) : null}
-        <Button
+        <PillButton
           label={t("outboxRemoveAction")}
           icon="trash"
-          variant="destructive"
-          size="sm"
+          kind="danger"
+          compact
+          fill={false}
           onPress={onRemove}
           testID={`outbox-remove-${item.requestId}`}
         />
@@ -460,61 +514,16 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: space.sm,
   },
-  features: { gap: space.md },
-  feature: { flexDirection: "row", alignItems: "center", gap: space.md },
-  featureTile: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  featureText: { flex: 1, gap: 2 },
-  progressBox: {
-    gap: space.xs + 2,
-  },
-  progressHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: space.sm,
-  },
-  progressTrack: {
-    height: 8,
-    borderRadius: radius.pill,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: radius.pill,
-  },
-  noticeCard: {
-    gap: space.sm + 2,
-  },
-  noticeHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-  },
-  outboxItem: {
-    padding: space.md,
-    gap: space.sm,
-  },
-  outboxHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: space.sm,
-  },
-  outboxText: {
-    flex: 1,
-    gap: 2,
-  },
+  progressBox: { gap: space.sm },
+  skeletons: { gap: space.lg },
+  removeBlock: { gap: space.sm },
+  outboxItem: { paddingBottom: space.md },
+  /** In line with the row's text, past its 48 pt leading. */
   outboxActions: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: space.sm,
-    marginTop: space.xxs,
+    marginLeft: space.md + ACTIVITY_LEAD + ROW_GAP,
+    paddingRight: space.md,
   },
 });

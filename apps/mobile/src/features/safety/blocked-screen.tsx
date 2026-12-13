@@ -1,16 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stack } from "expo-router";
-import { Alert, RefreshControl, ScrollView, StyleSheet } from "react-native";
+import { router, Stack } from "expo-router";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
-import { ListSection, Row } from "@/ui/list";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
-import { space, timing, useTheme } from "@/ui/theme";
+import { askConfirm } from "@/ui/confirm";
+import { ACTIVITY_LEAD, ActivityRow, ROW_GAP, RowGroup } from "@/ui/list";
+import { PersonAvatar } from "@/ui/people";
+import {
+  ErrorStateView,
+  Notice,
+  Reveal,
+  Skeleton,
+  SkeletonLine,
+  StateView,
+} from "@/ui/states";
+import { metrics, radius, space, timing, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { refreshHiddenTargets } from "./hidden-targets";
 
@@ -19,7 +29,9 @@ export function BlockedScreen() {
   const t = useTranslations("safety");
   const tu = useTranslations("safetyUi");
   const tc = useTranslations("common");
+  const ta = useTranslations("account");
   const { colors } = useTheme();
+  const { left, right } = useSafeAreaInsets();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { signedIn } = useMe();
@@ -54,13 +66,13 @@ export function BlockedScreen() {
   );
 
   const confirmUnblock = (id: string, name: string) =>
-    Alert.alert(tu("unblockTitle", { name }), tu("unblockBody"), [
-      { text: tc("cancel"), style: "cancel" },
-      {
-        text: t("blocks.unblock"),
-        onPress: () => unblock.mutate({ requestId: requestId(), blockId: id }),
-      },
-    ]);
+    askConfirm({
+      title: tu("unblockTitle", { name }),
+      message: tu("unblockBody"),
+      confirmLabel: t("blocks.unblock"),
+      cancelLabel: tc("cancel"),
+      onConfirm: () => unblock.mutate({ requestId: requestId(), blockId: id }),
+    });
 
   const items = blocks.data ?? [];
   // Offline with nothing cached the query waits (paused) instead of failing.
@@ -74,7 +86,13 @@ export function BlockedScreen() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: colors.page }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingLeft: Math.max(space.gutter, left),
+            paddingRight: Math.max(space.gutter, right),
+          },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={blocks.isRefetching}
@@ -86,56 +104,87 @@ export function BlockedScreen() {
         {!signedIn ? (
           <StateView
             icon="eyeOff"
-            title={t("blocks.title")}
-            body={t("blocks.signIn")}
+            title={t("blocks.signIn")}
+            action={{
+              label: ta("signIn"),
+              icon: "logIn",
+              onPress: () => router.push("/sign-in"),
+            }}
           />
         ) : blocks.isPending && !stalled ? (
-          <Skeleton height={56} />
+          <View
+            style={styles.list}
+            accessible
+            accessibilityLabel={tc("loading")}
+          >
+            <RowGroup>
+              {[0, 1, 2].map((row) => (
+                <View key={row} style={styles.skeletonRow}>
+                  <Skeleton
+                    width={ACTIVITY_LEAD}
+                    height={ACTIVITY_LEAD}
+                    rounded={ACTIVITY_LEAD / 2}
+                  />
+                  <View style={styles.skeletonText}>
+                    <SkeletonLine width="55%" lineHeight={24} barHeight={16} />
+                  </View>
+                  <Skeleton width={96} height={40} rounded={radius.pill} />
+                </View>
+              ))}
+            </RowGroup>
+          </View>
         ) : (blocks.isError || stalled) && !blocks.data ? (
           <ErrorStateView
             offline={stalled || isNetworkError(blocks.error)}
             onRetry={() => void blocks.refetch()}
           />
         ) : items.length === 0 ? (
-          <StateView
-            icon="eyeOff"
-            title={t("blocks.empty")}
-            body={t("blocks.emptyBody")}
-          />
+          <Reveal style={styles.fill}>
+            <StateView
+              icon="eyeOff"
+              title={t("blocks.empty")}
+              body={t("blocks.emptyBody")}
+            />
+          </Reveal>
         ) : (
-          <ListSection footer={t("blocks.intro")}>
-            {items.map((item) => {
-              const name = item.displayName ?? t("blocks.unnamed");
-              return (
-                <Animated.View
-                  key={item.id}
-                  exiting={FadeOut.duration(timing.fast)}
-                  layout={LinearTransition.duration(timing.base)}
-                >
-                  <Row
-                    title={name}
-                    icon="user"
-                    testID={`blocked-${item.id}`}
-                    accessory={
-                      <PillButton
-                        icon="eye"
-                        label={t("blocks.unblock")}
-                        kind="quiet"
-                        fill={false}
-                        disabled={unblock.isPending}
-                        loading={
-                          unblock.isPending &&
-                          unblock.variables?.blockId === item.id
-                        }
-                        testID={`unblock-${item.id}`}
-                        onPress={() => confirmUnblock(item.id, name)}
-                      />
-                    }
-                  />
-                </Animated.View>
-              );
-            })}
-          </ListSection>
+          <Reveal style={styles.list}>
+            <Notice icon="eyeOff" body={t("blocks.intro")} />
+            <RowGroup>
+              {items.map((item) => {
+                const name = item.displayName ?? t("blocks.unnamed");
+                return (
+                  <Animated.View
+                    key={item.id}
+                    exiting={FadeOut.duration(timing.fast)}
+                    layout={LinearTransition.duration(timing.base)}
+                  >
+                    <ActivityRow
+                      title={name}
+                      testID={`blocked-${item.id}`}
+                      leading={
+                        <PersonAvatar name={name} size={ACTIVITY_LEAD} />
+                      }
+                      trailing={
+                        <PillButton
+                          icon="eye"
+                          label={t("blocks.unblock")}
+                          kind="tonal"
+                          compact
+                          fill={false}
+                          loading={
+                            unblock.isPending &&
+                            unblock.variables?.blockId === item.id
+                          }
+                          testID={`unblock-${item.id}`}
+                          onPress={() => confirmUnblock(item.id, name)}
+                        />
+                      }
+                    />
+                  </Animated.View>
+                );
+              })}
+            </RowGroup>
+          </Reveal>
         )}
       </ScrollView>
     </>
@@ -143,5 +192,21 @@ export function BlockedScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { flexGrow: 1, padding: space.gutter, gap: space.md },
+  content: {
+    flexGrow: 1,
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
+    paddingVertical: space.gutter,
+  },
+  fill: { flexGrow: 1 },
+  list: { gap: space.md },
+  skeletonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ROW_GAP,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+  },
+  skeletonText: { flex: 1 },
 });

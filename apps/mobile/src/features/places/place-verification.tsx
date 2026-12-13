@@ -3,15 +3,22 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
+import { problemCopy, transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Card } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { radius, space, TOUCH, useTheme } from "@/ui/theme";
+import { space, TOUCH, timing } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PlaceInfo, placeDetailOptions } from "./place-data";
 
@@ -35,11 +42,11 @@ export function PlaceVerification({
 
 function Verification({ place, report }: { place: Place; report: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const { colors } = useTheme();
   const t = useTranslations();
   const toast = useToast();
   const client = useQueryClient();
   const asMember = useMemberAction();
+  const reduced = useReducedMotion();
   const confirm = useMutation(
     orpc.places.confirm.mutationOptions({
       onSuccess: async (trust, { verdict }) => {
@@ -54,8 +61,14 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
         toast.show({ title: t("place.thanks") });
         await client.invalidateQueries({ queryKey: options.queryKey });
       },
-      onError: () =>
-        toast.show({ title: t("common.errorTitle"), tone: "error" }),
+      onError: async (error) => {
+        const copy = problemCopy(await transportProblem(error));
+        toast.show({
+          title: t(`common.${copy.title}`),
+          body: t(`common.${copy.body}`),
+          tone: "error",
+        });
+      },
     }),
   );
   const status =
@@ -64,84 +77,103 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
       : place.trust.state === "confirmed" || place.trust.state === "doubted"
         ? t(`place.trust.${place.trust.state}`)
         : null;
+  const inner = (
+    <>
+      <PressableScale
+        onPress={() => setExpanded(!expanded)}
+        accessibilityRole="button"
+        accessibilityLabel={t("place.stillThere")}
+        accessibilityHint={t("place.verify")}
+        accessibilityState={{ expanded }}
+        testID="place-verification"
+        style={styles.row}
+      >
+        <View style={styles.copy}>
+          <Text variant="heading">{t("place.stillThere")}</Text>
+          {status ? (
+            <Text variant="callout" tone="secondary">
+              {status}
+            </Text>
+          ) : null}
+          {place.myVerdict ? (
+            <View style={styles.verdict}>
+              <Icon name="checkCircle" size={16} color="accentInk" />
+              <Text variant="callout" tone="accent">
+                {t(`place.${place.myVerdict}`)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Animated.View
+          style={{
+            transform: [{ rotate: expanded ? "180deg" : "0deg" }],
+            transitionProperty: "transform",
+            transitionDuration: reduced ? 0 : timing.fast,
+          }}
+        >
+          <Icon name="chevronDown" size={20} color="textSecondary" />
+        </Animated.View>
+      </PressableScale>
+      {expanded ? (
+        <Animated.View
+          entering={reduced ? undefined : FadeIn.duration(timing.fast)}
+          exiting={reduced ? undefined : FadeOut.duration(timing.fast)}
+          style={styles.answers}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t("place.stillThere")}
+        >
+          {(["exists", "gone"] as const).map((verdict) => (
+            <View style={styles.answer} key={verdict}>
+              <PillButton
+                label={t(`place.${verdict}`)}
+                icon={verdict === "exists" ? "checkCircle" : "pinOff"}
+                kind="quiet"
+                role="radio"
+                selected={place.myVerdict === verdict}
+                haptic="selection"
+                loading={
+                  confirm.isPending && confirm.variables?.verdict === verdict
+                }
+                testID={`place-verdict-${verdict}`}
+                onPress={() =>
+                  asMember(() => {
+                    if (confirm.isPending || place.myVerdict === verdict)
+                      return;
+                    confirm.mutate({ placeId: place.id, verdict });
+                  })
+                }
+              />
+            </View>
+          ))}
+        </Animated.View>
+      ) : null}
+    </>
+  );
   // In the map sheet the question sits straight on the sheet, never a card
   // inside it; on the page it is a card on the grey field.
-  const Frame = report ? View : Card;
   return (
-    <View style={styles.block}>
-      <Frame
-        style={[
-          styles.card,
-          // On the page the 44-48 pt row is the card's height; the card's own
-          // padding would stack a second band of air above and below it.
-          !report && styles.tight,
-          !report && expanded && styles.open,
-        ]}
-      >
-        <PressableScale
-          onPress={() => setExpanded(!expanded)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          style={styles.row}
+    <Animated.View
+      style={styles.block}
+      layout={reduced ? undefined : LinearTransition.duration(timing.base)}
+    >
+      {report ? (
+        <View style={styles.card}>{inner}</View>
+      ) : (
+        <Card
+          padded={false}
+          style={[styles.card, styles.pad, expanded && styles.open]}
         >
-          <View style={styles.copy}>
-            <Text variant="heading">{t("place.stillThere")}</Text>
-            {status ? (
-              <Text variant="callout" tone="secondary">
-                {status}
-              </Text>
-            ) : null}
-            {place.myVerdict ? (
-              <View style={styles.verdict}>
-                <Icon name="checkCircle" size={16} color="accentInk" />
-                <Text variant="callout" tone="accent">
-                  {t(`place.${place.myVerdict}`)}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <Icon
-            name={expanded ? "chevronUp" : "chevronDown"}
-            size={20}
-            color="textSecondary"
-          />
-        </PressableScale>
-        {expanded ? (
-          <View style={styles.answers}>
-            {(["exists", "gone"] as const).map((verdict) => (
-              <View
-                style={[
-                  styles.answer,
-                  place.myVerdict === verdict && {
-                    borderColor: colors.accentInk,
-                  },
-                ]}
-                key={verdict}
-              >
-                <PillButton
-                  label={t(`place.${verdict}`)}
-                  icon={verdict === "exists" ? "checkCircle" : "pinOff"}
-                  kind="quiet"
-                  disabled={confirm.isPending || place.myVerdict === verdict}
-                  loading={
-                    confirm.isPending && confirm.variables?.verdict === verdict
-                  }
-                  onPress={() =>
-                    asMember(() =>
-                      confirm.mutate({ placeId: place.id, verdict }),
-                    )
-                  }
-                />
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </Frame>
+          {inner}
+        </Card>
+      )}
       {report ? (
         <PillButton
           label={t("place.report")}
           icon="flag"
           kind="quiet"
+          compact
+          fill={false}
+          testID="place-report"
           onPress={() =>
             asMember(() =>
               router.push({
@@ -152,15 +184,15 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
           }
         />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   block: { gap: space.md },
   card: { gap: space.md },
-  tight: { paddingVertical: space.sm },
-  open: { paddingBottom: space.md },
+  // The 44-48 pt row is the card's height; this is only its side air.
+  pad: { paddingHorizontal: space.md, paddingVertical: space.sm },
   row: {
     minHeight: TOUCH,
     flexDirection: "row",
@@ -169,12 +201,7 @@ const styles = StyleSheet.create({
   },
   copy: { flex: 1, gap: space.xs },
   verdict: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  open: { paddingBottom: space.md },
   answers: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  answer: {
-    flexGrow: 1,
-    flexBasis: 128,
-    borderWidth: 2,
-    borderColor: "transparent",
-    borderRadius: radius.pill,
-  },
+  answer: { flexGrow: 1, minWidth: space.xl * 4 },
 });

@@ -717,6 +717,20 @@ export function floating(scheme: Scheme) {
   } as const;
 }
 
+/**
+ * The map sheet's lip: a soft shadow cast upward onto the map in light; none
+ * in dark, where the lifted sheet surface is its own edge.
+ */
+export function sheetLift(scheme: Scheme) {
+  if (scheme === "dark") return {} as const;
+  return {
+    shadowColor: palettes.light.shadow,
+    shadowOpacity: 0.1,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: -4 },
+  } as const;
+}
+
 /** A card resting on the page: a faint ambient shadow in light, none in dark (the fill separates it). */
 export function raised(scheme: Scheme) {
   if (scheme === "dark") return {} as const;

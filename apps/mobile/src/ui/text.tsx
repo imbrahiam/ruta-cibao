@@ -24,7 +24,8 @@ export type TextTone =
   | "onPine"
   | "onInk";
 
-const TONE: Record<TextTone, keyof Palette> = {
+/** The palette colour of each text tone; a glyph beside the text takes the same. */
+export const TEXT_TONE: Record<TextTone, keyof Palette> = {
   primary: "text",
   secondary: "textSecondary",
   tertiary: "textTertiary",
@@ -75,7 +76,7 @@ export function Text({
       {...rest}
       style={[
         type[variant],
-        { color: colors[TONE[tone]] },
+        { color: colors[TEXT_TONE[tone]] },
         weight ? { fontWeight: weight } : null,
         align ? { textAlign: align } : null,
         tabular || variant.startsWith("figure")

@@ -1,13 +1,14 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { useTranslations } from "use-intl";
 import { usesGoogleMaps } from "@/features/map/basemap";
 import { PillButton } from "@/ui/button";
 import type { IconName } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
+import { Reveal } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { metrics, space, useTheme } from "@/ui/theme";
 
 const SUMMARY_SECTIONS = [
   { section: "account", icon: "phone" },
@@ -19,10 +20,10 @@ const SUMMARY_SECTIONS = [
 ] as const satisfies readonly { section: string; icon: IconName }[];
 
 const DETAIL_SECTIONS = [
-  ...SUMMARY_SECTIONS.map(({ section }) => section),
-  "device",
-  "providers",
-] as const;
+  ...SUMMARY_SECTIONS,
+  { section: "device", icon: "smartphone" },
+  { section: "providers", icon: "globe" },
+] as const satisfies readonly { section: string; icon: IconName }[];
 
 /** What the app keeps, why, and for how long — in plain words. */
 export default function PrivacyScreen() {
@@ -38,7 +39,9 @@ export default function PrivacyScreen() {
       <Stack.Screen
         options={{ title: t("title"), headerLargeTitleEnabled: false }}
       />
-      <Text tone="secondary">{t("lede")}</Text>
+      <Text variant="lead" tone="secondary">
+        {t("lede")}
+      </Text>
       <RowGroup>
         {SUMMARY_SECTIONS.map(({ section, icon }) => (
           <Row
@@ -46,6 +49,8 @@ export default function PrivacyScreen() {
             icon={icon}
             title={t(`${section}.title`)}
             subtitle={t(`${section}.summary`)}
+            subtitleLines={6}
+            testID={`privacy-${section}`}
           />
         ))}
       </RowGroup>
@@ -55,33 +60,42 @@ export default function PrivacyScreen() {
           detailsVisible ? "hideDetailsHint" : "showDetailsHint",
         )}
         icon={detailsVisible ? "chevronUp" : "chevronDown"}
-        kind="quiet"
+        kind="tonal"
+        compact
+        fill={false}
+        testID="privacy-details"
         onPress={() => setDetailsVisible((visible) => !visible)}
       />
       {detailsVisible ? (
-        <View>
+        <Reveal>
           <GroupHeader title={t("detailsTitle")} first />
           <RowGroup>
-            {DETAIL_SECTIONS.map((section) => (
-              <View key={section} style={styles.entry}>
-                <Text variant="bodyStrong">{t(`${section}.title`)}</Text>
-                <Text variant="callout" tone="secondary">
-                  {section === "providers" && !usesGoogleMaps()
+            {DETAIL_SECTIONS.map(({ section, icon }) => (
+              <Row
+                key={section}
+                icon={icon}
+                title={t(`${section}.title`)}
+                subtitle={
+                  section === "providers" && !usesGoogleMaps()
                     ? t("providers.bodyNative")
-                    : t(`${section}.body`)}
-                </Text>
-              </View>
+                    : t(`${section}.body`)
+                }
+                subtitleLines={30}
+                testID={`privacy-detail-${section}`}
+              />
             ))}
           </RowGroup>
-        </View>
+        </Reveal>
       ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  entry: { padding: space.md, gap: space.xs },
   content: {
+    width: "100%",
+    maxWidth: metrics.readable,
+    alignSelf: "center",
     padding: space.gutter,
     gap: space.lg,
     paddingBottom: space.xxl,

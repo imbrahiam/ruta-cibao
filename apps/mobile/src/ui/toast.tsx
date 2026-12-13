@@ -37,6 +37,7 @@ import {
   CONTROL_CAP,
   ease,
   floating,
+  palettes,
   radius,
   space,
   TOUCH,
@@ -83,7 +84,7 @@ const SHOWN_WITH_ACTION_MS = 5000;
 const SETTLE_MAX_MS = 700;
 /** The gap between a toast and whatever owns the edge it sits on. */
 const GAP = space.sm;
-const PILL_HEIGHT = 36;
+const PILL_HEIGHT = 40;
 
 const ENTER_TOP = SlideInUp.duration(ENTER_MS).easing(ease.out);
 const EXIT_TOP = SlideOutUp.duration(EXIT_MS).easing(ease.out);
@@ -332,6 +333,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [bottom, current, reduced, lift]);
   const lifted = useAnimatedStyle(() => ({ bottom: lift.value }));
   const action = current?.action;
+  const onSlab = palettes[scheme === "dark" ? "light" : "dark"];
 
   const host = (
     <Animated.View
@@ -343,6 +345,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {current ? (
         <Animated.View
           key={current.id}
+          accessibilityLiveRegion="polite"
           entering={reduced ? ENTER_REDUCED : atTop ? ENTER_TOP : ENTER_BOTTOM}
           exiting={reduced ? EXIT_REDUCED : atTop ? EXIT_TOP : EXIT_BOTTOM}
           style={[
@@ -355,17 +358,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <Icon
             name={ICONS[current.tone]}
             size={20}
+            // The slab is the inverted ink, so its status glyphs take the
+            // other scheme's inks (lifted on the dark slab, deep on the light).
             color={
               current.tone === "error"
-                ? colors.danger
+                ? onSlab.dangerInk
                 : current.tone === "success"
-                  ? colors.success
+                  ? onSlab.successInk
                   : colors.background
             }
           />
           <View style={styles.copy}>
             <Text
-              variant="subhead"
+              variant="callout"
               weight="600"
               style={{ color: colors.background }}
             >
@@ -373,7 +378,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </Text>
             {current.body ? (
               <Text
-                variant="footnote"
+                variant="callout"
                 style={{ color: colors.background, opacity: 0.8 }}
               >
                 {current.body}
@@ -384,6 +389,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel={action.label}
+              haptic="light"
               hitSlop={(TOUCH - PILL_HEIGHT) / 2}
               onPress={() => {
                 hide();
@@ -398,7 +404,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <Icon name={action.icon} size={16} color={colors.background} />
               ) : null}
               <Text
-                variant="subhead"
+                variant="callout"
                 weight="600"
                 maxFontSizeMultiplier={CONTROL_CAP}
                 numberOfLines={1}

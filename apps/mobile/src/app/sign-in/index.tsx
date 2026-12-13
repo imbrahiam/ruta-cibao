@@ -1,7 +1,7 @@
 import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import {
   requestCode,
@@ -15,6 +15,7 @@ import { useCompactKeyboard } from "@/ui/compact-keyboard";
 import {
   Field,
   FieldLabel,
+  FieldMessage,
   SegmentedField,
   type TextInputHandle,
 } from "@/ui/field";
@@ -23,12 +24,14 @@ import { Icon } from "@/ui/icon";
 import { Segmented } from "@/ui/segmented";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 
 const TERMS_URL = "https://rutacibao.app/terms";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function SignInScreen() {
   const t = useTranslations("signIn");
+  const toast = useToast();
   const [method, setMethod] = useState<SignInMethod>("phone");
   const [digits, setDigits] = useState("");
   const [email, setEmail] = useState("");
@@ -80,12 +83,32 @@ export default function SignInScreen() {
       ? t("waitMinutes", { minutes: Math.ceil(waitSeconds / 60) })
       : t("waitSeconds", { seconds: waitSeconds });
   const errorText = error ? t(error) : undefined;
+  // No answer from the network: told apart from a wrong entry by its glyph.
+  const noAnswer = error === "sendOffline" || error === "sendServerDown";
+  const messageIcon = error === "sendOffline" ? "wifiOff" : "cloudAlert";
+
+  // The wait is announced once, when it starts; its seconds are not read out.
+  const waiting = waitSeconds > 0;
+  const announced = useRef(wait);
+  announced.current = wait;
+  useEffect(() => {
+    if (waiting) AccessibilityInfo.announceForAccessibility(announced.current);
+  }, [waiting]);
+
+  const openTerms = () =>
+    Linking.openURL(TERMS_URL).catch(() => {
+      // expected: no browser to open the link.
+      toast.show({ title: t("unavailable"), tone: "error" });
+    });
 
   return (
     <FormStep
       title={t("title")}
       lead={t("lede")}
       busy={sending}
+      missing={
+        address ? [] : [method === "phone" ? t("phoneLabel") : t("emailLabel")]
+      }
       onExit={() => {
         dropWantedAction();
         router.back();
@@ -94,7 +117,7 @@ export default function SignInScreen() {
         <ActionBar
           secondary={
             waitSeconds > 0 ? (
-              <View style={styles.wait} accessibilityLiveRegion="polite">
+              <View style={styles.wait}>
                 <Icon name="clock" size={18} color="textSecondary" />
                 <Text variant="callout" tone="secondary" tabular>
                   {wait}
@@ -128,14 +151,20 @@ export default function SignInScreen() {
 
       {method === "phone" ? (
         <View style={styles.field}>
-          <FieldLabel>{t("phoneLabel")}</FieldLabel>
+          {/* The field speaks its own label; the drawn one is for the eye. */}
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <FieldLabel>{t("phoneLabel")}</FieldLabel>
+          </View>
           <SegmentedField
             key="phone"
             testID="sign-in-phone"
             label={t("phoneLabel")}
             prefix="+1"
             pattern="### ### ####"
-            placeholder="809 555 0123"
+            placeholder={t("phoneExample")}
             value={digits}
             onChange={(next) => {
               setDigits(next);
@@ -144,13 +173,18 @@ export default function SignInScreen() {
             error={Boolean(errorText)}
             autoFocus
           />
-          <Text
-            variant="callout"
-            tone={errorText ? "danger" : "secondary"}
-            accessibilityLiveRegion={errorText ? "assertive" : undefined}
-          >
-            {errorText ?? t("phoneHelper")}
-          </Text>
+          {errorText ? (
+            <FieldMessage
+              icon={noAnswer ? messageIcon : "alertCircle"}
+              live="assertive"
+            >
+              {errorText}
+            </FieldMessage>
+          ) : (
+            <Text variant="callout" tone="secondary">
+              {t("phoneHelper")}
+            </Text>
+          )}
         </View>
       ) : (
         <Field
@@ -158,7 +192,7 @@ export default function SignInScreen() {
           ref={input}
           testID="sign-in-email"
           label={t("emailLabel")}
-          error={errorText}
+          error={noAnswer ? undefined : errorText}
           placeholder={t("emailPlaceholder")}
           value={email}
           onChangeText={setEmail}
@@ -172,21 +206,28 @@ export default function SignInScreen() {
           onSubmitEditing={send}
         />
       )}
+      {method === "email" && noAnswer && errorText ? (
+        <FieldMessage icon={messageIcon} live="assertive">
+          {errorText}
+        </FieldMessage>
+      ) : null}
 
-      {compact ? (
-        <Text
-          variant="callout"
-          tone="secondary"
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(TERMS_URL)}
-        >
-          {t("termsShort")}
-        </Text>
-      ) : (
+      {/* The terms are a real button on every window height; a short window
+          (keyboard up) keeps the shorter sentence. */}
+      <View style={styles.terms}>
         <Text variant="callout" tone="secondary">
-          {t("terms")}
+          {compact ? t("termsShort") : t("terms")}
         </Text>
-      )}
+        <PillButton
+          label={t("termsAction")}
+          icon="fileText"
+          kind="quiet"
+          compact
+          fill={false}
+          onPress={() => void openTerms()}
+          testID="sign-in-terms"
+        />
+      </View>
     </FormStep>
   );
 }
@@ -194,4 +235,5 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   field: { gap: space.sm },
   wait: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  terms: { alignItems: "flex-start", gap: space.sm },
 });

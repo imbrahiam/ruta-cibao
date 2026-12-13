@@ -1,17 +1,19 @@
 import { router, usePreventRemove } from "expo-router";
-import { type ReactNode, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
+import { type ReactNode, useEffect, useState } from "react";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { ActionBar, PillButton } from "@/ui/button";
 import { askChoice } from "@/ui/confirm";
 import { FormStep } from "@/ui/form-step";
-import { Icon, type IconName } from "@/ui/icon";
-import { Text } from "@/ui/text";
-import { radius, timing, useTheme } from "@/ui/theme";
-
-/** The restored-draft notice's tile. */
-const NOTICE_TILE = 40;
+import type { IconName } from "@/ui/icon";
+import { haptic } from "@/ui/pressable";
+import { Notice, type NoticeTone } from "@/ui/states";
+import { timing } from "@/ui/theme";
 
 /**
  * Asks before a form with typed work closes (the close button, a swipe down
@@ -85,30 +87,37 @@ export function useRestoredNotice(restored: boolean, value: unknown) {
  */
 export function RestoredNotice({ onRestart }: { onRestart: () => void }) {
   const t = useTranslations("contribute.draft");
-  const { colors } = useTheme();
+  const reduced = useReducedMotion();
   return (
     <Animated.View
+      entering={reduced ? undefined : FadeIn.duration(timing.fast)}
       exiting={FadeOut.duration(timing.fast)}
       layout={LinearTransition.duration(timing.base)}
-      style={styles.notice}
-      accessibilityLiveRegion="polite"
     >
-      <View style={[styles.tile, { backgroundColor: colors.brandSoft }]}>
-        <Icon name="rotateCcw" size={20} color="accentInk" weight="semibold" />
-      </View>
-      <Text variant="body" tone="secondary" style={styles.noticeText}>
-        {t("title")}
-      </Text>
-      <PillButton
-        label={t("restart")}
-        kind="quiet"
-        compact
-        fill={false}
-        onPress={onRestart}
+      <Notice
+        icon="rotateCcw"
+        body={t("title")}
+        fill="none"
+        live="polite"
+        action={{ label: t("restart"), icon: "rotate", onPress: onRestart }}
       />
     </Animated.View>
   );
 }
+
+/** Why a send did not go out, worded for the person; it stands right above the main pill. */
+export type FormFailure = {
+  icon: IconName;
+  tone: NoticeTone;
+  title: string;
+  body?: string;
+  /**
+   * Whether sending again can help (no answer, a server error). A refusal that
+   * only a change to the form fixes (a duplicate, outside the province) leaves
+   * the pill as it was.
+   */
+  retry?: boolean;
+};
 
 /**
  * A form as one step: a close button, the question as a headline, one
@@ -127,6 +136,8 @@ export function FormScreen({
   onSend,
   onPullToDismiss,
   draft,
+  failure,
+  testID = "form-submit",
   children,
 }: {
   /** The question the step asks. */
@@ -143,9 +154,21 @@ export function FormScreen({
   onPullToDismiss?: () => void;
   /** The form's `useFormDraft` state: whether it reopened on a draft, its value, and how to start over. */
   draft?: { restored: boolean; value: unknown; onRestart: () => void };
+  /**
+   * The send failed: the line sits above the pill (never below the fold), is
+   * read out at once, and the pill turns into "Reintentar" when retrying helps.
+   */
+  failure?: FormFailure | null;
+  testID?: string;
   children: ReactNode;
 }) {
+  const tc = useTranslations("common");
   const notice = useRestoredNotice(draft?.restored ?? false, draft?.value);
+  // A failure is felt as well as read, every time one arrives.
+  const failureTitle = failure?.title;
+  useEffect(() => {
+    if (failureTitle) void haptic("error");
+  }, [failureTitle]);
   return (
     <FormStep
       title={title}
@@ -156,13 +179,24 @@ export function FormScreen({
       onPullToDismiss={onPullToDismiss}
       actions={
         <ActionBar>
+          {failure ? (
+            <Notice
+              icon={failure.icon}
+              tone={failure.tone}
+              title={failure.title}
+              body={failure.body}
+              fill="none"
+              live="assertive"
+              testID={`${testID}-failure`}
+            />
+          ) : null}
           <PillButton
-            label={submit}
+            label={failure?.retry ? tc("retry") : submit}
             icon={submitIcon}
             disabled={!enabled}
             onPress={onSend}
             haptic="light"
-            testID="form-submit"
+            testID={testID}
           />
         </ActionBar>
       }
@@ -172,16 +206,3 @@ export function FormScreen({
     </FormStep>
   );
 }
-
-const styles = StyleSheet.create({
-  notice: { flexDirection: "row", alignItems: "center", gap: 12 },
-  tile: {
-    width: NOTICE_TILE,
-    height: NOTICE_TILE,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  noticeText: { flex: 1 },
-});

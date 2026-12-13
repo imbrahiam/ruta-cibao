@@ -3,9 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
-import { useMe, useMemberAction } from "@/features/auth/session";
+import { useMemberAction } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { enqueueOutbox } from "@/features/offline/outbox";
+import { safetyErrorKey } from "@/features/safety/errors";
 import { type ReportReason, ReportSheet } from "@/features/safety/report-sheet";
 import { api, orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
@@ -14,8 +15,8 @@ import { useToast } from "@/ui/toast";
 
 const REASONS = [
   { id: "incorrect_information", icon: "pencil" },
-  { id: "closed", icon: "lock" },
-  { id: "duplicate", icon: "copy" },
+  { id: "closed", icon: "xCircle" },
+  { id: "duplicate", icon: "stack" },
   { id: "wrong_location", icon: "pinOff" },
   { id: "other", icon: "helpCircle" },
 ] as const;
@@ -29,7 +30,6 @@ export default function ReportPlaceSheet() {
   const t = useTranslations();
   const toast = useToast();
   const asMember = useMemberAction();
-  const { signedIn } = useMe();
   const [id] = useState(requestId);
 
   // Opened with no place (a stale link): close instead of asking.
@@ -85,13 +85,22 @@ export default function ReportPlaceSheet() {
       reasons={reasons}
       detailsRequiredFor="other"
       sending={report.isPending}
-      error={report.isError ? t("safety.errors.generic") : null}
+      error={
+        report.isError
+          ? t(
+              `safety.errors.${
+                isNetworkError(report.error)
+                  ? "offline"
+                  : safetyErrorKey(report.error)
+              }`,
+            )
+          : null
+      }
       onSubmit={({ reason, details }) => {
         if (!placeId) return;
         const send = () =>
           report.mutate({ requestId: id, placeId, reason, details });
-        if (signedIn) send();
-        else asMember(send);
+        asMember(send);
       }}
     />
   );

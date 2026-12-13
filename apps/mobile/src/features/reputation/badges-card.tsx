@@ -7,13 +7,19 @@ import { BadgeSeal } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space } from "@/ui/theme";
+import { space, useLargeText } from "@/ui/theme";
 
 /** Seven seals in a grid; each opens its own sheet. */
 export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
   const t = useTranslations("reputation");
   const { width, fontScale } = useWindowDimensions();
-  const cellWidth = width / fontScale < 380 ? "33.333%" : "25%";
+  const largeText = useLargeText();
+  const earned = reputation.badges.filter((badge) => badge.earned).length;
+  const cellWidth = largeText
+    ? "50%"
+    : width / fontScale < 380
+      ? "33.333%"
+      : "25%";
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -22,8 +28,9 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
         </Text>
         <StatusTag
           icon="verified"
+          tone={earned === reputation.badges.length ? "accent" : "neutral"}
           label={t("badgesCount", {
-            earned: reputation.badges.filter((badge) => badge.earned).length,
+            earned,
             total: reputation.badges.length,
           })}
         />
@@ -32,7 +39,8 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
         {reputation.badges.map((badge) => (
           <View key={badge.id} style={[styles.cell, { width: cellWidth }]}>
             <PressableScale
-              haptic="selection"
+              haptic="none"
+              testID={`badge-${badge.id}`}
               onPress={() =>
                 router.push({
                   pathname: "/account/badge/[id]",
@@ -62,7 +70,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
                 {t(`badge.${badge.id}.title`)}
               </Text>
               {badge.earned ? null : (
-                <Text variant="callout" tone="tertiary" tabular>
+                <Text variant="callout" tone="secondary" tabular>
                   {badge.current}/{badge.target}
                 </Text>
               )}
@@ -75,7 +83,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.md, padding: 18 },
+  card: { gap: space.md },
   head: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -84,6 +92,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  cell: { paddingHorizontal: 2 },
-  badge: { alignItems: "center", gap: 6, minHeight: 44 },
+  cell: { paddingHorizontal: space.xxs },
+  badge: { alignItems: "center", gap: space.sm, minHeight: 44 },
 });

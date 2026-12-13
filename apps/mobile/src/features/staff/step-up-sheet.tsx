@@ -8,11 +8,17 @@ import { useTranslations } from "use-intl";
 import { transportProblem } from "@/features/offline/transport";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import { ACTION_BAR_SPACE, ActionBar, PillButton } from "@/ui/button";
+import {
+  ACTION_BAR_SPACE,
+  ActionBar,
+  ActionBarHeightProvider,
+  PillButton,
+  useActionBarRest,
+} from "@/ui/button";
 import { Field, OtpInput } from "@/ui/field";
-import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
 import { SheetBar } from "@/ui/sheet-header";
+import { Notice, Reveal, StateView } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
@@ -33,7 +39,9 @@ export function StepUpSheet() {
   const tc = useTranslations("common");
   const ts = useTranslations("signIn");
   const { colors } = useTheme();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
+  const barRest = useActionBarRest();
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + bottom);
   const live = useStepUpPrompt();
   // The store clears the prompt the moment it settles; the sheet keeps the last
   // one so it never renders empty while it closes.
@@ -76,6 +84,7 @@ export function StepUpSheet() {
       : /^\d{6}$/.test(clean);
     if (!valid) {
       setFailure("invalid");
+      haptic("error");
       return;
     }
     inFlight.current = true;
@@ -138,10 +147,12 @@ export function StepUpSheet() {
       <View
         style={[styles.page, styles.done, { backgroundColor: colors.page }]}
       >
-        <SuccessMark />
-        <Text variant="headline" accessibilityRole="header">
-          {t("stepUpDone")}
-        </Text>
+        <Reveal style={styles.done}>
+          <SuccessMark />
+          <Text variant="title3" accessibilityRole="header">
+            {t("stepUpDone")}
+          </Text>
+        </Reveal>
       </View>
     );
   }
@@ -157,23 +168,21 @@ export function StepUpSheet() {
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       <SheetBar title={t("stepUpTitle")} />
       <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
+        bottomOffset={bar - barRest + space.md}
         contentContainerStyle={[
           styles.sheet,
-          { paddingBottom: ACTION_BAR_SPACE + bottom },
+          {
+            paddingLeft: Math.max(space.gutter, left),
+            paddingRight: Math.max(space.gutter, right),
+            paddingBottom: bar + space.md,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
       >
         {prompt.mode === "enroll" ? (
-          <View style={styles.body}>
-            <Icon name="shieldCheck" size={48} color="accentInk" />
-            <Text variant="lead">{t("enrollOnWeb")}</Text>
-          </View>
+          <StateView icon="shieldCheck" title={t("enrollOnWeb")} />
         ) : (
           <View style={styles.body}>
-            <Text variant="headline" accessibilityRole="header">
-              {recovery ? t("recoveryCode") : t("totpCode")}
-            </Text>
             <Text variant="lead">{t("stepUpBody")}</Text>
             {recovery ? (
               <Field
@@ -192,37 +201,42 @@ export function StepUpSheet() {
                 testID="step-up-recovery"
               />
             ) : (
-              <OtpInput
-                label={t("totpCode")}
-                value={code}
-                error={failure !== null}
-                autoFocus
-                onChange={(value) => {
-                  if (inFlight.current) return;
-                  setCode(value);
-                  setFailure(null);
-                  if (value.length === 6) void verify(value, false);
-                }}
-                testID="step-up-code"
-              />
+              <View
+                style={busy ? styles.busy : undefined}
+                pointerEvents={busy ? "none" : "auto"}
+              >
+                <OtpInput
+                  label={t("totpCode")}
+                  value={code}
+                  error={failure !== null}
+                  autoFocus
+                  onChange={(value) => {
+                    if (inFlight.current) return;
+                    setCode(value);
+                    setFailure(null);
+                    if (value.length === 6) void verify(value, false);
+                  }}
+                  testID="step-up-code"
+                />
+              </View>
             )}
             {failureText ? (
-              <View style={styles.failure} accessibilityLiveRegion="polite">
-                <Icon name="alertCircle" size={18} color="dangerInk" />
-                <Text
-                  variant="callout"
-                  tone="danger"
-                  style={styles.failureText}
-                >
-                  {failureText}
-                </Text>
-              </View>
+              <Notice
+                icon="alertCircle"
+                tone="danger"
+                fill="none"
+                live="assertive"
+                title={failureText}
+              />
             ) : null}
             <PillButton
               label={recovery ? t("useAuthenticator") : t("useRecovery")}
               icon={recovery ? "smartphone" : "key"}
-              kind="quiet"
+              kind="tonal"
+              compact
+              fill={false}
               disabled={busy}
+              testID="step-up-switch"
               onPress={() => {
                 setCode("");
                 setFailure(null);
@@ -232,35 +246,50 @@ export function StepUpSheet() {
           </View>
         )}
       </KeyboardAwareScrollView>
-      <ActionBar>
-        {prompt.mode === "enroll" ? (
-          <PillButton
-            label={tc("close")}
-            icon="close"
-            kind="quiet"
-            onPress={() => router.back()}
-          />
-        ) : (
-          <PillButton
-            label={tc("continue")}
-            icon="shieldCheck"
-            loading={busy}
-            disabled={
-              recovery ? code.trim().length < RECOVERY_MIN : code.length !== 6
-            }
-            onPress={() => void verify(code, recovery)}
-          />
-        )}
-      </ActionBar>
+      <ActionBarHeightProvider
+        value={(height) =>
+          setBar((now) => (Math.abs(now - height) < 0.5 ? now : height))
+        }
+      >
+        <ActionBar>
+          {prompt.mode === "enroll" ? (
+            <PillButton
+              label={tc("close")}
+              icon="close"
+              kind="quiet"
+              onPress={() => router.back()}
+            />
+          ) : (
+            <PillButton
+              label={tc("continue")}
+              icon="shieldCheck"
+              loading={busy}
+              disabled={
+                recovery ? code.trim().length < RECOVERY_MIN : code.length !== 6
+              }
+              accessibilityHint={
+                recovery
+                  ? code.trim().length < RECOVERY_MIN
+                    ? t("recoveryCodeNeeded")
+                    : undefined
+                  : code.length !== 6
+                    ? t("stepUpCodeNeeded")
+                    : undefined
+              }
+              testID="step-up-continue"
+              onPress={() => void verify(code, recovery)}
+            />
+          )}
+        </ActionBar>
+      </ActionBarHeightProvider>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  sheet: { padding: space.gutter },
+  sheet: { flexGrow: 1, paddingTop: space.gutter },
   body: { gap: space.md },
+  busy: { opacity: 0.5 },
   done: { alignItems: "center", justifyContent: "center", gap: space.md },
-  failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  failureText: { flexShrink: 1 },
 });

@@ -30,10 +30,12 @@ const sessionStorage = {
  * `Origin`, so the app sends `Origin: <scheme>://` itself, as the native apps
  * do. Better Auth only accepts cookie-bearing POSTs from a trusted origin.
  *
- * A 401 on a read that carried the session means the server no longer knows
- * it (expired, revoked): the session is dropped so every screen shows its
- * signed-out state at once. A 401 on a write is a wrong code or a mismatched
- * account and leaves the session alone.
+ * A read that carried the session and came back without one means the server
+ * no longer knows it (expired, revoked): the session is dropped so every
+ * screen shows its signed-out state at once. Better Auth answers that read
+ * with `null` and `me.get` with an anonymous viewer, both 200; a 401 counts
+ * too. A 401 on a write is a wrong code or a mismatched account and leaves
+ * the session alone.
  */
 export async function sessionFetch(
   input: RequestInfo | URL,
@@ -44,11 +46,40 @@ export async function sessionFetch(
   );
   headers.set("Origin", APP_ORIGIN);
   const response = await fetch(input, { ...init, headers });
-  if (response.status === 401 && isSessionRead(input, init)) {
-    const sent = headers.get("cookie");
-    if (sent) void expireSession(sent);
+  const sent = headers.get("cookie");
+  if (sent && sessionToken(sent) && isSessionRead(input, init)) {
+    if (response.status === 401) void expireSession(sent);
+    else if (response.ok) void expireIfSignedOut(response.clone(), sent);
   }
   return response;
+}
+
+/** The session token in a `Cookie` header, if it carries one. */
+function sessionToken(cookie: string | null): string | null {
+  if (!cookie) return null;
+  return /(?:^|;\s*)[^=;]*session_token=([^;]+)/.exec(cookie)?.[1] ?? null;
+}
+
+/** `get-session` answered `null`, or `me.get` an anonymous viewer. */
+async function expireIfSignedOut(
+  response: Response,
+  sent: string,
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return; // expected: an unreadable body says nothing about the session.
+  }
+  // oRPC wraps the answer in `{ json }`.
+  const data =
+    typeof body === "object" && body !== null && "json" in body
+      ? body.json
+      : body;
+  const signedOut =
+    data === null ||
+    (typeof data === "object" && "kind" in data && data.kind === "anonymous");
+  if (signedOut) await expireSession(sent);
 }
 
 function isSessionRead(input: RequestInfo | URL, init?: RequestInit): boolean {
@@ -69,10 +100,18 @@ export function onSessionExpired(listener: () => void): () => void {
   return () => expiredListeners.delete(listener);
 }
 
+/** The token already dropped, so two reads that both find it gone say so once. */
+let expiredToken: string | null = null;
+
 async function expireSession(sentCookie: string): Promise<void> {
+  const rejected = sessionToken(sentCookie);
+  if (!rejected || rejected === expiredToken) return;
   // The cookie may have been replaced (a new sign-in) while the request was in
-  // flight; only the session that was rejected is dropped.
-  if ((await authClient.getCookie()) !== sentCookie) return;
+  // flight; only the session that was rejected is dropped. Better Auth may
+  // already have deleted it from the keychain on the same answer.
+  const stored = sessionToken(await authClient.getCookie());
+  if (stored !== null && stored !== rejected) return;
+  expiredToken = rejected;
   await clearStoredSession();
   for (const listener of expiredListeners) listener();
 }

@@ -58,7 +58,7 @@ export function ShelfRow({
         snapToInterval={itemWidth + gap}
         snapToAlignment="start"
         onScroll={onScroll}
-        scrollEventThrottle={32}
+        scrollEventThrottle={16}
         contentContainerStyle={[styles.content, { gap }]}
       >
         {children}
@@ -69,14 +69,21 @@ export function ShelfRow({
 }
 
 /** The space between cards on a shelf. */
-export const SHELF_GAP = 12;
+export const SHELF_GAP = space.md;
+
+/**
+ * Room a card's soft shadow needs above and below it inside the clipped
+ * row. The frame takes it back as negative margin so the shelf sits where
+ * its title says, as in every other list.
+ */
+export const SHELF_ROOM = { top: 6, bottom: 18 } as const;
 
 const styles = StyleSheet.create({
-  frame: { marginTop: -6, marginBottom: -18 },
+  frame: { marginTop: -SHELF_ROOM.top, marginBottom: -SHELF_ROOM.bottom },
   content: {
     paddingHorizontal: space.gutter,
-    paddingTop: 6,
-    paddingBottom: 18,
+    paddingTop: SHELF_ROOM.top,
+    paddingBottom: SHELF_ROOM.bottom,
   },
   still: { flexDirection: "row" },
 });

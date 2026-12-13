@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,11 +8,14 @@ import type { PlaceFeature } from "@/features/map/data";
 import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
-import { CategoryModel, KindWash, ModelSlot } from "@/ui/category-model";
+import { PhotoFallback, useCoverPhotoState } from "@/ui/cover-photo";
 import { DETAIL_HEADER_ROW as HEADER_ROW } from "@/ui/detail-chrome";
+import { categoryIcon } from "@/ui/icon";
+import { ACTIVITY_LEAD } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
-import { haptic, PressableScale } from "@/ui/pressable";
+import { PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
+import { OVER_PHOTO } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { radius, space, timing } from "@/ui/theme";
@@ -26,12 +29,12 @@ export const PLACE_HERO_HEIGHT = 340;
  * The place's photo in the map sheet's panel: a rounded card on the sheet's
  * gutter, in line with the action tiles above it.
  */
-export const SHEET_PHOTO_HEIGHT = 160;
-/** Its empty slot there is a shorter row: the model, the line and the pill. */
-export const SHEET_NO_PHOTO_HEIGHT = 104;
-/** The kind's model in the sheet's empty slot, and on the page's. */
-const SHEET_MODEL = 72;
-const HERO_MODEL = 88;
+const SHEET_PHOTO_HEIGHT = 160;
+/** Its empty slot there is a shorter row: the symbol, the line and the pill. */
+const SHEET_NO_PHOTO_HEIGHT = 104;
+/** The kind's symbol in the sheet's empty slot, and on the page's. */
+const SHEET_GLYPH = 28;
+const HERO_GLYPH = 40;
 
 /** The system header row's height under the status bar; the hero's content clears it. */
 export { HEADER_ROW };
@@ -39,13 +42,12 @@ export { HEADER_ROW };
  * The no-photo slot's height below the status bar on the place page: the
  * header row and room for the glyph, a line and the add-photo pill.
  */
-export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 200;
+export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 160;
 /** The top scrim under the clock and the glass buttons, in three stops. */
 const SCRIM_BELOW_STATUS_BAR = 64;
-const SCRIM = `linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))`;
-const CREDIT_INSET = 12;
+const CREDIT_INSET = space.md;
 const STORY_HEIGHT = 3;
-const STORY_BOTTOM = 12;
+const STORY_BOTTOM = space.md;
 const STORY_REST_OPACITY = 0.4;
 
 const imageUri = (url: string) => mediaUrl(url, API_ORIGIN);
@@ -90,11 +92,12 @@ export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
 }
 
 /**
- * A place with no photo yet keeps its photo slot, on its kind's soft wash:
- * the kind's model, a short line and one compact button to add a photo. On
- * the page it is a centred column under the header; in the map sheet (`row`)
- * the model stands at the left with the line and the button beside it, so the
- * slot is short and nothing in it floats in empty space.
+ * A place with no photo yet keeps its photo slot, a quiet neutral surface
+ * with no wash of the category's colour: the kind's symbol in its ink on the
+ * standard 48 glyph tile, a short line and one compact button to add a
+ * photo. On the page it is a centred column under the header; in the map
+ * sheet (`row`) the symbol stands at the left with the line and the button
+ * beside it, so the slot is short and nothing in it floats in empty space.
  */
 function NoPhoto({
   placeId,
@@ -127,29 +130,33 @@ function NoPhoto({
   ) : null;
   if (row) {
     return (
-      <View style={[styles.noPhotoRow, { minHeight: height }]}>
-        <KindWash color={color} />
-        <CategoryModel
-          icon={icon}
-          color={color}
-          size={SHEET_MODEL}
-          glyph={36}
-        />
+      <PhotoFallback
+        icon={categoryIcon(icon)}
+        color={color}
+        tile={ACTIVITY_LEAD}
+        fill={false}
+        style={[styles.noPhotoRow, { minHeight: height }]}
+      >
         <View style={styles.noPhotoCopy}>
           <Text variant="label">{t("noPhoto")}</Text>
           {add}
         </View>
-      </View>
+      </PhotoFallback>
     );
   }
   return (
-    <View style={[styles.noPhoto, { height, paddingTop: top }]}>
-      <KindWash color={color} />
-      <CategoryModel icon={icon} color={color} size={HERO_MODEL} glyph={44} />
-      <Text variant="label" style={styles.noPhotoLine}>
-        {t("noPhoto")}
-      </Text>
-      {add}
+    <View style={{ height }}>
+      <PhotoFallback
+        icon={categoryIcon(icon)}
+        color={color}
+        tile={ACTIVITY_LEAD}
+        style={{ paddingTop: top }}
+      >
+        <Text variant="label" style={styles.noPhotoLine}>
+          {t("noPhoto")}
+        </Text>
+        {add}
+      </PhotoFallback>
     </View>
   );
 }
@@ -192,6 +199,67 @@ function StoryBars({
 }
 
 /**
+ * One page of the hero: the photo over a shimmer until it arrives, and the
+ * kind's symbol when it fails, which no longer opens the gallery.
+ */
+function HeroPhoto({
+  url,
+  index,
+  total,
+  width,
+  height,
+  top,
+  icon,
+  color,
+  onFailed,
+  onOpen,
+}: {
+  url: string;
+  index: number;
+  total: number;
+  width: number;
+  height: number;
+  /** Room under the status bar and the header for the symbol. */
+  top: number;
+  icon: string;
+  color: string;
+  onFailed: (url: string) => void;
+  onOpen: () => void;
+}) {
+  const t = useTranslations("place");
+  const { photo, status } = useCoverPhotoState(imageUri(url), {
+    shimmer: true,
+  });
+  useEffect(() => {
+    if (status === "failed") onFailed(url);
+  }, [status, url, onFailed]);
+  const failed = status === "failed";
+  return (
+    <PressableScale
+      onPress={onOpen}
+      disabled={failed}
+      scaleTo={1}
+      accessibilityRole={failed ? undefined : "imagebutton"}
+      accessibilityLabel={t("photoOf", { number: index + 1, total })}
+      accessibilityHint={failed ? undefined : t("photoOpen")}
+      testID={`place-photo-${index}`}
+      style={{ width, height }}
+    >
+      {failed ? (
+        <PhotoFallback
+          icon={categoryIcon(icon)}
+          color={color}
+          glyph={HERO_GLYPH}
+          style={{ paddingTop: top }}
+        />
+      ) : (
+        photo
+      )}
+    </PressableScale>
+  );
+}
+
+/**
  * The place page's photos, edge to edge and up under the status bar and the
  * transparent header: a dark scrim at the top keeps the back and menu
  * buttons legible, story bars at the bottom say there is more.
@@ -202,8 +270,6 @@ function Hero({ place }: { place: Place }) {
   const width = window.width - insets.left - insets.right;
   const height = PLACE_HERO_HEIGHT + insets.top;
   const noPhotoHeight = NO_PHOTO_HERO_HEIGHT + insets.top;
-  const reduced = useReducedMotion();
-  const t = useTranslations("place");
   const creditLine = useCreditLine();
   const gallery = usePhotoViewer();
   const [page, setPage] = useState(0);
@@ -239,38 +305,31 @@ function Hero({ place }: { place: Place }) {
             const next = Math.round(event.nativeEvent.contentOffset.x / width);
             if (next === page) return;
             setPage(next);
-            haptic("selection");
           }}
           renderItem={({ item, index }) => (
-            <PressableScale
-              onPress={() => gallery.open(stored, index, credits)}
-              scaleTo={1}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={t("photoOpen")}
-              style={{ width, height }}
-            >
-              {failed.has(item) ? (
-                <ModelSlot
-                  icon={icon}
-                  color={color}
-                  portion={0.3}
-                  glyph={44}
-                  style={{ paddingTop: insets.top + HEADER_ROW }}
-                />
-              ) : (
-                <Image
-                  source={imageUri(item)}
-                  recyclingKey={item}
-                  contentFit="cover"
-                  transition={reduced ? 0 : timing.image}
-                  style={StyleSheet.absoluteFill}
-                  onError={() =>
-                    setFailed((current) => new Set(current).add(item))
-                  }
-                  accessibilityIgnoresInvertColors
-                />
-              )}
-            </PressableScale>
+            <HeroPhoto
+              url={item}
+              index={index}
+              total={stored.length}
+              width={width}
+              height={height}
+              top={insets.top + HEADER_ROW}
+              icon={icon}
+              color={color}
+              onFailed={(url) =>
+                setFailed((current) =>
+                  current.has(url) ? current : new Set(current).add(url),
+                )
+              }
+              onOpen={() => {
+                const open = stored.filter((url) => !failed.has(url));
+                gallery.open(
+                  open,
+                  Math.max(0, open.indexOf(item)),
+                  open.map((url) => credits[stored.indexOf(url)] ?? null),
+                );
+              }}
+            />
           )}
         />
         <View
@@ -279,7 +338,7 @@ function Hero({ place }: { place: Place }) {
             styles.scrim,
             {
               height: insets.top + SCRIM_BELOW_STATUS_BAR,
-              experimental_backgroundImage: SCRIM,
+              experimental_backgroundImage: OVER_PHOTO.scrimTop,
             },
           ]}
         />
@@ -332,6 +391,7 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
         <PressableScale
           onPress={onOpen ?? (() => gallery.open(candidates, 0, credits))}
           disabled={loaded !== first}
+          testID="place-photo"
           style={[styles.rounded, styles.media]}
           accessibilityRole={onOpen ? "button" : "imagebutton"}
           accessibilityLabel={
@@ -358,10 +418,12 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
       </View>
     );
   }
+  // The marker had no photo to show, so the place almost surely has none
+  // either: hold the no-photo row's height, so the sheet does not jump.
   if (loading) {
     return (
       <View style={styles.panelFrame}>
-        <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={radius.card} />
+        <Skeleton height={SHEET_NO_PHOTO_HEIGHT} rounded={radius.card} />
       </View>
     );
   }
@@ -380,11 +442,10 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
             onOpen ? t("photoDetails", { name: item.name }) : undefined
           }
         >
-          <ModelSlot
-            icon={item.icon}
+          <PhotoFallback
+            icon={categoryIcon(item.icon)}
             color={item.color}
-            portion={0.5}
-            glyph={36}
+            glyph={SHEET_GLYPH}
           />
         </PressableScale>
       </View>
@@ -404,7 +465,6 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
 }
 
 const styles = StyleSheet.create({
-  noPhoto: { alignItems: "center", justifyContent: "center", gap: 12 },
   noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
   noPhotoRow: {
     flexDirection: "row",
@@ -423,7 +483,7 @@ const styles = StyleSheet.create({
   },
   creditTag: { maxWidth: "100%" },
   /** Under the hero on the page, so no floating button ever passes over it. */
-  heroCredit: { paddingHorizontal: space.gutter, paddingTop: space.sm + 4 },
+  heroCredit: { paddingHorizontal: space.gutter, paddingTop: space.md },
   stories: {
     position: "absolute",
     left: space.md,
@@ -436,7 +496,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: STORY_HEIGHT,
     borderRadius: STORY_HEIGHT / 2,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: OVER_PHOTO.glyph,
   },
   rounded: {
     borderRadius: radius.card,

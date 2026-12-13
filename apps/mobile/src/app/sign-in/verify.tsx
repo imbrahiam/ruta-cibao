@@ -1,4 +1,5 @@
 import { formatPhone } from "@ruta/shared/phone";
+import { hashKey } from "@tanstack/react-query";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -16,13 +17,16 @@ import {
 } from "@/features/auth/errors";
 import { closeSignIn, needsName } from "@/features/auth/session";
 import { transportProblem } from "@/features/offline/transport";
-import { api } from "@/lib/api";
+import { api, orpc } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { queryClient } from "@/lib/query";
 import { ActionBar, PillButton } from "@/ui/button";
 import { OtpInput } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
+import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
+import { Notice } from "@/ui/states";
+import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -35,13 +39,17 @@ export default function VerifyScreen() {
     destination: string;
   }>();
   const [code, setCode] = useState("");
-  const [error, setError] = useState<SignInErrorKey | null>(null);
+  const [error, setError] = useState<
+    SignInErrorKey | "verifyRateLimited" | null
+  >(null);
   // The code the server refused: Confirmar waits for a digit to change.
   const [rejected, setRejected] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
   // The server took the code: Confirmar keeps its spinner while the account loads.
   const [accepted, setAccepted] = useState(false);
   const [resending, setResending] = useState(false);
+  // The check got no answer: the code is still good, so say why and offer it again.
+  const [problem, setProblem] = useState<"offline" | "serverDown" | null>(null);
   const { waitSeconds: wait } = useCodeState(method, destination);
 
   // Going back mid-check would drop a code that is already being verified.
@@ -54,6 +62,7 @@ export default function VerifyScreen() {
     async (otp: string) => {
       setVerifying(true);
       setError(null);
+      setProblem(null);
       const check = () =>
         method === "phone"
           ? authClient.phoneNumber.verify({
@@ -66,16 +75,8 @@ export default function VerifyScreen() {
         result = await check();
       } catch (caught) {
         // expected: no answer. The code is still good; let them try again.
-        const problem = await transportProblem(caught);
-        toast.show(
-          problem === "offline"
-            ? { title: tc("offline"), body: tc("offlineBody"), tone: "error" }
-            : {
-                title: tc("serverDown"),
-                body: tc("serverDownBody"),
-                tone: "error",
-              },
-        );
+        setProblem((await transportProblem(caught)) ?? "serverDown");
+        void haptic("error");
         return;
       } finally {
         // Always release the screen: a stuck check must never trap the person.
@@ -88,15 +89,27 @@ export default function VerifyScreen() {
         if (reason === "codeExpired" || reason === "tooManyAttempts") {
           markCodeSpent(method, destination);
         }
-        setError(reason);
+        // Too many checks in a row: about confirming, not about asking for a code.
+        setError(reason === "rateLimited" ? "verifyRateLimited" : reason);
         if (refusesCode(reason)) setRejected(otp);
         return;
       }
       markCodeSpent(method, destination);
       setAccepted(true);
-      await queryClient.invalidateQueries();
+      // Only who is signed in decides the next step: wait for that alone and
+      // let the rest (the map's places among them) refetch behind the modal.
+      const meHash = hashKey(orpc.me.get.queryKey());
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryHash !== meHash,
+      });
       // A new account has a blank name; the app does not go on until it has one.
-      const me = await api.me.get().catch(() => null);
+      const [me] = await Promise.all([
+        api.me.get().catch(() => null),
+        queryClient.invalidateQueries({
+          queryKey: orpc.me.get.queryKey(),
+          exact: true,
+        }),
+      ]);
       if (me && needsName(me)) {
         router.replace("/sign-in/profile");
         return;
@@ -104,7 +117,7 @@ export default function VerifyScreen() {
       closeSignIn();
       toast.show({ title: t("welcome") });
     },
-    [destination, method, t, tc, toast],
+    [destination, method, t, toast],
   );
 
   const resend = async () => {
@@ -122,7 +135,8 @@ export default function VerifyScreen() {
   return (
     <FormStep
       title={t("verifyTitle")}
-      lead={t("verifyLede", { destination: shown })}
+      lead={t("verifyLede")}
+      missing={code.length === 6 || code === rejected ? [] : [t("codeLabel")]}
       busy={verifying}
       exit="back"
       onExit={() => router.back()}
@@ -130,7 +144,7 @@ export default function VerifyScreen() {
         <ActionBar>
           <PillButton
             testID="sign-in-verify"
-            label={t("verify")}
+            label={problem ? tc("retry") : t("verify")}
             onPress={() => void verify(code)}
             loading={accepted}
             disabled={code.length !== 6 || code === rejected}
@@ -139,6 +153,23 @@ export default function VerifyScreen() {
       }
     >
       <View style={styles.field}>
+        {/* Always on screen, whatever the text size: where the code went. */}
+        <View style={styles.destination} testID="sign-in-destination">
+          <Icon
+            name={method === "phone" ? "phone" : "mail"}
+            size={20}
+            color="textSecondary"
+          />
+          <Text
+            variant="bodyStrong"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            style={styles.destinationText}
+          >
+            {shown}
+          </Text>
+        </View>
         <OtpInput
           testID="sign-in-code"
           label={t("codeLabel")}
@@ -148,9 +179,19 @@ export default function VerifyScreen() {
           onChange={(next) => {
             setCode(next);
             if (error) setError(null);
+            if (problem) setProblem(null);
             if (next.length === 6 && !verifying && !accepted) void verify(next);
           }}
         />
+        {problem ? (
+          <Notice
+            live="assertive"
+            icon={problem === "offline" ? "wifiOff" : "cloudAlert"}
+            tone={problem === "offline" ? "offline" : "warning"}
+            title={tc(problem === "offline" ? "offline" : "serverDown")}
+            body={tc(problem === "offline" ? "offlineBody" : "serverDownBody")}
+          />
+        ) : null}
         <PillButton
           label={wait > 0 ? t("resendIn", { seconds: wait }) : t("resend")}
           icon={wait > 0 ? "clock" : "rotateCcw"}
@@ -169,4 +210,6 @@ export default function VerifyScreen() {
 
 const styles = StyleSheet.create({
   field: { gap: space.md },
+  destination: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  destinationText: { flex: 1 },
 });

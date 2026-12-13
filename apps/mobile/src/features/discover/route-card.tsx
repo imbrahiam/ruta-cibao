@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { CategoryModel, KindWash, ModelSlot } from "@/ui/category-model";
-import { useCoverPhoto } from "@/ui/cover-photo";
-import { Icon, type IconName } from "@/ui/icon";
-import { ActivityRow } from "@/ui/list";
+import { PhotoFallback, useCoverPhoto } from "@/ui/cover-photo";
+import { Facts, townFact } from "@/ui/facts";
+import type { IconName } from "@/ui/icon";
+import { ACTIVITY_LEAD, ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
+import { OVER_PHOTO } from "@/ui/surfaces";
+import { type BadgeTone, StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import {
   badgeColors,
@@ -13,99 +14,68 @@ import {
   PIN_TONES,
   radius,
   raised,
-  type Scheme,
+  space,
   useTheme,
-  withAlpha,
 } from "@/ui/theme";
 import type { DiscoverRoute } from "./data";
 import { RouteTrace } from "./route-trace";
 
 export const ROUTE_CARD = {
   width: 300,
-  height: 236,
+  height: 268,
   traceHeight: 96,
-  radius: radius.card,
+  radius: radius.hero,
 } as const;
 
 const TRACE_INSET = { x: 22, y: 16 } as const;
-/** Without a photo, the route's kind stands this large beside its shape. */
-const FIGURE = 68;
-const FIGURE_GAP = 14;
+/** Without a photo, the route's symbol stands this large beside its shape. */
+const FIGURE = 36;
+const FIGURE_GAP = 16;
 /** Over a photo the route's shape is a small tile at the band's corner. */
 const TRACE_TILE = { size: 52, inset: 10, pad: 8 } as const;
-/** A route's photo in a list row at large text. */
-const ROW_IMAGE = 72;
-
-const DIFFICULTY_INK: Record<
-  DiscoverRoute["difficulty"],
-  { light: string; dark: string } | "success"
-> = {
+/** How hard a route is, as the status tag every other state in the app uses. */
+const DIFFICULTY: Record<DiscoverRoute["difficulty"], BadgeTone> = {
   easy: "success",
-  moderate: { light: "#B87503", dark: "#E6A73C" },
-  hard: { light: "#C05532", dark: "#E88263" },
+  moderate: "warning",
+  hard: "danger",
 };
-
-function difficultyInk(
-  difficulty: DiscoverRoute["difficulty"],
-  scheme: Scheme,
-  success: string,
-): string {
-  const ink = DIFFICULTY_INK[difficulty];
-  return ink === "success" ? success : ink[scheme];
-}
-
-/** One fact of a route as a small chip: its glyph, then the value. */
-function MetaChip({
-  icon,
-  ink,
-  wash,
-  children,
-}: {
-  icon: IconName;
-  ink: string;
-  wash: string;
-  children: ReactNode;
-}) {
-  return (
-    <View style={[styles.chip, { backgroundColor: wash }]}>
-      <Icon name={icon} size={14} color={ink} />
-      <Text variant="callout" weight="600" tabular numberOfLines={1}>
-        {children}
-      </Text>
-    </View>
-  );
-}
 
 const CYCLING = /bici|ciclo|cicl|bike|cycl/i;
 
-/** The model a route's kind is drawn with: the bike on two wheels, else the hiker. */
-function routeModel(route: DiscoverRoute): string {
+/** The symbol a route's kind is drawn with: the bike on two wheels, else the trail. */
+function routeIcon(route: DiscoverRoute): IconName {
   return CYCLING.test(`${route.categoryId} ${route.categoryName}`)
     ? "bike"
-    : "footprints";
+    : "trail";
 }
 
 /**
- * A route's picture: its photo edge to edge with its own shape on a small
- * tile at the corner, or, with no photo, a trail-green wash with the walker
- * (or the bike) standing beside the route's own shape, so the band is still a
- * picture of this route and not a photo of somewhere else.
+ * A route's picture: its photo edge to edge (shimmering while it loads) with
+ * its own shape on a small tile at the corner, or, with no photo (or a broken
+ * one), the trail's symbol beside the route's own shape on a quiet neutral
+ * surface, so the band is still a picture of this route and not a photo of
+ * somewhere else.
  */
 function RouteBand({ route, width }: { route: DiscoverRoute; width: number }) {
   const { colors, scheme } = useTheme();
   const trail = badgeColors(PIN_TONES.trail, scheme);
-  const photo = useCoverPhoto(route.imageUrl);
+  const photo = useCoverPhoto(route.imageUrl, { shimmer: true });
   if (!photo) {
     return (
-      <View style={[styles.band, styles.drawn]}>
-        <KindWash color={PIN_TONES.trail} />
-        <CategoryModel icon={routeModel(route)} size={FIGURE} />
-        <RouteTrace
-          path={route.path}
-          width={width - TRACE_INSET.x * 2 - FIGURE - FIGURE_GAP}
-          height={ROUTE_CARD.traceHeight - TRACE_INSET.y * 2}
-          color={trail.ink}
-        />
+      <View style={styles.band}>
+        <PhotoFallback
+          icon={routeIcon(route)}
+          color={PIN_TONES.trail}
+          glyph={FIGURE}
+          style={styles.drawn}
+        >
+          <RouteTrace
+            path={route.path}
+            width={width - TRACE_INSET.x * 2 - FIGURE - FIGURE_GAP}
+            height={ROUTE_CARD.traceHeight - TRACE_INSET.y * 2}
+            color={trail.ink}
+          />
+        </PhotoFallback>
       </View>
     );
   }
@@ -116,6 +86,11 @@ function RouteBand({ route, width }: { route: DiscoverRoute; width: number }) {
         style={[
           styles.traceTile,
           raised(scheme),
+          // Where the shadow is gone (dark) the tile keeps an edge over the photo.
+          scheme === "dark" && {
+            borderWidth: 1,
+            borderColor: OVER_PHOTO.edge,
+          },
           { backgroundColor: colors.card },
         ]}
       >
@@ -130,24 +105,25 @@ function RouteBand({ route, width }: { route: DiscoverRoute; width: number }) {
   );
 }
 
-/** A route's photo for a list row, or its kind's model on the trail's wash. */
+/** A route's photo for a list row, or the trail's symbol on a neutral surface. */
 function RouteThumb({ route }: { route: DiscoverRoute }) {
-  const { colors } = useTheme();
-  const photo = useCoverPhoto(route.imageUrl);
+  const photo = useCoverPhoto(route.imageUrl, { shimmer: true });
   return (
     <View
-      style={[styles.rowImage, { backgroundColor: colors.paper3 }]}
+      style={styles.rowImage}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {photo ?? <ModelSlot icon={routeModel(route)} color={PIN_TONES.trail} />}
+      {photo ?? (
+        <PhotoFallback icon={routeIcon(route)} color={PIN_TONES.trail} />
+      )}
     </View>
   );
 }
 
 /**
- * A route as a card: its photo (or the walker beside its own trace on a
- * trail-green wash) with its shape, then its name, the
+ * A route as a card: its photo (or the trail's symbol beside its own trace
+ * on a neutral surface) with its shape, then its name, the
  * difficulty, time and distance as chips, and its town. It opens the route's
  * page.
  */
@@ -171,13 +147,13 @@ export function RouteCard({
   });
   const minutes = String(Math.round(route.durationMinutes));
   const level = t(`difficulty.${route.difficulty}`);
-  const tint = difficultyInk(route.difficulty, scheme, colors.successInk);
 
   return (
     <PressableScale
       onPress={onPress}
       scaleTo={motion.cardPressScale}
       haptic="none"
+      testID={`discover-route-${route.id}`}
       accessibilityRole="button"
       accessibilityLabel={`${route.name}, ${level}, ${t("minutes", { minutes })}, ${t("km", { km })}, ${route.municipalityName}`}
       style={[styles.card, raised(scheme), { width, height }]}
@@ -185,34 +161,24 @@ export function RouteCard({
       <View style={[styles.clip, { backgroundColor: colors.card }]}>
         <RouteBand route={route} width={width} />
         <View style={styles.body}>
-          <Text variant="heading" numberOfLines={2}>
+          <Text variant="title3" weight="700" numberOfLines={2}>
             {route.name}
           </Text>
-          <View style={styles.facts}>
-            <MetaChip icon="chartBar" ink={tint} wash={withAlpha(tint, 0.14)}>
-              {level}
-            </MetaChip>
-            <MetaChip
-              icon="clock"
-              ink={colors.textSecondary}
-              wash={colors.paper3}
-            >
-              {t("minutes", { minutes })}
-            </MetaChip>
-            <MetaChip
-              icon="ruler"
-              ink={colors.textSecondary}
-              wash={colors.paper3}
-            >
-              {t("km", { km })}
-            </MetaChip>
+          <View style={styles.level}>
+            <StatusTag
+              label={level}
+              tone={DIFFICULTY[route.difficulty]}
+              icon="chartBar"
+            />
           </View>
-          <View style={styles.town}>
-            <Icon name="building" size={16} color="textTertiary" />
-            <Text variant="callout" tone="secondary" numberOfLines={1}>
-              {route.municipalityName}
-            </Text>
-          </View>
+          <Facts
+            tone="secondary"
+            facts={[
+              { text: t("minutes", { minutes }), icon: "clock" },
+              { text: t("km", { km }), icon: "ruler" },
+              townFact(route.municipalityName),
+            ]}
+          />
         </View>
       </View>
     </PressableScale>
@@ -221,7 +187,8 @@ export function RouteCard({
 
 /**
  * A route as a list row, for large text where a shelf of cards would clip:
- * its photo (or its kind's model on the trail's wash), the name, the town, and difficulty, time and distance.
+ * its photo (or the trail's symbol), the name, the town, and difficulty,
+ * time and distance.
  */
 export function RouteRow({
   route,
@@ -237,16 +204,19 @@ export function RouteRow({
     minimumFractionDigits: 1,
   });
   const minutes = String(Math.round(route.durationMinutes));
-  const facts = [
-    t(`difficulty.${route.difficulty}`),
-    t("minutes", { minutes }),
-    t("km", { km }),
-  ].join(", ");
+  const level = t(`difficulty.${route.difficulty}`);
+  const spoken = [level, t("minutes", { minutes }), t("km", { km })].join(", ");
   return (
     <ActivityRow
+      testID={`discover-route-${route.id}`}
       title={route.name}
-      meta={`${route.municipalityName}\n${facts}`}
-      accessibilityLabel={`${route.name}, ${route.municipalityName}, ${facts}`}
+      facts={[
+        townFact(route.municipalityName),
+        { text: level, icon: "chartBar" },
+        { text: t("minutes", { minutes }), icon: "clock" },
+        { text: t("km", { km }), icon: "ruler" },
+      ]}
+      accessibilityLabel={`${route.name}, ${route.municipalityName}, ${spoken}`}
       onPress={onPress}
       leading={<RouteThumb route={route} />}
     />
@@ -287,22 +257,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowImage: {
-    width: ROW_IMAGE,
-    height: ROW_IMAGE,
+    width: ACTIVITY_LEAD,
+    height: ACTIVITY_LEAD,
     borderRadius: radius.option,
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  body: { flex: 1, padding: 14, gap: 8 },
-  facts: { flexDirection: "row", gap: 6 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    height: 30,
-    paddingHorizontal: 8,
-    borderRadius: radius.pill,
-    flexShrink: 1,
-  },
-  town: { flexDirection: "row", alignItems: "center", gap: 4 },
+  body: { flex: 1, padding: space.md, gap: space.sm },
+  level: { flexDirection: "row" },
 });

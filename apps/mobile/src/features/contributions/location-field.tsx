@@ -15,7 +15,7 @@ import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { palettes, radius, space, useTheme } from "@/ui/theme";
+import { floating, palettes, radius, space, useTheme } from "@/ui/theme";
 
 /** The box of an empty field, as `Field` and `NativePicker`. */
 const BOX = 52;
@@ -28,10 +28,9 @@ const PREVIEW_ZOOM = 15.5;
  * crop while the point stays centred.
  */
 const LEGAL_CROP = usesGoogleMaps() ? 0 : 32;
-/** The teardrop glyph: 42 square, its drawn tip 22.9 of the 24 view-box units down (stroke included). */
-const PIN_HEIGHT = 42;
-/** Where the pin's tip sits in the preview, from its top. */
-const PIN_TIP = PREVIEW_HEIGHT / 2 - PIN_HEIGHT * (1 - 22.9 / 24);
+/** The point's tile, centred on it: its side and its white rim. */
+const PIN_SIZE = 36;
+const PIN_RIM = 3;
 
 /**
  * The point a form is about: on open it is the form's saved point (a draft)
@@ -111,19 +110,15 @@ export function LocationField({
           <View style={styles.preview} pointerEvents="none">
             <PointPreview point={point} />
             <View style={styles.pinSlot}>
-              <Icon
-                name="teardropPin"
-                size={PIN_HEIGHT}
-                color={palettes[scheme].pin}
-                weight="regular"
-                filled
-              />
               <View
                 style={[
-                  styles.pinDot,
-                  { backgroundColor: palettes[scheme].onPin },
+                  styles.pin,
+                  floating(scheme),
+                  { backgroundColor: palettes[scheme].pin },
                 ]}
-              />
+              >
+                <Icon name="pin" size={PIN_SIZE / 2} color="#FFFFFF" filled />
+              </View>
             </View>
           </View>
         ) : null}
@@ -193,7 +188,11 @@ function PointPreview({ point }: { point: PickedLocation }) {
   const { scheme } = useTheme();
   const map = useRef<MapView>(null);
   const [size, setSize] = useState<MapSize | null>(null);
-  const tip = (width: number) => ({ x: width / 2, y: PIN_TIP + LEGAL_CROP });
+  // The tile is centred on the point: the preview's centre, shifted by the crop.
+  const tip = (width: number) => ({
+    x: width / 2,
+    y: PREVIEW_HEIGHT / 2 + LEGAL_CROP,
+  });
 
   return (
     <View
@@ -276,14 +275,16 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
-    paddingBottom: PIN_HEIGHT,
   },
-  pinDot: {
-    position: "absolute",
-    top: PREVIEW_HEIGHT / 2 - PIN_HEIGHT + (PIN_HEIGHT * 10) / 24 - 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  pin: {
+    width: PIN_SIZE,
+    height: PIN_SIZE,
+    borderRadius: PIN_SIZE * 0.3,
+    borderCurve: "continuous",
+    borderWidth: PIN_RIM,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
   },
   row: {
     minHeight: BOX - 2,

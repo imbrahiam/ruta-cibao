@@ -5,11 +5,20 @@ import { useHomeTownName } from "@/features/account/use-home-town";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BadgesCard } from "@/features/reputation/badges-card";
-import { ProfileHero } from "@/features/reputation/profile-hero";
+import {
+  ProfileHero,
+  ProfileHeroSkeleton,
+} from "@/features/reputation/profile-hero";
 import { RankCard } from "@/features/reputation/rank-card";
 import { RewardsSection } from "@/features/reputation/rewards-section";
 import { useReputation } from "@/features/reputation/use-reputation";
-import { ErrorStateView, SkeletonLine, StateView } from "@/ui/states";
+import {
+  ErrorStateView,
+  Reveal,
+  Skeleton,
+  SkeletonLine,
+  StateView,
+} from "@/ui/states";
 import { Card, IconButton } from "@/ui/surfaces";
 import { metrics, space, useTheme } from "@/ui/theme";
 
@@ -47,6 +56,7 @@ export default function ProfileScreen() {
             ? () => (
                 <IconButton
                   icon="pencil"
+                  variant="floating"
                   label={t("editProfile")}
                   onPress={() => router.push("/account/edit-profile")}
                 />
@@ -55,7 +65,7 @@ export default function ProfileScreen() {
         }}
       />
       {member ? (
-        <>
+        <Reveal style={styles.blocks}>
           <ProfileHero
             name={member.displayName}
             image={member.image}
@@ -75,13 +85,14 @@ export default function ProfileScreen() {
             </>
           ) : reputation.isError || waitingOffline ? (
             <ErrorStateView
+              layout="inline"
               offline={waitingOffline || isNetworkError(reputation.error)}
               onRetry={() => void reputation.refetch()}
             />
           ) : (
             <ProfilePlaceholder label={tc("loading")} />
           )}
-        </>
+        </Reveal>
       ) : isPending ? (
         <ProfilePlaceholder label={tc("loading")} />
       ) : (
@@ -101,11 +112,30 @@ export default function ProfileScreen() {
 
 function ProfilePlaceholder({ label }: { label: string }) {
   return (
-    <View accessibilityLabel={label}>
+    <View accessible accessibilityLabel={label} style={styles.blocks}>
+      <ProfileHeroSkeleton />
       <Card style={styles.placeholder}>
-        <SkeletonLine width="64%" lineHeight={38} barHeight={22} />
-        <SkeletonLine width="42%" lineHeight={25} barHeight={16} />
-        <SkeletonLine width="100%" lineHeight={20} barHeight={10} />
+        <View style={styles.placeholderHead}>
+          <Skeleton width={44} height={44} rounded={22} />
+          <View style={styles.placeholderText}>
+            <SkeletonLine width="60%" lineHeight={28} barHeight={18} />
+            <SkeletonLine width="40%" />
+          </View>
+        </View>
+        <Skeleton width="38%" height={56} />
+        <Skeleton height={8} rounded={4} />
+      </Card>
+      <Card style={styles.placeholder}>
+        <SkeletonLine width="45%" lineHeight={28} barHeight={18} />
+        <View style={styles.placeholderSeals}>
+          {[1, 2, 3, 4].map((seal) => (
+            <Skeleton key={seal} width={58} height={58} rounded={29} />
+          ))}
+        </View>
+      </Card>
+      <Card style={styles.placeholder}>
+        <SkeletonLine width="50%" lineHeight={28} barHeight={18} />
+        <SkeletonLine width="85%" />
       </Card>
     </View>
   );
@@ -118,8 +148,15 @@ const styles = StyleSheet.create({
     maxWidth: metrics.readable,
     alignSelf: "center",
     padding: space.gutter,
-    gap: space.md,
     paddingBottom: space.xxl,
   },
-  placeholder: { gap: space.sm },
+  blocks: { gap: space.lg },
+  placeholder: { gap: space.md },
+  placeholderHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+  },
+  placeholderText: { flex: 1 },
+  placeholderSeals: { flexDirection: "row", justifyContent: "space-between" },
 });

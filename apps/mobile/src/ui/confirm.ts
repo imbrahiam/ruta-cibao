@@ -20,9 +20,10 @@ export type Choice = {
  * When the question on screen was asked: a second one within this window (a
  * pull and the sheet's own dismiss attempt, both at once) is dropped. Past
  * it a new question always goes through, so a question whose answer never
- * came back (its screen dismissed from under it) cannot block leaving.
+ * came back (its screen dismissed from under it) cannot block leaving. Only
+ * the same question is a duplicate: a different one is never dropped.
  */
-let askedAt: number | null = null;
+let asked: { title: string; at: number } | null = null;
 const DUPLICATE_MS = 800;
 /**
  * The sheet's tint in dark mode: iOS fills a highlighted answer with it under
@@ -41,9 +42,8 @@ const DARK_TINT = "#47A083";
  * end in the cancel choice's `onPress`, then `onDismiss`. One question at a
  * time. (The app is iPhone only; an anchor would only apply on iPad.)
  *
- * Two-button destructive confirmations (sign out, block, delete a download)
- * stay `Alert.alert`; this is for a choice between ways out (discarding typed
- * work, a photo source).
+ * This is for a choice between ways out (discarding typed work, a photo
+ * source); a plain yes or no is `askConfirm`.
  */
 export function askChoice({
   title,
@@ -57,15 +57,16 @@ export function askChoice({
   onDismiss?: () => void;
 }): void {
   const now = Date.now();
-  if (askedAt !== null && now - askedAt < DUPLICATE_MS) return;
-  askedAt = now;
+  if (asked?.title === title && now - asked.at < DUPLICATE_MS) return;
+  const mine = { title, at: now };
+  asked = mine;
   const cancel = choices.find((choice) => choice.style === "cancel");
   let settled = false;
   const settle = (choice: Choice | undefined) => {
     // A double tap on a dialog that is still closing answers only once.
     if (settled) return;
     settled = true;
-    if (askedAt === now) askedAt = null;
+    if (asked === mine) asked = null;
     choice?.onPress?.();
     if (!choice || choice === cancel) onDismiss?.();
   };
@@ -138,4 +139,51 @@ export function askChoice({
     cancelable: true,
     onDismiss: () => settle(cancel),
   });
+}
+
+/**
+ * A yes or no (sign out, hide an author, delete a download): the system alert
+ * on iOS and the app's own Material dialog on Android, so the question never
+ * falls back to the unthemed system one next to the rest of the app. The
+ * confirm answer is red when `destructive`; cancel always ends the question.
+ */
+export function askConfirm({
+  title,
+  message,
+  confirmLabel,
+  cancelLabel,
+  destructive = false,
+  onConfirm,
+}: {
+  title: string;
+  message?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+}): void {
+  if (Platform.OS === "android") {
+    const shown = showChoiceDialog({
+      title,
+      message,
+      choices: [
+        {
+          label: confirmLabel,
+          tone: destructive ? "danger" : "accent",
+          onPress: onConfirm,
+        },
+        { label: cancelLabel, tone: "neutral", onPress: () => {} },
+      ],
+      onDismiss: () => {},
+    });
+    if (shown) return;
+  }
+  Alert.alert(title, message, [
+    { text: cancelLabel, style: "cancel" },
+    {
+      text: confirmLabel,
+      style: destructive ? "destructive" : "default",
+      onPress: onConfirm,
+    },
+  ]);
 }

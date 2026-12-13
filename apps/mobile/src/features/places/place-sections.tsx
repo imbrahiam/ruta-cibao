@@ -8,10 +8,11 @@ import {
   useState,
 } from "react";
 import {
-  type LayoutChangeEvent,
+  AccessibilityInfo,
   Linking,
   Platform,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -31,6 +32,7 @@ import {
 } from "@/features/map/external-directions";
 import { useShareTarget } from "@/features/map/use-share-target";
 import { ContentMenu } from "@/features/safety/content-menu";
+import { PillButton } from "@/ui/button";
 import { categoryIcon, Icon, type IconName } from "@/ui/icon";
 import { Row, RowGroup } from "@/ui/list";
 import { type Haptic, PressableScale } from "@/ui/pressable";
@@ -78,8 +80,8 @@ function shownTrust(
 
 /**
  * The place's name, then one row of tags in one family: its kind (glyph in
- * its colour), its town, and how sure the neighbours are. When the row does
- * not fit, the town goes first. In the map sheet (`onClose`) the title row
+ * its colour), its town, and how sure the neighbours are. The row wraps
+ * before it cuts anything. In the map sheet (`onClose`) the title row
  * carries the "…" menu (`menu`) beside the close button.
  */
 export function PlaceHeader({
@@ -101,18 +103,7 @@ export function PlaceHeader({
   const t = useTranslations("place");
   const { scheme } = useTheme();
   const tone = badgeColors(pinTone(category.color), scheme);
-  const [size, setSize] = useState({ row: 0, category: 0, town: 0, trust: 0 });
   const trust = shownTrust(anyTrust, Boolean(onClose));
-  const gaps = space.sm * ((category.name ? 1 : 0) + (trust ? 1 : 0));
-  const townFits =
-    size.row === 0 ||
-    size.category + size.town + (trust ? size.trust : 0) + gaps <= size.row;
-  const measure = (key: keyof typeof size) => (event: LayoutChangeEvent) => {
-    const { width } = event.nativeEvent.layout;
-    setSize((now) =>
-      Math.abs(now[key] - width) < 0.5 ? now : { ...now, [key]: width },
-    );
-  };
 
   return (
     <View style={styles.titleBlock}>
@@ -132,49 +123,37 @@ export function PlaceHeader({
         />
       ) : (
         <Text
-          variant="sheetTitle"
+          variant="headline"
           accessibilityRole="header"
+          numberOfLines={3}
           testID="place-name"
         >
           {name}
         </Text>
       )}
-      <View style={styles.tags} onLayout={measure("row")}>
+      <View style={styles.tags}>
         {category.name ? (
-          <View
-            // Shrinks only once the town is gone, so its natural width is
-            // what decides whether the town fits.
-            style={townFits ? null : styles.shrink}
-            onLayout={townFits ? measure("category") : undefined}
-          >
-            <StatusTag
-              label={category.name}
-              icon={categoryIcon(category.icon)}
-              color={tone.ink}
-              fill={tone.wash}
-              style={styles.shrink}
-            />
-          </View>
+          <StatusTag
+            label={category.name}
+            icon={categoryIcon(category.icon)}
+            color={tone.ink}
+            fill={tone.wash}
+            style={styles.shrink}
+          />
         ) : null}
         {municipality ? (
-          <View
-            style={townFits ? null : styles.measureOnly}
-            accessibilityElementsHidden={!townFits}
-            importantForAccessibility={
-              townFits ? "auto" : "no-hide-descendants"
-            }
-            onLayout={measure("town")}
-          >
-            <StatusTag label={municipality} icon="building" />
-          </View>
+          <StatusTag
+            label={municipality}
+            icon="building"
+            style={styles.shrink}
+          />
         ) : null}
         {trust ? (
-          <View onLayout={measure("trust")}>
-            <StatusTag
-              label={t(`trust.${trust.state}`)}
-              {...TRUST[trust.state]}
-            />
-          </View>
+          <StatusTag
+            label={t(`trust.${trust.state}`)}
+            style={styles.shrink}
+            {...TRUST[trust.state]}
+          />
         ) : null}
       </View>
     </View>
@@ -214,6 +193,9 @@ function ActionTile({
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // The glyph and the tile grow with the word, to the same cap as every control.
+  const grow = Math.min(fontScale, CONTROL_CAP);
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
   const previous = useRef(selected);
@@ -246,7 +228,7 @@ function ActionTile({
       <Animated.View style={hop}>
         <Icon
           name={icon}
-          size={TILE_GLYPH}
+          size={Math.round(TILE_GLYPH * grow)}
           color={ink}
           weight="semibold"
           filled={selected}
@@ -260,7 +242,10 @@ function ActionTile({
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.tile, { backgroundColor: fill }]}
+        style={[
+          styles.tile,
+          { backgroundColor: fill, minHeight: TILE_HEIGHT * grow },
+        ]}
       >
         {face}
       </View>
@@ -275,7 +260,11 @@ function ActionTile({
       accessibilityLabel={spoken ?? label}
       accessibilityState={{ selected }}
       containerStyle={styles.slot}
-      style={[styles.tile, { backgroundColor: fill }]}
+      style={[
+        styles.tile,
+        { backgroundColor: fill, minHeight: TILE_HEIGHT * grow },
+        selected && { borderColor: colors.accentInk },
+      ]}
     >
       {face}
     </PressableScale>
@@ -283,6 +272,7 @@ function ActionTile({
 }
 
 const TILE_GLYPH = 22;
+const TILE_HEIGHT = 60;
 
 /** A tile's word: centred, one line, capped like every control. */
 function TileLabel({ color, children }: { color: string; children: string }) {
@@ -380,6 +370,15 @@ export function PlaceActions({
   const share = shareTarget(item.name, { kind: "place", ref: item.slug });
   // Tiles sit on the sheet's white or on the page's grey field.
   const surface = sheet ? colors.paper3 : colors.card;
+  // Say it when the answer changes, never on mount.
+  const announced = useRef(saved.selected);
+  useEffect(() => {
+    if (announced.current === saved.selected) return;
+    announced.current = saved.selected;
+    AccessibilityInfo.announceForAccessibility(
+      t(saved.selected ? "saved" : "unsaved"),
+    );
+  }, [saved.selected, t]);
 
   return (
     <TileRow>
@@ -456,6 +455,10 @@ export function RouteActions({
   );
 }
 
+/** More than this and the description folds behind "Ver más". */
+const LONG_DESCRIPTION = 180;
+const FOLDED_LINES = 4;
+
 export function PlaceFacts({
   place,
   contact,
@@ -468,31 +471,74 @@ export function PlaceFacts({
 }) {
   const t = useTranslations();
   const toast = useToast();
+  const [unfolded, setUnfolded] = useState(false);
+  const description = place?.description;
+  const long = (description?.length ?? 0) > LONG_DESCRIPTION;
   const address = place?.address;
   const hours = contact?.openingHours;
   const phone = contact?.contactPhone;
   const whatsapp = contact?.whatsapp;
   const openContact = (url: string) =>
     void Linking.openURL(url).catch(() =>
-      toast.show({ title: t("common.errorTitle"), tone: "error" }),
+      toast.show({
+        title: t("common.errorTitle"),
+        body: t("place.openFailed"),
+        tone: "error",
+      }),
     );
 
   return (
     <>
-      {place?.description ? <Text>{place.description}</Text> : null}
+      {description ? (
+        <View style={styles.description}>
+          <Text
+            variant="lead"
+            numberOfLines={long && !unfolded ? FOLDED_LINES : undefined}
+          >
+            {description}
+          </Text>
+          {long ? (
+            <PillButton
+              label={t(
+                unfolded ? "place.descriptionLess" : "place.descriptionMore",
+              )}
+              icon={unfolded ? "chevronUp" : "chevronDown"}
+              kind="tonal"
+              compact
+              fill={false}
+              onPress={() => setUnfolded(!unfolded)}
+              testID="place-description-toggle"
+            />
+          ) : null}
+        </View>
+      ) : null}
       {address || hours || phone || whatsapp ? (
         <RowGroup fill={fill}>
           {address ? (
-            <Row icon="pin" title={t("place.address")} subtitle={address} />
+            <Row
+              icon="pin"
+              title={t("place.address")}
+              subtitle={address}
+              subtitleLines={4}
+              testID="place-address"
+            />
           ) : null}
           {hours ? (
-            <Row icon="clock" title={t("place.hours")} subtitle={hours} />
+            <Row
+              icon="clock"
+              title={t("place.hours")}
+              subtitle={hours}
+              subtitleLines={6}
+              testID="place-hours"
+            />
           ) : null}
           {phone ? (
             <Row
               icon="phone"
               title={t("place.call")}
               value={phone}
+              testID="place-call"
+              accessibilityHint={t("place.callHint")}
               onPress={() => openContact(`tel:${phone.replace(/[^\d+]/g, "")}`)}
             />
           ) : null}
@@ -501,6 +547,8 @@ export function PlaceFacts({
               icon="chat"
               title={t("place.whatsapp")}
               value={whatsapp}
+              testID="place-whatsapp"
+              accessibilityHint={t("place.whatsappHint")}
               onPress={() =>
                 openContact(`https://wa.me/${whatsapp.replace(/\D/g, "")}`)
               }
@@ -516,26 +564,27 @@ const styles = StyleSheet.create({
   titleBlock: { gap: space.sm },
   tags: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: space.sm,
-    overflow: "hidden",
   },
   shrink: { flexShrink: 1 },
-  // Still laid out, so its width is known when the row grows again.
-  measureOnly: { position: "absolute", opacity: 0 },
+  description: { gap: space.sm, alignItems: "flex-start" },
   tileRows: { gap: space.sm },
   // Stretched rows: every tile takes the tallest tile's height.
   tiles: { flexDirection: "row", gap: space.sm },
   slot: { flex: 1, flexBasis: 0, minWidth: 0 },
+  /** The 2 pt edge is always there (clear at rest), so a pick never moves the face. */
   tile: {
     flexGrow: 1,
-    minHeight: 60,
-    paddingVertical: space.sm,
+    paddingVertical: space.sm - 2,
+    borderWidth: 2,
+    borderColor: "transparent",
     borderRadius: radius.option,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     gap: space.xs,
-    paddingHorizontal: space.xs,
+    paddingHorizontal: space.xs - 2,
   },
 });

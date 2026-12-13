@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
-import { Icon } from "@/ui/icon";
+import { GlyphDisc } from "@/ui/category-badge";
 import { SheetHeader } from "@/ui/sheet-header";
 import { Text } from "@/ui/text";
 import { space, useTheme } from "@/ui/theme";
@@ -17,7 +17,7 @@ export function ResidentSheet() {
     <View style={[sheetContent, { backgroundColor: colors.page }]}>
       <SheetHeader title={ta("residentVerified")} />
       <View style={styles.body}>
-        <Icon name="verified" size={56} color="accent" weight="regular" />
+        <GlyphDisc icon="verified" tint="brand" size={64} />
         <Text tone="secondary" align="center" style={styles.text}>
           {place ? t("residentBody", { place }) : t("residentBodyNoPlace")}
         </Text>

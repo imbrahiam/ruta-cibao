@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "./icon";
-import { Text, type TextTone } from "./text";
+import { TEXT_TONE, Text, type TextTone } from "./text";
 import type { TypeVariant } from "./theme";
 
 export type Fact = { text: string; icon?: IconName };
@@ -39,9 +39,14 @@ export function Facts({
       {shown.map((fact) => (
         <View key={`${fact.text}-${fact.icon ?? ""}`} style={styles.fact}>
           {fact.icon ? (
-            <Icon name={fact.icon} size={14} color="textTertiary" />
+            <Icon name={fact.icon} size={14} color={TEXT_TONE[tone]} />
           ) : null}
-          <Text variant={variant} tone={tone} numberOfLines={1}>
+          <Text
+            variant={variant}
+            tone={tone}
+            numberOfLines={1}
+            style={styles.text}
+          >
             {fact.text}
           </Text>
         </View>
@@ -53,4 +58,5 @@ export function Facts({
 const styles = StyleSheet.create({
   run: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 },
   fact: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
+  text: { flexShrink: 1 },
 });

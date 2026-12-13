@@ -2,7 +2,7 @@ import type { ReputationOutput } from "@ruta/contracts";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Icon, type IconName } from "./icon";
-import { useTheme } from "./theme";
+import { badgeColors, useTheme } from "./theme";
 
 export type RankId = ReputationOutput["rank"];
 export type BadgeId = ReputationOutput["badges"][number]["id"];
@@ -32,8 +32,11 @@ export function RankEmblem({
   reached?: boolean;
   ring?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { icon, tint } = RANKS[rank];
+  // Solid on paper; on dark the colour lifts to a soft wash with its ink, so it keeps its contrast.
+  const look = badgeColors(tint, scheme);
+  const solid = scheme === "light";
   return (
     <View
       style={[
@@ -42,15 +45,19 @@ export function RankEmblem({
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: reached ? tint : colors.background,
+          backgroundColor: reached
+            ? solid
+              ? tint
+              : look.wash
+            : colors.background,
         },
         !reached && {
-          borderWidth: 1.5,
+          borderWidth: 2,
           borderColor: colors.textDisabled,
         },
         ring && {
           borderWidth: size * 0.09,
-          borderColor: colors.background,
+          borderColor: colors.card,
         },
       ]}
       accessibilityElementsHidden
@@ -59,7 +66,9 @@ export function RankEmblem({
       <Icon
         name={icon}
         size={Math.round(size * 0.46)}
-        color={reached ? colors.onStatus : colors.textDisabled}
+        color={
+          reached ? (solid ? colors.onStatus : look.ink) : colors.textDisabled
+        }
       />
     </View>
   );
@@ -123,7 +132,7 @@ export function BadgeSeal({
       <Icon
         name={BADGE_GLYPHS[id]}
         size={Math.round(size * 0.38)}
-        color={earned ? colors.onAccent : colors.textTertiary}
+        color={earned ? colors.onAccent : colors.textSecondary}
       />
     </View>
   );

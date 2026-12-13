@@ -1,5 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
+  FadeIn,
   useAnimatedStyle,
   useReducedMotion,
   withTiming,
@@ -8,21 +9,23 @@ import { useTranslations } from "use-intl";
 import { TrafficBadge, trafficSignKind } from "@/features/map/traffic-signs";
 import { useAgo, useShortAgo } from "@/i18n/ago";
 import { PillButton } from "@/ui/button";
-import { GlyphDisc } from "@/ui/category-badge";
+import { CategoryBadge } from "@/ui/category-badge";
 import { CoverPhoto, PhotoFallback } from "@/ui/cover-photo";
 import { Icon, type IconName } from "@/ui/icon";
+import { ACTIVITY_LEAD, ActivityRow, ROW_GAP } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
 import { PressableScale } from "@/ui/pressable";
-import { Skeleton, SkeletonLine } from "@/ui/states";
+import { Notice, Skeleton, SkeletonLine } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, timing, useTheme } from "@/ui/theme";
+import { radius, space, timing } from "@/ui/theme";
 import {
   type Decision,
   type Queue,
   type ReviewItem,
   requestLine,
   reviewActions,
+  reviewKey,
   reviewStatus,
 } from "./review";
 
@@ -68,7 +71,7 @@ export function isDestructive(label: string) {
 /** Why the last decision on a card did not go through: the copy blames the right side. */
 export type ReviewFailure = { problem: "offline" | "serverDown" | "other" };
 
-const AVATAR = 48;
+const AVATAR = ACTIVITY_LEAD;
 
 export function ReviewCard({
   item,
@@ -97,7 +100,6 @@ export function ReviewCard({
   const ago = useAgo();
   const shortAgo = useShortAgo();
   const tc = useTranslations("common");
-  const { colors } = useTheme();
   const reduced = useReducedMotion();
   const status = reviewStatus(item);
   const photos = [...new Set(item.photos)];
@@ -115,43 +117,55 @@ export function ReviewCard({
     ],
   }));
 
+  const failureText = failure
+    ? failure.problem === "offline"
+      ? tc("offlineBody")
+      : failure.problem === "serverDown"
+        ? tc("serverDownBody")
+        : tc("errorTitle")
+    : null;
+
   return (
     <View>
-      <Pressable
+      <ActivityRow
+        testID={`review-${reviewKey(item)}`}
+        title={item.title}
+        meta={meta}
+        accessibilityLabel={[
+          item.title,
+          meta,
+          status ? t(`state.${status}`) : null,
+          when,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        expanded={expanded}
         onPress={onToggle}
-        accessibilityRole="button"
-        accessibilityLabel={[item.title, meta, when].join(", ")}
-        accessibilityState={{ expanded }}
-        style={({ pressed }) => [
-          styles.row,
-          { backgroundColor: pressed ? colors.paper3 : "transparent" },
-        ]}
-      >
-        {item.queue === "traffic" ? (
-          <TrafficBadge
-            kind={trafficSignKind(item.title, null)}
-            size={AVATAR}
-          />
-        ) : item.queue === "claims" && item.requester ? (
-          // One treatment: a face only where the row is a person (the business
-          // owner); a case, a report or a place gets its glyph tile.
-          <PersonAvatar
-            name={item.requester}
-            image={item.requesterImage}
-            size={AVATAR}
-          />
-        ) : (
-          <GlyphDisc
-            icon={queueIcons[item.queue]}
-            tone={item.tone}
-            size={AVATAR}
-          />
-        )}
-        <View style={styles.text}>
-          <View style={styles.titleLine}>
-            <Text variant="bodyStrong" numberOfLines={2} style={styles.title}>
-              {item.title}
-            </Text>
+        leading={
+          item.queue === "traffic" ? (
+            <TrafficBadge
+              kind={trafficSignKind(item.title, null)}
+              size={AVATAR}
+            />
+          ) : item.queue === "claims" && item.requester ? (
+            // A face only where the row is a person (the business owner); a
+            // case, a report or a place gets its kind tile.
+            <PersonAvatar
+              name={item.requester}
+              image={item.requesterImage}
+              size={AVATAR}
+            />
+          ) : (
+            <CategoryBadge
+              icon={null}
+              glyph={queueIcons[item.queue]}
+              color={item.tone}
+              size={AVATAR}
+            />
+          )
+        }
+        trailing={
+          <>
             <Text
               variant="callout"
               tone="tertiary"
@@ -161,41 +175,35 @@ export function ReviewCard({
             >
               {whenShort}
             </Text>
-          </View>
-          <Text variant="callout" tone="secondary" numberOfLines={1}>
-            {meta}
-          </Text>
-        </View>
-        <Animated.View style={chevron}>
-          <Icon name="chevronDown" size={18} color="textTertiary" />
-        </Animated.View>
-      </Pressable>
-      {failure ? (
-        <View style={styles.indented} accessibilityLiveRegion="polite">
-          <View style={styles.failure}>
-            <Icon name="alertCircle" size={18} color="dangerInk" />
-            <Text variant="callout" tone="danger" style={styles.failureText}>
-              {failure.problem === "offline"
-                ? tc("offlineBody")
-                : failure.problem === "serverDown"
-                  ? tc("serverDownBody")
-                  : tc("errorTitle")}
-            </Text>
-            <PillButton
-              label={tc("retry")}
-              icon="rotate"
-              kind="quiet"
-              compact
-              fill={false}
-              haptic="light"
-              disabled={disabled}
-              onPress={onRetry}
-            />
-          </View>
+            <Animated.View style={chevron}>
+              <Icon name="chevronDown" size={18} color="textTertiary" />
+            </Animated.View>
+          </>
+        }
+      />
+      {failureText ? (
+        <View style={styles.failure}>
+          <Notice
+            icon="alertCircle"
+            tone="danger"
+            fill="none"
+            live="assertive"
+            title={failureText}
+            action={{
+              label: tc("retry"),
+              icon: "rotate",
+              haptic: "light",
+              onPress: onRetry,
+              testID: `review-retry-${reviewKey(item)}`,
+            }}
+          />
         </View>
       ) : null}
       {expanded ? (
-        <View style={[styles.indented, styles.expanded]}>
+        <Animated.View
+          entering={reduced ? undefined : FadeIn.duration(timing.fast)}
+          style={[styles.indented, styles.expanded]}
+        >
           <View style={styles.tags}>
             <StatusTag icon="building" label={item.municipalityName} />
             {status ? (
@@ -207,13 +215,14 @@ export function ReviewCard({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              style={styles.photoScroll}
               contentContainerStyle={styles.photos}
             >
               {photos.map((photo, index) => (
                 <PressableScale
                   key={photo}
                   accessibilityRole="button"
-                  accessibilityLabel={tp("photoOpen")}
+                  accessibilityLabel={`${tp("photoOpen")} ${index + 1}/${photos.length}`}
                   onPress={() => onOpenPhoto(photos, index)}
                 >
                   <CoverPhoto
@@ -246,7 +255,8 @@ export function ReviewCard({
                     }
                     compact
                     disabled={disabled}
-                    haptic="light"
+                    haptic={"slug" in action ? "none" : "light"}
+                    testID={`review-action-${action.label}`}
                     onPress={() => {
                       if ("slug" in action) onOpenThread(action.slug);
                       else onDecide(action);
@@ -256,44 +266,49 @@ export function ReviewCard({
               );
             })}
           </View>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
 }
 
+/** One row of the desk while it loads: the same shape and metrics as `ActivityRow`. */
 export function ReviewSkeleton() {
   return (
-    <View style={styles.row}>
-      <Skeleton width={AVATAR} height={AVATAR} rounded={AVATAR / 2} />
-      <View style={styles.text}>
-        <SkeletonLine width="70%" lineHeight={24} barHeight={16} />
-        <SkeletonLine width="50%" lineHeight={22} barHeight={14} />
+    <View style={styles.skeletonInset}>
+      <View style={styles.skeleton}>
+        <Skeleton width={AVATAR} height={AVATAR} rounded={AVATAR * 0.3} />
+        <View style={styles.skeletonText}>
+          <SkeletonLine width="70%" lineHeight={24} barHeight={16} />
+          <SkeletonLine width="50%" lineHeight={22} barHeight={14} />
+        </View>
+        <Skeleton width={32} height={14} rounded={7} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  skeletonInset: { paddingHorizontal: space.md },
+  skeleton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
-    paddingHorizontal: space.md,
+    gap: ROW_GAP,
     paddingVertical: space.md,
-    borderRadius: radius.option,
   },
-  text: { flex: 1, gap: 2 },
-  titleLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-  title: { flex: 1 },
-  /** In line with the title: the leading avatar and its gap. */
-  indented: { paddingLeft: space.md + AVATAR + 14, paddingRight: space.md },
+  skeletonText: { flex: 1, gap: 2 },
+  /** In line with the title: the card's inset, the leading tile and its gap. */
+  indented: {
+    paddingLeft: space.md + ACTIVITY_LEAD + ROW_GAP,
+    paddingRight: space.md,
+  },
   expanded: { gap: space.md, paddingBottom: space.md },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  failure: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  failureText: { flexShrink: 1 },
-  photos: { gap: space.xs },
-  photo: { width: 168, height: 132 },
+  failure: { paddingHorizontal: space.md, paddingBottom: space.md },
+  /** Photos scroll to the card's edge, not into the right padding. */
+  photoScroll: { marginRight: -space.md },
+  photos: { gap: space.xs, paddingRight: space.md },
+  photo: { width: 168, height: 132, borderRadius: radius.option },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   /** Two actions share the column; a third wraps to a full line. */
   action: { flexGrow: 1, flexBasis: "45%" },

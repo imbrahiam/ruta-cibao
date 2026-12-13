@@ -1,18 +1,20 @@
 import { formatPhoneInput, isCompletePhone } from "@ruta/shared/phone";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import {
+  type FormFailure,
   FormScreen,
   useDiscardGuard,
 } from "@/features/contributions/form-screen";
 import { useFormDraft } from "@/features/offline/drafts";
-import { describeProblem } from "@/features/offline/transport";
+import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import { Field } from "@/ui/field";
-import { Text } from "@/ui/text";
+import { Field, type TextInputHandle } from "@/ui/field";
+import { ActivityRow, RowGroup } from "@/ui/list";
+import { PlaceThumb } from "@/ui/place-thumb";
 import { useToast } from "@/ui/toast";
 
 type ClaimDraft = {
@@ -26,9 +28,12 @@ const BLANK: ClaimDraft = { evidence: "", phone: "", whatsapp: "", hours: "" };
 
 /** "This business is mine": evidence and the contact the owner wants shown. */
 export default function ClaimBusinessScreen() {
-  const { placeId, name } = useLocalSearchParams<{
+  const { placeId, name, icon, color, category } = useLocalSearchParams<{
     placeId: string;
     name: string;
+    icon?: string;
+    color?: string;
+    category?: string;
   }>();
   const t = useTranslations("place");
   const tc = useTranslations("common");
@@ -44,6 +49,11 @@ export default function ClaimBusinessScreen() {
   const phoneInvalid = phone !== "" && !isCompletePhone(phone);
   const whatsappInvalid = whatsapp !== "" && !isCompletePhone(whatsapp);
   const [checked, setChecked] = useState(false);
+  const [problem, setProblem] = useState<
+    "offline" | "serverDown" | "error" | null
+  >(null);
+  const phoneField = useRef<TextInputHandle>(null);
+  const whatsappField = useRef<TextInputHandle>(null);
 
   const claim = useMutation(
     orpc.businesses.claim.mutationOptions({
@@ -53,16 +63,12 @@ export default function ClaimBusinessScreen() {
         });
         draft.clear();
         guard.release();
+        setProblem(null);
         toast.show({ title: t("claimSent"), body: t("claimSentBody") });
         router.back();
       },
       onError: async (error) => {
-        const copy = await describeProblem(error);
-        toast.show({
-          title: tc(copy.title),
-          body: tc(copy.body),
-          tone: "error",
-        });
+        setProblem((await transportProblem(error)) ?? "error");
       },
     }),
   );
@@ -71,6 +77,26 @@ export default function ClaimBusinessScreen() {
     (text) => text.trim().length > 0,
   );
   const guard = useDiscardGuard(dirty && !claim.isPending, draft.discard);
+  // The line above the pill says why it did not go; the pill reads "Reintentar".
+  const failure: FormFailure | null = !problem
+    ? null
+    : problem === "offline"
+      ? { icon: "wifiOff", tone: "offline", title: tc("offline"), retry: true }
+      : problem === "serverDown"
+        ? {
+            icon: "cloudAlert",
+            tone: "warning",
+            title: tc("serverDown"),
+            body: tc("serverDownBody"),
+            retry: true,
+          }
+        : {
+            icon: "alertCircle",
+            tone: "danger",
+            title: tc("errorTitle"),
+            body: tc("errorBody"),
+            retry: true,
+          };
 
   return (
     <FormScreen
@@ -83,8 +109,11 @@ export default function ClaimBusinessScreen() {
       missing={evidence.trim().length < 20 ? [tm("evidence")] : undefined}
       onPullToDismiss={guard.ask}
       onSend={() => {
+        setProblem(null);
         if (phoneInvalid || whatsappInvalid) {
           setChecked(true);
+          // Take the person to the first number that needs fixing.
+          (phoneInvalid ? phoneField : whatsappField).current?.focus();
           return;
         }
         claim.mutate({
@@ -96,13 +125,23 @@ export default function ClaimBusinessScreen() {
           openingHours: hours.trim() || undefined,
         });
       }}
+      failure={failure}
       draft={{
         restored: draft.restored,
         value: draft.value,
         onRestart: draft.discard,
       }}
     >
-      {name ? <Text variant="heading">{name}</Text> : null}
+      {name ? (
+        <RowGroup>
+          <ActivityRow
+            title={name}
+            meta={category}
+            leading={<PlaceThumb icon={icon ?? null} color={color} size={48} />}
+            testID="claim-place"
+          />
+        </RowGroup>
+      ) : null}
       <Field
         label={t("claimEvidence")}
         helper={t("claimEvidenceHelper")}
@@ -110,11 +149,14 @@ export default function ClaimBusinessScreen() {
         onChangeText={edit("evidence")}
         multiline
         maxLength={600}
+        testID="claim-evidence"
       />
       <Field
         label={t("claimPhone")}
         helper={tc("optional")}
         error={checked && phoneInvalid ? t("businessPhoneInvalid") : undefined}
+        ref={phoneField}
+        testID="claim-phone"
         prefix="+1"
         keyboardType="phone-pad"
         value={phone}
@@ -126,6 +168,8 @@ export default function ClaimBusinessScreen() {
         error={
           checked && whatsappInvalid ? t("businessPhoneInvalid") : undefined
         }
+        ref={whatsappField}
+        testID="claim-whatsapp"
         prefix="+1"
         keyboardType="phone-pad"
         value={whatsapp}
@@ -137,6 +181,7 @@ export default function ClaimBusinessScreen() {
         value={hours}
         onChangeText={edit("hours")}
         maxLength={240}
+        testID="claim-hours"
       />
     </FormScreen>
   );

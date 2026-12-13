@@ -20,10 +20,12 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useCompactKeyboard } from "./compact-keyboard";
+import { Figure } from "./figure";
 import { Icon, type IconName } from "./icon";
 import { type Haptic, PressableScale } from "./pressable";
 import { Text } from "./text";
 import {
+  CONTROL_CAP,
   curve,
   radius,
   space,
@@ -102,13 +104,25 @@ type PillButtonProps = {
   /** The main action in the colour of what it acts on (a place's tone), not the brand's. */
   tint?: string;
   icon?: IconName;
+  /** A glyph of the thing itself (a road sign) in place of `icon`, about 18 pt. */
+  leading?: ReactNode;
   /** Tabular digits, for a label that counts (a resend countdown). */
   tabular?: boolean;
   /** Shows a spinner, keeps the width, and blocks a second press. */
   loading?: boolean;
   disabled?: boolean;
-  /** The chosen option: a pine outline, never black. */
+  /**
+   * A toggle or a pick: on, it rests on the soft pine with a 2 pt pine ring,
+   * a pine label and a filled glyph ("Apoyada"); off, it is the `kind`'s pill.
+   * Passing it (even `false`) keeps a 2 pt edge, so turning on never moves the
+   * content. Leave it out for a plain action.
+   */
   selected?: boolean;
+  /** A count after the label in tabular figures; it rolls when it changes for the same `countId`. */
+  count?: number;
+  countId?: string;
+  /** `radio` for one answer of a "pick one" row: exposes `checked` instead of `selected`. */
+  role?: "button" | "radio";
   /** Turning it on swaps the label for a check for 900 ms (saved, copied). */
   success?: boolean;
   /** None by default: opt in for a committing action (`light`). */
@@ -130,10 +144,14 @@ export function PillButton({
   fill = true,
   tint,
   icon,
+  leading,
   tabular = false,
   loading: loadingProp = false,
   disabled = false,
-  selected = false,
+  selected,
+  count,
+  countId,
+  role = "button",
   success = false,
   haptic = "none",
   accessibilityHint,
@@ -151,39 +169,47 @@ export function PillButton({
   // icon grows with the label, a little less than the text does.
   const trailing = icon === "arrowRight" || icon === "chevronRight";
 
+  const on = selected === true;
   const background = off
     ? colors.paper3
-    : kind === "ink"
-      ? (tint ?? colors.primary)
-      : kind === "tonal"
-        ? colors.brandSoft
-        : kind === "outline"
-          ? "transparent"
-          : kind === "dangerTonal"
-            ? colors.dangerSoft
-            : colors.paper3;
+    : on
+      ? colors.brandSoft
+      : kind === "ink"
+        ? (tint ?? colors.primary)
+        : kind === "tonal"
+          ? colors.brandSoft
+          : kind === "outline"
+            ? "transparent"
+            : kind === "dangerTonal"
+              ? colors.dangerSoft
+              : colors.paper3;
   const foreground = off
     ? colors.textSecondary
-    : kind === "ink"
-      ? tint
-        ? colors.onAccent
-        : colors.onPrimary
-      : kind === "tonal"
-        ? colors.brandDeep
-        : kind === "outline"
-          ? colors.accentInk
-          : kind === "danger"
-            ? colors.danger
-            : kind === "dangerTonal"
-              ? colors.dangerInk
-              : colors.text;
+    : on
+      ? colors.accentInk
+      : kind === "ink"
+        ? tint
+          ? colors.onAccent
+          : colors.onPrimary
+        : kind === "tonal"
+          ? colors.brandDeep
+          : kind === "outline"
+            ? colors.accentInk
+            : kind === "danger"
+              ? colors.danger
+              : kind === "dangerTonal"
+                ? colors.dangerInk
+                : colors.text;
 
-  const glyph = icon ? (
+  const glyph = leading ? (
+    leading
+  ) : icon ? (
     <Icon
       name={icon}
       size={Math.round((compact ? 16 : 18) * Math.min(fontScale, 1.6))}
       color={foreground}
       weight="semibold"
+      filled={on}
     />
   ) : null;
 
@@ -193,10 +219,14 @@ export function PillButton({
       onPress={inactive ? undefined : onPress}
       disabled={inactive}
       haptic={haptic}
-      accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityRole={role}
+      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityHint={accessibilityHint ?? (off ? missingHint : undefined)}
-      accessibilityState={{ disabled: inactive, busy: loading, selected }}
+      accessibilityState={{
+        disabled: inactive,
+        busy: loading,
+        ...(role === "radio" ? { checked: on } : { selected: on }),
+      }}
       hitSlop={compact ? 2 : 0}
       containerStyle={fill ? styles.fill : null}
       style={[
@@ -208,7 +238,14 @@ export function PillButton({
           opacity: disabled && !off ? 0.4 : 1,
         },
         kind === "outline" && { borderWidth: 1.5, borderColor: colors.line },
-        selected && { borderWidth: 2, borderColor: colors.accentInk },
+        selected !== undefined && {
+          borderWidth: 2,
+          borderColor: on
+            ? colors.accentInk
+            : kind === "outline"
+              ? colors.line
+              : "transparent",
+        },
       ]}
     >
       <Animated.View
@@ -230,6 +267,25 @@ export function PillButton({
         >
           {label}
         </Text>
+        {count === undefined ? null : (
+          <Figure
+            value={count}
+            id={countId}
+            size="inline"
+            maxScale={CONTROL_CAP}
+            tone={
+              on
+                ? "accent"
+                : off
+                  ? "secondary"
+                  : kind === "ink"
+                    ? tint
+                      ? "onAccent"
+                      : "onPrimary"
+                    : "default"
+            }
+          />
+        )}
       </Animated.View>
       <Animated.View
         pointerEvents="none"

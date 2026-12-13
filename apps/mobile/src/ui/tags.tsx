@@ -41,6 +41,8 @@ type ChipProps = {
   count?: number;
   /** Off: still shown, dimmed and not tappable. */
   disabled?: boolean;
+  /** `radio` for one answer of a "pick one" row: read as a radio, with `checked`. */
+  role?: "button" | "radio";
   testID?: string;
 };
 
@@ -60,6 +62,7 @@ export function Chip({
   floating: lifted = false,
   count,
   disabled = false,
+  role = "button",
   testID,
 }: ChipProps) {
   const { colors, scheme, contrast } = useTheme();
@@ -97,9 +100,13 @@ export function Chip({
       disabled={disabled}
       haptic="selection"
       hitSlop={{ top: 2, bottom: 2 }}
-      accessibilityRole="button"
+      accessibilityRole={role}
       accessibilityLabel={count ? `${label}, ${count}` : label}
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={
+        role === "radio"
+          ? { checked: selected, disabled }
+          : { selected, disabled }
+      }
       style={[
         styles.chip,
         { height: 40, paddingHorizontal: space.md - 2, gap: space.sm },

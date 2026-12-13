@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import * as Location from "expo-location";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   type ReactNode,
@@ -38,20 +39,24 @@ import {
 } from "@/ui/button";
 import { Icon, type IconName } from "@/ui/icon";
 import { releaseLaunchVeil } from "@/ui/launch-veil";
+import { ROW_GAP, ROW_TILE } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
+import { Notice } from "@/ui/states";
+import { StepProgress } from "@/ui/step-progress";
+import { OVER_PHOTO } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
 import {
   curve,
   metrics,
   motion,
-  palettes,
   radius,
   space,
+  TOUCH,
   timing,
-  useLargeText,
   useTheme,
   withAlpha,
 } from "@/ui/theme";
+import { useToast } from "@/ui/toast";
 import { BeaconStage, beaconScale } from "./stages";
 import {
   askForLocation,
@@ -87,37 +92,6 @@ const ENTRANCE = {
   },
   to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
 };
-
-/** Two segments, one per page, filled up to the current one. */
-function Progress({ step }: { step: number }) {
-  const { colors } = useTheme();
-  const reduced = useReducedMotion();
-  return (
-    <View
-      style={styles.segments}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {PAGES.map((page, index) => (
-        <View
-          key={page}
-          style={[styles.track, { backgroundColor: colors.paper3 }]}
-        >
-          <Animated.View
-            style={{
-              height: "100%",
-              width: index <= step ? "100%" : "0%",
-              backgroundColor: colors.accentInk,
-              transitionProperty: "width",
-              transitionDuration: reduced ? 0 : timing.slow,
-              transitionTimingFunction: curve.out,
-            }}
-          />
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /**
  * A piece of a page that rises into place the first time its page comes into
@@ -199,10 +173,10 @@ export function WelcomeScreen() {
   const t = useTranslations("onboarding");
   const common = useTranslations("common");
   const { colors } = useTheme();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const largeText = useLargeText();
   const params = useLocalSearchParams<{ step?: string }>();
   const first = Math.min(
     Math.max(Number.parseInt(params.step ?? "0", 10) || 0, 0),
@@ -320,6 +294,13 @@ export function WelcomeScreen() {
     try {
       await askForLocation();
       refreshLocationPermission();
+      // Said once, so a refusal is not mistaken for a tap that did nothing.
+      const answer = await Location.getForegroundPermissionsAsync();
+      if (!answer.granted) {
+        toast.show({ title: t("locationDenied"), tone: "info" });
+      }
+    } catch {
+      // expected: the permission API may fail; the welcome goes on without it.
     } finally {
       setWorking(false);
     }
@@ -363,7 +344,13 @@ export function WelcomeScreen() {
               // At least its share of the window; on a tall phone it also
               // takes what the rows leave, so they sit over Continuar with
               // no empty band between.
-              style={{ minHeight: photoHeight, flexGrow: 1 }}
+              // A neutral fill behind the photo: a slow or failed decode never
+              // leaves a white flash.
+              style={{
+                minHeight: photoHeight,
+                flexGrow: 1,
+                backgroundColor: colors.paper3,
+              }}
               onLayout={(event) =>
                 setPhotoBox(Math.round(event.nativeEvent.layout.height))
               }
@@ -410,7 +397,7 @@ export function WelcomeScreen() {
                   },
                 ]}
               >
-                <Text variant="callout" numberOfLines={1} style={styles.credit}>
+                <Text variant="callout" style={styles.credit}>
                   {t("photoCredit", PHOTO_CREDIT)}
                 </Text>
               </Enter>
@@ -434,20 +421,18 @@ export function WelcomeScreen() {
                   style={styles.row}
                 >
                   <View
-                    style={[
-                      styles.tile,
-                      { backgroundColor: colors.accentSoft },
-                    ]}
+                    style={[styles.tile, { backgroundColor: colors.paper3 }]}
                   >
-                    <Icon name={row.icon} size={24} color="accent" />
+                    <Icon
+                      name={row.icon}
+                      size={20}
+                      color="text"
+                      weight="semibold"
+                    />
                   </View>
                   <View style={styles.rowText} accessible>
-                    <Text variant="heading">{t(row.title)}</Text>
-                    <Text
-                      variant="body"
-                      tone="secondary"
-                      numberOfLines={largeText ? undefined : 2}
-                    >
+                    <Text variant="bodyStrong">{t(row.title)}</Text>
+                    <Text variant="callout" tone="secondary">
                       {t(row.body)}
                     </Text>
                   </View>
@@ -478,15 +463,14 @@ export function WelcomeScreen() {
                 }
               >
                 <Enter order={0} play={plays(1)}>
-                  <BeaconStage scale={beaconScale(stageRoom)} />
+                  <BeaconStage
+                    scale={beaconScale(stageRoom)}
+                    playing={onLocation}
+                  />
                 </Enter>
               </View>
               <Enter order={1} play={plays(1)}>
-                <Text
-                  variant="headline"
-                  align="center"
-                  accessibilityRole="header"
-                >
+                <Text variant="headline" accessibilityRole="header">
                   {t("locationTitle")}
                 </Text>
               </Enter>
@@ -496,16 +480,7 @@ export function WelcomeScreen() {
                 </Text>
               </Enter>
               <Enter order={3} play={plays(1)} style={styles.footnote}>
-                <Icon name="shieldCheck" size={20} color="accent" />
-                <Text
-                  variant="body"
-                  tone="secondary"
-                  style={styles.note}
-                  textBreakStrategy="balanced"
-                  lineBreakStrategyIOS="push-out"
-                >
-                  {t("locationPrivacy")}
-                </Text>
+                <Notice icon="shieldCheck" body={t("locationPrivacy")} />
               </Enter>
             </View>
           </ScrollView>
@@ -516,7 +491,7 @@ export function WelcomeScreen() {
         style={[styles.top, { paddingTop: insets.top + space.sm }]}
         onLayout={(event) => setTopRow(event.nativeEvent.layout.height)}
       >
-        <Progress step={step} />
+        <StepProgress step={step + 1} total={PAGES.length} />
         <View style={onLocation ? styles.skipGone : null}>
           <Swap shown={!onLocation}>
             <PillButton
@@ -587,12 +562,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.md,
-    minHeight: 48,
+    minHeight: TOUCH,
     paddingHorizontal: space.gutter,
   },
   skipGone: { width: 0, overflow: "hidden", marginLeft: -space.md },
-  segments: { flex: 1, flexDirection: "row", gap: space.sm },
-  track: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
   topScrim: { position: "absolute", top: 0, left: 0, right: 0 },
   column: {
     width: "100%",
@@ -615,39 +588,32 @@ const styles = StyleSheet.create({
   },
   credit: {
     flexShrink: 1,
-    color: palettes.dark.text,
-    backgroundColor: withAlpha(palettes.dark.background, 0.72),
+    color: OVER_PHOTO.text,
+    backgroundColor: OVER_PHOTO.tint,
     paddingHorizontal: space.sm + space.xs,
     paddingVertical: space.xs,
     borderRadius: radius.pill,
     overflow: "hidden",
   },
   rows: { gap: space.md, paddingTop: space.lg },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md },
+  row: { flexDirection: "row", alignItems: "center", gap: ROW_GAP },
   tile: {
-    width: 48,
-    height: 48,
+    width: ROW_TILE,
+    height: ROW_TILE,
     borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },
   rowText: { flex: 1, gap: space.xxs },
-  location: { flexGrow: 1, paddingVertical: space.lg, alignItems: "center" },
+  location: { flexGrow: 1, paddingVertical: space.lg },
   stageRoom: {
     flexGrow: 1,
     alignSelf: "stretch",
     justifyContent: "center",
     marginBottom: space.lg,
   },
-  body: { marginTop: space.md, textAlign: "center" },
-  footnote: {
-    justifyContent: "center",
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: space.sm,
-    marginTop: space.md,
-  },
-  note: { flexShrink: 1 },
+  body: { marginTop: space.md },
+  footnote: { marginTop: space.md },
   waiting: { opacity: 0 },
 });

@@ -16,18 +16,18 @@ import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { BrandHeader, HeaderFilters } from "@/ui/brand-header";
 import { EdgeFadeRow } from "@/ui/edge-fade";
-import type { IconName } from "@/ui/icon";
+import { GroupHeader, RowGroup } from "@/ui/list";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, StateView } from "@/ui/states";
 import { TabScrollMarker } from "@/ui/tab-scroll";
 import { Chip } from "@/ui/tags";
-import { PIN_TONES, space, useLargeText, useTheme } from "@/ui/theme";
+import { space, useLargeText, useTheme } from "@/ui/theme";
 import { CategoryTile } from "./category-tile";
-import { type ShelfId, useDiscoverFeed } from "./data";
+import { useDiscoverFeed } from "./data";
 import { DiscoverSkeleton } from "./discover-skeleton";
 import { PLACE_CARD, PlaceCard, PlaceRow } from "./place-card";
 import { ROUTE_CARD, RouteCard, RouteRow } from "./route-card";
-import { SectionTitle } from "./section-title";
+import { SECTION_LOOK, SHELF_LOOK } from "./section-look";
 import { SHELF_GAP, ShelfRow } from "./shelf-row";
 
 /** Cards grow with the reader's text size, up to 1.6 times. */
@@ -53,24 +53,17 @@ function useShelfLayout() {
         };
       if (count === 2)
         return { scroll: false, width: (row - SHELF_GAP) / 2, height };
-      return { scroll: true, width: PLACE_CARD.width, height };
+      // Never wider than the row, so a small phone still sees one whole card.
+      return { scroll: true, width: Math.min(PLACE_CARD.width, row), height };
     },
     // A route card's chips need its full width, so two still scroll.
     routes(count: number) {
       const height = Math.round(ROUTE_CARD.height * scale);
       if (count === 1) return { scroll: false, width: row, height };
-      return { scroll: true, width: ROUTE_CARD.width, height };
+      return { scroll: true, width: Math.min(ROUTE_CARD.width, row), height };
     },
   };
 }
-
-const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
-  todo: { icon: "sparkles", tone: PIN_TONES.ochre },
-  eat: { icon: "utensils", tone: PIN_TONES.clay },
-  shop: { icon: "shoppingBasket", tone: PIN_TONES.moss },
-  stay: { icon: "bedDouble", tone: PIN_TONES.sky },
-  services: { icon: "wrench", tone: PIN_TONES.slate },
-};
 
 /**
  * The province without the map: a shortcut per kind of place, the eco routes
@@ -79,6 +72,7 @@ const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
  */
 export function DiscoverScreen() {
   const t = useTranslations("discover");
+  const tc = useTranslations("common");
   const { colors } = useTheme();
   const [town, setTown] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
@@ -101,6 +95,7 @@ export function DiscoverScreen() {
               label={t("all")}
               selected={town === null}
               onPress={() => setTown(null)}
+              testID="discover-town-all"
             />
             {feed.towns.map((item) => (
               <Chip
@@ -109,6 +104,7 @@ export function DiscoverScreen() {
                 icon="building"
                 selected={town === item.id}
                 onPress={() => setTown(item.id)}
+                testID={`discover-town-${item.id}`}
               />
             ))}
           </HeaderFilters>
@@ -121,37 +117,71 @@ export function DiscoverScreen() {
     router.push({ pathname: "/place/[slug]", params: { slug } });
   const openRoute = (id: string) =>
     router.push({ pathname: "/route/[id]", params: { id } });
-  const openCategory = (id: string) =>
+  const openCategory = (id: string, name: string) =>
     router.push({
       pathname: "/discover/[category]",
-      params: town ? { category: id, municipality: town } : { category: id },
+      params: town
+        ? { category: id, municipality: town, name }
+        : { category: id, name },
     });
+
+  const refreshControl = (
+    <RefreshControl
+      refreshing={pulling}
+      tintColor={colors.accentInk}
+      onRefresh={() => {
+        setPulling(true);
+        void feed.refresh().finally(() => setPulling(false));
+      }}
+    />
+  );
+  // Empty and failed states still pull to refresh, on the tab's own scroll view.
+  const pullable = (children: ReactNode, style = styles.fill) => (
+    <TabScrollMarker>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={style}
+        refreshControl={refreshControl}
+      >
+        {children}
+      </ScrollView>
+    </TabScrollMarker>
+  );
 
   let body: ReactNode;
   if (feed.loading) {
     body = <DiscoverSkeleton />;
   } else if (feed.error || feed.offline) {
-    body = (
-      <View style={styles.error}>
-        <ErrorStateView
-          layout="inline"
-          offline={feed.offline || isNetworkError(feed.error)}
-          onRetry={() => void feed.refresh()}
-        />
-      </View>
+    body = pullable(
+      <ErrorStateView
+        layout="inline"
+        offline={feed.offline || isNetworkError(feed.error)}
+        onRetry={() => void feed.refresh()}
+      />,
+      styles.error,
     );
   } else if (feed.isEmpty) {
-    body = (
+    body = pullable(
       <StateView
         icon="layoutGrid"
         title={t("empty")}
         body={t("emptyBody")}
         action={
           town === null
-            ? undefined
-            : { label: t("seeAll"), onPress: () => setTown(null) }
+            ? {
+                label: tc("retry"),
+                icon: "rotate",
+                onPress: () => void feed.refresh(),
+              }
+            : {
+                label: t("seeAll"),
+                icon: "building",
+                onPress: () => setTown(null),
+              }
         }
-      />
+      />,
     );
   } else {
     const routes = shelf.routes(feed.routes.length);
@@ -161,40 +191,50 @@ export function DiscoverScreen() {
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            tintColor={colors.accentInk}
-            onRefresh={() => {
-              setPulling(true);
-              void feed.refresh().finally(() => setPulling(false));
-            }}
-          />
-        }
+        refreshControl={refreshControl}
       >
+        {feed.partial ? (
+          // Some of it did not load: say so above what did, with a retry.
+          <View style={styles.list}>
+            <ErrorStateView
+              layout="inline"
+              onRetry={() => void feed.refresh()}
+            />
+          </View>
+        ) : null}
         {feed.categories.length > 0 ? (
-          <View style={styles.section}>
-            <SectionTitle title={t("categories")} />
+          <View>
+            <GroupHeader
+              title={t("categories")}
+              first
+              inset
+              icon={SECTION_LOOK.categories.icon}
+              tone={SECTION_LOOK.categories.tone}
+            />
             {large ? (
               <View style={styles.list}>
-                {feed.categories.map((category) => (
-                  <CategoryTile
-                    key={category.id}
-                    layout="row"
-                    category={category}
-                    imageUrl={feed.covers.get(category.id)}
-                    onPress={() => openCategory(category.id)}
-                  />
-                ))}
+                <RowGroup>
+                  {feed.categories.map((category) => (
+                    <CategoryTile
+                      key={category.id}
+                      id={category.id}
+                      layout="row"
+                      category={category}
+                      imageUrl={feed.covers.get(category.id)}
+                      onPress={() => openCategory(category.id, category.name)}
+                    />
+                  ))}
+                </RowGroup>
               </View>
             ) : (
-              <EdgeFadeRow color={colors.page} gap={8}>
+              <EdgeFadeRow color={colors.page} gap={space.sm}>
                 {feed.categories.map((category) => (
                   <CategoryTile
                     key={category.id}
+                    id={category.id}
                     category={category}
                     imageUrl={feed.covers.get(category.id)}
-                    onPress={() => openCategory(category.id)}
+                    onPress={() => openCategory(category.id, category.name)}
                   />
                 ))}
               </EdgeFadeRow>
@@ -202,21 +242,25 @@ export function DiscoverScreen() {
           </View>
         ) : null}
         {feed.routes.length > 0 ? (
-          <View style={styles.section}>
-            <SectionTitle
+          <View>
+            <GroupHeader
               title={t("routes")}
-              icon="trail"
-              tone={PIN_TONES.trail}
+              first={feed.categories.length === 0}
+              inset
+              icon={SECTION_LOOK.routes.icon}
+              tone={SECTION_LOOK.routes.tone}
             />
             {large ? (
               <View style={styles.list}>
-                {feed.routes.map((route) => (
-                  <RouteRow
-                    key={route.id}
-                    route={route}
-                    onPress={() => openRoute(route.id)}
-                  />
-                ))}
+                <RowGroup>
+                  {feed.routes.map((route) => (
+                    <RouteRow
+                      key={route.id}
+                      route={route}
+                      onPress={() => openRoute(route.id)}
+                    />
+                  ))}
+                </RowGroup>
               </View>
             ) : (
               <ShelfRow itemWidth={routes.width} scroll={routes.scroll}>
@@ -233,24 +277,32 @@ export function DiscoverScreen() {
             )}
           </View>
         ) : null}
-        {feed.shelves.map((item) => {
+        {feed.shelves.map((item, index) => {
           const cards = shelf.places(item.places.length);
           return (
-            <View key={item.id} style={styles.section}>
-              <SectionTitle
+            <View key={item.id}>
+              <GroupHeader
                 title={t(item.id)}
+                first={
+                  index === 0 &&
+                  feed.categories.length === 0 &&
+                  feed.routes.length === 0
+                }
+                inset
                 icon={SHELF_LOOK[item.id].icon}
                 tone={SHELF_LOOK[item.id].tone}
               />
               {large ? (
                 <View style={styles.list}>
-                  {item.places.map((place) => (
-                    <PlaceRow
-                      key={place.id}
-                      place={place}
-                      onPress={() => openPlace(place.slug)}
-                    />
-                  ))}
+                  <RowGroup>
+                    {item.places.map((place) => (
+                      <PlaceRow
+                        key={place.id}
+                        place={place}
+                        onPress={() => openPlace(place.slug)}
+                      />
+                    ))}
+                  </RowGroup>
                 </View>
               ) : (
                 <ShelfRow itemWidth={cards.width} scroll={cards.scroll}>
@@ -291,8 +343,8 @@ export function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingTop: 12, paddingBottom: 32, gap: 32 },
-  section: { gap: 14 },
-  error: { paddingHorizontal: space.gutter },
+  content: { paddingBottom: space.xl },
+  fill: { flexGrow: 1 },
+  error: { flexGrow: 1, paddingHorizontal: space.gutter },
   list: { paddingHorizontal: space.gutter },
 });

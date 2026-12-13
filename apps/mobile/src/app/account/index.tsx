@@ -16,19 +16,22 @@ import { signOutLocally, useMe } from "@/features/auth/session";
 import { hasDrafts } from "@/features/offline/drafts";
 import { useOutbox } from "@/features/offline/outbox";
 import { useOfflineStatus } from "@/features/offline/store";
-import { ProfileHero } from "@/features/reputation/profile-hero";
+import {
+  ProfileHero,
+  ProfileHeroSkeleton,
+} from "@/features/reputation/profile-hero";
 import { useReputation } from "@/features/reputation/use-reputation";
 import { useStaffPending } from "@/features/staff/gestion-data";
 import { useStaffRole } from "@/features/staff/step-up";
 import { orpc } from "@/lib/api";
 import { PillButton } from "@/ui/button";
+import { GlyphDisc } from "@/ui/category-badge";
 import { Figure } from "@/ui/figure";
-import { Icon } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { SheetBar } from "@/ui/sheet-header";
-import { Skeleton } from "@/ui/states";
+import { ErrorStateView, Reveal, Skeleton } from "@/ui/states";
 import { Card } from "@/ui/surfaces";
 import { HeaderScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
@@ -132,13 +135,15 @@ export default function AccountScreen() {
           }
         >
           {isPending ? (
-            <View style={styles.profileSkeleton}>
-              <Skeleton width={64} height={64} rounded={32} />
-              <Skeleton width="55%" height={32} />
-              <Skeleton width="30%" height={56} />
+            <View style={styles.profile}>
+              <ProfileHeroSkeleton />
+              <Card style={styles.score}>
+                <Skeleton width="38%" height={56} rounded={radius.input} />
+                <Skeleton width="60%" height={40} rounded={radius.pill} />
+              </Card>
             </View>
           ) : signedIn && me?.kind === "member" ? (
-            <View style={styles.profile}>
+            <Reveal style={styles.profile}>
               <ProfileHero
                 name={me.displayName}
                 image={me.image}
@@ -146,17 +151,8 @@ export default function AccountScreen() {
                 residencyVerified={me.residencyVerified}
                 reputation={reputation.data}
                 onExplainResident={() => router.push("/account/resident")}
+                onEdit={() => router.push("/account/edit-profile")}
               />
-              <View style={styles.actions}>
-                <PillButton
-                  label={t("editProfile")}
-                  icon="pencil"
-                  kind="quiet"
-                  compact
-                  fill={false}
-                  onPress={() => router.push("/account/edit-profile")}
-                />
-              </View>
               <Card style={styles.score}>
                 {reputation.data ? (
                   <Figure
@@ -168,13 +164,19 @@ export default function AccountScreen() {
                   reputation.fetchStatus !== "paused" ? (
                   <Skeleton width="38%" height={56} rounded={radius.input} />
                 ) : (
-                  <Text variant="callout" tone="secondary">
-                    {reputation.fetchStatus === "paused"
-                      ? tc("offline")
-                      : tc("errorTitle")}
-                  </Text>
+                  <ErrorStateView
+                    layout="inline"
+                    offline={reputation.fetchStatus === "paused"}
+                    error={reputation.error}
+                    onRetry={() => void reputation.refetch()}
+                  />
                 )}
-                <View style={styles.rankRow}>
+                <View
+                  style={[
+                    styles.rankRow,
+                    !reputation.data && styles.rankRowEnd,
+                  ]}
+                >
                   {reputation.data ? (
                     <View style={styles.rank}>
                       <RankEmblem rank={reputation.data.rank} size={28} />
@@ -182,13 +184,11 @@ export default function AccountScreen() {
                         {tr(`rank.${reputation.data.rank}`)}
                       </Text>
                     </View>
-                  ) : (
-                    <View />
-                  )}
+                  ) : null}
                   <PillButton
                     label={tr("overview")}
                     icon="user"
-                    kind="quiet"
+                    kind="tonal"
                     compact
                     fill={false}
                     onPress={() => router.push("/account/profile")}
@@ -196,19 +196,10 @@ export default function AccountScreen() {
                   />
                 </View>
               </Card>
-            </View>
+            </Reveal>
           ) : (
             <Card style={styles.hero}>
-              <View
-                style={[styles.disc, { backgroundColor: colors.brandSoft }]}
-              >
-                <Icon
-                  name="user"
-                  size={32}
-                  color="accentInk"
-                  weight="semibold"
-                />
-              </View>
+              <GlyphDisc icon="user" tint="brand" size={64} />
               <Text variant="title">{t("signedOutTitle")}</Text>
               <Text tone="secondary">{t("signedOutBody")}</Text>
               <PillButton
@@ -221,28 +212,33 @@ export default function AccountScreen() {
           )}
 
           {signedIn ? (
-            <RowGroup>
-              <Row
-                title={t("saved")}
-                icon="bookmark"
-                chip={
-                  saved.data?.length
-                    ? { label: format.number(saved.data.length) }
-                    : undefined
-                }
-                onPress={() => router.push("/account/saved")}
-              />
-              <Row
-                title={t("passport")}
-                icon="stamp"
-                chip={
-                  passport.data?.total
-                    ? { label: format.number(passport.data.total) }
-                    : undefined
-                }
-                onPress={() => router.push("/account/passport")}
-              />
-            </RowGroup>
+            <View>
+              <GroupHeader title={t("yours")} first />
+              <RowGroup>
+                <Row
+                  title={t("saved")}
+                  icon="bookmark"
+                  chip={
+                    saved.data?.length
+                      ? { label: format.number(saved.data.length) }
+                      : undefined
+                  }
+                  onPress={() => router.push("/account/saved")}
+                  testID="account-saved"
+                />
+                <Row
+                  title={t("passport")}
+                  icon="stamp"
+                  chip={
+                    passport.data?.total
+                      ? { label: format.number(passport.data.total) }
+                      : undefined
+                  }
+                  onPress={() => router.push("/account/passport")}
+                  testID="account-passport"
+                />
+              </RowGroup>
+            </View>
           ) : null}
 
           {staffRole ? (
@@ -289,30 +285,35 @@ export default function AccountScreen() {
             </RowGroup>
           </View>
 
-          <RowGroup>
-            <Row
-              title={appearance("title")}
-              icon="palette"
-              chip={{ label: appearance(choice) }}
-              onPress={() => router.push("/account/appearance")}
-              testID="account-appearance"
-            />
-            <Row
-              title={t("privacy")}
-              icon="shieldCheck"
-              onPress={() => router.push("/account/privacy")}
-            />
-            <Row
-              title={t("aboutApp")}
-              icon="info"
-              chip={
-                Application.nativeApplicationVersion
-                  ? { label: Application.nativeApplicationVersion }
-                  : undefined
-              }
-              onPress={() => router.push("/account/about")}
-            />
-          </RowGroup>
+          <View>
+            <GroupHeader title={t("about")} first />
+            <RowGroup>
+              <Row
+                title={appearance("title")}
+                icon="palette"
+                chip={{ label: appearance(choice) }}
+                onPress={() => router.push("/account/appearance")}
+                testID="account-appearance"
+              />
+              <Row
+                title={t("privacy")}
+                icon="shieldCheck"
+                onPress={() => router.push("/account/privacy")}
+                testID="account-privacy"
+              />
+              <Row
+                title={t("aboutApp")}
+                icon="info"
+                chip={
+                  Application.nativeApplicationVersion
+                    ? { label: Application.nativeApplicationVersion }
+                    : undefined
+                }
+                onPress={() => router.push("/account/about")}
+                testID="account-about"
+              />
+            </RowGroup>
+          </View>
 
           {signedIn ? (
             <>
@@ -325,18 +326,16 @@ export default function AccountScreen() {
                   testID="account-sign-out"
                 />
               </RowGroup>
-              <View>
-                <RowGroup>
-                  <Row
-                    title={td("rowTitle")}
-                    subtitle={td("rowHint")}
-                    icon="trash"
-                    destructive
-                    onPress={() => router.push("/account/delete")}
-                    testID="account-delete"
-                  />
-                </RowGroup>
-              </View>
+              <RowGroup>
+                <Row
+                  title={td("rowTitle")}
+                  subtitle={td("rowHint")}
+                  icon="trash"
+                  destructive
+                  onPress={() => router.push("/account/delete")}
+                  testID="account-delete"
+                />
+              </RowGroup>
             </>
           ) : null}
         </ScrollView>
@@ -356,22 +355,16 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   profile: { gap: space.md },
-  profileSkeleton: { gap: space.md, paddingVertical: space.md },
-  actions: { alignItems: "flex-start" },
   score: { gap: space.xs, alignItems: "flex-start" },
   rankRow: {
     alignSelf: "stretch",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: space.sm,
   },
+  rankRowEnd: { justifyContent: "flex-end" },
   rank: { flexDirection: "row", alignItems: "center", gap: space.sm },
   hero: { alignItems: "flex-start", gap: space.md, padding: space.lg },
-  disc: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

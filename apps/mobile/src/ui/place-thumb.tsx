@@ -1,11 +1,11 @@
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { ModelSlot } from "./category-model";
-import { useCoverPhoto } from "./cover-photo";
+import { PhotoFallback, useCoverPhoto } from "./cover-photo";
+import { categoryIcon } from "./icon";
 
 /**
  * A place's picture: its own photo, or Google's for places that exist there,
- * or, failing both, its kind's model on the kind's soft wash, at every size,
- * so a row or a card without a photo still shows a picture.
+ * shimmering while it loads, or, failing both, its category's symbol on a
+ * quiet neutral surface, at every size.
  */
 export function PlaceThumb({
   thumbnailUrl,
@@ -21,7 +21,7 @@ export function PlaceThumb({
   size?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  const photo = useCoverPhoto(thumbnailUrl);
+  const photo = useCoverPhoto(thumbnailUrl, { shimmer: true });
   return (
     <View
       style={[
@@ -31,11 +31,10 @@ export function PlaceThumb({
       ]}
     >
       {photo ?? (
-        <ModelSlot
-          icon={icon}
+        <PhotoFallback
+          icon={categoryIcon(icon)}
           color={color}
-          portion={size > 64 ? 0.56 : 0.72}
-          glyph={Math.round(size * (size > 64 ? 0.28 : 0.52))}
+          glyph={Math.round(size * (size > 64 ? 0.28 : 0.5))}
         />
       )}
     </View>

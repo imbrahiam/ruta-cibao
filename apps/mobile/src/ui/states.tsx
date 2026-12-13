@@ -1,12 +1,23 @@
 import * as Network from "expo-network";
-import type { ReactNode } from "react";
+import { NavigationContext } from "expo-router/react-navigation";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   type DimensionValue,
   Platform,
   type StyleProp,
   StyleSheet,
+  useWindowDimensions,
   View,
+  type ViewProps,
   type ViewStyle,
 } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
@@ -14,15 +25,18 @@ import { useTranslations } from "use-intl";
 import { isNetworkError } from "@/features/offline/fallback";
 import { PillButton } from "./button";
 import { Icon, type IconName } from "./icon";
-import { IconButton } from "./surfaces";
+import type { Haptic } from "./pressable";
+import { NavButton } from "./surfaces";
 import { Text } from "./text";
 import {
   curve,
   floating,
   type Palette,
   radius,
+  raised,
   space,
   timing,
+  useLargeText,
   useTheme,
 } from "./theme";
 
@@ -56,9 +70,62 @@ type StateViewProps = {
 };
 
 /**
+ * How far a block centred in its area must move to sit at the centre of the
+ * screen instead: the area usually starts under a header, so its own centre
+ * reads low. The move never takes the block outside its area (`margin` kept
+ * clear), and it is measured again once a screen has finished sliding in.
+ */
+function useScreenCentre(bottomInset: number) {
+  const area = useRef<ComponentRef<typeof View>>(null);
+  const { height: screen } = useWindowDimensions();
+  const navigation = useContext(NavigationContext);
+  const [block, setBlock] = useState(0);
+  const [shift, setShift] = useState<number | null>(null);
+
+  const measure = useCallback(() => {
+    area.current?.measureInWindow((_x, y, _width, height) => {
+      if (!height || !block) return;
+      const free = height - bottomInset;
+      const room = Math.max(0, (free - block) / 2 - space.md);
+      const wanted = screen / 2 - (y + free / 2);
+      setShift(Math.round(Math.max(-room, Math.min(room, wanted))));
+    });
+  }, [block, bottomInset, screen]);
+
+  useEffect(() => {
+    measure();
+    // A sheet or page still sliding in reports where it is, not where it lands.
+    const settled = setTimeout(() => {
+      measure();
+      // Never left hidden if the measure gives no answer.
+      setShift((current) => current ?? 0);
+    }, 450);
+    const off = navigation?.addListener?.("transitionEnd" as never, measure);
+    return () => {
+      clearTimeout(settled);
+      off?.();
+    };
+  }, [measure, navigation]);
+
+  return {
+    area,
+    onAreaLayout: measure,
+    onBlockLayout: (height: number) => {
+      if (Math.abs(height - block) > 0.5) setBlock(height);
+    },
+    /** Hidden until placed, so it never shows low and then jumps. */
+    style: {
+      opacity: shift === null ? 0 : 1,
+      transform: [{ translateY: shift ?? 0 }],
+    },
+  };
+}
+
+/**
  * Empty, offline or failed: a glyph on a soft tile, a title, a line of why and
- * one next step. It fills the free area it is given and centres itself, so
- * the list or page holding it needs `flexGrow: 1` on its content container.
+ * one next step. It fills the free area it is given (the list or page holding
+ * it needs `flexGrow: 1` on its content container) and sits at the centre of
+ * the screen's height, as far as that area allows.
  */
 export function StateView({
   icon = "info",
@@ -72,38 +139,48 @@ export function StateView({
 }: StateViewProps) {
   const { colors } = useTheme();
   const tile = TILE[tone];
+  const centre = useScreenCentre(inset);
   return (
     <View
+      ref={centre.area}
+      onLayout={centre.onAreaLayout}
       style={[styles.state, inset > 0 && { paddingBottom: space.xl + inset }]}
-      accessible
-      accessibilityRole="summary"
       testID={testID}
     >
-      <View style={[styles.tile, { backgroundColor: colors[tile.fill] }]}>
-        <Icon name={icon} size={28} color={tile.ink} weight="semibold" />
-      </View>
-      <View style={styles.copy}>
-        <Text variant="title3" align="center">
-          {title}
-        </Text>
-        {body ? (
-          <Text tone="secondary" align="center">
-            {body}
+      <View
+        onLayout={(event) =>
+          centre.onBlockLayout(event.nativeEvent.layout.height)
+        }
+        style={[styles.stateBlock, centre.style]}
+        accessible
+        accessibilityRole="summary"
+      >
+        <View style={[styles.tile, { backgroundColor: colors[tile.fill] }]}>
+          <Icon name={icon} size={28} color={tile.ink} weight="semibold" />
+        </View>
+        <View style={styles.copy}>
+          <Text variant="title3" align="center">
+            {title}
           </Text>
+          {body ? (
+            <Text tone="secondary" align="center">
+              {body}
+            </Text>
+          ) : null}
+        </View>
+        {action ? (
+          <View style={prominent ? styles.prominent : styles.outlined}>
+            <PillButton
+              label={action.label}
+              icon={action.icon}
+              onPress={action.onPress}
+              kind={prominent ? "ink" : "tonal"}
+              compact={!prominent}
+              fill={prominent}
+            />
+          </View>
         ) : null}
       </View>
-      {action ? (
-        <View style={prominent ? styles.prominent : styles.outlined}>
-          <PillButton
-            label={action.label}
-            icon={action.icon}
-            onPress={action.onPress}
-            kind={prominent ? "ink" : "tonal"}
-            compact={!prominent}
-            fill={prominent}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -126,7 +203,7 @@ export const EmptyState = StateView;
 type ErrorStateProps = {
   /** The failure; a transport failure reads as offline or as the server down. */
   error?: unknown;
-  /** The caller already knows the request never got an answer. */
+  /** The caller already knows the device is offline: always the offline copy. */
   offline?: boolean;
   onRetry?: () => void;
   /**
@@ -157,8 +234,9 @@ export function ErrorStateView({
   const t = useTranslations("common");
   const network = Network.useNetworkState();
   const unanswered = offline || (error !== undefined && isNetworkError(error));
+  // The caller's own `offline` wins while the library has not decided yet.
   const kind =
-    network.isInternetReachable === false
+    offline || network.isInternetReachable === false
       ? "offline"
       : unanswered
         ? "serverDown"
@@ -255,7 +333,7 @@ function StateInline({
   );
 }
 
-/** A state as one floating row: tile, words, and the way forward on the right. */
+/** A state as one floating row: the notice over live content, with the way forward on the right. */
 function StateBanner({
   icon,
   tone,
@@ -269,41 +347,163 @@ function StateBanner({
   body?: string;
   action?: StateAction;
 }) {
+  return (
+    <Notice
+      floating
+      live="assertive"
+      icon={icon}
+      tone={tone}
+      title={title}
+      body={body}
+      action={action}
+    />
+  );
+}
+
+export type NoticeTone = StateTone;
+
+type NoticeProps = {
+  /** The notice's glyph, on a 40 tile in the tone's wash. */
+  icon: IconName;
+  /** `neutral` for news and guidance and `offline` for a kept copy or no signal (both on the grey tile), `warning`, `danger`. */
+  tone?: NoticeTone;
+  /** A short semibold line, when the notice needs one. */
+  title?: string;
+  /** The sentence, in grey `callout`. */
+  body?: string;
+  /** One next step: a compact tonal pill under the words (on the right when `floating`). */
+  action?: StateAction & {
+    loading?: boolean;
+    haptic?: Haptic;
+    testID?: string;
+  };
+  /** A close button on the right, for a notice that can be put away. */
+  onDismiss?: () => void;
+  dismissLabel?: string;
+  /**
+   * Its surface: `card` on the page, `paper3` on a sheet or a card (the white
+   * would vanish there; it stays the card colour in dark), `none` inside a
+   * block that already has one.
+   */
+  fill?: "card" | "paper3" | "none";
+  /** Over the map or live content: the floating card with its shadow, one row. */
+  floating?: boolean;
+  /** Read out when it appears or changes: `assertive` for a failure the person must hear. */
+  live?: "polite" | "assertive";
+  style?: StyleProp<ViewStyle>;
+  onLayout?: ViewProps["onLayout"];
+  testID?: string;
+};
+
+/**
+ * The one notice of the app: a glyph on a 40 tile in its tone, an optional
+ * semibold line, a grey sentence and at most one action. A kept copy, a note
+ * under review, a privacy promise, a failure to retry, the map's offers: all
+ * draw this, so a notice reads the same on every screen.
+ */
+export function Notice({
+  icon,
+  tone = "neutral",
+  title,
+  body,
+  action,
+  onDismiss,
+  dismissLabel,
+  fill = "card",
+  floating: lifted = false,
+  live,
+  style,
+  onLayout,
+  testID,
+}: NoticeProps) {
   const { colors, scheme } = useTheme();
-  const tile = TILE[tone];
+  const tc = useTranslations("common");
+  const large = useLargeText();
+  // Floating is one row, unless large text would squeeze the words to a few
+  // characters beside the controls: then the action goes under them.
+  const row = lifted && !large;
+  // A plain notice rests on the neutral grey; only a status tone tints its tile.
+  const tile =
+    tone === "neutral"
+      ? { fill: "paper3" as const, ink: "text" as const }
+      : TILE[tone];
+  const soft = fill === "paper3" && scheme === "light";
+  const surface =
+    lifted || fill === "card"
+      ? { backgroundColor: colors.card }
+      : fill === "paper3"
+        ? { backgroundColor: soft ? colors.paper3 : colors.card }
+        : null;
+  const button = action ? (
+    <PillButton
+      label={action.label}
+      icon={action.icon}
+      onPress={action.onPress}
+      loading={action.loading}
+      haptic={action.haptic}
+      kind="tonal"
+      compact
+      fill={false}
+      testID={action.testID}
+    />
+  ) : null;
   return (
     <View
-      accessibilityRole="alert"
+      onLayout={onLayout}
+      testID={testID}
+      accessibilityRole={live === "assertive" ? "alert" : undefined}
+      accessibilityLiveRegion={live}
       style={[
-        styles.banner,
-        floating(scheme),
-        { backgroundColor: colors.card },
+        styles.notice,
+        surface && styles.noticeSurface,
+        surface,
+        lifted ? floating(scheme) : fill === "card" ? raised(scheme) : null,
+        row && styles.noticeRow,
+        style,
       ]}
     >
-      <View style={[styles.bannerTile, { backgroundColor: colors[tile.fill] }]}>
+      <View
+        style={[
+          styles.noticeTile,
+          {
+            // A grey tile on the grey surface would vanish: it takes the card.
+            backgroundColor:
+              soft && tile.fill === "paper3" ? colors.card : colors[tile.fill],
+          },
+        ]}
+      >
         <Icon name={icon} size={20} color={tile.ink} weight="semibold" />
       </View>
-      <View style={styles.bannerCopy}>
-        <Text
-          variant="bodyStrong"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.85}
+      <View style={styles.noticeCopy}>
+        <View
+          accessible
+          accessibilityLabel={[title, body].filter(Boolean).join(". ")}
+          style={styles.noticeWords}
         >
-          {title}
-        </Text>
-        {body ? (
-          <Text variant="callout" tone="secondary" numberOfLines={1}>
-            {body}
-          </Text>
-        ) : null}
+          {title ? (
+            <Text variant="bodyStrong" numberOfLines={row ? 2 : undefined}>
+              {title}
+            </Text>
+          ) : null}
+          {body ? (
+            <Text
+              variant="callout"
+              tone="secondary"
+              numberOfLines={row ? 2 : undefined}
+            >
+              {body}
+            </Text>
+          ) : null}
+        </View>
+        {row ? null : button}
       </View>
-      {action ? (
-        <IconButton
-          icon={action.icon ?? "rotate"}
-          label={action.label}
-          onPress={action.onPress}
-          variant="tinted"
+      {row ? button : null}
+      {onDismiss ? (
+        <NavButton
+          icon="close"
+          label={dismissLabel ?? tc("close")}
+          onPress={onDismiss}
+          testID={testID ? `${testID}-dismiss` : undefined}
         />
       ) : null}
     </View>
@@ -421,8 +621,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: space.xl,
-    gap: 14,
   },
+  stateBlock: { alignSelf: "stretch", alignItems: "center", gap: 14 },
   tile: {
     width: 64,
     height: 64,
@@ -439,14 +639,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   outlined: { marginTop: 4 },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-  },
   inline: {
     alignItems: "flex-start",
     gap: space.sm + 2,
@@ -461,15 +653,29 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   inlineCopy: { gap: 2, alignSelf: "stretch" },
-  bannerTile: {
+  notice: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  noticeSurface: {
+    padding: 12,
+    borderRadius: radius.card,
+    borderCurve: "continuous",
+  },
+  noticeRow: { alignItems: "center" },
+  noticeTile: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },
-  bannerCopy: { flex: 1, gap: 2 },
+  noticeCopy: {
+    flex: 1,
+    gap: space.sm,
+    alignItems: "flex-start",
+    minHeight: 40,
+    justifyContent: "center",
+  },
+  noticeWords: { gap: 2, alignSelf: "stretch" },
   sheen: {
     position: "absolute",
     top: 0,

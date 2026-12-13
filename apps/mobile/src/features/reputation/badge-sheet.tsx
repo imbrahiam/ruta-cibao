@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -10,13 +11,13 @@ import { useTranslations } from "use-intl";
 import { useMe } from "@/features/auth/session";
 import { isNetworkError } from "@/features/offline/fallback";
 import { Figure } from "@/ui/figure";
-import { haptic } from "@/ui/pressable";
+import { ProgressBar } from "@/ui/progress-bar";
 import { type BadgeId, BadgeSeal } from "@/ui/reputation";
 import { SheetHeader } from "@/ui/sheet-header";
-import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
+import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { radius, space, spring, useTheme } from "@/ui/theme";
+import { space, spring, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
 import { useReputation } from "./use-reputation";
 
@@ -26,6 +27,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
   const t = useTranslations("reputation");
   const reduced = useReducedMotion();
   const ta = useTranslations("account");
+  const tc = useTranslations("common");
   const { signedIn, isPending } = useMe();
   const query = useReputation();
   const { data: reputation } = query;
@@ -41,9 +43,6 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
       settle.value = withSpring(1, spring.pop);
     }
   }, [reduced, settle]);
-  useEffect(() => {
-    if (earned) haptic("success");
-  }, [earned]);
 
   const seal = useAnimatedStyle(() => ({
     transform: [
@@ -72,7 +71,7 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
           {t(`badge.${id}.how`)}
         </Text>
         {badge ? (
-          <>
+          <Reveal style={styles.reveal}>
             <View style={styles.progress}>
               <Figure
                 id={`badge-${id}`}
@@ -88,25 +87,30 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
                 label={t("badgeEarned")}
               />
             ) : (
-              <View style={[styles.track, { backgroundColor: colors.paper3 }]}>
-                <View
-                  style={[
-                    styles.fill,
-                    {
-                      width: `${fraction * 100}%`,
-                      backgroundColor: colors.accent,
-                    },
-                  ]}
-                />
+              <View style={styles.bar}>
+                <ProgressBar value={fraction} />
               </View>
             )}
-          </>
+          </Reveal>
         ) : isPending || (signedIn && query.isPending && !offline) ? (
-          <Skeleton width={120} height={56} />
+          <View style={styles.progress} accessibilityLabel={tc("loading")}>
+            <Skeleton width={120} height={56} />
+            <Skeleton height={8} rounded={4} />
+          </View>
         ) : !signedIn ? (
-          <StateView icon="user" title={ta("signedOutTitle")} />
+          <StateView
+            icon="user"
+            title={ta("signedOutTitle")}
+            body={ta("signedOutBody")}
+            action={{
+              label: ta("signIn"),
+              icon: "logIn",
+              onPress: () => router.push("/sign-in"),
+            }}
+          />
         ) : !reputation ? (
           <ErrorStateView
+            layout="inline"
             offline={offline || isNetworkError(query.error)}
             onRetry={() => void query.refetch()}
           />
@@ -117,14 +121,9 @@ export function BadgeSheet({ id }: { id: BadgeId }) {
 }
 
 const styles = StyleSheet.create({
-  body: { alignItems: "center", gap: space.md - 2 },
-  progress: { alignItems: "center" },
+  body: { alignItems: "center", gap: space.md },
+  progress: { alignSelf: "stretch", alignItems: "center", gap: space.md },
+  bar: { alignSelf: "stretch" },
+  reveal: { alignSelf: "stretch", alignItems: "center", gap: space.md },
   how: { paddingHorizontal: space.md },
-  track: {
-    width: 180,
-    height: 8,
-    borderRadius: radius.pill,
-    overflow: "hidden",
-  },
-  fill: { height: "100%", borderRadius: radius.pill },
 });

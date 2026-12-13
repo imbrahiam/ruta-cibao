@@ -25,10 +25,18 @@ import {
   initialWindowMetrics,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { useTranslations } from "use-intl";
 import { PlacePanel, PlaceSheetHeader } from "@/features/places/place-panel";
 import { ScrollEdge, useScrollEdge } from "@/ui/scroll-edge";
 import { useGlass } from "@/ui/surfaces";
-import { radius, space, timing, useLargeText, useTheme } from "@/ui/theme";
+import {
+  radius,
+  sheetLift,
+  space,
+  timing,
+  useLargeText,
+  useTheme,
+} from "@/ui/theme";
 import type { EcoRoute, PlaceFeature, TrafficReport } from "./data";
 import { RouteContent, RouteSheetHeader } from "./route-panel";
 import { TrafficSheetHeader, TrafficSummary } from "./traffic-summary";
@@ -151,37 +159,39 @@ type HandleState = {
   scrolled: boolean;
   onHeader: (key: string, height: number) => void;
   onDismiss: () => void;
+  /** A screen reader's swipe on the grabber: one detent up (1) or down (-1). */
+  onAdjust: (step: 1 | -1) => void;
 };
 
 const MapSheetContext = createContext<HandleState | null>(null);
 
 /**
+ * The sheet's top edge: a 1 pt line only where glass is off (Reduce
+ * Transparency, Increase Contrast), so the slab keeps an edge on a pale map.
+ * Plain dark has none: the lifted sheet surface over the darker map is the edge.
+ */
+function useTopRule() {
+  const { colors } = useTheme();
+  const glass = useGlass();
+  return glass ? null : { borderTopWidth: 1, borderColor: colors.line };
+}
+
+/**
  * The sheet's handle is its whole fixed top: the grabber, then the name, tags,
  * the way out and the actions, laid out above the scrolling body and dragging
  * the sheet. A module-level component fed through context, so gorhom never
- * remounts (and re-measures) it on a render.
+ * remounts (and re-measures) it on a render. To a screen reader the grabber
+ * is an adjustable control: swipe up or down to move between the detents.
  */
-/**
- * The sheet's top edge: a 1 pt line in dark, and in light wherever glass is
- * off (Reduce Transparency, Increase Contrast), so the slab keeps an edge on
- * a pale map.
- */
-function useTopRule() {
-  const { colors, scheme } = useTheme();
-  const glass = useGlass();
-  return scheme === "dark" || !glass
-    ? { borderTopWidth: 1, borderColor: colors.line }
-    : null;
-}
-
 function MapSheetHandle(_: BottomSheetHandleProps) {
   const state = useContext(MapSheetContext);
-  const { colors } = useTheme();
+  const t = useTranslations("map");
+  const { colors, contrast } = useTheme();
   const { left, right } = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const rule = useTopRule();
   if (!state) return null;
-  const { props, itemKey, scrolled, onHeader, onDismiss } = state;
+  const { props, itemKey, scrolled, onHeader, onDismiss, onAdjust } = state;
   return (
     <View
       onAccessibilityEscape={onDismiss}
@@ -192,9 +202,27 @@ function MapSheetHandle(_: BottomSheetHandleProps) {
         { paddingLeft: left, paddingRight: right },
       ]}
     >
-      <View style={styles.grabberRow}>
+      <View
+        style={styles.grabberRow}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={t("sheetHeight")}
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(event) =>
+          onAdjust(event.nativeEvent.actionName === "increment" ? 1 : -1)
+        }
+        testID="map-sheet-handle"
+      >
         <View
-          style={[styles.grabber, { backgroundColor: colors.textDisabled }]}
+          style={[
+            styles.grabber,
+            {
+              // Decorative at rest; under Increase Contrast it must still show.
+              backgroundColor: contrast
+                ? colors.textTertiary
+                : colors.textDisabled,
+            },
+          ]}
         />
       </View>
       {props ? (
@@ -462,6 +490,10 @@ export function MapSheet({
     scrolled: edge.scrolled,
     onHeader: (key, height) => measure(key, "header", height),
     onDismiss,
+    onAdjust: (step) => {
+      const next = Math.min(last, Math.max(0, toward.current + step));
+      if (next !== toward.current) sheet.current?.snapToIndex(next);
+    },
   };
   const entering = reduced ? undefined : FadeIn.duration(timing.fast);
 
@@ -508,11 +540,7 @@ export function MapSheet({
           fit(index);
         }}
         onClose={finish}
-        style={
-          scheme === "light"
-            ? [styles.lip, { shadowColor: colors.shadow }]
-            : undefined
-        }
+        style={sheetLift(scheme)}
         backgroundStyle={[
           styles.surface,
           { backgroundColor: colors.background },
@@ -529,6 +557,7 @@ export function MapSheet({
           }}
           onScroll={edge.onScroll}
           keyboardShouldPersistTaps="handled"
+          testID="map-sheet"
         >
           {props ? (
             <Animated.View
@@ -553,11 +582,6 @@ export function MapSheet({
 }
 
 const styles = StyleSheet.create({
-  lip: {
-    shadowOffset: { width: 0, height: -4 },
-    shadowRadius: 24,
-    shadowOpacity: 0.1,
-  },
   surface: {
     borderTopLeftRadius: radius.panel,
     borderTopRightRadius: radius.panel,

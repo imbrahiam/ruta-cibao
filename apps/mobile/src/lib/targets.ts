@@ -13,6 +13,19 @@ export function canOpenTarget(href: string | null | undefined): boolean {
 }
 
 /**
+ * Brings the map tab forward. From a link screen on the root stack: drop it
+ * and reveal the tabs underneath (or the tabs alone, if the link opened the
+ * app cold and nothing is beneath). From inside the tabs: switch to the map
+ * tab. A pushed screen (Notificaciones, a link screen) is popped rather than
+ * stacking a second copy of the tabs on top of it.
+ */
+export function revealMap({ replace = false }: { replace?: boolean } = {}) {
+  if (router.canDismiss()) router.dismissTo("/");
+  else if (replace) router.replace("/");
+  else router.navigate("/");
+}
+
+/**
  * Opens a canonical link (`/s/place/presa-de-moncion`) where it lives in the
  * app. Places, trails and traffic reports open as sheets on the map, so the
  * map tab is brought forward with the thing selected. Returns false
@@ -32,14 +45,7 @@ export function openTarget(
     case "route":
     case "traffic":
       focusOnMap(target.kind, target.ref);
-      // From a link screen on the root stack: drop it and reveal the tabs
-      // underneath (or the tabs alone, if the link opened the app cold and
-      // nothing is beneath). From inside the tabs: switch to the map tab.
-      // A pushed screen (Notificaciones, a link screen) is popped rather
-      // than stacking a second copy of the tabs on top of it.
-      if (router.canDismiss()) router.dismissTo("/");
-      else if (replace) router.replace("/");
-      else router.navigate("/");
+      revealMap({ replace });
       return true;
     case "report":
       route = { pathname: "/staff/report/[id]", params: { id: target.ref } };

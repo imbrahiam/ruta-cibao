@@ -130,7 +130,7 @@ export function FeedRow({
 const styles = StyleSheet.create({
   row: { paddingBottom: space.sm + 4 },
   /** The row's own bottom padding is the gap to the actions; half of it is enough. */
-  activity: { paddingHorizontal: space.md, marginBottom: -space.sm },
+  activity: { marginBottom: -space.sm },
   face: {
     width: AVATAR,
     height: AVATAR,
