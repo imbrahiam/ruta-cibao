@@ -11,12 +11,18 @@ import { useIncreaseContrast } from "./a11y";
 /**
  * Design tokens for the Vínculo palette. Pine green marks interactive elements.
  *
+ * No neutral is a bare grey: the light set is a warm paper (hue 100) under a
+ * pine-tinted ink (hue 165), the dark set a pine-tinted charcoal under a warm
+ * soft white. Derived in OKLCH at a chroma of 0.004 to 0.014, so surfaces step
+ * by lightness alone.
+ *
  * The old token names (`background`, `surface`, `fill`, `accent`, ...) stay
  * and point at the Vínculo values, so screens keep working; the native names
  * (`paper2`, `line`, `brandSoft`, ...) are there too for new code.
  *
- * Contrast: `textTertiary` is the lightest text allowed (5.2:1 on white, 4.7:1
- * on `paper2`). `accentInk` is the pine as text, a glyph, a ring or a native
+ * Contrast: `textTertiary` is the lightest text allowed (5.5:1 on a card,
+ * 5.0:1 on the page, 4.7:1 on `paper3`). `accentInk` is the pine as text, a
+ * glyph, a ring or a native
  * control's tint (`seedColor`) on a surface: it lifts to mint in dark mode.
  * `accent` is the pine as a fill only; as ink on a dark card it falls to about
  * 2:1, so never pass it as a text, glyph or tint colour.
@@ -25,30 +31,30 @@ import { useIncreaseContrast } from "./a11y";
  */
 const light = {
   /** Sheets and the surface under a sheet's content. */
-  background: "#FFFFFF",
-  /** The page on the tabs and pushed screens: a soft grey field cards sit on. */
-  page: "#F5F5F6",
-  paper2: "#F7F7F8",
-  paper3: "#EFEFF1",
-  line: "#E6E6E9",
-  card: "#FFFFFF",
+  background: "#FEFDFA",
+  /** The page on the tabs and pushed screens: a warm paper field cards sit on. */
+  page: "#F3F3ED",
+  paper2: "#F7F6F1",
+  paper3: "#ECEBE5",
+  line: "#E1E0D9",
+  card: "#FEFDFA",
 
   /** Inset grouped screens: the canvas, and the slab rows rest on. */
-  grouped: "#F5F5F6",
-  groupedRow: "#FFFFFF",
+  grouped: "#F3F3ED",
+  groupedRow: "#FEFDFA",
   /** Things floating over the map or content: sheets, search bar, map buttons. */
-  elevated: "#FFFFFF",
-  surface: "#FFFFFF",
-  inset: "#F7F7F8",
-  fill: "#F7F7F8",
-  fillPressed: "#EFEFF1",
-  separator: "#E6E6E9",
-  hairline: "#E6E6E9",
+  elevated: "#FEFDFA",
+  surface: "#FEFDFA",
+  inset: "#F7F6F1",
+  fill: "#F7F6F1",
+  fillPressed: "#ECEBE5",
+  separator: "#E1E0D9",
+  hairline: "#E1E0D9",
 
-  text: "#161718",
-  textSecondary: "#5C5E62",
-  textTertiary: "#6A6C71",
-  textDisabled: "#B4B6BA",
+  text: "#121A17",
+  textSecondary: "#525A56",
+  textTertiary: "#616A66",
+  textDisabled: "#ADB3B0",
 
   /** The mark's pine: the selected tab, links, the verified seal, map pins. */
   brand: "#28594A",
@@ -67,7 +73,7 @@ const light = {
   primaryPressed: "#1F4739",
   onPrimary: "#FFFFFF",
   /** A text field's resting border, and its border while focused. */
-  fieldBorder: "#B4B6BA",
+  fieldBorder: "#A6A5A0",
   fieldFocus: "#28594A",
   pin: "#28594A",
   onPin: "#FFFFFF",
@@ -75,9 +81,9 @@ const light = {
   onPine: "#FFFFFF",
 
   onStatus: "#FFFFFF",
-  success: "#2A7A54",
-  successInk: "#2A7A54",
-  successSoft: "rgba(42, 122, 84, 0.13)",
+  success: "#26734E",
+  successInk: "#26734E",
+  successSoft: "rgba(38, 115, 78, 0.13)",
   warning: "#B37104",
   warningInk: "#8A5600",
   warningSoft: "rgba(179, 113, 4, 0.13)",
@@ -88,35 +94,35 @@ const light = {
   heart: "#DF3549",
   /** "You are here" on the map. */
   locate: "#2D6CE0",
-  scrim: "rgba(22, 23, 24, 0.32)",
-  shadow: "#161718",
-  glass: "rgba(255, 255, 255, 0.92)",
+  scrim: "rgba(18, 26, 23, 0.32)",
+  shadow: "#121A17",
+  glass: "rgba(254, 253, 250, 0.92)",
 } as const;
 
 type PaletteShape = { [K in keyof typeof light]: string };
 
 const dark: PaletteShape = {
-  background: "#0F1011",
-  page: "#0F1011",
-  paper2: "#1C1D1F",
-  paper3: "#27282B",
-  line: "#2C2D30",
-  card: "#17181A",
+  background: "#0E1310",
+  page: "#0E1310",
+  paper2: "#1C221F",
+  paper3: "#252C29",
+  line: "#2B322F",
+  card: "#151B18",
 
-  grouped: "#0F1011",
-  groupedRow: "#17181A",
-  elevated: "#17181A",
-  surface: "#17181A",
-  inset: "#1C1D1F",
-  fill: "#1C1D1F",
-  fillPressed: "#27282B",
-  separator: "#2C2D30",
-  hairline: "#2C2D30",
+  grouped: "#0E1310",
+  groupedRow: "#151B18",
+  elevated: "#151B18",
+  surface: "#151B18",
+  inset: "#1C221F",
+  fill: "#1C221F",
+  fillPressed: "#252C29",
+  separator: "#2B322F",
+  hairline: "#2B322F",
 
-  text: "#F2F2F3",
-  textSecondary: "#B9BBBF",
-  textTertiary: "#9B9DA2",
-  textDisabled: "#5E6065",
+  text: "#F1F0EC",
+  textSecondary: "#B6BCB9",
+  textTertiary: "#939A97",
+  textDisabled: "#575C5A",
 
   brand: "#28594A",
   brandDeep: "#8ED5BA",
@@ -128,9 +134,9 @@ const dark: PaletteShape = {
   onAccent: "#FFFFFF",
   primary: "#E4F2EB",
   primaryPressed: "#CFE6DB",
-  onPrimary: "#0F1011",
-  fieldBorder: "#4A4C50",
-  fieldFocus: "#F2F2F3",
+  onPrimary: "#0E1310",
+  fieldBorder: "#484F4C",
+  fieldFocus: "#F1F0EC",
   pin: "#28594A",
   onPin: "#FFFFFF",
   pine: "#28594A",
@@ -150,7 +156,7 @@ const dark: PaletteShape = {
   locate: "#5D97FF",
   scrim: "rgba(0, 0, 0, 0.58)",
   shadow: "#000000",
-  glass: "rgba(23, 24, 26, 0.92)",
+  glass: "rgba(21, 27, 24, 0.92)",
 };
 
 export type Palette = PaletteShape;
@@ -158,21 +164,21 @@ export type Palette = PaletteShape;
 /** Increase Contrast: text, lines and field borders darken; everything else is unchanged. */
 const lightContrast: Palette = {
   ...light,
-  textSecondary: "#3F4145",
-  textTertiary: "#5C5E62",
-  line: "#BFC1C5",
-  separator: "#BFC1C5",
-  hairline: "#BFC1C5",
-  fieldBorder: "#7C7E83",
+  textSecondary: "#373F3B",
+  textTertiary: "#525A56",
+  line: "#B8B8B1",
+  separator: "#B8B8B1",
+  hairline: "#B8B8B1",
+  fieldBorder: "#7B7A75",
 };
 const darkContrast: Palette = {
   ...dark,
-  textSecondary: "#D6D8DC",
-  textTertiary: "#B9BBBF",
-  line: "#55575C",
-  separator: "#55575C",
-  hairline: "#55575C",
-  fieldBorder: "#7C7E83",
+  textSecondary: "#D0D6D3",
+  textTertiary: "#B6BCB9",
+  line: "#4E5451",
+  separator: "#4E5451",
+  hairline: "#4E5451",
+  fieldBorder: "#767C79",
 };
 
 export const palettes: { light: Palette; dark: Palette } = {
