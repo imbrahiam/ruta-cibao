@@ -369,11 +369,11 @@ export default function PickLocationScreen() {
           style={[
             styles.pin,
             floating(scheme),
-            { backgroundColor: pinColor },
+            { backgroundColor: pinColor, borderColor: colors.onPin },
             pinStyle,
           ]}
         >
-          <Icon name="pin" size={PIN_SIZE / 2} color="#FFFFFF" filled />
+          <Icon name="pin" size={PIN_SIZE / 2} color="onPin" filled />
           {outside ? (
             <View
               style={[
@@ -551,7 +551,6 @@ const styles = StyleSheet.create({
     borderRadius: PIN_SIZE * 0.3,
     borderCurve: "continuous",
     borderWidth: PIN_RIM,
-    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },

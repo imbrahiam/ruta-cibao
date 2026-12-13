@@ -82,7 +82,18 @@ export default function AccountLayout() {
         headerLargeTitleEnabled: false,
         contentStyle: { backgroundColor: colors.page },
         // Android draws the round chevron in the bar's left view instead.
-        ...(Platform.OS === "ios" ? { headerBackVisible: true } : null),
+        // The pages here keep a small centred title over dense blocks: the
+        // soft edge let a scrolled line read through beside "Perfil" and
+        // tinted the glass back with whatever passed under it (a violet rank
+        // emblem). The hard edge covers what scrolls under the bar.
+        ...(Platform.OS === "ios"
+          ? {
+              headerBackVisible: true,
+              ...(isLiquidGlassAvailable()
+                ? ({ scrollEdgeEffects: { top: "hard" } } as const)
+                : null),
+            }
+          : null),
       }}
       screenLayout={({ children, options, route }) =>
         Platform.OS === "android" && options.presentation === "formSheet" ? (

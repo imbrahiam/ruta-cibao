@@ -463,10 +463,23 @@ export function flushOutbox(expectedUserId?: string): Promise<FlushResult> {
   activeFlush = (async (): Promise<FlushResult> => {
     const result: FlushResult = { sent: 0, failed: 0, blocked: 0 };
 
-    // The watchers run for the whole app: with nothing due, ask no one.
+    // The watchers run for the whole app: with nothing due, ask no one. Only
+    // the person signed in (as last known) can send: another account's
+    // queued items never call `me.get` every 30 s for nothing.
     const queued = await refreshOutboxState();
     const due = Date.now();
-    if (!queued.some((item) => !item.blocked && item.nextAttemptAt <= due)) {
+    const cached = queryClient.getQueryData(orpc.me.get.queryKey());
+    const owner =
+      expectedUserId ?? (cached?.kind === "member" ? cached.userId : undefined);
+    if (
+      (!expectedUserId && cached && cached.kind !== "member") ||
+      !queued.some(
+        (item) =>
+          !item.blocked &&
+          item.nextAttemptAt <= due &&
+          (!owner || item.userId === owner),
+      )
+    ) {
       return result;
     }
 

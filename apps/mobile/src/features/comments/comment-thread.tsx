@@ -184,6 +184,7 @@ export function CommentThread({
                   label: compose.label,
                   icon: "penLine",
                   onPress: compose.onPress,
+                  testID: compose.testID,
                 }
               : undefined
           }

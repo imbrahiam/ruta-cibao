@@ -1,7 +1,13 @@
 import * as Application from "expo-application";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
-import { Linking, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Linking,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -17,7 +23,15 @@ import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { Rise } from "@/ui/rise";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { metrics, radius, space, spring, useTheme } from "@/ui/theme";
+import {
+  metrics,
+  radius,
+  space,
+  spring,
+  TYPE_CAP,
+  type,
+  useTheme,
+} from "@/ui/theme";
 
 const SOURCE_URL = process.env.EXPO_PUBLIC_SOURCE_URL;
 const SITE = "https://rutacibao.app";
@@ -51,6 +65,9 @@ export default function AboutScreen() {
   const t = useTranslations("about");
   const ta = useTranslations("account");
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const townName =
+    2 * type.callout.lineHeight * Math.min(fontScale, TYPE_CAP.callout);
   const external = <Icon name="arrowUpRight" size={18} color="textTertiary" />;
   return (
     <ScrollView
@@ -101,6 +118,10 @@ export default function AboutScreen() {
                 weight="600"
                 align="center"
                 numberOfLines={2}
+                // One two-line box in every tile: a name that wraps ("Villa
+                // Los Almácigos") no longer pushes its tile's first line
+                // off the others'.
+                style={{ height: townName }}
               >
                 {t(`town.${town}`)}
               </Text>
@@ -199,6 +220,8 @@ const styles = StyleSheet.create({
   towns: { flexDirection: "row", gap: space.sm },
   town: {
     flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
     alignItems: "center",
     gap: space.sm,
     paddingVertical: space.md,

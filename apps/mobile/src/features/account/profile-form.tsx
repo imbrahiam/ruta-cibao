@@ -31,8 +31,10 @@ import { requestId } from "@/lib/ids";
 import {
   ACTION_BAR_SPACE,
   ActionBar,
+  ActionBarHeightProvider,
   FormMissingProvider,
   PillButton,
+  useActionBarRest,
 } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { NativePicker } from "@/ui/native-picker";
@@ -40,9 +42,12 @@ import { PersonAvatar } from "@/ui/people";
 import { haptic } from "@/ui/pressable";
 import { ErrorStateView, Notice, Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { metrics, radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, type, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { type PhotoSource, useProfilePhoto } from "./profile-photo";
+
+/** Room kept under the focused field for its message line. */
+const HELPER_LINE = type.callout.lineHeight + space.sm;
 
 /**
  * "Cambiar foto" as a button that opens an anchored system menu (camera or
@@ -207,6 +212,10 @@ export function ProfileForm({
   const t = useTranslations("profile");
   const tc = useTranslations("common");
   const { bottom } = useSafeAreaInsets();
+  const barRest = useActionBarRest();
+  // The bar's real height, "Falta" line included, so the field's message
+  // ends above it with the keyboard up.
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + bottom);
   const toast = useToast();
   const queryClient = useQueryClient();
   const [id] = useState(requestId);
@@ -251,13 +260,10 @@ export function ProfileForm({
   return (
     <View style={styles.page}>
       <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
+        bottomOffset={bar - barRest + space.md + HELPER_LINE}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[
-          styles.form,
-          { paddingBottom: ACTION_BAR_SPACE + bottom },
-        ]}
+        contentContainerStyle={[styles.form, { paddingBottom: bar + space.md }]}
       >
         <PhotoRow />
         <Field
@@ -317,30 +323,32 @@ export function ProfileForm({
           />
         ) : null}
       </KeyboardAwareScrollView>
-      <FormMissingProvider value={tooShort ? [t("name").toLowerCase()] : []}>
-        <ActionBar>
-          <PillButton
-            label={error && !tooShort ? tc("retry") : tc("save")}
-            icon={error && !tooShort ? "rotate" : "check"}
-            loading={save.isPending}
-            disabled={tooShort || unchanged}
-            haptic="light"
-            testID="profile-save"
-            onPress={() => {
-              if (tooShort) {
-                setError(t("nameError"));
-                return;
-              }
-              setError(null);
-              save.mutate({
-                requestId: id,
-                displayName,
-                municipalityId: municipality,
-              });
-            }}
-          />
-        </ActionBar>
-      </FormMissingProvider>
+      <ActionBarHeightProvider value={setBar}>
+        <FormMissingProvider value={tooShort ? [t("name").toLowerCase()] : []}>
+          <ActionBar>
+            <PillButton
+              label={error && !tooShort ? tc("retry") : tc("save")}
+              icon={error && !tooShort ? "rotate" : "check"}
+              loading={save.isPending}
+              disabled={tooShort || unchanged}
+              haptic="light"
+              testID="profile-save"
+              onPress={() => {
+                if (tooShort) {
+                  setError(t("nameError"));
+                  return;
+                }
+                setError(null);
+                save.mutate({
+                  requestId: id,
+                  displayName,
+                  municipalityId: municipality,
+                });
+              }}
+            />
+          </ActionBar>
+        </FormMissingProvider>
+      </ActionBarHeightProvider>
     </View>
   );
 }

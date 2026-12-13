@@ -66,6 +66,7 @@ import {
   nearest,
   offTarget,
   type RevealKind,
+  reachFor,
   regionBounds,
   revealAim,
   revealBand,
@@ -82,10 +83,10 @@ import {
   PlaceMarker,
   RouteMapOverlay,
   RouteStartMarker,
-  THUMB_STANDING,
+  THUMB_REACH,
 } from "./markers";
 import { TrafficLayer, trafficMarkerPoints } from "./traffic-layer";
-import { TRAFFIC_STANDING } from "./traffic-signs";
+import { TRAFFIC_REACH } from "./traffic-signs";
 import type { TrailStop } from "./trail-stops";
 
 export type MapSelection =
@@ -213,8 +214,8 @@ const SETTLE_NUDGES = 2;
 const NUDGE_MS = 150;
 /** A filter's matches are never framed closer than this. */
 const MATCHES_MAX_ZOOM = 15;
-/** How high a revealed marker's drawing stands above its point, per kind. */
-const STANDING = { place: THUMB_STANDING, traffic: TRAFFIC_STANDING };
+/** How far a revealed marker's tile reaches from its point, per kind. */
+const REACH = { place: THUMB_REACH, traffic: TRAFFIC_REACH };
 /** A far reveal cuts under the basemap's ground colour: in, cut, out. */
 const VEIL_IN_MS = 160;
 const VEIL_OUT_MS = 220;
@@ -226,6 +227,13 @@ const VEIL_OUT_MS = 220;
 const CUT_EASE_ZOOM = 1;
 /** Longest wait for the first photos, or for a move to report it settled. */
 const HOLD_MS = 600;
+/**
+ * A cut's veil never stays longer than this, even if the camera never says
+ * it stopped. Lifting at `HOLD_MS` regardless showed the new spot's blank
+ * tiles when a link opened the app (cold tiles load slower than a cached
+ * in-app hop).
+ */
+const VEIL_GIVE_UP_MS = 1600;
 /** Closing on an empty map brings back this many of the nearest places. */
 const NEAREST = 6;
 /** The standard blue "you are here" dot on MapKit (Google draws its own). */
@@ -502,7 +510,13 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               resolve(moved ? "cut" : "none");
               if (!moved && mine === cutId.current) liftVeil();
             });
-            laterVeil(liftVeil, HOLD_MS);
+            // The veil lifts once the camera has stopped and the tiles are
+            // in (`regionSettled`, `onMapLoaded`); these are only the
+            // fallbacks for a move that never reports.
+            laterVeil(() => {
+              if (after.current.settled) liftVeil();
+            }, HOLD_MS);
+            laterVeil(liftVeil, VEIL_GIVE_UP_MS);
           }, VEIL_IN_MS);
         }),
       [reduced, veil, laterVeil, liftVeil],
@@ -510,26 +524,41 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
 
     const reveal = useCallback<ProvinceMapHandle["reveal"]>(
       (points, { cover, top, kind = "place", centre, mode, ...options }) =>
-        new Promise((resolve) =>
+        new Promise((resolve) => {
+          // Asked before the map can move (a link opening the app cold): the
+          // opening framing is veiled from its first frame, so the cut that
+          // follows never shows it and then snaps away over blank tiles. A
+          // reveal that turns out not to cut lifts it again at once.
+          const early = !reduced && !(ready.current && size.current);
+          if (early) veil.set(1);
+          const unveil = () => {
+            if (!early || after.current.veil || dropCut.current) return;
+            after.current.veil = true;
+            liftVeil();
+          };
+          const done = (motion: RevealMotion) => {
+            if (motion !== "cut") unveil();
+            resolve(motion);
+          };
           whenReady(
             () => {
               const view = size.current;
-              if (!view) return resolve("none");
+              if (!view) return done("none");
               const upper = top ?? chrome.top;
               const route = kind === "route";
               const target = revealTarget(
                 points,
                 revealBand(view, upper, cover, route),
-                { ...options, kind },
+                { ...options, kind, reach: reachFor(kind, REACH) },
               );
-              if (!target) return resolve("none");
+              if (!target) return done("none");
               const band = revealBand(
                 view,
                 upper,
                 cover,
                 target.single || route,
               );
-              const aim = revealAim(band, target.single, kind, STANDING);
+              const aim = revealAim(band, target.single, kind, REACH);
               moveId.current += 1;
               const id = moveId.current;
               lastFocus.current = {
@@ -543,7 +572,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
               void (asked ?? Promise.reject())
                 .catch(() => null)
                 .then((onScreen) => {
-                  if (id !== moveId.current) return resolve("none");
+                  if (id !== moveId.current) return done("none");
                   const move = revealMove(
                     target,
                     onScreen,
@@ -551,8 +580,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     band,
                     view,
                     centre ? aim : undefined,
+                    reachFor(kind, REACH),
                   );
-                  if (move.kind === "none") return resolve("none");
+                  if (move.kind === "none") return done("none");
                   const go = (animated: boolean, zoom = move.zoom) => {
                     after.current.check = {
                       id,
@@ -590,14 +620,23 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
                     );
                   } else
                     void go(!reduced).then((moved) =>
-                      resolve(moved ? "glide" : "none"),
+                      done(moved ? "glide" : "none"),
                     );
                 });
             },
-            () => resolve("none"),
-          ),
-        ),
-      [whenReady, chrome.top, currentZoom, moveTo, cut, reduced],
+            () => done("none"),
+          );
+        }),
+      [
+        whenReady,
+        chrome.top,
+        currentZoom,
+        moveTo,
+        cut,
+        reduced,
+        veil,
+        liftVeil,
+      ],
     );
 
     /** Never leave the person on an empty map: bring back the nearest places. */
@@ -769,7 +808,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             void moveTo(
               focus.point,
               null,
-              revealAim(band, focus.single, focus.kind, STANDING),
+              revealAim(band, focus.single, focus.kind, REACH),
               !reduced,
               duration,
             );

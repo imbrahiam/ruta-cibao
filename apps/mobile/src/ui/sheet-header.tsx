@@ -8,6 +8,17 @@ import { Text } from "./text";
 import { space, useLargeText, useTheme } from "./theme";
 
 /**
+ * The top row of every sheet and full-screen form, in points: its way out (a
+ * 44 `NavButton`) is centred in it, so every close and back sits at one
+ * height under the sheet's top edge. `SheetBar` and `FormStep` are this tall;
+ * a header that lays itself out (`SheetHeader`, Gestión's title) starts
+ * `SHEET_ROW_INSET` down so its button lands on the same line.
+ */
+export const SHEET_ROW = 60;
+/** Above a 44 pt `NavButton` centred in `SHEET_ROW`. */
+export const SHEET_ROW_INSET = (SHEET_ROW - 44) / 2;
+
+/**
  * The top of every sheet: a title, an optional line under it, and the one
  * close button (`NavButton`, a 44 glass circle) in the same place as the map
  * sheet's. One component so the
@@ -87,12 +98,18 @@ export function SheetHeader({
 export function SheetBar({
   title,
   onClose = () => router.back(),
+  onBack,
   action,
   scrolled = false,
   edgeColor,
 }: {
   title: string;
   onClose?: () => void;
+  /**
+   * A page pushed inside a sheet's flow: the round back chevron leads, and
+   * the close (`onClose`) leaves the whole flow from the trailing edge.
+   */
+  onBack?: () => void;
   action?: ReactNode;
   /** The body under the bar has scrolled: draw the fade. */
   scrolled?: boolean;
@@ -118,7 +135,13 @@ export function SheetBar({
         {title}
       </Text>
       <View style={styles.barRow} pointerEvents="box-none">
-        {action ? close : <View />}
+        {onBack ? (
+          <NavButton icon="chevronLeft" label={tc("back")} onPress={onBack} />
+        ) : action ? (
+          close
+        ) : (
+          <View />
+        )}
         {action ?? close}
       </View>
       <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
@@ -130,8 +153,7 @@ const styles = StyleSheet.create({
   bar: {
     justifyContent: "center",
     paddingHorizontal: space.gutter,
-    paddingVertical: space.sm,
-    minHeight: 64,
+    minHeight: SHEET_ROW,
   },
   barTitle: { textAlign: "center", marginHorizontal: 56 },
   barRow: {

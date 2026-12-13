@@ -100,6 +100,22 @@ export function FieldLabel({
  * a screen's own field wrapper all draw this, so an error reads the same
  * everywhere; `icon` tells a lost connection from a wrong entry.
  */
+/**
+ * The placeholder a text input shows, stepped clear of the caret. The system
+ * draws the caret at the text's origin, which is where the placeholder's
+ * first letter also starts, so while a field was empty and focused the
+ * blinking caret sat on that letter ("|tu@correo.com"). A sixth-of-an-em
+ * space in front moves the placeholder about 3 pt in; typed text still
+ * starts at the origin, beside the caret.
+ */
+export function clearOfCaret(placeholder: string): string;
+export function clearOfCaret(
+  placeholder: string | undefined,
+): string | undefined;
+export function clearOfCaret(placeholder: string | undefined) {
+  return placeholder ? `\u2006${placeholder}` : placeholder;
+}
+
 export function FieldMessage({
   children,
   icon = "alertCircle",
@@ -112,7 +128,13 @@ export function FieldMessage({
   return (
     <View style={styles.message} accessibilityLiveRegion={live}>
       <Icon name={icon} size={18} color="danger" />
-      <Text variant="callout" tone="danger" style={styles.messageText}>
+      <Text
+        variant="callout"
+        tone="danger"
+        style={styles.messageText}
+        // A wrapped message never leaves one word alone on its last line.
+        lineBreakStrategyIOS="push-out"
+      >
         {children}
       </Text>
     </View>
@@ -212,6 +234,7 @@ export const Field = forwardRef<TextInputHandle, FieldProps>(function Field(
         <TextInput
           ref={inner}
           {...input}
+          placeholder={clearOfCaret(input.placeholder)}
           onChangeText={(value) => {
             setTyped(value);
             onChangeText?.(value);
@@ -704,7 +727,9 @@ const styles = StyleSheet.create({
   inputFill: { alignSelf: "stretch", minHeight: 160 },
   otp: { gap: space.sm },
   message: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  messageText: { flex: 1 },
+  // Ends short of the field's right edge: a message that ran the full width
+  // ("…inténtalo de nuevo.") looked as if it touched the screen's edge.
+  messageText: { flex: 1, paddingRight: space.sm },
   otpRow: { flexDirection: "row", gap: space.sm },
   otpCell: {
     flex: 1,

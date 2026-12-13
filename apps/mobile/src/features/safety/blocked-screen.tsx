@@ -175,6 +175,7 @@ export function BlockedScreen() {
                             unblock.isPending &&
                             unblock.variables?.blockId === item.id
                           }
+                          disabled={unblock.isPending}
                           testID={`unblock-${item.id}`}
                           onPress={() => confirmUnblock(item.id, name)}
                         />

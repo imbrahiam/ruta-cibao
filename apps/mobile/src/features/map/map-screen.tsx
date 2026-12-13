@@ -35,7 +35,15 @@ import { haptic } from "@/ui/pressable";
 import { ErrorStateView, Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Chip } from "@/ui/tags";
-import { curve, PIN_TONES, radius, space, timing, useTheme } from "@/ui/theme";
+import {
+  curve,
+  PIN_TONES,
+  radius,
+  space,
+  timing,
+  useTheme,
+  withAlpha,
+} from "@/ui/theme";
 import { useToast, useToastTopInset } from "@/ui/toast";
 import {
   categoriesOf,
@@ -779,7 +787,13 @@ export function MapScreen() {
   // Offline with nothing kept, the places wait for the network: say so, never an endless row of skeleton chips.
   const placesFailed = placesState === "error" || placesState === "offline";
   // The routes fail quietly no more: the Rutas chip would just never appear.
-  const routesFailed = routesState === "error" || routesState === "offline";
+  // Offline with a saved copy that kept no routes, there are simply none
+  // to show: no failure banner beside the saved-copy notice.
+  const routesFailed =
+    routesState === "error" ||
+    (routesState === "offline" &&
+      placesState !== "ready" &&
+      placesState !== "empty");
   const failed = placesFailed || routesFailed;
 
   // A calm moment for the offline offer: it never interrupts a first look,
@@ -832,6 +846,21 @@ export function MapScreen() {
           setFollowing(false);
           if (offerWanted && !calm) awaitCalm();
         }}
+      />
+      {/* The map runs under the clock and the search row; pins that pass
+          there sat on the clock and behind the glass (a green pin smeared
+          the bell's glass). A soft page-coloured veil over that band keeps
+          what slides under the chrome quiet. The camera's padding already
+          keeps every reveal below it. */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.topVeil,
+          {
+            height: searchBottom + space.md,
+            experimental_backgroundImage: `linear-gradient(180deg, ${withAlpha(colors.page, 0.92)} 0%, ${withAlpha(colors.page, 0.7)} 60%, ${withAlpha(colors.page, 0)} 100%)`,
+          },
+        ]}
       />
       <View
         pointerEvents="box-none"
@@ -1050,6 +1079,7 @@ export function MapScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, gap: space.xs },
+  topVeil: { position: "absolute", top: 0, left: 0, right: 0 },
   // 12 under the search row: the overlay's own gap (4) and this.
   banner: { paddingHorizontal: space.gutter, paddingTop: space.sm },
   filters: {

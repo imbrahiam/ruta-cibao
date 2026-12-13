@@ -55,9 +55,9 @@ const HELPER_LINE = type.callout.lineHeight + space.sm;
  * ayuntamiento (an official reply that sets the case's status, behind the
  * second-factor gate). A retry of the same text goes out under the same request
  * id, so a reply that arrived before its answer was lost is not posted twice.
- * Laid out like the system's compose sheets: close on the leading edge, "Enviar"
- * on the trailing one, the text below, taking all the room down to the
- * keyboard so the line being typed stays in view. Staff pick the status the
+ * The sheet bar names it with the close at the trailing edge; "Enviar" is
+ * the pinned action at the bottom, and the text takes all the room down to
+ * the keyboard so the line being typed stays in view. Staff pick the status the
  * reply leaves the case in from one row of chips above the text. A neighbour
  * is told the comment is public and signed. What is typed is kept as a draft
  * per case, and closing with text asks first, as a form does. Opened with no

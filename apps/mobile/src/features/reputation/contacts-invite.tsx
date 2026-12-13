@@ -19,6 +19,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
+import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -362,7 +363,13 @@ export function ContactsInvite() {
         },
       ]}
     >
-      <SheetBar title={t("inviteContacts")} />
+      {/* Pushed from the invite sheet: back returns to it, the close
+          leaves the whole invite flow for the profile. */}
+      <SheetBar
+        title={t("inviteContacts")}
+        onBack={() => router.back()}
+        onClose={() => router.dismissTo("/account/profile")}
+      />
 
       {failed ? (
         <ErrorStateView
@@ -394,26 +401,23 @@ export function ContactsInvite() {
           </View>
         </View>
       ) : contacts === "denied" ? (
-        <View
-          style={[
-            styles.empty,
-            { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
-          ]}
-        >
+        // StateView centres itself; the bar's room is its inset.
+        <View style={styles.empty}>
           <StateView
+            inset={ACTION_BAR_SPACE + insets.bottom}
             icon="lock"
             title={t("contactsDeniedTitle")}
             body={t("contactsDeniedBody")}
           />
         </View>
       ) : contacts.length === 0 ? (
-        <View
-          style={[
-            styles.empty,
-            { paddingBottom: ACTION_BAR_SPACE + insets.bottom },
-          ]}
-        >
-          <StateView icon="user" title={t("contactsEmpty")} />
+        // StateView centres itself; the bar's room is its inset.
+        <View style={styles.empty}>
+          <StateView
+            inset={ACTION_BAR_SPACE + insets.bottom}
+            icon="user"
+            title={t("contactsEmpty")}
+          />
         </View>
       ) : (
         <>
@@ -479,12 +483,7 @@ export function ContactsInvite() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   padded: { padding: space.gutter, gap: space.md },
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: space.md,
-  },
+  empty: { flex: 1 },
   search: {
     paddingHorizontal: space.gutter,
     gap: space.sm,

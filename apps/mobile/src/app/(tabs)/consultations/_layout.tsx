@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { useTranslations } from "use-intl";
+import { usePopToRootOnTabPress } from "@/ui/navigation";
 
 /**
  * Consultas draws its own brand header, so the stack has no system bar; its
@@ -7,6 +8,7 @@ import { useTranslations } from "use-intl";
  */
 export default function ConsultationsLayout() {
   const t = useTranslations("tabs");
+  usePopToRootOnTabPress();
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" options={{ title: t("consultations") }} />

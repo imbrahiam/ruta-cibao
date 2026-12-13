@@ -50,7 +50,12 @@ const TILE: Record<StateTone, { fill: keyof Palette; ink: keyof Palette }> = {
   warning: { fill: "warningSoft", ink: "warningInk" },
 };
 
-type StateAction = { label: string; icon?: IconName; onPress: () => void };
+type StateAction = {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+  testID?: string;
+};
 
 type StateViewProps = {
   /** The state's glyph, on a soft tile. Without one, `info`. */
@@ -69,11 +74,14 @@ type StateViewProps = {
   testID?: string;
 };
 
+/** How many frames a moving area is followed before it is placed anyway. */
+const SETTLE_READS = 45;
+
 /**
  * How far a block centred in its area must move to sit at the centre of the
  * screen instead: the area usually starts under a header, so its own centre
- * reads low. The move never takes the block outside its area (`margin` kept
- * clear), and it is measured again once a screen has finished sliding in.
+ * reads low. The move never takes the block outside its area, and the block
+ * stays hidden until the area has stopped moving.
  */
 function useScreenCentre(bottomInset: number) {
   const area = useRef<ComponentRef<typeof View>>(null);
@@ -82,28 +90,46 @@ function useScreenCentre(bottomInset: number) {
   const [block, setBlock] = useState(0);
   const [shift, setShift] = useState<number | null>(null);
 
+  const frame = useRef<number | null>(null);
+
+  // Reads where the area is until two frames agree: a sheet or page still
+  // sliding in reports where it is, not where it lands, and placing the block
+  // from that would show it in one spot and then move it.
   const measure = useCallback(() => {
-    area.current?.measureInWindow((_x, y, _width, height) => {
-      if (!height || !block) return;
-      const free = height - bottomInset;
-      const room = Math.max(0, (free - block) / 2 - space.md);
-      const wanted = screen / 2 - (y + free / 2);
-      setShift(Math.round(Math.max(-room, Math.min(room, wanted))));
-    });
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    let last: number | null = null;
+    let reads = 0;
+    const read = () => {
+      frame.current = null;
+      area.current?.measureInWindow((_x, y, _width, height) => {
+        if (!height || !block) return;
+        reads += 1;
+        if (
+          (last === null || Math.abs(last - y) > 0.5) &&
+          reads < SETTLE_READS
+        ) {
+          last = y;
+          frame.current = requestAnimationFrame(read);
+          return;
+        }
+        const free = height - bottomInset;
+        const room = Math.max(0, (free - block) / 2 - space.md);
+        const wanted = screen / 2 - (y + free / 2);
+        setShift(Math.round(Math.max(-room, Math.min(room, wanted))));
+      });
+    };
+    read();
   }, [block, bottomInset, screen]);
 
   useEffect(() => {
     measure();
-    // A sheet or page still sliding in reports where it is, not where it lands.
-    const settled = setTimeout(() => {
-      measure();
-      // Never left hidden if the measure gives no answer.
-      setShift((current) => current ?? 0);
-    }, 450);
+    // Never left hidden if the measure gives no answer.
+    const shown = setTimeout(() => setShift((current) => current ?? 0), 900);
     const off = navigation?.addListener?.("transitionEnd" as never, measure);
     return () => {
-      clearTimeout(settled);
+      clearTimeout(shown);
       off?.();
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
   }, [measure, navigation]);
 
@@ -177,6 +203,7 @@ export function StateView({
               kind={prominent ? "ink" : "tonal"}
               compact={!prominent}
               fill={prominent}
+              testID={action.testID}
             />
           </View>
         ) : null}

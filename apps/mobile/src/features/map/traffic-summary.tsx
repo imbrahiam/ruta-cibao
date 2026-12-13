@@ -206,6 +206,12 @@ export function TrafficSheetHeader({
                   count={count > 0 ? count : undefined}
                   countId={`${report.id}-${verdict}`}
                   selected={chosen}
+                  // A vote on its way shows on its own pill; the chosen
+                  // answer is not pressed again.
+                  loading={
+                    confirm.isPending && confirm.variables?.verdict === verdict
+                  }
+                  disabled={confirm.isPending || chosen}
                   leading={
                     verdict === "still" ? (
                       <TrafficSign kind={sign} size={ANSWER_GLYPH} />

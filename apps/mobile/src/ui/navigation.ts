@@ -1,7 +1,7 @@
 import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { router } from "expo-router";
+import { router, useNavigation, useRoute } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { Platform, View } from "react-native";
 import { useTranslations } from "use-intl";
 import { NavButton } from "./surfaces";
@@ -56,4 +56,44 @@ export function largeTitleOptions(page?: string): NativeStackNavigationOptions {
           ...(page ? { headerStyle: { backgroundColor: page } } : null),
         }),
   };
+}
+
+type TabNavigation = {
+  addListener: (event: "tabPress", listener: () => void) => () => void;
+  isFocused: () => boolean;
+  getState: () => {
+    routes: ReadonlyArray<{
+      key: string;
+      state?: { key?: string; index?: number };
+    }>;
+  };
+  dispatch: (action: { type: "POP_TO_TOP"; target: string }) => void;
+};
+
+/**
+ * For a tab whose stack pushes pages under the tab bar (Descubrir's
+ * categories): a tap on the tab while it is already showing pops its stack to
+ * the root. The native tab bar only does this when the stack's navigation
+ * controller is the tab's direct child, which the nested expo-router stack is
+ * not reliably, so the tap stayed inside the category. Call it in the tab's
+ * own `_layout`. A tap that switches to the tab is left alone (the tab is not
+ * focused yet when it fires), and on a stack already at its root it does
+ * nothing.
+ */
+export function usePopToRootOnTabPress() {
+  const navigation = useNavigation() as unknown as TabNavigation;
+  const { key } = useRoute();
+  useEffect(
+    () =>
+      navigation.addListener("tabPress", () => {
+        if (!navigation.isFocused()) return;
+        const stack = navigation
+          .getState()
+          .routes.find((route) => route.key === key)?.state;
+        if (stack?.key && (stack.index ?? 0) > 0) {
+          navigation.dispatch({ type: "POP_TO_TOP", target: stack.key });
+        }
+      }),
+    [navigation, key],
+  );
 }

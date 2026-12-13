@@ -1,11 +1,12 @@
 import * as Network from "expo-network";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTranslations } from "use-intl";
 import { useOutbox } from "@/features/offline/outbox";
 import { describeProblem } from "@/features/offline/transport";
 import { PillButton } from "@/ui/button";
+import { askChoice } from "@/ui/confirm";
 import { Icon } from "@/ui/icon";
 import {
   ACTIVITY_LEAD,
@@ -17,9 +18,6 @@ import {
 import { StatusTag } from "@/ui/tags";
 import { space, timing, useLargeText, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
-
-/** How long the red "Descartar" waits for its second tap. */
-const CONFIRM_WINDOW = 4000;
 
 /** The failures the queue explains in words of their own; anything else blocked reads as generic. */
 const EXPLAINED = [
@@ -50,15 +48,8 @@ export function QueuedContributions() {
     id: string;
     action: "retry" | "remove";
   } | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = setTimeout(() => setConfirming(null), CONFIRM_WINDOW);
-    return () => clearTimeout(timer);
-  }, [confirming]);
   const act = async (id: string, action: "retry" | "remove") => {
     setBusy({ id, action });
-    setConfirming(null);
     try {
       if (action === "retry") await outbox.retry(id);
       else await outbox.remove(id);
@@ -148,20 +139,29 @@ export function QueuedContributions() {
                   </View>
                 ) : null}
                 <View style={styles.action}>
-                  {/* Throwing saved work away asks twice: the first tap arms it. */}
+                  {/* Throwing saved work away asks first, in words, as the
+                      offline copy's removal does. */}
                   <PillButton
                     label={t("outboxRemoveAction")}
-                    kind={confirming === item.requestId ? "danger" : "quiet"}
+                    kind="quiet"
                     compact
                     fill={false}
                     icon="trash"
-                    haptic={confirming === item.requestId ? "light" : "none"}
                     loading={working === "remove"}
                     disabled={locked}
                     onPress={() =>
-                      confirming === item.requestId
-                        ? void act(item.requestId, "remove")
-                        : setConfirming(item.requestId)
+                      askChoice({
+                        title: t("outboxRemoveTitle"),
+                        message: t("outboxRemoveBody"),
+                        choices: [
+                          {
+                            label: t("outboxRemoveAction"),
+                            style: "destructive",
+                            onPress: () => void act(item.requestId, "remove"),
+                          },
+                          { label: tc("cancel"), style: "cancel" },
+                        ],
+                      })
                     }
                     testID={`queued-remove-${item.requestId}`}
                   />

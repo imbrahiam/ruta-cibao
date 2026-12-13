@@ -76,8 +76,17 @@ export default function AppearanceScreen() {
                 </View>
                 <RadioMark selected={checked} />
               </View>
+              {/* A framed mini screen inside the card: in dark the dark
+                  sample is nearly the card's own colour, so the frame's
+                  edge is what shows where the screen is. */}
               <View
-                style={styles.preview}
+                style={[
+                  styles.preview,
+                  {
+                    borderColor:
+                      scheme === "dark" ? colors.fieldBorder : colors.line,
+                  },
+                ]}
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
               >
@@ -155,7 +164,15 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1, gap: space.xxs },
   // The sample's drawing constants (a mini screen), not layout tokens.
-  preview: { flexDirection: "row", minHeight: 84 },
+  preview: {
+    flexDirection: "row",
+    minHeight: 84,
+    marginHorizontal: space.md - 2,
+    marginBottom: space.md - 2,
+    borderRadius: radius.field,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
   sample: { flex: 1, gap: space.xs, padding: space.sm },
   sampleTitle: { width: "42%", height: 5, borderRadius: radius.pill },
   sampleCard: {

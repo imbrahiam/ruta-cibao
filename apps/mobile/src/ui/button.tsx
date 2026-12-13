@@ -163,7 +163,12 @@ export function PillButton({
   const loading = loadingProp || (formBusy && kind === "ink");
   const celebrating = useSuccessHold(success);
   const inactive = disabled || loading || (formBusy && kind !== "ink");
-  const off = kind === "ink" && disabled;
+  // Every disabled pill rests as the same quiet slab with secondary ink, so
+  // it reads as a button that cannot be pressed yet. Fading the kind's own
+  // colours instead left a disabled danger pill (red ink on its pale wash at
+  // 40 %) nearly invisible, worst in dark.
+  // A picked toggle that cannot be pressed (your answer) keeps its pick.
+  const off = disabled && selected !== true;
   const missingHint = useContext(MissingHint);
   // A forward glyph follows the label (it points where the action goes); the
   // icon grows with the label, a little less than the text does.
@@ -171,7 +176,9 @@ export function PillButton({
 
   const on = selected === true;
   const background = off
-    ? colors.paper3
+    ? kind === "outline"
+      ? "transparent"
+      : colors.paper3
     : on
       ? colors.brandSoft
       : kind === "ink"
@@ -221,7 +228,9 @@ export function PillButton({
       haptic={haptic}
       accessibilityRole={role}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      accessibilityHint={accessibilityHint ?? (off ? missingHint : undefined)}
+      accessibilityHint={
+        accessibilityHint ?? (off && kind === "ink" ? missingHint : undefined)
+      }
       accessibilityState={{
         disabled: inactive,
         busy: loading,
@@ -235,7 +244,6 @@ export function PillButton({
           minHeight: compact ? 40 : 52,
           paddingHorizontal: compact ? space.md : 22,
           backgroundColor: background,
-          opacity: disabled && !off ? 0.4 : 1,
         },
         kind === "outline" && { borderWidth: 1.5, borderColor: colors.line },
         selected !== undefined && {

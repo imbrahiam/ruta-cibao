@@ -1,5 +1,11 @@
 import { router, Stack } from "expo-router";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
 import { useMe } from "@/features/auth/session";
@@ -52,18 +58,32 @@ export default function ProfileScreen() {
         options={{
           title: t("profile"),
           headerLargeTitleEnabled: false,
-          headerRight: member
-            ? () => (
-                <IconButton
-                  icon="pencil"
-                  variant="floating"
-                  label={t("editProfile")}
-                  onPress={() => router.push("/account/edit-profile")}
-                />
-              )
-            : undefined,
+          // Android's bar draws the disc; iOS uses the system bar button
+          // below, the same glass as the back chevron (a floating disc in the
+          // bar's own glass drew a ring inside a ring).
+          headerRight:
+            member && Platform.OS === "android"
+              ? () => (
+                  <IconButton
+                    icon="pencil"
+                    variant="floating"
+                    flat
+                    label={t("editProfile")}
+                    onPress={() => router.push("/account/edit-profile")}
+                  />
+                )
+              : undefined,
         }}
       />
+      {member && Platform.OS === "ios" ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="pencil"
+            accessibilityLabel={t("editProfile")}
+            onPress={() => router.push("/account/edit-profile")}
+          />
+        </Stack.Toolbar>
+      ) : null}
       {member ? (
         <Reveal style={styles.blocks}>
           <ProfileHero

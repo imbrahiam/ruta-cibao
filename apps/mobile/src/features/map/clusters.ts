@@ -121,7 +121,106 @@ export function clustersIn<T extends Clusterable>(
     !result.some((item) => item.kind === "place" && item.place === kept)
   )
     result.push({ kind: "place", place: kept });
-  return result;
+  return separated(result, zoom, keep);
+}
+
+/** A single place's drawn frame: the 48 pt thumbnail, its rim and badge. */
+const PLACE_FRAME = 54;
+/** A stack's drawn frame per form: three fanned cards, one card with its count. */
+const STACK_FRAME = { fan: 64, card: 50 } as const;
+/** Air kept between two drawn frames. */
+const FRAME_GAP = 4;
+
+/** How wide an item is drawn at `zoom`, in points. */
+export function drawnSize<T extends Clusterable>(
+  item: MapCluster<T>,
+  zoom: number,
+): number {
+  if (item.kind === "place") return PLACE_FRAME;
+  const form = stackForm(zoom);
+  return form === "count" ? countDiscSize(item.count) : STACK_FRAME[form];
+}
+
+/**
+ * Supercluster merges by distance between centres, and a stack's centre
+ * drifts to its members' middle: two neighbouring stacks (or a stack and a
+ * place) could still land closer than their drawings are wide, so pins and
+ * counters sat on one another. Any stack whose frame would overlap a
+ * neighbour's takes that neighbour in, until no two frames overlap. The
+ * place in `keep` stays on its own, and two single places are left to the
+ * spacing pass (they never come closer than the clustering radius).
+ */
+export function separated<T extends Clusterable>(
+  items: readonly MapCluster<T>[],
+  zoom: number,
+  keep: string | null,
+): MapCluster<T>[] {
+  if (!Number.isFinite(zoom)) return [...items];
+  const scale = 2 ** zoom;
+  const list = [...items];
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (!a || !b) continue;
+        if (a.kind === "place" && b.kind === "place") continue;
+        if (
+          (a.kind === "place" && a.place.id === keep) ||
+          (b.kind === "place" && b.place.id === keep)
+        )
+          continue;
+        const pa = project(pointOf(a));
+        const pb = project(pointOf(b));
+        const reach = (drawnSize(a, zoom) + drawnSize(b, zoom)) / 2 + FRAME_GAP;
+        const dx = Math.abs(pa.x - pb.x) * scale;
+        const dy = Math.abs(pa.y - pb.y) * scale;
+        if (dx >= reach || dy >= reach) continue;
+        list[i] = combine(a, b, zoom);
+        list.splice(j, 1);
+        merged = true;
+        break outer;
+      }
+    }
+  }
+  return list;
+}
+
+function pointOf<T extends Clusterable>(item: MapCluster<T>): MapPoint {
+  return item.kind === "place"
+    ? { lng: item.place.lng, lat: item.place.lat }
+    : { lng: item.lng, lat: item.lat };
+}
+
+/** One stack from two items, centred on all their members. */
+function combine<T extends Clusterable>(
+  a: MapCluster<T>,
+  b: MapCluster<T>,
+  zoom: number,
+): MapCluster<T> {
+  const membersOf = (item: MapCluster<T>) =>
+    item.kind === "place" ? [item.place] : item.members;
+  const members = [...membersOf(a), ...membersOf(b)];
+  const lng = members.reduce((sum, place) => sum + place.lng, 0);
+  const lat = members.reduce((sum, place) => sum + place.lat, 0);
+  const expansion = (item: MapCluster<T>) =>
+    item.kind === "place" ? Math.ceil(zoom) + 1 : item.expansionZoom;
+  const larger =
+    a.kind === "cluster" && (b.kind !== "cluster" || a.count >= b.count)
+      ? a
+      : b;
+  return {
+    kind: "cluster",
+    id: larger.kind === "cluster" ? larger.id : -1,
+    lng: lng / members.length,
+    lat: lat / members.length,
+    count: members.length,
+    expansionZoom: Math.min(MAX_ZOOM + 1, Math.max(expansion(a), expansion(b))),
+    stack: stackMembers(members),
+    members,
+  };
 }
 
 /**

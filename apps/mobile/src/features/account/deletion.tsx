@@ -17,6 +17,7 @@ import { requestId } from "@/lib/ids";
 import {
   ACTION_BAR_SPACE,
   ActionBar,
+  ActionBarHeightProvider,
   FormMissingProvider,
   PillButton,
   useActionBarRest,
@@ -37,9 +38,11 @@ import { SuccessMark } from "@/ui/success-mark";
 import { Card, IconButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { metrics, radius, space, useTheme } from "@/ui/theme";
+import { metrics, radius, space, type, useTheme } from "@/ui/theme";
 
 /** Maximum session age accepted by `me.requestDeletion` on the server. */
+/** Room kept under the focused field for its message line. */
+const HELPER_LINE = type.callout.lineHeight + space.sm;
 const FRESH_SESSION_MS = 5 * 60_000;
 
 /**
@@ -172,7 +175,17 @@ export function DeleteAccountScreen() {
   const delErrors = useTranslations("errors.deletion");
   const { colors } = useTheme();
   const bottom = useActionBarRest();
+  // The bar's real height (two pills on the receipt, the "Falta" line on
+  // the form), so the last line and the field's message end above it.
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + bottom);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
   const queryClient = useQueryClient();
   const { me, signedIn, isPending: mePending } = useMe();
   const session = authClient.useSession();
@@ -365,7 +378,8 @@ export function DeleteAccountScreen() {
     try {
       await Clipboard.setStringAsync(receipt.deletionId);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       // expected: copying is a convenience; the id stays selectable.
     }
@@ -385,7 +399,7 @@ export function DeleteAccountScreen() {
           style={{ backgroundColor: colors.page }}
           contentContainerStyle={[
             styles.content,
-            receipt && { paddingBottom: ACTION_BAR_SPACE + bottom },
+            receipt && { paddingBottom: bar + space.md },
           ]}
         >
           {receipt ? (
@@ -478,13 +492,13 @@ export function DeleteAccountScreen() {
         </ScrollView>
       ) : (
         <KeyboardAwareScrollView
-          bottomOffset={ACTION_BAR_SPACE}
+          bottomOffset={bar - bottom + space.md + HELPER_LINE}
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           style={{ backgroundColor: colors.page }}
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: ACTION_BAR_SPACE + bottom },
+            { paddingBottom: bar + space.md },
           ]}
         >
           <Text tone="secondary">{t("lede")}</Text>
@@ -553,45 +567,47 @@ export function DeleteAccountScreen() {
           />
         </KeyboardAwareScrollView>
       )}
-      {receipt ? (
-        <ActionBar
-          secondary={
-            !completed ? (
-              <PillButton
-                label={t("checkStatusAction")}
-                icon="refresh"
-                kind="quiet"
-                loading={statusQuery.isFetching}
-                onPress={() => void statusQuery.refetch()}
-                testID="delete-account-refresh-status"
-              />
-            ) : undefined
-          }
-        >
-          <PillButton
-            label={t("backToAccountAction")}
-            icon="arrowLeft"
-            onPress={() => router.dismissTo("/account")}
-            testID="delete-account-done"
-          />
-        </ActionBar>
-      ) : !checkingReceipt && !mePending && signedIn ? (
-        <FormMissingProvider value={confirmed ? [] : [confirmWord]}>
-          <ActionBar>
+      <ActionBarHeightProvider value={setBar}>
+        {receipt ? (
+          <ActionBar
+            secondary={
+              !completed ? (
+                <PillButton
+                  label={t("checkStatusAction")}
+                  icon="refresh"
+                  kind="quiet"
+                  loading={statusQuery.isFetching}
+                  onPress={() => void statusQuery.refetch()}
+                  testID="delete-account-refresh-status"
+                />
+              ) : undefined
+            }
+          >
             <PillButton
-              testID="delete-account-submit"
-              label={
-                sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
-              }
-              kind="danger"
-              icon="trash"
-              loading={submitting}
-              disabled={!confirmed || submitting}
-              onPress={() => void handleSubmit()}
+              label={t("backToAccountAction")}
+              icon="arrowLeft"
+              onPress={() => router.dismissTo("/account")}
+              testID="delete-account-done"
             />
           </ActionBar>
-        </FormMissingProvider>
-      ) : null}
+        ) : !checkingReceipt && !mePending && signedIn ? (
+          <FormMissingProvider value={confirmed ? [] : [confirmWord]}>
+            <ActionBar>
+              <PillButton
+                testID="delete-account-submit"
+                label={
+                  sessionFresh ? t("submitAction") : t("reauthAndSubmitAction")
+                }
+                kind="danger"
+                icon="trash"
+                loading={submitting}
+                disabled={!confirmed || submitting}
+                onPress={() => void handleSubmit()}
+              />
+            </ActionBar>
+          </FormMissingProvider>
+        ) : null}
+      </ActionBarHeightProvider>
     </View>
   );
 }

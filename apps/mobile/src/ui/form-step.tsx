@@ -15,6 +15,7 @@ import {
 import { useCompactKeyboard } from "./compact-keyboard";
 import { haptic } from "./pressable";
 import { ScrollEdge, useScrollEdge } from "./scroll-edge";
+import { SHEET_ROW } from "./sheet-header";
 import { StepProgress } from "./step-progress";
 import { NavButton } from "./surfaces";
 import { Text } from "./text";
@@ -30,8 +31,6 @@ import {
 
 /** How far a step's body travels as it slides in. */
 const SLIDE = 24;
-/** The fixed row with the way out, the progress bar and `trailing`. */
-const HEADER_HEIGHT = 60;
 /** A pull past this, from the top, asks to leave (`onPullToDismiss`). */
 const PULL_TO_DISMISS = 60;
 /** Nothing missing (one array, so the bar's context stays stable). */
@@ -138,10 +137,7 @@ export function FormStep({
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <View
-        style={[
-          styles.header,
-          { height: HEADER_HEIGHT + top, paddingTop: top },
-        ]}
+        style={[styles.header, { height: SHEET_ROW + top, paddingTop: top }]}
       >
         {onExit ? (
           <NavButton

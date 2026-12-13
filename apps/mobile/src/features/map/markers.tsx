@@ -86,8 +86,8 @@ const THUMB_GROUND = {
   x: THUMB_MARKER.width / 2,
   y: THUMB_MARKER.height / 2,
 };
-/** From the ground up to the tile's centre: none, they are the same point. */
-export const THUMB_STANDING = 0;
+/** How far a place's tile (selected, with its ring) reaches from its point. */
+export const THUMB_REACH = THUMB_MARKER.width / 2;
 /**
  * A stack's frame is fixed at its largest form (three fanned cards and the
  * count above them); every form is drawn around the front card's centre,

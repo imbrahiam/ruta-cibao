@@ -71,10 +71,19 @@ export function NotificationsPrompt({
     await markAskedForPush().catch(() => undefined); // expected: without storage the card may return next time.
     if (enable) {
       const registered = await registerPush(true);
+      // Saying no to the system's question is a choice, not our failure:
+      // it gets where to change it, never "No pudimos activarlas".
+      const declined =
+        !registered &&
+        (await Notifications.getPermissionsAsync()
+          .then((permission) => permission.status === "denied")
+          .catch(() => false));
       toast.show(
         registered
           ? { title: t("notificationsOn"), tone: "success" }
-          : { title: t("notificationsOff"), tone: "info" },
+          : declined
+            ? { title: t("notificationsDeclined"), tone: "info" }
+            : { title: t("notificationsOff"), tone: "info" },
       );
     }
     setDue(false);

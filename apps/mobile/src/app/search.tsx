@@ -37,6 +37,7 @@ import { PillButton } from "@/ui/button";
 import { CardSlice } from "@/ui/card-slice";
 import { CategoryBadge } from "@/ui/category-badge";
 import { type Fact, townFact } from "@/ui/facts";
+import { clearOfCaret } from "@/ui/field";
 import { categoryIcon, Icon } from "@/ui/icon";
 import { ACTIVITY_LEAD, ActivityRow, GroupHeader, RowGroup } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
@@ -276,7 +277,7 @@ export default function SearchScreen() {
             ref={input}
             testID="search-field"
             accessibilityLabel={t("map.searchLabel")}
-            placeholder={t("map.searchPlaceholder")}
+            placeholder={clearOfCaret(t("map.searchPlaceholder"))}
             // As the map capsule's placeholder, so the field reads as it.
             placeholderTextColor={colors.textSecondary}
             selectionColor={colors.fieldFocus}
@@ -451,9 +452,11 @@ export default function SearchScreen() {
                   failed.state === "offline" ||
                   isNetworkError(failed.source.error)
                 }
+                // Offline (paused) sources retry too, not only failed ones.
                 onRetry={() => {
-                  if (places.isError) void places.refetch();
-                  if (routes.isError) void routes.refetch();
+                  for (const { source, state } of sources)
+                    if (state === "error" || state === "offline")
+                      void source.refetch();
                 }}
               />
             ) : needle ? (

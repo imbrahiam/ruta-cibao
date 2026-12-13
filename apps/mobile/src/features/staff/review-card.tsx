@@ -189,13 +189,19 @@ export function ReviewCard({
             fill="none"
             live="assertive"
             title={failureText}
-            action={{
-              label: tc("retry"),
-              icon: "rotate",
-              haptic: "light",
-              onPress: onRetry,
-              testID: `review-retry-${reviewKey(item)}`,
-            }}
+            // No retry while the desk refetches or is offline: decide()
+            // must not run twice.
+            action={
+              disabled
+                ? undefined
+                : {
+                    label: tc("retry"),
+                    icon: "rotate",
+                    haptic: "light",
+                    onPress: onRetry,
+                    testID: `review-retry-${reviewKey(item)}`,
+                  }
+            }
           />
         </View>
       ) : null}

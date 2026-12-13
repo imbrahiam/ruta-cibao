@@ -52,7 +52,8 @@ export function WeeklyReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const validId = typeof id === "string" && REPORT_ID.test(id);
   const navigation = useNavigation();
-  const { bottom, left, right } = useSafeAreaInsets();
+  // `top` is 0 in an iOS sheet; Android shows the modal full screen.
+  const { top, bottom, left, right } = useSafeAreaInsets();
   const report = useQuery({
     queryKey: ["staff", userId, "weekly-report", id],
     queryFn: async () => {
@@ -136,7 +137,9 @@ export function WeeklyReportScreen() {
   };
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.page }]}>
+    <View
+      style={[styles.page, { backgroundColor: colors.page, paddingTop: top }]}
+    >
       {/* A sheet of its own, with nothing pushed inside it: always a close. */}
       <SheetBar
         title={tg("weekly")}

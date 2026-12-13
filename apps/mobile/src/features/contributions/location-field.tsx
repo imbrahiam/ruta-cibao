@@ -114,10 +114,13 @@ export function LocationField({
                 style={[
                   styles.pin,
                   floating(scheme),
-                  { backgroundColor: palettes[scheme].pin },
+                  {
+                    backgroundColor: palettes[scheme].pin,
+                    borderColor: palettes[scheme].onPin,
+                  },
                 ]}
               >
-                <Icon name="pin" size={PIN_SIZE / 2} color="#FFFFFF" filled />
+                <Icon name="pin" size={PIN_SIZE / 2} color="onPin" filled />
               </View>
             </View>
           </View>
@@ -282,7 +285,6 @@ const styles = StyleSheet.create({
     borderRadius: PIN_SIZE * 0.3,
     borderCurve: "continuous",
     borderWidth: PIN_RIM,
-    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -39,6 +39,18 @@ const REPORT_POLICY = {
   windowMs: 60 * 60 * 1_000,
 };
 
+/**
+ * Every attempt, refused or not, before any lookup: the per-report allowance
+ * above is only spent on a report that will be filed, so on its own it left
+ * the street and PostGIS lookups of refused requests unthrottled. Generous,
+ * so retries and honest duplicates never reach it.
+ */
+const REQUEST_POLICY = {
+  scope: "traffic-report-request",
+  limit: 30,
+  windowMs: 60 * 60 * 1_000,
+};
+
 export class TrafficError extends Error {
   constructor(
     readonly reason:
@@ -65,6 +77,8 @@ export async function reportTraffic(
 ) {
   if (!isSubmittable(input.location))
     throw new TrafficError("outside_province");
+  const attempts = await consumeRateLimit(viewer.userId, REQUEST_POLICY);
+  if (!attempts.allowed) throw new TrafficError("rate_limited");
   // Resolve the confirmed way and extent from trusted OSM geometry. A missing
   // way must be reselected explicitly, never silently turned into a point.
   const street =

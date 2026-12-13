@@ -2,8 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
+import {
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import {
@@ -34,13 +40,17 @@ import { Text } from "@/ui/text";
 import { radius, space, useLargeText, useTheme } from "@/ui/theme";
 import { Timeline } from "@/ui/timeline";
 
-/** The sent screen's mark. */
-const MARK = 88;
+/** The sent screen's mark, beside the headline; smaller on a short window. */
+const MARK = 64;
+const MARK_SHORT = 56;
+/**
+ * Below this window height (an iPhone SE is 667) the screen tightens: the
+ * timeline loses its heading, the points shrink to a line, gaps close.
+ */
+const SHORT_WINDOW = 760;
 const THUMB = ACTIVITY_LEAD;
 /** The points start rolling this long after the mark lands. */
 const ROLL_DELAY = 250;
-/** The most the screen waits for the keyboard to finish leaving. */
-const KEYBOARD_WAIT = 450;
 
 export type SentSummary = {
   kind: "consultation" | "place" | "traffic";
@@ -58,21 +68,6 @@ export type SentSummary = {
 };
 
 type SentAction = { label: string; icon?: IconName; onPress: () => void };
-
-/**
- * Drops the keyboard the form left up and says when it is gone, so the screen
- * never fades in over a keyboard that is still sliding down.
- */
-function useKeyboardGone(): boolean {
-  const open = useKeyboardState((state) => state.isVisible);
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    Keyboard.dismiss();
-    const limit = setTimeout(() => setWaited(true), KEYBOARD_WAIT);
-    return () => clearTimeout(limit);
-  }, []);
-  return !open || waited;
-}
 
 /**
  * The points a send just earned: the total before it, read when the sent
@@ -95,7 +90,16 @@ function useEarnedPoints() {
 }
 
 /** The new total rolling up from the old one, a beat after the mark lands. */
-function EarnedPoints({ before, after }: { before: number; after: number }) {
+function EarnedPoints({
+  before,
+  after,
+  short,
+}: {
+  before: number;
+  after: number;
+  /** A short window: the total as a line of type, not a display figure. */
+  short: boolean;
+}) {
   const tr = useTranslations("reputation");
   const t = useTranslations("sent");
   const large = useLargeText();
@@ -110,7 +114,7 @@ function EarnedPoints({ before, after }: { before: number; after: number }) {
         id="earned-points"
         value={value}
         unit={tr("pointsLabel")}
-        size="figure"
+        size={short ? "inline" : "figureSm"}
         accessibilityLabel={tr("points", { count: after })}
         style={styles.figure}
       />
@@ -154,13 +158,16 @@ function usePushState(): "due" | "granted" | "off" | null {
 /** What happens next, as the shared timeline: the first step is where this stands now. */
 function NextSteps({
   steps,
+  short,
 }: {
   steps: ReadonlyArray<{ icon: IconName; label: string }>;
+  /** A short window: the steps alone; their labels already say what follows. */
+  short: boolean;
 }) {
   const t = useTranslations("sent");
   return (
     <View>
-      <GroupHeader title={t("next")} first />
+      {short ? null : <GroupHeader title={t("next")} first />}
       <Timeline
         steps={steps.map((step, index) => ({
           key: step.label,
@@ -210,7 +217,15 @@ export function SentView({
   const earned = useEarnedPoints();
   const push = usePushState();
   const [bar, setBar] = useState(0);
-  const keyboardGone = useKeyboardGone();
+  const short = useWindowDimensions().height < SHORT_WINDOW;
+  const mark = short ? MARK_SHORT : MARK;
+
+  // The form may leave its keyboard up: it slides away while the screen
+  // rises in. Holding a blank page until it had gone read as a dropped frame
+  // between the form and this screen.
+  useEffect(() => {
+    Keyboard.dismiss();
+  }, []);
 
   useEffect(() => {
     if (queued) void haptic("light");
@@ -264,11 +279,6 @@ export function SentView({
       ? to("outboxStatusWaitingSignal")
       : to("outboxStatusWaiting");
 
-  // Until the keyboard is gone the page is only its own colour.
-  if (!keyboardGone) {
-    return <View style={[styles.screen, { backgroundColor: colors.page }]} />;
-  }
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <ScrollView
@@ -276,44 +286,64 @@ export function SentView({
           styles.sent,
           {
             // A sheet on iOS already starts below the status bar.
-            paddingTop: (Platform.OS === "ios" ? 0 : insets.top) + space.xl,
-            paddingBottom: bar + space.lg,
+            paddingTop:
+              (Platform.OS === "ios" ? 0 : insets.top) +
+              (short ? space.lg : space.xl),
+            paddingBottom: bar + space.md,
+            gap: short ? space.md : space.gutter,
           },
         ]}
       >
-        <Rise>
-          {queued ? (
-            <View
-              style={[styles.disc, { backgroundColor: colors.warningSoft }]}
+        {/* Everything has to fit above the action bar on an SE: the mark
+            stands beside the headline instead of above it. */}
+        <View style={styles.head}>
+          <Rise>
+            {queued ? (
+              <View
+                style={[
+                  styles.disc,
+                  {
+                    width: mark,
+                    height: mark,
+                    borderRadius: mark / 2,
+                    backgroundColor: colors.warningSoft,
+                  },
+                ]}
+              >
+                <Icon
+                  name="cloudOff"
+                  size={Math.round(mark * 0.42)}
+                  color="warningInk"
+                  weight="semibold"
+                />
+              </View>
+            ) : (
+              <SuccessMark size={mark} />
+            )}
+          </Rise>
+          <Rise order={1} style={styles.copy}>
+            <Text
+              variant="headline"
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
             >
-              <Icon
-                name="cloudOff"
-                size={36}
-                color="warningInk"
-                weight="semibold"
-              />
-            </View>
-          ) : (
-            <SuccessMark size={MARK} />
-          )}
-        </Rise>
-        <Rise order={1} style={styles.copy}>
-          <Text
-            variant="headline"
-            accessibilityRole="header"
-            accessibilityLiveRegion="polite"
-          >
-            {title}
-          </Text>
-          {queued === "serverDown" ? (
-            <Text variant="lead">{to("queuedServerBody")}</Text>
-          ) : message ? (
-            <Text variant="lead">{message}</Text>
-          ) : null}
-          {queued ? (
+              {title}
+            </Text>
+            {queued === "serverDown" ? (
+              <Text variant="lead">{to("queuedServerBody")}</Text>
+            ) : message ? (
+              <Text variant="lead">{message}</Text>
+            ) : null}
+          </Rise>
+        </View>
+        {queued ? (
+          <Rise order={1}>
             <StatusTag label={waiting} tone="warning" icon="clock" />
-          ) : null}
-        </Rise>
+          </Rise>
+        ) : null}
         <Rise order={2}>
           <Card padded={false} style={styles.summary}>
             <ActivityRow
@@ -339,12 +369,12 @@ export function SentView({
         </Rise>
         {steps.length > 0 ? (
           <Rise order={3}>
-            <NextSteps steps={steps} />
+            <NextSteps steps={steps} short={short} />
           </Rise>
         ) : null}
         {!queued && earned ? (
           <Rise order={4}>
-            <EarnedPoints {...earned} />
+            <EarnedPoints {...earned} short={short} />
           </Rise>
         ) : null}
         {queued ? null : (
@@ -394,17 +424,11 @@ const styles = StyleSheet.create({
   sent: {
     flexGrow: 1,
     justifyContent: "center",
-    gap: space.lg,
     paddingHorizontal: space.gutter,
   },
-  disc: {
-    width: MARK,
-    height: MARK,
-    borderRadius: MARK / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  copy: { gap: space.md, alignItems: "flex-start" },
+  head: { flexDirection: "row", alignItems: "center", gap: space.md },
+  disc: { alignItems: "center", justifyContent: "center" },
+  copy: { flex: 1, gap: space.xs, alignItems: "flex-start" },
   summary: { overflow: "hidden", paddingHorizontal: space.md },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.input },
   /** The chip's words sit on the figure's baseline, as one line of type. */

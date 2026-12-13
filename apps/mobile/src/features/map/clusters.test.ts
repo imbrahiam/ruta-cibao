@@ -4,6 +4,9 @@ import {
   clusterIndex,
   clustersIn,
   countDiscSize,
+  drawnSize,
+  type MapCluster,
+  separated,
   splitZoom,
   stackForm,
   stackMembers,
@@ -87,6 +90,101 @@ describe("clustersIn", () => {
     expect(
       items.map((item) => item.kind === "place" && item.place.id).sort(),
     ).toEqual(["a", "b"]);
+  });
+});
+
+describe("separated", () => {
+  /** A stack of `count` places at one spot, as clustering hands it over. */
+  function stack(
+    id: number,
+    lng: number,
+    lat: number,
+    count: number,
+  ): MapCluster<Clusterable> {
+    const members = Array.from({ length: count }, (_, i) =>
+      place(`${id}-${i}`, i === 0, lng, lat),
+    );
+    return {
+      kind: "cluster",
+      id,
+      lng,
+      lat,
+      count,
+      expansionZoom: 12,
+      stack: members.slice(0, 3),
+      members,
+    };
+  }
+  /** Degrees of longitude for `points` on screen at `zoom` (256-point tiles). */
+  const lngFor = (points: number, zoom: number) =>
+    (points / 256 / 2 ** zoom) * 360;
+  const ZOOM = 10;
+
+  test("merges two stacks whose drawings would overlap", () => {
+    // 42 and 7 a disc's width apart: 44 + 36 drawn, 30 points between centres.
+    const items = separated(
+      [
+        stack(1, -71.35, 19.47, 42),
+        stack(2, -71.35 + lngFor(30, ZOOM), 19.47, 7),
+      ],
+      ZOOM,
+      null,
+    );
+    expect(items).toHaveLength(1);
+    const [merged] = items;
+    expect(merged?.kind === "cluster" && merged.count).toBe(49);
+    expect(merged?.kind === "cluster" && merged.id).toBe(1);
+  });
+
+  test("leaves stacks apart once their drawings clear each other", () => {
+    const a = stack(1, -71.35, 19.47, 42);
+    const b = stack(2, -71.35 + lngFor(80, ZOOM), 19.47, 7);
+    const reach = (drawnSize(a, ZOOM) + drawnSize(b, ZOOM)) / 2;
+    expect(reach).toBeLessThan(80);
+    expect(separated([a, b], ZOOM, null)).toHaveLength(2);
+  });
+
+  test("keeps merging until no two frames overlap", () => {
+    const step = lngFor(20, ZOOM);
+    const items = separated(
+      [
+        stack(1, -71.35, 19.47, 5),
+        stack(2, -71.35 + step, 19.47, 5),
+        stack(3, -71.35 + 2 * step, 19.47, 5),
+      ],
+      ZOOM,
+      null,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.kind === "cluster" && items[0].count).toBe(15);
+  });
+
+  test("never takes in the selected place", () => {
+    const chosen: MapCluster<Clusterable> = {
+      kind: "place",
+      place: place("chosen", true, -71.35 + lngFor(10, ZOOM), 19.47),
+    };
+    const items = separated(
+      [stack(1, -71.35, 19.47, 5), chosen],
+      ZOOM,
+      "chosen",
+    );
+    expect(items).toHaveLength(2);
+  });
+
+  test("leaves two single places to the spacing pass", () => {
+    const items = separated(
+      [
+        { kind: "place", place: place("a", true, -71.35, 19.47) },
+        {
+          kind: "place",
+          place: place("b", true, -71.35 + lngFor(10, ZOOM), 19.47),
+        },
+      ],
+      ZOOM,
+      null,
+    );
+    expect(items).toHaveLength(2);
   });
 });
 

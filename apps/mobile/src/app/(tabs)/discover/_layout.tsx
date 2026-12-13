@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 import { useTranslations } from "use-intl";
-import { largeTitleOptions } from "@/ui/navigation";
+import { largeTitleOptions, usePopToRootOnTabPress } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
 /**
@@ -10,6 +10,7 @@ import { useTheme } from "@/ui/theme";
  */
 export default function DiscoverLayout() {
   const t = useTranslations("tabs");
+  usePopToRootOnTabPress();
   const { colors } = useTheme();
   return (
     <Stack screenOptions={{ headerShown: false }}>

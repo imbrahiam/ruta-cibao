@@ -118,7 +118,7 @@ export function InviteHome() {
               <Skeleton width="60%" height={40} rounded={radius.sm} />
               <Skeleton width={120} height={40} rounded={radius.pill} />
             </Card>
-            <Skeleton width="50%" height={26} rounded={13} />
+            <Skeleton width="50%" height={26} rounded={radius.pill} />
           </View>
         ) : signedIn ? (
           <ErrorStateView

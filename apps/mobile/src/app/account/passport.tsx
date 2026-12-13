@@ -171,7 +171,7 @@ export default function PassportScreen() {
 function StampSkeleton() {
   return (
     <View style={styles.skeletonRow}>
-      <Skeleton width={48} height={48} rounded={14} />
+      <Skeleton width={48} height={48} rounded={radius.input} />
       <View style={styles.skeletonText}>
         <Skeleton width="58%" height={16} />
         <Skeleton width="42%" height={14} />

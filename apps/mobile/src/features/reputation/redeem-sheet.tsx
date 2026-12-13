@@ -13,8 +13,10 @@ import { requestId } from "@/lib/ids";
 import {
   ACTION_BAR_SPACE,
   ActionBar,
+  ActionBarHeightProvider,
   FormMissingProvider,
   PillButton,
+  useActionBarRest,
 } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { PersonAvatar } from "@/ui/people";
@@ -24,9 +26,12 @@ import { SheetBar } from "@/ui/sheet-header";
 import { ErrorStateView } from "@/ui/states";
 import { SuccessMark } from "@/ui/success-mark";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { space, type, useTheme } from "@/ui/theme";
 import { sheetContent } from "./sheet-style";
 import { useReputation } from "./use-reputation";
+
+/** Room kept under the focused field for its message line. */
+const HELPER_LINE = type.callout.lineHeight + space.sm;
 
 const CODE = /^[0-9A-F]{8}$/;
 
@@ -68,6 +73,10 @@ export function RedeemSheet() {
   const { data: reputation } = useReputation();
   const [code, setCode] = useState("");
   const { bottom } = useSafeAreaInsets();
+  const barRest = useActionBarRest();
+  // The bar's real height, "Falta" line included, so the field's message
+  // ends above it with the keyboard up.
+  const [bar, setBar] = useState(ACTION_BAR_SPACE + bottom);
   const edge = useScrollEdge();
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -128,13 +137,13 @@ export function RedeemSheet() {
         edgeColor={colors.page}
       />
       <KeyboardAwareScrollView
-        bottomOffset={ACTION_BAR_SPACE}
+        bottomOffset={bar - barRest + space.md + HELPER_LINE}
         keyboardShouldPersistTaps="handled"
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         contentContainerStyle={[
           sheetContent,
-          { paddingBottom: ACTION_BAR_SPACE + bottom },
+          { paddingBottom: bar + space.md },
         ]}
       >
         {inviter ? (
@@ -193,32 +202,34 @@ export function RedeemSheet() {
           </View>
         )}
       </KeyboardAwareScrollView>
-      <FormMissingProvider
-        value={
-          code.length < 8
-            ? [t("redeemCharsLeft", { count: 8 - code.length })]
-            : []
-        }
-      >
-        <ActionBar>
-          {inviter ? (
-            <PillButton
-              label={tc("close")}
-              icon="close"
-              onPress={() => router.back()}
-            />
-          ) : (
-            <PillButton
-              label={unanswered ? tc("retry") : t("redeemAction")}
-              icon={unanswered ? "rotate" : "ticket"}
-              haptic="light"
-              loading={working}
-              disabled={me?.kind !== "member" || code.length < 8}
-              onPress={() => void submit()}
-            />
-          )}
-        </ActionBar>
-      </FormMissingProvider>
+      <ActionBarHeightProvider value={setBar}>
+        <FormMissingProvider
+          value={
+            code.length < 8
+              ? [t("redeemCharsLeft", { count: 8 - code.length })]
+              : []
+          }
+        >
+          <ActionBar>
+            {inviter ? (
+              <PillButton
+                label={tc("close")}
+                icon="close"
+                onPress={() => router.back()}
+              />
+            ) : (
+              <PillButton
+                label={unanswered ? tc("retry") : t("redeemAction")}
+                icon={unanswered ? "rotate" : "ticket"}
+                haptic="light"
+                loading={working}
+                disabled={me?.kind !== "member" || code.length < 8}
+                onPress={() => void submit()}
+              />
+            )}
+          </ActionBar>
+        </FormMissingProvider>
+      </ActionBarHeightProvider>
     </View>
   );
 }

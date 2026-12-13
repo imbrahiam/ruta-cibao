@@ -57,6 +57,10 @@ const CATEGORY_ICONS: Record<string, IconName> = {
   wrench: "wrench",
 };
 
+/** The iOS release the app runs on (0 elsewhere). */
+const IOS_MAJOR =
+  Platform.OS === "ios" ? Number.parseInt(String(Platform.Version), 10) : 0;
+
 export function categoryIcon(name: string | null | undefined): IconName {
   return (name && CATEGORY_ICONS[name]) || "pin";
 }
@@ -101,7 +105,12 @@ export function Icon({
         importantForAccessibility: "no",
       } as const);
 
-  const ios = filled ? entry.iosFilled : entry.ios;
+  // A symbol newer than this iOS draws nothing: take the entry's older one.
+  const drawn =
+    entry.older && IOS_MAJOR > 0 && IOS_MAJOR < entry.older.below
+      ? entry.older
+      : entry;
+  const ios = filled ? drawn.iosFilled : drawn.ios;
   const android = entry.android;
   // Every icon is a system symbol on both platforms; a missing one draws nothing.
   if (Platform.OS === "ios" ? !ios : !android) return null;

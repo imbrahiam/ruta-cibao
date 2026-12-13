@@ -133,8 +133,8 @@ export const TRAFFIC_GROUND = {
   x: TRAFFIC_MARKER_SIZE.width / 2,
   y: TRAFFIC_MARKER_SIZE.height / 2,
 } as const;
-/** From the ground up to the sign's centre: none, they are the same point. */
-export const TRAFFIC_STANDING = 0;
+/** How far a road notice's tile reaches from its point. */
+export const TRAFFIC_REACH = TRAFFIC_MARKER_SIZE.width / 2;
 
 /** The selected marker's ring, as wide as a selected place's. */
 const SELECTED_RING = 2.5;

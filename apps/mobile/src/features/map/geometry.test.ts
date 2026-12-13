@@ -11,6 +11,7 @@ import {
   type MapPoint,
   type MapSize,
   markerAnchor,
+  markerBand,
   markerCenterOffset,
   matchesNeedReveal,
   measuredZoom,
@@ -21,12 +22,10 @@ import {
   revealAim,
   revealBand,
   revealMove,
-  revealPoint,
   revealTarget,
   type ScreenPoint,
   sameRegion,
   screenPoint,
-  standingBand,
   unproject,
 } from "./geometry";
 
@@ -36,11 +35,11 @@ const CHROME = { top: 124, bottom: 84 };
 const SHEET = 420;
 const SABANETA: MapPoint = { lng: -71.3416, lat: 19.4747 };
 /**
- * As `markers.tsx` and `traffic-signs.tsx` draw them: a thumbnail's tip is 38
- * below its selected frame's centre (frame 64, pad 5, pointer 7), a notice's
- * point 19 below its sign's centre (disc 30, pad 7, point 5).
+ * As `markers.tsx` and `traffic-signs.tsx` draw them: tiles centred on their
+ * point, a selected place's 52 plus its ring and pad reaching 31 from it, a
+ * road notice's 24.
  */
-const STANDING = { place: 38, traffic: 19 };
+const REACH = { place: 31, traffic: 24 };
 
 function close(a: number, b: number, digits = 6) {
   expect(a).toBeCloseTo(b, digits);
@@ -138,20 +137,22 @@ describe("revealBand", () => {
   });
 });
 
-describe("revealPoint", () => {
-  test("puts the drawing's middle, not its tip, at the band's centre", () => {
+describe("markerBand", () => {
+  test("insets the band by half a tile on every side", () => {
     const band = revealBand(SIZE, CHROME.top, SHEET, true);
-    const aim = revealPoint(band, STANDING.place);
-    expect(aim.x).toBe(bandCenter(band).x);
-    expect(aim.y).toBe(bandCenter(band).y + 38);
-    // The selected thumbnail (64, its ring and gap) stays inside the band.
-    expect(aim.y - 38 - 32 - 4.5).toBeGreaterThanOrEqual(band.top);
-    expect(standingBand(band).top).toBe(band.top + 64);
+    expect(markerBand(band, REACH.place)).toEqual({
+      top: band.top + 31,
+      right: band.right - 31,
+      bottom: band.bottom - 31,
+      left: band.left + 31,
+    });
   });
 
-  test("never aims a tip below the band", () => {
+  test("never turns inside out on a band shorter than a tile", () => {
     const band = { top: 100, right: 300, bottom: 120, left: 50 };
-    expect(revealPoint(band, 38).y).toBe(120);
+    const room = markerBand(band, 31);
+    expect(room.top).toBe(110);
+    expect(room.bottom).toBe(110);
   });
 });
 
@@ -159,28 +160,22 @@ describe("revealAim", () => {
   const band = revealBand(SIZE, CHROME.top, SHEET, true);
   const middle = bandCenter(band);
 
-  test("one place: its thumbnail's centre at the band's centre", () => {
-    expect(revealAim(band, true, "place", STANDING)).toEqual({
-      x: middle.x,
-      y: middle.y + 38,
-    });
+  test("one place: its tile, centred on its point, at the band's centre", () => {
+    expect(revealAim(band, true, "place", REACH)).toEqual(middle);
   });
 
-  test("one road notice: its sign's centre at the band's centre", () => {
-    expect(revealAim(band, true, "traffic", STANDING)).toEqual({
-      x: middle.x,
-      y: middle.y + 19,
-    });
+  test("one road notice: its tile at the band's centre", () => {
+    expect(revealAim(band, true, "traffic", REACH)).toEqual(middle);
   });
 
   test("a route: the plain centre, nothing stands on its line", () => {
-    expect(revealAim(band, false, "route", STANDING)).toEqual(middle);
-    expect(revealAim(band, true, "route", STANDING)).toEqual(middle);
+    expect(revealAim(band, false, "route", REACH)).toEqual(middle);
+    expect(revealAim(band, true, "route", REACH)).toEqual(middle);
   });
 
-  test("several places: the middle of the band their tips stand in", () => {
-    expect(revealAim(band, false, "place", STANDING)).toEqual(
-      bandCenter(standingBand(band)),
+  test("several places: the middle of the room they were fitted to", () => {
+    expect(revealAim(band, false, "place", REACH)).toEqual(
+      bandCenter(markerBand(band, REACH.place)),
     );
   });
 });
@@ -264,12 +259,12 @@ describe("revealTarget", () => {
       { lng: -71.3, lat: 19.5 },
       { lng: -71.38, lat: 19.45 },
     ];
-    const target = revealTarget(points, band);
+    const target = revealTarget(points, band, { reach: REACH.place });
     if (!target) throw new Error("expected a target");
     expect(target.single).toBe(false);
     expect(target.zoom).toBeLessThan(17);
-    const aim = revealAim(band, false, "place", STANDING);
-    const room = standingBand(band);
+    const aim = revealAim(band, false, "place", REACH);
+    const room = markerBand(band, REACH.place);
     for (const point of points) {
       const onScreen = screenPoint(point, target.focus, target.zoom, SIZE);
       // Shift so the focus sits where the move puts it.
@@ -277,8 +272,8 @@ describe("revealTarget", () => {
         x: onScreen.x - SIZE.width / 2 + aim.x,
         y: onScreen.y - SIZE.height / 2 + aim.y,
       };
-      // The widest pair touches the edges exactly, with every thumbnail
-      // standing inside the band.
+      // The widest pair touches the edges exactly, with every tile whole
+      // inside the band.
       const edge = {
         top: room.top - 1e-6,
         right: room.right + 1e-6,
@@ -294,10 +289,10 @@ describe("revealTarget", () => {
     const path = [SABANETA, { lng: -71.34, lat: 19.52 }];
     const wide = revealBand(SIZE, CHROME.top, SHEET, true);
     const route = revealTarget(path, wide, { kind: "route" });
-    const places = revealTarget(path, wide);
+    const places = revealTarget(path, wide, { reach: REACH.place });
     if (!route || !places) throw new Error("expected targets");
     expect(route.zoom).toBeGreaterThan(places.zoom);
-    const aim = revealAim(wide, route.single, "route", STANDING);
+    const aim = revealAim(wide, route.single, "route", REACH);
     for (const point of path) {
       const onScreen = screenPoint(point, route.focus, route.zoom, SIZE);
       const shifted = {
@@ -333,7 +328,7 @@ describe("revealTarget", () => {
 
 describe("anchoredCenter", () => {
   const band = revealBand(SIZE, CHROME.top, SHEET, true);
-  const aim = revealPoint(band);
+  const aim = bandCenter(band);
 
   for (const [name, anchor] of Object.entries(ANCHORS)) {
     test(`lands the place on its target whatever the margins (${name})`, () => {
@@ -470,13 +465,13 @@ describe("revealMove", () => {
   });
 
   describe("centred, a selection resting at its peek", () => {
-    const aim = revealAim(band, true, "place", STANDING);
+    const aim = revealAim(band, true, "place", REACH);
 
     test("a place in the band but off its aim glides there, same zoom", () => {
       const target = revealTarget([SABANETA], band);
       if (!target) throw new Error("expected a target");
       const inBand = { x: aim.x, y: aim.y - 15 };
-      expect(insideBand(inBand, standingBand(band))).toBe(true);
+      expect(insideBand(inBand, markerBand(band, REACH.place))).toBe(true);
       expect(revealMove(target, inBand, 16.4, band, SIZE, aim)).toEqual({
         kind: "glide",
         zoom: 16.4,
@@ -500,7 +495,7 @@ describe("revealMove", () => {
 
 describe("five selections in a row", () => {
   const band = revealBand(SIZE, CHROME.top, SHEET, true);
-  const aim = revealAim(band, true, "place", STANDING);
+  const aim = revealAim(band, true, "place", REACH);
   const places: MapPoint[] = [
     { lng: -71.3416, lat: 19.4747 },
     { lng: -71.3392, lat: 19.4761 },
@@ -524,7 +519,7 @@ describe("five selections in a row", () => {
             zoom: move.zoom,
           };
         const landed = drawn(place, camera, anchor);
-        expect(insideBand(landed, standingBand(band))).toBe(true);
+        expect(insideBand(landed, markerBand(band, REACH.place))).toBe(true);
         if (move.kind !== "none") {
           close(landed.x, aim.x, 6);
           close(landed.y, aim.y, 6);

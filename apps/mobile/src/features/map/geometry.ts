@@ -60,8 +60,6 @@ export type Band = { top: number; right: number; bottom: number; left: number };
 
 /** Air between the band and what covers the map. */
 const BAND_EDGE = 24;
-/** A selected thumbnail reaches about this high above its point. */
-const STANDING = 64;
 /**
  * Room at the sides: a single thumbnail, or a route's end discs, need more
  * than a fitted group of places.
@@ -134,40 +132,50 @@ export function revealBand(
 }
 
 /**
- * Where revealed points' tips may stand so their thumbnails, which stand
- * above them, stay in the band.
+ * How far a marker's drawing reaches from its point on every side, per kind:
+ * half a tile (a place's or a road notice's tile sits centred on its point).
  */
-export function standingBand(band: Band): Band {
-  return { ...band, top: Math.min(band.top + STANDING, band.bottom) };
+export type MarkerReach = { place: number; traffic: number };
+
+/** A kind's reach; a route's discs are fitted to the plain band. */
+export function reachFor(kind: RevealKind, reach: MarkerReach): number {
+  return kind === "route"
+    ? 0
+    : kind === "traffic"
+      ? reach.traffic
+      : reach.place;
 }
 
 /**
- * Where a reveal puts a point that has a drawing `standing` above it (tip to
- * the drawing's middle): the drawing, not its tip, at the band's centre.
+ * Where revealed points may stand so the tiles drawn round them stay whole
+ * inside the band: the band inset by `reach` on every side (never inside
+ * out). It used to add 64 pt at the top only, for thumbnails that stood on a
+ * pointer above their point; centred tiles framed low and ran under the sheet.
  */
-export function revealPoint(band: Band, standing = 0): ScreenPoint {
-  const middle = bandCenter(band);
-  return { x: middle.x, y: Math.min(middle.y + standing, band.bottom) };
+export function markerBand(band: Band, reach: number): Band {
+  const midX = (band.left + band.right) / 2;
+  const midY = (band.top + band.bottom) / 2;
+  return {
+    top: Math.min(band.top + reach, midY),
+    bottom: Math.max(band.bottom - reach, midY),
+    left: Math.min(band.left + reach, midX),
+    right: Math.max(band.right - reach, midX),
+  };
 }
 
 /**
  * Where a reveal aims its focus, per kind. One place or one road notice: its
- * thumbnail or sign (standing on its tip) at the band's centre. Several
- * places: the middle of the band their tips may stand in, the room they were
- * fitted to. A route: the plain band's centre; its discs stand on nothing.
+ * tile, centred on its point, at the band's centre. Several places: the
+ * middle of the room they were fitted to (the same, as the inset is even). A
+ * route: the plain band's centre.
  */
 export function revealAim(
   band: Band,
-  single: boolean,
+  _single: boolean,
   kind: RevealKind,
-  standing: { place: number; traffic: number },
+  reach: MarkerReach,
 ): ScreenPoint {
-  if (kind === "route") return bandCenter(band);
-  if (!single) return bandCenter(standingBand(band));
-  return revealPoint(
-    band,
-    kind === "traffic" ? standing.traffic : standing.place,
-  );
+  return bandCenter(markerBand(band, reachFor(kind, reach)));
 }
 
 /** The band `edges` points in from each side of a view (a route page's strip). */
@@ -224,6 +232,8 @@ export type RevealOptions = {
   maxZoom?: number;
   /** A route is fitted to the plain band: nothing stands above its line. */
   kind?: RevealKind;
+  /** Half a marker tile: the points are fitted this far inside the band. */
+  reach?: number;
 };
 
 /** What a reveal frames: the middle of the points and the zoom to show them at. */
@@ -246,7 +256,7 @@ export type RevealTarget = {
 export function revealTarget(
   points: readonly MapPoint[],
   band: Band,
-  { zoom, minZoom, maxZoom, kind }: RevealOptions = {},
+  { zoom, minZoom, maxZoom, kind, reach = 0 }: RevealOptions = {},
 ): RevealTarget | null {
   if (points.length === 0) return null;
   let west = Infinity;
@@ -273,7 +283,7 @@ export function revealTarget(
       keep: { min, max },
     };
   }
-  const room = kind === "route" ? band : standingBand(band);
+  const room = kind === "route" ? band : markerBand(band, reach);
   const width = room.right - room.left;
   const height = Math.max(room.bottom - room.top, 1);
   const fit = Math.min(
@@ -312,10 +322,12 @@ export function revealMove(
   band: Band,
   size: MapSize,
   centre?: ScreenPoint,
+  /** Half the marker's tile: a single point counts as inside only with its tile whole. */
+  reach = 0,
 ): RevealMove {
   const distance = distanceClass(
     onScreen,
-    target.single ? standingBand(band) : band,
+    target.single ? markerBand(band, reach) : band,
     size,
   );
   const kind = distance === "far" ? "cut" : "glide";

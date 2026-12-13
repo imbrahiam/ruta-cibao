@@ -40,6 +40,7 @@ export function DetailChrome({
   height,
   fallback,
   overPhoto = false,
+  overPanel = false,
 }: {
   title: string;
   scrolled: boolean;
@@ -59,33 +60,45 @@ export function DetailChrome({
    * as dark glass with white glyphs in both colour schemes.
    */
   overPhoto?: boolean;
+  /**
+   * The header buttons sit on a tinted panel (a place's no-photo hero) until
+   * the page scrolls: in dark, plain glass on it loses its edge.
+   */
+  overPanel?: boolean;
 }) {
   const { colors, scheme } = useTheme();
+  const tint = useHeaderButtonTint({ overPhoto, overPanel, scrolled });
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const shownTitle = scrolled ? title : "";
   const light = overPhoto && !scrolled;
-  // iOS 26 draws bar buttons in glass that picks its own light or dark look
-  // from what is under it, and a tint alone does not change that: over a
-  // bright sky the glass went pale and the glyphs dark. Forcing the bar's
-  // interface style to dark (react-native-screens sets the navigation bar's
-  // `overrideUserInterfaceStyle` on every header update) keeps every button
-  // on the photo dark glass with a white glyph. The tint is set both ways:
-  // a missing one falls back to the theme's pine, not the root's ink.
+  // iOS 26 draws bar buttons in plain glass that chooses its own light or
+  // dark look from the pixels under it. Neither the bar tint nor the bar's
+  // interface style reaches it: react-native-screens sets
+  // `navigationBar.overrideUserInterfaceStyle` on every header update, and
+  // over a bright sky in light mode the glass still went pale with a dark
+  // glyph (it only looked right in dark mode, where the whole app is dark).
+  // So over the photo every button is a prominent item tinted dark
+  // (`useHeaderButtonTint`, read by `DetailClose` and `ContentHeaderMenu`):
+  // UIKit fills that glass with the tint and draws the glyph white, whatever
+  // the scheme or the photo. The system chevron cannot be prominent, so it
+  // steps aside for one that is until the page scrolls. The interface style
+  // is still set so the bar's title and menus match.
   const options = useMemo(
     () => ({
       title: shownTitle,
       headerTintColor: light ? OVER_PHOTO.glyph : colors.text,
       headerUserInterfaceStyle: light ? ("dark" as const) : scheme,
+      headerBackVisible: !tint,
     }),
-    [shownTitle, light, colors.text, scheme],
+    [shownTitle, light, colors.text, scheme, tint],
   );
   return (
     <>
       {Platform.OS === "ios" ? (
         <>
           <Stack.Screen options={options} />
-          <DetailClose fallback={fallback} light={light} />
+          <DetailClose fallback={fallback} tint={tint} />
         </>
       ) : null}
       <Animated.View
@@ -121,6 +134,29 @@ export function DetailChrome({
 }
 
 /**
+ * The fill of the iOS header buttons while they sit on something that plain
+ * glass cannot read against, or nothing for the system look: a dark tint on
+ * a photo in both schemes, and in dark a lighter grey on a tinted panel
+ * (dark glass on the dark no-photo hero kept no edge). Once the page has
+ * scrolled the buttons sit on the page band and go back to plain glass.
+ */
+export function useHeaderButtonTint({
+  overPhoto = false,
+  overPanel = false,
+  scrolled,
+}: {
+  overPhoto?: boolean;
+  overPanel?: boolean;
+  scrolled: boolean;
+}): string | undefined {
+  const { colors, scheme } = useTheme();
+  if (scrolled) return undefined;
+  if (overPhoto) return OVER_PHOTO.tint;
+  if (overPanel && scheme === "dark") return colors.fieldBorder;
+  return undefined;
+}
+
+/**
  * Leaves a detail page: back when anything is beneath it, otherwise (a cold
  * link with no anchor applied) to `fallback`, replacing the page.
  */
@@ -141,17 +177,33 @@ export function leaveDetail(fallback: Href) {
  */
 export function DetailClose({
   fallback,
-  light = false,
+  tint,
 }: {
   fallback: Href;
-  light?: boolean;
+  /**
+   * From `useHeaderButtonTint`: the way out is a tinted prominent button,
+   * back or close, in place of the system chevron.
+   */
+  tint?: string;
 }) {
+  const t = useTranslations("common");
   const key = useRoute().key;
   const beneath = useNavigationState(
     (state) => state.routes.findIndex((route) => route.key === key) > 0,
   );
-  if (Platform.OS !== "ios" || beneath) return null;
-  return <HeaderClose onPress={() => leaveDetail(fallback)} light={light} />;
+  if (Platform.OS !== "ios") return null;
+  if (tint) {
+    return (
+      <HeaderClose
+        onPress={() => leaveDetail(fallback)}
+        tint={tint}
+        icon={beneath ? "chevron.left" : "xmark"}
+        label={beneath ? t("back") : t("close")}
+      />
+    );
+  }
+  if (beneath) return null;
+  return <HeaderClose onPress={() => leaveDetail(fallback)} />;
 }
 
 /**
@@ -163,14 +215,22 @@ export function DetailClose({
  */
 export function HeaderClose({
   onPress,
-  light = false,
+  tint,
+  icon = "xmark",
+  label: givenLabel,
 }: {
   onPress: () => void;
-  /** A white glyph, for a button over a photo. */
-  light?: boolean;
+  /**
+   * A prominent item filled with this tint and a white glyph, in both
+   * schemes (plain glass picks its look from what is under it).
+   */
+  tint?: string;
+  /** The SF Symbol; the close cross unless it stands in for the back chevron. */
+  icon?: "xmark" | "chevron.left";
+  label?: string;
 }) {
   const t = useTranslations("common");
-  const label = t("close");
+  const label = givenLabel ?? t("close");
   const press = useRef(onPress);
   useEffect(() => {
     press.current = onPress;
@@ -180,22 +240,19 @@ export function HeaderClose({
   const button = useMemo(
     () => (
       <Stack.Toolbar.Button
-        icon="xmark"
+        icon={icon}
         accessibilityLabel={label}
         onPress={() => press.current()}
+        variant={tint ? "prominent" : undefined}
+        tintColor={tint}
       />
     ),
-    [label],
+    [label, icon, tint],
   );
   if (Platform.OS !== "ios") return null;
-  return (
-    <Stack.Toolbar
-      placement="left"
-      tintColor={light ? OVER_PHOTO.glyph : undefined}
-    >
-      {button}
-    </Stack.Toolbar>
-  );
+  // The toolbar's own tint is not read for header items on iOS: each item
+  // carries its tint, and without one it takes the header's tint.
+  return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
 }
 
 const styles = StyleSheet.create({

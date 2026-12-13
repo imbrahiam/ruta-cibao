@@ -6,9 +6,9 @@ import { useMe } from "@/features/auth/session";
 import { InboxList } from "@/features/contributions/inbox-list";
 import { useMarkRead, useNotices } from "@/features/contributions/notices";
 import { describeProblem } from "@/features/offline/transport";
+import { PillButton } from "@/ui/button";
 import { haptic } from "@/ui/pressable";
 import { StateView } from "@/ui/states";
-import { IconButton } from "@/ui/surfaces";
 import { useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
@@ -61,9 +61,13 @@ export default function NotificationsScreen() {
           headerRight:
             Platform.OS === "android" && unread > 0
               ? () => (
-                  <IconButton
+                  <PillButton
                     icon="checkDouble"
-                    label={tn("markAllRead")}
+                    label={tn("markAllReadShort")}
+                    accessibilityHint={tn("markAllRead")}
+                    kind="tonal"
+                    compact
+                    fill={false}
                     onPress={markAll}
                   />
                 )
@@ -72,12 +76,14 @@ export default function NotificationsScreen() {
       />
       {Platform.OS === "ios" ? (
         <Stack.Toolbar placement="right">
+          {/* Words, not a lone checklist glyph that read as "select". */}
           <Stack.Toolbar.Button
-            icon="checklist.checked"
             accessibilityLabel={tn("markAllRead")}
             hidden={unread === 0}
             onPress={markAll}
-          />
+          >
+            {tn("markAllReadShort")}
+          </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
       {!isPending && !signedIn ? (

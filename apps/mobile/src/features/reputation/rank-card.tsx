@@ -24,11 +24,17 @@ export function RankCard({
 
   const target = rankProgress(reputation);
 
+  // The bar fills across the current rank's span (Guía at 75 to Leyenda at
+  // 150), so its ends say where that span starts and stops, and the one
+  // sentence under it counts what is left. The old caption counted points
+  // into the span ("3 de 75 puntos hacia Leyenda") beside a total of 78,
+  // which read as a contradiction. Read out, it is all one true sentence.
+  const span = next && step && step.max !== null ? step : null;
   const progressLabel =
-    next && step && step.max !== null
+    span && next
       ? t("progressTo", {
-          current: reputation.points - step.min,
-          target: step.max - step.min,
+          current: reputation.points,
+          target: span.max ?? 0,
           rank: t(`rank.${next.id}`),
         })
       : t("progressTop");
@@ -47,39 +53,53 @@ export function RankCard({
         </View>
       </View>
 
-      <View style={styles.pointsRow} accessible>
-        <Figure
-          id="rank-card-points"
-          value={reputation.points}
-          unit={t("pointsLabel")}
-        />
-        {next ? (
-          <View style={styles.toNext}>
-            <RankEmblem rank={next.id} size={24} />
-            <Text
-              variant="callout"
-              weight="600"
-              tone="secondary"
-              style={styles.toNextText}
-            >
+      <Figure
+        id="rank-card-points"
+        value={reputation.points}
+        unit={t("pointsLabel")}
+        style={styles.points}
+      />
+
+      <View
+        style={styles.progress}
+        accessible
+        accessibilityLabel={
+          next
+            ? `${progressLabel}. ${t("toNext", {
+                points: next.pointsToGo,
+                rank: t(`rank.${next.id}`),
+              })}`
+            : progressLabel
+        }
+      >
+        <ProgressBar value={target} delay={150} />
+        {span && next ? (
+          <>
+            <View style={styles.ends}>
+              <RankEnd
+                rank={reputation.rank}
+                name={t(`rank.${reputation.rank}`)}
+                points={span.min}
+              />
+              <RankEnd
+                rank={next.id}
+                name={t(`rank.${next.id}`)}
+                points={span.max ?? 0}
+                trailing
+              />
+            </View>
+            <Text variant="callout" weight="600" tone="secondary">
               {t("toNext", {
                 points: next.pointsToGo,
                 rank: t(`rank.${next.id}`),
               })}
             </Text>
-          </View>
-        ) : null}
-      </View>
-
-      <View
-        style={styles.progress}
-        accessible
-        accessibilityLabel={progressLabel}
-      >
-        <ProgressBar value={target} delay={150} />
-        <Text variant="callout" tone="secondary" tabular>
-          {progressLabel}
-        </Text>
+          </>
+        ) : (
+          <Text variant="callout" tone="secondary">
+            {progressLabel}
+          </Text>
+        )}
       </View>
 
       <PillButton
@@ -95,20 +115,55 @@ export function RankCard({
   );
 }
 
+/** One end of the bar: the rank's emblem, its name and the points it starts at. */
+function RankEnd({
+  rank,
+  name,
+  points,
+  trailing = false,
+}: {
+  rank: ReputationOutput["rank"];
+  name: string;
+  points: number;
+  trailing?: boolean;
+}) {
+  // The emblems sit on the card's edges, under the bar's two ends.
+  const emblem = <RankEmblem rank={rank} size={24} />;
+  return (
+    <View style={styles.end}>
+      {trailing ? null : emblem}
+      <Text
+        variant="callout"
+        weight="600"
+        numberOfLines={1}
+        style={styles.endName}
+      >
+        {name}
+      </Text>
+      <Text variant="callout" tone="secondary" tabular>
+        {points}
+      </Text>
+      {trailing ? emblem : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { gap: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.md },
   headText: { flex: 1, gap: space.xxs },
-  pointsRow: {
-    alignItems: "flex-start",
-    gap: space.sm,
+  points: { alignSelf: "flex-start" },
+  progress: { gap: space.sm },
+  ends: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: space.md,
   },
-  toNext: {
+  end: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
+    gap: space.xs,
     flexShrink: 1,
   },
-  toNextText: { flexShrink: 1 },
-  progress: { gap: space.sm },
+  endName: { flexShrink: 1 },
 });

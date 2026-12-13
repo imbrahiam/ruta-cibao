@@ -25,7 +25,11 @@ export function MapSearchBar() {
   const { signedIn } = useMe();
 
   return (
-    <GlassGroup style={styles.row}>
+    // Each piece keeps its own glass: with the container's default spacing
+    // the capsule and the bell, 8 pt apart, melted into one shape (the
+    // capsule seemed to touch the bell) and smeared a pin under the bell
+    // across both.
+    <GlassGroup spacing={0} style={styles.row}>
       <PressableScale
         onPress={() => router.push("/search")}
         accessibilityRole="button"
@@ -68,7 +72,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
+    gap: 12,
     paddingHorizontal: space.gutter,
   },
   grow: { flex: 1 },

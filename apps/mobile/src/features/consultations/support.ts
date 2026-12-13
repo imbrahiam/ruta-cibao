@@ -9,6 +9,21 @@ import { useToast } from "@/ui/toast";
 
 type Supportable = { id: string; supported: boolean; supportCount: number };
 
+/** Whether cached data (a feed's pages, a list, a detail) shows this case. */
+function showsCase(data: unknown, id: string): boolean {
+  const value = data as {
+    pages?: { items: Supportable[] }[];
+    items?: Supportable[];
+    id?: string;
+  } | null;
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value.pages))
+    return value.pages.some((page) => page.items.some((row) => row.id === id));
+  if (Array.isArray(value.items))
+    return value.items.some((row) => row.id === id);
+  return value.id === id;
+}
+
 /** Applies a support state to every cached feed page, list and detail. */
 function applySupport(
   data: unknown,
@@ -79,7 +94,12 @@ export function useSupport() {
             applySupport(data, consultationId, !supported, supported ? -1 : 1),
           );
         }
-        void queryClient.invalidateQueries({ queryKey: key });
+        // Only what shows this case refetches: a blanket refetch landed
+        // over taps on other cases still in flight.
+        void queryClient.invalidateQueries({
+          queryKey: key,
+          predicate: (query) => showsCase(query.state.data, consultationId),
+        });
         const copy = await describeProblem(error);
         toast.show({
           title: tc(copy.title),

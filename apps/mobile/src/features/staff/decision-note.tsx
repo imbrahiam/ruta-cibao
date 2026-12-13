@@ -19,7 +19,7 @@ import {
 } from "@/ui/button";
 import { Field } from "@/ui/field";
 import { useScrollEdge } from "@/ui/scroll-edge";
-import { SheetHeader } from "@/ui/sheet-header";
+import { SHEET_ROW_INSET, SheetHeader } from "@/ui/sheet-header";
 import { space, useTheme } from "@/ui/theme";
 import { type Decision, MIN_NOTE_LENGTH } from "./review";
 import { isDestructive } from "./review-card";
@@ -206,7 +206,8 @@ const styles = StyleSheet.create({
   /** Above the field, so the fade hanging under the header shows. */
   header: {
     zIndex: 1,
-    paddingTop: space.lg,
+    // The close lands on every sheet's header row.
+    paddingTop: SHEET_ROW_INSET,
     paddingHorizontal: space.gutter,
   },
   content: { paddingTop: space.md, paddingHorizontal: space.gutter },

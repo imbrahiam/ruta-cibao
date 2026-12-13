@@ -5,7 +5,25 @@ type Entry = {
   /** The SF Symbol for the selected or solid state. */
   iosFilled: SFSymbol | null;
   android: AndroidSymbol | null;
+  /**
+   * What an iOS older than `below` draws instead: the symbol above only
+   * exists from that release on, and a missing symbol draws nothing.
+   */
+  older?: { below: number; ios: SFSymbol; iosFilled: SFSymbol };
 };
+
+/** Gives an entry the symbol older iOS releases draw in its place. */
+function since<E extends Entry, I extends SFSymbol, F extends SFSymbol = I>(
+  below: number,
+  entry: E,
+  ios: I,
+  iosFilled?: F,
+) {
+  return {
+    ...entry,
+    older: { below, ios, iosFilled: (iosFilled ?? ios) as F },
+  };
+}
 
 /** A symbol on both platforms; the solid SF variant defaults to the same name. */
 function symbol<
@@ -82,7 +100,11 @@ export const ICONS = {
   construction: symbol("hammer", "construction", "hammer.fill"),
   copy: symbol("doc.on.doc", "content_copy", "doc.on.doc.fill"),
   cross: symbol("cross", "medical_services", "cross.fill"),
-  crash: symbol("car.side.rear.and.collision.and.car.side.front", "car_crash"),
+  crash: since(
+    17,
+    symbol("car.side.rear.and.collision.and.car.side.front", "car_crash"),
+    "car.side.and.exclamationmark",
+  ),
   crown: symbol("crown", "crown", "crown.fill"),
   cube: symbol("cube", "view_in_ar", "cube.fill"),
   droplets: symbol("drop", "water_drop", "drop.fill"),
@@ -90,10 +112,11 @@ export const ICONS = {
   eye: symbol("eye", "visibility", "eye.fill"),
   eyeOff: symbol("eye.slash", "visibility_off", "eye.slash.fill"),
   fileChart: symbol("chart.bar.doc.horizontal", "analytics"),
-  fileCheck: symbol(
-    "checkmark.seal.text.page",
-    "task",
-    "checkmark.seal.text.page.fill",
+  fileCheck: since(
+    18,
+    symbol("checkmark.seal.text.page", "task", "checkmark.seal.text.page.fill"),
+    "checkmark.seal",
+    "checkmark.seal.fill",
   ),
   fileText: symbol("doc.text", "description", "doc.text.fill"),
   flag: symbol("flag", "flag", "flag.fill"),
@@ -114,7 +137,11 @@ export const ICONS = {
   hospital: symbol("cross.case", "local_hospital", "cross.case.fill"),
   house: symbol("house", "home", "house.fill"),
   image: symbol("photo", "image", "photo.fill"),
-  imagePlus: symbol("photo.badge.plus", "add_photo_alternate"),
+  imagePlus: since(
+    17,
+    symbol("photo.badge.plus", "add_photo_alternate"),
+    "photo.on.rectangle.angled",
+  ),
   inbox: symbol("tray", "inbox", "tray.fill"),
   info: symbol("info.circle", "info", "info.circle.fill"),
   key: symbol("key", "key", "key.fill"),
@@ -193,7 +220,12 @@ export const ICONS = {
   sparkles: symbol("sparkles", "auto_awesome"),
   stack: symbol("rectangle.stack", "layers", "rectangle.stack.fill"),
   stamp: symbol("checkmark.seal", "approval", "checkmark.seal.fill"),
-  store: symbol("storefront", "storefront", "storefront.fill"),
+  store: since(
+    17,
+    symbol("storefront", "storefront", "storefront.fill"),
+    "bag",
+    "bag.fill",
+  ),
   sun: symbol("sun.max", "light_mode", "sun.max.fill"),
   tent: symbol("tent", "camping", "tent.fill"),
   thumbsDown: symbol("hand.thumbsdown", "thumb_down", "hand.thumbsdown.fill"),

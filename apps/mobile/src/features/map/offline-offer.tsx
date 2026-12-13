@@ -61,9 +61,12 @@ export function OfflineOffer({
     !offline.ready &&
     !offline.downloading &&
     (offline.isOffline || calm);
+  // A sheet opened mid-download hides the card (`visible`); the download
+  // carries on, and the card comes back busy once the sheet is gone.
+  const drawn = visible && (shown || saving);
   useEffect(() => {
-    if (!shown && !saving) onHeight(0);
-  }, [shown, saving, onHeight]);
+    if (!drawn) onHeight(0);
+  }, [drawn, onHeight]);
 
   const putAway = () => {
     setDismissed(true);
@@ -99,7 +102,7 @@ export function OfflineOffer({
       .finally(() => setSaving(false));
   };
 
-  if (!shown && !saving) return null;
+  if (!drawn) return null;
 
   return (
     <Animated.View

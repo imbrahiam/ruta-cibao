@@ -370,11 +370,15 @@ export function PlaceActions({
   const share = shareTarget(item.name, { kind: "place", ref: item.slug });
   // Tiles sit on the sheet's white or on the page's grey field.
   const surface = sheet ? colors.paper3 : colors.card;
-  // Say it when the answer changes, never on mount.
+  // Say it when a tap changed it: never on mount, nor when the saved list
+  // first loads and the answer arrives on its own.
   const announced = useRef(saved.selected);
+  const tapped = useRef(false);
   useEffect(() => {
     if (announced.current === saved.selected) return;
     announced.current = saved.selected;
+    if (!tapped.current) return;
+    tapped.current = false;
     AccessibilityInfo.announceForAccessibility(
       t(saved.selected ? "saved" : "unsaved"),
     );
@@ -386,7 +390,10 @@ export function PlaceActions({
       <ActionTile
         icon={saved.selected ? "bookmarkCheck" : "bookmark"}
         label={t(saved.selected ? "savedLabel" : "save")}
-        onPress={saved.toggle}
+        onPress={() => {
+          tapped.current = true;
+          saved.toggle();
+        }}
         surface={surface}
         selected={saved.selected}
         bounce

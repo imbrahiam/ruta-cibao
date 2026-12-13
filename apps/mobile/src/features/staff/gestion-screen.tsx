@@ -15,10 +15,10 @@ import { Figure } from "@/ui/figure";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic } from "@/ui/pressable";
+import { useScrollEdge } from "@/ui/scroll-edge";
+import { SheetBar } from "@/ui/sheet-header";
 import { ErrorStateView, Reveal, SkeletonLine, StateView } from "@/ui/states";
-import { NavButton } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
-import { Text } from "@/ui/text";
 import { metrics, space, timing, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 import { askDecisionNote } from "./decision-note";
@@ -68,6 +68,7 @@ export function GestionScreen() {
   const format = useFormatter();
   const { colors } = useTheme();
   const { top, left, right } = useSafeAreaInsets();
+  const edge = useScrollEdge();
   const toast = useToast();
   const requireStepUp = useRequireStepUp();
   const { me, isPending } = useMe();
@@ -325,13 +326,27 @@ export function GestionScreen() {
     : "";
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.page }]}>
+    <View
+      style={[styles.page, { backgroundColor: colors.page, paddingTop: top }]}
+    >
+      {/* A sheet: the sheet bar names it, centred, with the way out on the
+          row every sheet's close shares. The total is the page's figure. */}
+      <SheetBar
+        title={t("title")}
+        scrolled={edge.scrolled}
+        edgeColor={colors.page}
+        onClose={() =>
+          router.canGoBack() ? router.back() : router.replace("/")
+        }
+      />
       <Animated.FlatList
         itemLayoutAnimation={LinearTransition}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: top + space.sm,
+            paddingTop: space.sm,
             paddingLeft: Math.max(space.gutter, left),
             paddingRight: Math.max(space.gutter, right),
           },
@@ -350,18 +365,6 @@ export function GestionScreen() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.start}>
-              <NavButton
-                icon="close"
-                label={tc("close")}
-                onPress={() =>
-                  router.canGoBack() ? router.back() : router.replace("/")
-                }
-              />
-            </View>
-            <Text variant="largeTitle" accessibilityRole="header">
-              {t("title")}
-            </Text>
             {counts ? (
               <Figure
                 value={total ?? 0}
@@ -510,7 +513,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingBottom: space.xxl,
   },
-  /** One left edge: back, title, total; 24 before the first section. */
+  /** One left edge: total, report; 24 before the first section. */
   header: { gap: space.md, paddingBottom: space.lg },
   start: { alignSelf: "flex-start" },
   skeletons: { gap: space.sm },

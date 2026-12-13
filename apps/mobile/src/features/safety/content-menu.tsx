@@ -125,8 +125,13 @@ export function ContentHeaderMenu(props: {
   target: ContentTarget;
   onHidden?: () => void;
   onShare?: () => void;
-  /** Over a photo: a white glyph on the system's header button. */
+  /** Over a photo: Android's disc turns dark with a white glyph. */
   overPhoto?: boolean;
+  /**
+   * iOS: from `useHeaderButtonTint`, a prominent item filled with this tint
+   * and a white glyph, so it reads on a photo or a dark panel in both schemes.
+   */
+  tint?: string;
 }) {
   return Platform.OS === "android" ? (
     <Stack.Screen options={{ headerRight: () => <ContentMenu {...props} /> }} />
@@ -139,17 +144,16 @@ function NativeContentHeaderMenu({
   target,
   onHidden,
   onShare,
-  overPhoto,
+  tint,
 }: Parameters<typeof ContentHeaderMenu>[0]) {
   const tu = useTranslations("safetyUi");
   const { actions, pending } = useContentActions(target, onHidden, onShare);
   return (
-    <Stack.Toolbar
-      placement="right"
-      tintColor={overPhoto ? OVER_PHOTO.glyph : undefined}
-    >
+    <Stack.Toolbar placement="right">
       <Stack.Toolbar.Menu
         icon="ellipsis"
+        variant={tint ? "prominent" : undefined}
+        tintColor={tint}
         accessibilityLabel={tu("menuLabel")}
         title={tu("menuLabel")}
       >

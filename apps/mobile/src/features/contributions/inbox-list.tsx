@@ -117,7 +117,10 @@ export function InboxList() {
     return (
       <ActivityRow
         title={heading}
-        meta={reply ? `${title}\n${when}` : when}
+        // The time is its own line: inside the two-line meta, a title that
+        // wrapped pushed it out.
+        meta={reply ? title : undefined}
+        facts={[{ text: when }]}
         highlighted={unread}
         onPress={() => open(item)}
         testID={`inbox-${item.id}`}

@@ -386,7 +386,7 @@ type ActivityRowProps = {
   title: string;
   /** Up to two lines of grey meta (place, author, when). */
   meta?: string;
-  /** Meta as facts, each with its glyph (a town, a time), in place of `meta`. */
+  /** Facts, each with its glyph (a town, a time), on their own run under `meta`. */
   facts?: readonly Fact[];
   /** A 48 pt avatar or glyph tile. */
   leading: ReactNode;
@@ -450,9 +450,8 @@ export function ActivityRow({
           <Text variant="callout" tone="secondary" numberOfLines={2}>
             {meta}
           </Text>
-        ) : facts?.length ? (
-          <Facts facts={facts} tone="secondary" />
         ) : null}
+        {facts?.length ? <Facts facts={facts} tone="secondary" /> : null}
       </View>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>

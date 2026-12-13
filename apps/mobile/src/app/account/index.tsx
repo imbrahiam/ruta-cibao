@@ -2,13 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Application from "expo-application";
 import { router } from "expo-router";
 import { useState } from "react";
-import {
-  Alert,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFormatter, useTranslations } from "use-intl";
 import { useHomeTownName } from "@/features/account/use-home-town";
@@ -26,6 +20,7 @@ import { useStaffRole } from "@/features/staff/step-up";
 import { orpc } from "@/lib/api";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
+import { askConfirm } from "@/ui/confirm";
 import { Figure } from "@/ui/figure";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { RankEmblem } from "@/ui/reputation";
@@ -79,18 +74,16 @@ export default function AccountScreen() {
       unsent > 0
         ? t("signOutConfirmUnsent", { count: unsent })
         : t("signOutConfirmBody");
-    Alert.alert(
-      t("signOutConfirmTitle"),
-      hasDrafts() ? `${body} ${t("signOutConfirmDrafts")}` : body,
-      [
-        { text: tc("cancel"), style: "cancel" },
-        {
-          text: t("signOut"),
-          style: "destructive",
-          onPress: () => void signOut(),
-        },
-      ],
-    );
+    askConfirm({
+      title: t("signOutConfirmTitle"),
+      // The unsent items and drafts stay in the message: they are what
+      // signing out would leave behind.
+      message: hasDrafts() ? `${body} ${t("signOutConfirmDrafts")}` : body,
+      confirmLabel: t("signOut"),
+      cancelLabel: tc("cancel"),
+      destructive: true,
+      onConfirm: () => void signOut(),
+    });
   };
 
   const refresh = async () => {

@@ -7,9 +7,14 @@ import { BadgeSeal } from "@/ui/reputation";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useLargeText } from "@/ui/theme";
+import { space, TYPE_CAP, type, useLargeText } from "@/ui/theme";
 
-/** Seven seals in a grid; each opens its own sheet. */
+/**
+ * The seals in a grid; each opens its own sheet. Seven never fill whole rows
+ * of four or three, so the last row is centred under the full ones instead of
+ * ending on an empty slot. Every name sits in the same two-line box, top
+ * aligned, so the counts under them share one line across a row.
+ */
 export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
   const t = useTranslations("reputation");
   const { width, fontScale } = useWindowDimensions();
@@ -20,6 +25,8 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
     : width / fontScale < 380
       ? "33.333%"
       : "25%";
+  const nameBox =
+    2 * type.callout.lineHeight * Math.min(fontScale, TYPE_CAP.callout);
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -66,6 +73,7 @@ export function BadgesCard({ reputation }: { reputation: ReputationOutput }) {
                 tone={badge.earned ? "primary" : "secondary"}
                 align="center"
                 numberOfLines={2}
+                style={{ height: nameBox }}
               >
                 {t(`badge.${badge.id}.title`)}
               </Text>
@@ -91,7 +99,17 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: space.sm,
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    rowGap: space.md,
+  },
   cell: { paddingHorizontal: space.xxs },
-  badge: { alignItems: "center", gap: space.sm, minHeight: 44 },
+  badge: {
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: space.sm,
+    minHeight: 44,
+  },
 });

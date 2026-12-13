@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { radius, raised, useTheme } from "./theme";
+import { radius, useTheme } from "./theme";
 
 /**
  * One row of a virtualised list drawn as a slice of a single card: the card
- * colour and shadow of a `RowGroup`, rounded only at the list's first and last
- * row. Put an `ActivityRow` with `inset` inside; the row pads itself.
+ * colour of a `RowGroup`, rounded only at the list's first and last row. Put
+ * an `ActivityRow` with `inset` inside; the row pads itself. A slice carries
+ * no shadow of its own: each one's would fall on the row above and draw a
+ * band at every seam.
  */
 export function CardSlice({
   index,
@@ -16,11 +18,10 @@ export function CardSlice({
   count: number;
   children: ReactNode;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   return (
     <View
       style={[
-        raised(scheme),
         { backgroundColor: colors.card },
         index === 0 && styles.first,
         index === count - 1 && styles.last,

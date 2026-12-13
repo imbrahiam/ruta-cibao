@@ -197,7 +197,7 @@ export function DiscoverScreen() {
           // Some of it did not load: say so above what did, with a retry.
           <View style={styles.list}>
             <ErrorStateView
-              layout="inline"
+              layout="banner"
               onRetry={() => void feed.refresh()}
             />
           </View>

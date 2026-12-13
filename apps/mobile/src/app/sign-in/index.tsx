@@ -82,7 +82,14 @@ export default function SignInScreen() {
     waitSeconds > 60
       ? t("waitMinutes", { minutes: Math.ceil(waitSeconds / 60) })
       : t("waitSeconds", { seconds: waitSeconds });
-  const errorText = error ? t(error) : undefined;
+  // Ten digits that are not a Dominican number (700…) say so at once, in
+  // place of the helper: a grey button alone gave no reason.
+  const phoneWrong = method === "phone" && digits.length === 10 && !address;
+  const errorText = error
+    ? t(error)
+    : phoneWrong
+      ? t("phoneInvalid")
+      : undefined;
   // No answer from the network: told apart from a wrong entry by its glyph.
   const noAnswer = error === "sendOffline" || error === "sendServerDown";
   const messageIcon = error === "sendOffline" ? "wifiOff" : "cloudAlert";
@@ -90,7 +97,9 @@ export default function SignInScreen() {
   // The wait is announced once, when it starts; its seconds are not read out.
   const waiting = waitSeconds > 0;
   const announced = useRef(wait);
-  announced.current = wait;
+  useEffect(() => {
+    announced.current = wait;
+  }, [wait]);
   useEffect(() => {
     if (waiting) AccessibilityInfo.announceForAccessibility(announced.current);
   }, [waiting]);
@@ -106,8 +115,11 @@ export default function SignInScreen() {
       title={t("title")}
       lead={t("lede")}
       busy={sending}
+      // A wrong number already says why under the field; "Falta" would not.
       missing={
-        address ? [] : [method === "phone" ? t("phoneLabel") : t("emailLabel")]
+        address || phoneWrong
+          ? []
+          : [method === "phone" ? t("phoneLabel") : t("emailLabel")]
       }
       onExit={() => {
         dropWantedAction();

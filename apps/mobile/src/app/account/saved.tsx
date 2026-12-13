@@ -54,7 +54,7 @@ export default function SavedPlacesScreen() {
           >
             {[1, 2, 3].map((row) => (
               <View key={row} style={styles.skeletonRow}>
-                <Skeleton width={48} height={48} rounded={14} />
+                <Skeleton width={48} height={48} rounded={radius.input} />
                 <View style={styles.skeletonText}>
                   <Skeleton width="62%" height={16} />
                   <Skeleton width="40%" height={14} />

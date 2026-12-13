@@ -36,7 +36,11 @@ import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
 import { queryState } from "@/lib/query";
 import { PillButton } from "@/ui/button";
 import { GlyphDisc } from "@/ui/category-badge";
-import { DetailChrome, leaveDetail } from "@/ui/detail-chrome";
+import {
+  DetailChrome,
+  leaveDetail,
+  useHeaderButtonTint,
+} from "@/ui/detail-chrome";
 import { RowsSkeleton } from "@/ui/rows-skeleton";
 import { useScrollEdge } from "@/ui/scroll-edge";
 import { ErrorStateView, Reveal, Skeleton, StateView } from "@/ui/states";
@@ -89,6 +93,11 @@ export default function PlaceScreen() {
   const target = place
     ? ({ kind: "place", ref: place.slug } as const)
     : undefined;
+  const headerTint = useHeaderButtonTint({
+    overPhoto: hasPhoto,
+    overPanel: !!place && !hasPhoto,
+    scrolled: edge.scrolled,
+  });
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
@@ -101,11 +110,7 @@ export default function PlaceScreen() {
         <StatusBar style={barStyle} />
       ) : null}
       {Platform.OS === "ios" && target && !place?.isMine ? (
-        <ContentHeaderMenu
-          target={target}
-          onHidden={close}
-          overPhoto={hasPhoto && !edge.scrolled}
-        />
+        <ContentHeaderMenu target={target} onHidden={close} tint={headerTint} />
       ) : null}
       {state === "loading" ? (
         <View>
@@ -261,6 +266,7 @@ export default function PlaceScreen() {
         scrolled={edge.scrolled}
         fallback="/"
         overPhoto={hasPhoto}
+        overPanel={!!place && !hasPhoto}
       />
       {Platform.OS === "android" ? (
         <View
