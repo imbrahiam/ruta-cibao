@@ -159,6 +159,41 @@ describe("separated", () => {
     expect(items[0]?.kind === "cluster" && items[0].count).toBe(15);
   });
 
+  test("groups a chain the same whatever the input order", () => {
+    // A-B and B-C overlap, A-C do not: the closest pair goes first.
+    const a = stack(1, -71.35, 19.47, 5);
+    const b = stack(2, -71.35 + lngFor(34, ZOOM), 19.47, 5);
+    const c = stack(3, -71.35 + lngFor(66, ZOOM), 19.47, 5);
+    const groups = (order: MapCluster<Clusterable>[]) =>
+      separated(order, ZOOM, null)
+        .map((item) =>
+          item.kind === "cluster"
+            ? item.members.map((m) => m.id).sort()
+            : [item.place.id],
+        )
+        .sort();
+    const expected = groups([a, b, c]);
+    for (const order of [
+      [a, c, b],
+      [b, a, c],
+      [b, c, a],
+      [c, a, b],
+      [c, b, a],
+    ])
+      expect(groups(order)).toEqual(expected);
+  });
+
+  test("does not change between 13.0 and 13.9", () => {
+    const a = stack(1, -71.35, 19.47, 5);
+    const b = stack(2, -71.35 + lngFor(70, 13), 19.47, 5);
+    const shape = (zoom: number) =>
+      separated([a, b], zoom, null).map((item) =>
+        item.kind === "cluster" ? item.count : 1,
+      );
+    expect(shape(13.9)).toEqual(shape(13));
+    expect(shape(13.9)).toHaveLength(2);
+  });
+
   test("never takes in the selected place", () => {
     const chosen: MapCluster<Clusterable> = {
       kind: "place",

@@ -400,6 +400,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
     }, []);
     /** Resolves a cut still waiting for its veil to close, as dropped. */
     const dropCut = useRef<(() => void) | null>(null);
+    /** Early (cold) reveals still holding the veil, and their give-up timers. */
+    const earlyPending = useRef(0);
+    const earlyTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
     /** Bumped by each cut, so an older cut's late move leaves the veil alone. */
     const cutId = useRef(0);
     /**
@@ -421,6 +424,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
       () => () => {
         for (const timer of timers.current) clearTimeout(timer);
         for (const timer of veilTimers.current) clearTimeout(timer);
+        for (const timer of earlyTimers.current) clearTimeout(timer);
         sync.current?.cancel();
       },
       [],
@@ -490,6 +494,9 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           // fade it, and the last one is done (dropped, or landed under it).
           for (const timer of veilTimers.current) clearTimeout(timer);
           veilTimers.current = [];
+          for (const timer of earlyTimers.current) clearTimeout(timer);
+          earlyTimers.current = [];
+          earlyPending.current = 0;
           dropCut.current?.();
           after.current.veil = false;
           veil.set(withTiming(1, { duration: VEIL_IN_MS, easing: ease.out }));
@@ -530,12 +537,23 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
           // follows never shows it and then snaps away over blank tiles. A
           // reveal that turns out not to cut lifts it again at once.
           const early = !reduced && !(ready.current && size.current);
-          if (early) veil.set(1);
-          const unveil = () => {
-            if (!early || after.current.veil || dropCut.current) return;
+          let holding = early;
+          if (early) {
+            veil.set(1);
+            earlyPending.current += 1;
+            // The map can never stay covered if it never reports ready.
+            earlyTimers.current.push(setTimeout(unveil, VEIL_GIVE_UP_MS));
+          }
+          function unveil() {
+            if (holding) {
+              holding = false;
+              earlyPending.current = Math.max(0, earlyPending.current - 1);
+            }
+            if (!early || earlyPending.current > 0) return;
+            if (after.current.veil || dropCut.current) return;
             after.current.veil = true;
             liftVeil();
-          };
+          }
           const done = (motion: RevealMotion) => {
             if (motion !== "cut") unveil();
             resolve(motion);

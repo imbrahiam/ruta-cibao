@@ -71,17 +71,17 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t("map")}</NativeTabs.Trigger.Label>
         {tabIcon("map", icons.map)}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="discover">
+      <NativeTabs.Trigger name="discover" disablePopToTop>
         <NativeTabs.Trigger.Label>{t("discover")}</NativeTabs.Trigger.Label>
         {tabIcon("compass", icons.compass)}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="consultations">
+      <NativeTabs.Trigger name="consultations" disablePopToTop>
         <NativeTabs.Trigger.Label>
           {t("consultations")}
         </NativeTabs.Trigger.Label>
         {tabIcon("messages", icons.messages)}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="contributions">
+      <NativeTabs.Trigger name="contributions" disablePopToTop>
         <NativeTabs.Trigger.Label>
           {t("contributions")}
         </NativeTabs.Trigger.Label>

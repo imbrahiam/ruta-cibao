@@ -124,7 +124,7 @@ export function SheetBar({
   return (
     <View
       style={[styles.bar, scrolled && styles.raised]}
-      onAccessibilityEscape={onClose}
+      onAccessibilityEscape={onBack ?? onClose}
     >
       <Text
         variant="bodyStrong"
@@ -142,7 +142,14 @@ export function SheetBar({
         ) : (
           <View />
         )}
-        {action ?? close}
+        {action && onBack ? (
+          <View style={styles.actions}>
+            {action}
+            {close}
+          </View>
+        ) : (
+          (action ?? close)
+        )}
       </View>
       <ScrollEdge visible={scrolled} color={edgeColor ?? colors.background} />
     </View>

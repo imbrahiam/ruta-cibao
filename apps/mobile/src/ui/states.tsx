@@ -91,18 +91,22 @@ function useScreenCentre(bottomInset: number) {
   const [shift, setShift] = useState<number | null>(null);
 
   const frame = useRef<number | null>(null);
+  /** Bumped by each measure and on unmount: an older read stops placing. */
+  const generation = useRef(0);
 
   // Reads where the area is until two frames agree: a sheet or page still
   // sliding in reports where it is, not where it lands, and placing the block
   // from that would show it in one spot and then move it.
   const measure = useCallback(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
+    generation.current += 1;
+    const mine = generation.current;
     let last: number | null = null;
     let reads = 0;
     const read = () => {
       frame.current = null;
       area.current?.measureInWindow((_x, y, _width, height) => {
-        if (!height || !block) return;
+        if (mine !== generation.current || !height || !block) return;
         reads += 1;
         if (
           (last === null || Math.abs(last - y) > 0.5) &&
@@ -129,6 +133,7 @@ function useScreenCentre(bottomInset: number) {
     return () => {
       clearTimeout(shown);
       off?.();
+      generation.current += 1;
       if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
   }, [measure, navigation]);

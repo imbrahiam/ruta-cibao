@@ -33,6 +33,34 @@ export class IdempotencyConflictError extends ORPCError<"CONFLICT", undefined> {
 
 export type IdempotencyOutcome<T> = { replayed: boolean; result: T };
 
+/**
+ * The answer already stored for this key, if the same user sent the same
+ * request and it finished. Lets a caller return a replay before it spends
+ * anything (a rate-limit count) on a request that will do no new work.
+ */
+export async function storedIdempotentResponse<T>(options: {
+  key: string;
+  userId: string | null;
+  request: unknown;
+}): Promise<T | null> {
+  const requestHash = hashContent(
+    new TextEncoder().encode(JSON.stringify(options.request)),
+  );
+  const [existing] = await db
+    .select()
+    .from(idempotencyKeys)
+    .where(eq(idempotencyKeys.key, options.key))
+    .limit(1);
+  if (
+    !existing ||
+    existing.responseStatus === null ||
+    existing.requestHash !== requestHash ||
+    existing.userId !== options.userId
+  )
+    return null;
+  return existing.responseBody as T;
+}
+
 export async function withIdempotency<T>(options: {
   key: string;
   userId: string | null;

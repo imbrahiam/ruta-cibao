@@ -9,7 +9,7 @@ import {
   trafficReports,
 } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
-import { withIdempotency } from "@/lib/idempotency";
+import { storedIdempotentResponse, withIdempotency } from "@/lib/idempotency";
 import { enqueueJob } from "@/lib/jobs/outbox";
 import { QUEUES } from "@/lib/jobs/queues";
 import { streetAt } from "@/lib/map/roads";
@@ -77,6 +77,19 @@ export async function reportTraffic(
 ) {
   if (!isSubmittable(input.location))
     throw new TrafficError("outside_province");
+  // A replay of a report already filed returns its stored answer before any
+  // counter is touched: an outbox retry must not spend the allowance or be
+  // refused for it.
+  const stored = await storedIdempotentResponse<{
+    id: string;
+    expiresAt: string;
+  }>({ key: input.requestId, userId: viewer.userId, request: input });
+  if (stored)
+    return {
+      id: stored.id,
+      status: "active" as const,
+      expiresAt: new Date(stored.expiresAt).toISOString(),
+    };
   const attempts = await consumeRateLimit(viewer.userId, REQUEST_POLICY);
   if (!attempts.allowed) throw new TrafficError("rate_limited");
   // Resolve the confirmed way and extent from trusted OSM geometry. A missing

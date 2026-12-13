@@ -124,8 +124,10 @@ export function clustersIn<T extends Clusterable>(
   return separated(result, zoom, keep);
 }
 
-/** A single place's drawn frame: the 48 pt thumbnail, its rim and badge. */
+/** A single place's drawn frame: the 48 pt thumbnail and its 3 pt rim. */
 const PLACE_FRAME = 54;
+/** The same at province zoom, where the thumbnail rests at 40 pt. */
+const PLACE_FRAME_COMPACT = 46;
 /** A stack's drawn frame per form: three fanned cards, one card with its count. */
 const STACK_FRAME = { fan: 64, card: 50 } as const;
 /** Air kept between two drawn frames. */
@@ -136,8 +138,9 @@ export function drawnSize<T extends Clusterable>(
   item: MapCluster<T>,
   zoom: number,
 ): number {
-  if (item.kind === "place") return PLACE_FRAME;
   const form = stackForm(zoom);
+  if (item.kind === "place")
+    return form === "fan" ? PLACE_FRAME : PLACE_FRAME_COMPACT;
   return form === "count" ? countDiscSize(item.count) : STACK_FRAME[form];
 }
 
@@ -156,36 +159,59 @@ export function separated<T extends Clusterable>(
   keep: string | null,
 ): MapCluster<T>[] {
   if (!Number.isFinite(zoom)) return [...items];
-  const scale = 2 ** zoom;
-  const list = [...items];
-  let merged = true;
-  while (merged) {
-    merged = false;
-    outer: for (let i = 0; i < list.length; i++) {
+  // Supercluster works at whole zooms: so does the frame test, or a stack
+  // would merge and split again within one zoom level.
+  const level = Math.floor(zoom);
+  const scale = 2 ** level;
+  /** Each item is projected once, here and for each merge result. */
+  const node = (item: MapCluster<T>) => {
+    const at = project(pointOf(item));
+    return {
+      item,
+      x: at.x * scale,
+      y: at.y * scale,
+      key: orderKey(item),
+      fixed: item.kind === "place" && item.place.id === keep,
+    };
+  };
+  const byKey = (a: { key: string }, b: { key: string }) =>
+    a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+  const list = items.map(node).sort(byKey);
+  for (;;) {
+    let best: { i: number; j: number; gap: number } | null = null;
+    for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
         const b = list[j];
-        if (!a || !b) continue;
-        if (a.kind === "place" && b.kind === "place") continue;
-        if (
-          (a.kind === "place" && a.place.id === keep) ||
-          (b.kind === "place" && b.place.id === keep)
-        )
-          continue;
-        const pa = project(pointOf(a));
-        const pb = project(pointOf(b));
-        const reach = (drawnSize(a, zoom) + drawnSize(b, zoom)) / 2 + FRAME_GAP;
-        const dx = Math.abs(pa.x - pb.x) * scale;
-        const dy = Math.abs(pa.y - pb.y) * scale;
+        if (!a || !b || a.fixed || b.fixed) continue;
+        if (a.item.kind === "place" && b.item.kind === "place") continue;
+        const reach =
+          (drawnSize(a.item, level) + drawnSize(b.item, level)) / 2 + FRAME_GAP;
+        const dx = Math.abs(a.x - b.x);
+        const dy = Math.abs(a.y - b.y);
         if (dx >= reach || dy >= reach) continue;
-        list[i] = combine(a, b, zoom);
-        list.splice(j, 1);
-        merged = true;
-        break outer;
+        const gap = Math.hypot(dx, dy);
+        if (!best || gap < best.gap) best = { i, j, gap };
       }
     }
+    if (!best) break;
+    const a = list[best.i];
+    const b = list[best.j];
+    if (!a || !b) break;
+    list.splice(best.j, 1);
+    list[best.i] = node(combine(a.item, b.item, level));
+    list.sort(byKey);
   }
-  return list;
+  return list.map((entry) => entry.item);
+}
+
+/** A stable sort key: the smallest place id the item holds. */
+function orderKey<T extends Clusterable>(item: MapCluster<T>): string {
+  if (item.kind === "place") return item.place.id;
+  let first = "";
+  for (const place of item.members)
+    if (!first || place.id < first) first = place.id;
+  return first;
 }
 
 function pointOf<T extends Clusterable>(item: MapCluster<T>): MapPoint {

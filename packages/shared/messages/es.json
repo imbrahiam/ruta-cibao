@@ -2299,7 +2299,7 @@
       "leyenda": "Leyenda"
     },
     "points": "{count, plural, one {# punto} other {# puntos}}",
-    "toNext": "Te faltan {points} para {rank}.",
+    "toNext": "{points, plural, one {Te falta # punto} other {Te faltan # puntos}} para {rank}.",
     "top": "Llegaste al rango más alto.",
     "since": "Desde {date}",
     "knowMore": "Cómo subir de rango",

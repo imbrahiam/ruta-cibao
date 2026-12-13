@@ -102,7 +102,9 @@ export function DecisionNoteSheet() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
-      <View style={styles.header}>
+      <View
+        style={[styles.header, { paddingTop: insets.top + SHEET_ROW_INSET }]}
+      >
         <SheetHeader
           title={
             asked
@@ -206,8 +208,6 @@ const styles = StyleSheet.create({
   /** Above the field, so the fade hanging under the header shows. */
   header: {
     zIndex: 1,
-    // The close lands on every sheet's header row.
-    paddingTop: SHEET_ROW_INSET,
     paddingHorizontal: space.gutter,
   },
   content: { paddingTop: space.md, paddingHorizontal: space.gutter },
