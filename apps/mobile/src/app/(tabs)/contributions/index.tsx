@@ -17,7 +17,7 @@ import { Skeleton } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { TabScrollMarker } from "@/ui/tab-scroll";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 
 /**
  * Aportes: your standing, then "Mis aportes" (what you sent and where it
@@ -78,7 +78,7 @@ export default function ContributionsScreen() {
           <IconButton
             icon="plus"
             label={t("contribute")}
-            variant="floating"
+            variant="glass"
             size={44}
             onPress={() => router.push("/contribute")}
             testID="contribute-open"
@@ -112,8 +112,9 @@ function Standing() {
   const rank = reputation.data?.rank;
   const next = reputation.data?.next;
 
-  if (reputation.isPending) {
-    return <Skeleton width={180} height={96} rounded={12} />;
+  // Offline with nothing cached the query waits (paused): no standing to show.
+  if (reputation.isPending && reputation.fetchStatus !== "paused") {
+    return <Skeleton width={180} height={96} rounded={radius.field} />;
   }
   if (points === undefined || !rank) return null;
 

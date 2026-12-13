@@ -610,7 +610,7 @@ function CategoryTile({
       haptic="selection"
       accessibilityRole="radio"
       accessibilityLabel={name}
-      accessibilityState={{ selected }}
+      accessibilityState={{ checked: selected }}
       testID={testID}
       containerStyle={row ? styles.wide : styles.cell}
       style={[

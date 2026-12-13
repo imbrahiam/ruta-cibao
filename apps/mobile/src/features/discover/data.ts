@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { type ApiOutputs, api, orpc } from "@/lib/api";
 import { API_ORIGIN } from "@/lib/config";
+import { kindCovers, mergeCovers } from "./covers";
 
 type BrowsedPlace = ApiOutputs["places"]["browse"]["items"][number];
 export type DiscoverRoute = ApiOutputs["routes"]["browse"]["items"][number];
@@ -21,7 +23,12 @@ export type DiscoverPlace = {
 
 export type ShelfId = "todo" | "eat" | "shop" | "stay" | "services";
 
-type Shelf = { id: ShelfId; places: DiscoverPlace[] };
+type Shelf = {
+  id: ShelfId;
+  places: DiscoverPlace[];
+  /** A picture per kind of place on the shelf, from one of its own places. */
+  covers?: Record<string, string>;
+};
 
 /** Which kinds of place fill each shelf. Kinds with nothing published add nothing. */
 const SHELF_KINDS: ReadonlyArray<readonly [ShelfId, readonly string[]]> = [
@@ -109,6 +116,7 @@ async function loadShelves(municipalityId: string | null): Promise<Shelf[]> {
       return {
         id,
         places: picturesFirst(interleave(found)).slice(0, SHELF_LIMIT),
+        covers: kindCovers(found.flat()),
       };
     }),
   );
@@ -137,7 +145,12 @@ export function useDiscoverFeed(municipalityId: string | null) {
     ? allRoutes.filter((route) => route.municipalityId === municipalityId)
     : allRoutes;
   const shelfList = shelves.data ?? [];
-  const loading = shelves.isPending || routes.isPending;
+  const covers = useMemo(() => mergeCovers(shelves.data ?? []), [shelves.data]);
+  // Offline with nothing cached a query waits (paused) instead of failing.
+  const offline =
+    (shelves.isPending && shelves.fetchStatus === "paused") ||
+    (routes.isPending && routes.fetchStatus === "paused");
+  const loading = !offline && (shelves.isPending || routes.isPending);
   const empty = routeList.length === 0 && shelfList.length === 0;
 
   return {
@@ -145,10 +158,17 @@ export function useDiscoverFeed(municipalityId: string | null) {
     categories: categories.data ?? [],
     routes: routeList,
     shelves: shelfList,
+    /** A real photo for a kind of place: one of its own places in this town. */
+    covers,
     loading,
     isEmpty: !loading && empty,
-    /** Nothing to show and the kinds call failed too: the feed itself is down. */
-    error: !loading && empty && categories.isError ? categories.error : null,
+    /** Nothing to show because the phone is offline and nothing was kept. */
+    offline: offline && empty,
+    /** Nothing to show and a call behind it failed: the feed itself is down. */
+    error:
+      !loading && empty
+        ? (shelves.error ?? routes.error ?? categories.error)
+        : null,
     refresh: async () => {
       await Promise.all([
         towns.refetch(),

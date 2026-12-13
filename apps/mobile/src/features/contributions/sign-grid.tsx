@@ -36,7 +36,7 @@ export function SignGrid({
             scaleTo={0.96}
             accessibilityRole="radio"
             accessibilityLabel={category.name}
-            accessibilityState={{ selected: picked }}
+            accessibilityState={{ checked: picked }}
             testID={`traffic-category-${category.id}`}
             containerStyle={styles.cell}
             style={styles.item}

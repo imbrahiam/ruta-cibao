@@ -157,6 +157,9 @@ export default function NotificationSettingsScreen() {
   const mutation = useMutation({
     ...orpc.notifications.setPreferences.mutationOptions(),
     retry: false,
+    // Offline the default would park the change and show it as saved: it must
+    // fail now, roll back and say so.
+    networkMode: "always",
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: options.queryKey });
       const previous = queryClient.getQueryData<Preferences>(options.queryKey);

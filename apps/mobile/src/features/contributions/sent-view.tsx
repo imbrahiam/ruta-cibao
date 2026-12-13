@@ -29,7 +29,7 @@ import { SuccessMark } from "@/ui/success-mark";
 import { Card } from "@/ui/surfaces";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 import { Timeline } from "@/ui/timeline";
 
 /** The sent screen's mark. */
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
   },
   copy: { gap: space.sm + 4, alignItems: "flex-start" },
   summary: { overflow: "hidden", paddingHorizontal: space.md },
-  thumb: { width: THUMB, height: THUMB, borderRadius: 14 },
+  thumb: { width: THUMB, height: THUMB, borderRadius: radius.input },
   next: { gap: space.md },
   /** The chip's words sit on the figure's baseline, as one line of type. */
   points: { flexDirection: "row", alignItems: "baseline", gap: space.md },

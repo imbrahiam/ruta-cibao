@@ -473,10 +473,10 @@ export default function PickLocationScreen() {
             label={t("confirm")}
             icon="pin"
             disabled={where.state === "loading"}
+            haptic="light"
             testID="pick-confirm"
             onPress={() => {
               if (where.state !== "inside") return;
-              haptic("success");
               setPickedLocation({
                 lng: center[0],
                 lat: center[1],

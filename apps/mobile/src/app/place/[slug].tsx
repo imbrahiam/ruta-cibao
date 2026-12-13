@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
@@ -5,7 +6,6 @@ import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslations } from "use-intl";
 import { useMemberAction } from "@/features/auth/session";
-import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { NearbyPlaces } from "@/features/places/nearby-places";
 import {
@@ -55,6 +55,10 @@ export default function PlaceScreen() {
   const focused = useIsFocused();
   const close = () => leaveDetail("/");
   const hasPhoto = hasPlacePhoto(place);
+  // Only a place that is gone reads as missing; any other failure says so.
+  const failed =
+    detail.isError &&
+    !(detail.error instanceof ORPCError && detail.error.code === "NOT_FOUND");
   // A place with no photo opens on a shorter slot; the skeleton guesses a photo.
   const heroBelow =
     place && !hasPhoto ? NO_PHOTO_HERO_HEIGHT : PLACE_HERO_HEIGHT;
@@ -98,8 +102,11 @@ export default function PlaceScreen() {
         </View>
       ) : !place ? (
         <View style={[styles.empty, { paddingTop: insets.top }]}>
-          {isNetworkError(detail.error) ? (
-            <ErrorStateView offline onRetry={() => void detail.refetch()} />
+          {failed ? (
+            <ErrorStateView
+              error={detail.error}
+              onRetry={() => void detail.refetch()}
+            />
           ) : (
             <StateView
               icon="pin"

@@ -175,12 +175,12 @@ export function InboxList() {
           <Text
             weight={unread ? "600" : "400"}
             tone={unread ? "primary" : "secondary"}
-            numberOfLines={2}
+            numberOfLines={3}
           >
             {heading}
           </Text>
           {reply ? (
-            <Text variant="callout" tone="secondary" numberOfLines={1}>
+            <Text variant="callout" tone="secondary" numberOfLines={2}>
               {title}
             </Text>
           ) : null}
@@ -281,7 +281,7 @@ export function InboxList() {
         <RefreshControl
           refreshing={list.isRefetching}
           onRefresh={() => void list.refetch()}
-          tintColor={colors.accent}
+          tintColor={colors.accentInk}
         />
       }
     >
@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: space.xxs },
   preview: {
     width: PREVIEW,
     height: PREVIEW,

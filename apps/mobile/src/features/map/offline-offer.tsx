@@ -8,7 +8,7 @@ import { PillButton } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { NavButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { floating, radius, space, useLargeText, useTheme } from "@/ui/theme";
+import { floating, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const KEY = "map.offlineOffer.dismissed";
@@ -48,7 +48,6 @@ export function OfflineOffer({
 }) {
   const t = useTranslations();
   const { colors, scheme } = useTheme();
-  const large = useLargeText();
   const toast = useToast();
   const offline = useOfflineStatus();
   const [dismissed, setDismissed] = useState(wasDismissed);
@@ -113,7 +112,7 @@ export function OfflineOffer({
       </View>
       <Text
         variant="bodyStrong"
-        numberOfLines={large ? 2 : 1}
+        numberOfLines={2}
         accessibilityLabel={t("map.offlineOffer")}
         style={styles.copy}
       >

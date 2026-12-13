@@ -34,7 +34,7 @@ export default function ProfileScreen() {
           <RefreshControl
             refreshing={reputation.isRefetching}
             onRefresh={refresh}
-            tintColor={colors.accent}
+            tintColor={colors.accentInk}
           />
         ) : undefined
       }
@@ -113,6 +113,7 @@ function ProfilePlaceholder({ label }: { label: string }) {
 
 const styles = StyleSheet.create({
   content: {
+    flexGrow: 1,
     width: "100%",
     maxWidth: metrics.readable,
     alignSelf: "center",

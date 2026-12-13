@@ -7,7 +7,7 @@ import { useAgo } from "@/i18n/ago";
 import { CategoryBadge } from "@/ui/category-badge";
 import { ActivityRow } from "@/ui/list";
 import { PersonAvatar } from "@/ui/people";
-import { space, useTheme } from "@/ui/theme";
+import { radius, space, useTheme } from "@/ui/theme";
 import type { FeedItem } from "./feed";
 import { PostActions } from "./post-actions";
 import { shareConsultation } from "./share";
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     right: -4,
     bottom: -4,
     borderWidth: 2,
-    borderRadius: 8,
+    borderRadius: radius.sm,
     borderCurve: "continuous",
   },
 });

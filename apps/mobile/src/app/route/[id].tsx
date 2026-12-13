@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef } from "react";
@@ -20,7 +21,6 @@ import { regionAt } from "@/features/map/geometry";
 import { RouteMapOverlay } from "@/features/map/markers";
 import { RouteContent, useTrailStops } from "@/features/map/route-panel";
 import { useShareTarget } from "@/features/map/use-share-target";
-import { isNetworkError } from "@/features/offline/fallback";
 import { SavedCopyNotice } from "@/features/offline/saved-copy-notice";
 import { RouteActions } from "@/features/places/place-sections";
 import { ContentHeaderMenu, ContentMenu } from "@/features/safety/content-menu";
@@ -67,6 +67,10 @@ export default function RouteScreen() {
   const edge = useScrollEdge(MAP_HEIGHT - DETAIL_HEADER_ROW);
   const published =
     route?.status === "published" && start && route.path.length > 1;
+  // Only a route that is gone reads as missing; any other failure says so.
+  const failed =
+    query.isError &&
+    !(query.error instanceof ORPCError && query.error.code === "NOT_FOUND");
 
   const mapHeight = MAP_HEIGHT + insets.top;
   const mapWidth = width - insets.left - insets.right;
@@ -95,8 +99,11 @@ export default function RouteScreen() {
         </View>
       ) : !published ? (
         <View style={[styles.empty, { paddingTop: insets.top }]}>
-          {isNetworkError(query.error) ? (
-            <ErrorStateView offline onRetry={() => void query.refetch()} />
+          {failed ? (
+            <ErrorStateView
+              error={query.error}
+              onRetry={() => void query.refetch()}
+            />
           ) : (
             <StateView
               icon="trail"

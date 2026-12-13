@@ -35,7 +35,8 @@ import { offlineSearch } from "@/features/offline/store";
 import { useHiddenTargets } from "@/features/safety/hidden-targets";
 import { PillButton } from "@/ui/button";
 import { CategoryBadge, GlyphDisc } from "@/ui/category-badge";
-import { Icon } from "@/ui/icon";
+import { type Fact, Facts, townFact } from "@/ui/facts";
+import { categoryIcon, Icon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
 import { PlaceThumb } from "@/ui/place-thumb";
 import { PressableScale } from "@/ui/pressable";
@@ -87,7 +88,7 @@ type Row =
   | { place: PlaceFeature }
   | { route: EcoRoute };
 const EMPTY = [] as const;
-/** A result row is 56 high: a 40 thumbnail, the name, one line of what and where. */
+/** A result row is at least 56 high: a 40 thumbnail, the name, then what and where. */
 const RESULT_HEIGHT = 56;
 const RESULT_IMAGE = 40;
 /** The map's search capsule, which this field takes the place of. */
@@ -158,12 +159,12 @@ function SuggestionCell({
 
 function ResultRow({
   title,
-  meta,
+  facts,
   leading,
   onPress,
 }: {
   title: string;
-  meta: string;
+  facts: readonly Fact[];
   leading: ReactNode;
   onPress: () => void;
 }) {
@@ -171,7 +172,7 @@ function ResultRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${meta}`}
+      accessibilityLabel={[title, ...facts.map((fact) => fact.text)].join(", ")}
       onPress={onPress}
       style={({ pressed }) => [
         styles.result,
@@ -180,12 +181,10 @@ function ResultRow({
     >
       {leading}
       <View style={styles.resultText}>
-        <Text variant="bodyStrong" numberOfLines={1}>
+        <Text variant="bodyStrong" numberOfLines={2}>
           {title}
         </Text>
-        <Text variant="callout" tone="secondary" numberOfLines={1}>
-          {meta}
-        </Text>
+        <Facts facts={facts} tone="secondary" />
       </View>
       <Icon name="chevronRight" size={18} color="textSecondary" />
     </Pressable>
@@ -332,6 +331,7 @@ export default function SearchScreen() {
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={rememberQuery}
+            maxFontSizeMultiplier={CONTROL_CAP}
             style={[type.lead, styles.input, { color: colors.text }]}
           />
           {query ? (
@@ -511,13 +511,14 @@ export default function SearchScreen() {
               ? towns.get(place.municipality)
               : route?.municipalityName;
             const category = place?.categoryName ?? route?.categoryName;
-            let meta = [
-              category && town
-                ? t("discover.placeMeta", { category, town })
-                : (category ?? town),
-            ]
-              .filter(Boolean)
-              .join("");
+            const facts: Fact[] = [];
+            if (category)
+              facts.push({
+                text: category,
+                icon: place ? categoryIcon(place.icon) : "trail",
+              });
+            if (town) facts.push(townFact(town));
+            const apart: Fact[] = [];
             if ("place" in item && sameName.has(fold(name))) {
               // Look-alike names read apart by their street and distance.
               const meters = here
@@ -534,15 +535,13 @@ export default function SearchScreen() {
                         }),
                       });
               const street = place?.street;
-              meta =
-                street && distance
-                  ? t("search.streetAway", { street, distance })
-                  : (street ?? distance ?? meta);
+              if (street) apart.push({ text: street });
+              if (distance) apart.push({ text: distance, icon: "distance" });
             }
             return (
               <ResultRow
                 title={name}
-                meta={meta}
+                facts={apart.length ? apart : facts}
                 leading={
                   place ? (
                     <PlaceThumb
@@ -615,7 +614,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.md - 4,
-    height: RESULT_HEIGHT,
+    minHeight: RESULT_HEIGHT,
+    paddingVertical: space.xs,
     borderRadius: radius.option,
   },
   resultText: { flex: 1 },

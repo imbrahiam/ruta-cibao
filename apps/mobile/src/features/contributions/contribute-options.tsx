@@ -5,7 +5,7 @@ import { Icon } from "@/ui/icon";
 import { RowGroup } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
 import { Text } from "@/ui/text";
-import { badgeColors, space, useTheme } from "@/ui/theme";
+import { badgeColors, radius, space, useTheme } from "@/ui/theme";
 import { CONTRIBUTE_OPTIONS, KIND_TONE } from "./status";
 
 const TILE = 44;
@@ -48,10 +48,8 @@ export function ContributeOptions({
               />
             </View>
             <View style={styles.text}>
-              <Text variant="bodyStrong" numberOfLines={1}>
-                {t(option.title)}
-              </Text>
-              <Text variant="callout" tone="secondary" numberOfLines={2}>
+              <Text variant="bodyStrong">{t(option.title)}</Text>
+              <Text variant="callout" tone="secondary">
                 {t(option.body)}
               </Text>
             </View>
@@ -75,10 +73,10 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: 14,
+    borderRadius: radius.input,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: space.xxs },
 });

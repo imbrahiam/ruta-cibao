@@ -190,6 +190,9 @@ export function ProfileForm({
 
   const save = useMutation(
     orpc.me.updateProfile.mutationOptions({
+      // Offline the default would park the save, spinner and all, until the
+      // signal returns: it must fail now and say so.
+      networkMode: "always",
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: orpc.me.get.key() });
         toast.show({ title: t("saved") });
@@ -257,7 +260,11 @@ export function ProfileForm({
             {t("municipalityHelper")}
           </Text>
         </View>
-        {error && !tooShort ? <Text tone="danger">{error}</Text> : null}
+        {error && !tooShort ? (
+          <Text tone="danger" accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
       </KeyboardAwareScrollView>
       <ActionBar>
         <PillButton

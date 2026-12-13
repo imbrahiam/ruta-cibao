@@ -126,7 +126,7 @@ export default function AccountScreen() {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={() => void refresh()}
-                tintColor={colors.accent}
+                tintColor={colors.accentInk}
               />
             ) : undefined
           }

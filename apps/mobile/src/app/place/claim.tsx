@@ -1,7 +1,7 @@
-import { formatPhoneInput } from "@ruta/shared/phone";
+import { formatPhoneInput, isCompletePhone } from "@ruta/shared/phone";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import {
   FormScreen,
@@ -40,6 +40,10 @@ export default function ClaimBusinessScreen() {
   const { evidence, phone, whatsapp, hours } = draft.value;
   const edit = (key: keyof ClaimDraft) => (next: string) =>
     draft.set((value) => ({ ...value, [key]: next }));
+  // The server refuses a half-typed number: say so on the field at send.
+  const phoneInvalid = phone !== "" && !isCompletePhone(phone);
+  const whatsappInvalid = whatsapp !== "" && !isCompletePhone(whatsapp);
+  const [checked, setChecked] = useState(false);
 
   const claim = useMutation(
     orpc.businesses.claim.mutationOptions({
@@ -78,7 +82,11 @@ export default function ClaimBusinessScreen() {
       enabled={evidence.trim().length >= 20}
       missing={evidence.trim().length < 20 ? [tm("evidence")] : undefined}
       onPullToDismiss={guard.ask}
-      onSend={() =>
+      onSend={() => {
+        if (phoneInvalid || whatsappInvalid) {
+          setChecked(true);
+          return;
+        }
         claim.mutate({
           requestId: id,
           placeId,
@@ -86,8 +94,8 @@ export default function ClaimBusinessScreen() {
           contactPhone: phone,
           whatsapp,
           openingHours: hours.trim() || undefined,
-        })
-      }
+        });
+      }}
       draft={{
         restored: draft.restored,
         value: draft.value,
@@ -106,6 +114,7 @@ export default function ClaimBusinessScreen() {
       <Field
         label={t("claimPhone")}
         helper={tc("optional")}
+        error={checked && phoneInvalid ? t("businessPhoneInvalid") : undefined}
         prefix="+1"
         keyboardType="phone-pad"
         value={phone}
@@ -114,6 +123,9 @@ export default function ClaimBusinessScreen() {
       <Field
         label={t("whatsapp")}
         helper={tc("optional")}
+        error={
+          checked && whatsappInvalid ? t("businessPhoneInvalid") : undefined
+        }
         prefix="+1"
         keyboardType="phone-pad"
         value={whatsapp}

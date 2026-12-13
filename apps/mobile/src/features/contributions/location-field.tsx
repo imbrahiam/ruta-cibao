@@ -141,7 +141,7 @@ export function LocationField({
                   ? t("locationHereLabel")
                   : t("locationMarkedLabel")}
               </Text>
-              <Text variant="lead" weight="600" numberOfLines={1}>
+              <Text variant="lead" weight="600" numberOfLines={2}>
                 {town}
               </Text>
             </View>
@@ -149,7 +149,7 @@ export function LocationField({
             <Text
               variant="lead"
               tone={point ? "primary" : "tertiary"}
-              numberOfLines={1}
+              numberOfLines={2}
               style={styles.value}
             >
               {where}

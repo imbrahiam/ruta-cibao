@@ -258,6 +258,15 @@ export function MapScreen() {
   useToastTopInset(searchBottom);
   // Where the filter chips end: a filter's results land below them.
   const chips = useRef({ top: 0, row: 0 });
+  // Where "my location" lands: the middle of the map between the filter
+  // chips and the tab bar (or the offline offer above it). The locate button
+  // is a corner control, not a cover: counting it pushed the dot up.
+  const locateBand = () => ({
+    top: Math.max(searchBottom, chips.current.top + chips.current.row),
+    cover: tabBarInset + offerSpace,
+  });
+  const locateBandRef = useRef(locateBand);
+  locateBandRef.current = locateBand;
 
   // The tab bar steps aside from a selection until the sheet has slid away,
   // and only while Mapa is the selected tab.
@@ -607,8 +616,12 @@ export function MapScreen() {
       // Already allowed at launch: open where the person is, in the province.
       void lastKnownProvincePoint()
         .then((point) => {
-          if (point && !interacted.current)
-            map.current?.locate(point, { zoom: LOCATE_ZOOM });
+          // A link that opened a sheet keeps the map on what it selected.
+          if (point && !interacted.current && !current.current)
+            map.current?.locate(point, {
+              zoom: LOCATE_ZOOM,
+              ...locateBandRef.current(),
+            });
         })
         .catch(() => undefined); // expected: no fix yet; the map stays on the province.
     } else if (before === false && !locating.current) {
@@ -627,7 +640,10 @@ export function MapScreen() {
         void currentProvincePoint()
           .then((point) => {
             if (active && point && !current.current && !interacted.current)
-              map.current?.locate(point, { zoom: LOCATE_ZOOM });
+              map.current?.locate(point, {
+                zoom: LOCATE_ZOOM,
+                ...locateBandRef.current(),
+              });
           })
           .catch(() => undefined); // expected: no fix yet; the dot still shows.
       },
@@ -647,7 +663,10 @@ export function MapScreen() {
       { accuracy: Location.Accuracy.Balanced, distanceInterval: 12 },
       ({ coords }) => {
         if (active)
-          map.current?.locate({ lat: coords.latitude, lng: coords.longitude });
+          map.current?.locate(
+            { lat: coords.latitude, lng: coords.longitude },
+            locateBandRef.current(),
+          );
       },
     )
       .then((subscription) => {
@@ -686,7 +705,10 @@ export function MapScreen() {
       if (version !== requestVersion.current) return;
       clearSelection();
       setFollowing(true);
-      map.current?.locate({ lat: coords.latitude, lng: coords.longitude });
+      map.current?.locate(
+        { lat: coords.latitude, lng: coords.longitude },
+        locateBand(),
+      );
     } catch {
       toast.show({ title: t("map.locationFailed"), tone: "error" });
     } finally {

@@ -77,20 +77,34 @@ export function FeatureCard({
         <Text variant="title3" weight="700" tone="onInk" numberOfLines={3}>
           {item.title}
         </Text>
-        <View style={styles.line}>
-          <Icon
-            name={categoryIcon(item.categoryIcon)}
-            size={14}
-            color="onAccent"
-          />
-          <Text
-            variant="callout"
-            tone="onInk"
-            numberOfLines={1}
-            style={styles.flex}
-          >
-            {item.categoryName}, {item.municipalityName}
-          </Text>
+        {/* Two facts, each whole: they share a line or take one each. */}
+        <View style={styles.facts}>
+          <View style={styles.fact}>
+            <Icon
+              name={categoryIcon(item.categoryIcon)}
+              size={14}
+              color="onAccent"
+            />
+            <Text
+              variant="callout"
+              tone="onInk"
+              numberOfLines={1}
+              style={styles.shrink}
+            >
+              {item.categoryName}
+            </Text>
+          </View>
+          <View style={styles.fact}>
+            <Icon name="building" size={14} color="onAccent" />
+            <Text
+              variant="callout"
+              tone="onInk"
+              numberOfLines={1}
+              style={styles.shrink}
+            >
+              {item.municipalityName}
+            </Text>
+          </View>
         </View>
         <View style={styles.line}>
           <Text variant="callout" tone="onInk" style={styles.flex}>
@@ -136,6 +150,19 @@ const styles = StyleSheet.create({
   status: { alignSelf: "flex-start", margin: space.md, marginBottom: "auto" },
   caption: { padding: space.md, gap: space.xs },
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
+  facts: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: space.sm + 4,
+    rowGap: space.xxs,
+  },
+  fact: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    maxWidth: "100%",
+  },
+  shrink: { flexShrink: 1 },
   flex: { flex: 1 },
   count: { flexDirection: "row", alignItems: "center", gap: 4 },
 });

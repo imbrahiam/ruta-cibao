@@ -39,6 +39,9 @@ export default function VerifyScreen() {
   // The code the server refused: Confirmar waits for a digit to change.
   const [rejected, setRejected] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
+  // The server took the code: Confirmar keeps its spinner while the account loads.
+  const [accepted, setAccepted] = useState(false);
+  const [resending, setResending] = useState(false);
   const { waitSeconds: wait } = useCodeState(method, destination);
 
   // Going back mid-check would drop a code that is already being verified.
@@ -90,6 +93,7 @@ export default function VerifyScreen() {
         return;
       }
       markCodeSpent(method, destination);
+      setAccepted(true);
       await queryClient.invalidateQueries();
       // A new account has a blank name; the app does not go on until it has one.
       const me = await api.me.get().catch(() => null);
@@ -105,7 +109,9 @@ export default function VerifyScreen() {
 
   const resend = async () => {
     setError(null);
+    setResending(true);
     const result = await requestCode(method, destination);
+    setResending(false);
     if (!result.ok) return setError(result.error);
     toast.show({ title: t("resent"), tone: "info" });
   };
@@ -126,6 +132,7 @@ export default function VerifyScreen() {
             testID="sign-in-verify"
             label={t("verify")}
             onPress={() => void verify(code)}
+            loading={accepted}
             disabled={code.length !== 6 || code === rejected}
           />
         </ActionBar>
@@ -141,7 +148,7 @@ export default function VerifyScreen() {
           onChange={(next) => {
             setCode(next);
             if (error) setError(null);
-            if (next.length === 6 && !verifying) void verify(next);
+            if (next.length === 6 && !verifying && !accepted) void verify(next);
           }}
         />
         <PillButton
@@ -151,6 +158,7 @@ export default function VerifyScreen() {
           compact
           fill={false}
           tabular
+          loading={resending}
           disabled={wait > 0}
           onPress={resend}
         />

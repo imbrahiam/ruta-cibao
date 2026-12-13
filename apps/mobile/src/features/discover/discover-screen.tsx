@@ -130,19 +130,28 @@ export function DiscoverScreen() {
   let body: ReactNode;
   if (feed.loading) {
     body = <DiscoverSkeleton />;
-  } else if (feed.error) {
+  } else if (feed.error || feed.offline) {
     body = (
       <View style={styles.error}>
         <ErrorStateView
           layout="inline"
-          offline={isNetworkError(feed.error)}
+          offline={feed.offline || isNetworkError(feed.error)}
           onRetry={() => void feed.refresh()}
         />
       </View>
     );
   } else if (feed.isEmpty) {
     body = (
-      <StateView icon="layoutGrid" title={t("empty")} body={t("emptyBody")} />
+      <StateView
+        icon="layoutGrid"
+        title={t("empty")}
+        body={t("emptyBody")}
+        action={
+          town === null
+            ? undefined
+            : { label: t("seeAll"), onPress: () => setTown(null) }
+        }
+      />
     );
   } else {
     const routes = shelf.routes(feed.routes.length);
@@ -155,7 +164,7 @@ export function DiscoverScreen() {
         refreshControl={
           <RefreshControl
             refreshing={pulling}
-            tintColor={colors.accent}
+            tintColor={colors.accentInk}
             onRefresh={() => {
               setPulling(true);
               void feed.refresh().finally(() => setPulling(false));
@@ -173,6 +182,7 @@ export function DiscoverScreen() {
                     key={category.id}
                     layout="row"
                     category={category}
+                    imageUrl={feed.covers.get(category.id)}
                     onPress={() => openCategory(category.id)}
                   />
                 ))}
@@ -183,6 +193,7 @@ export function DiscoverScreen() {
                   <CategoryTile
                     key={category.id}
                     category={category}
+                    imageUrl={feed.covers.get(category.id)}
                     onPress={() => openCategory(category.id)}
                   />
                 ))}

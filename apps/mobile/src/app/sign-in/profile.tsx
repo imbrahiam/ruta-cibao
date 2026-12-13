@@ -45,6 +45,9 @@ export default function ProfileStep() {
 
   const save = useMutation(
     orpc.me.updateProfile.mutationOptions({
+      // Offline the default would park the save, spinner and all, until the
+      // signal returns: it must fail now and say so.
+      networkMode: "always",
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: orpc.me.get.key() });
         toast.show({ title: t("welcome") });
@@ -111,11 +114,30 @@ export default function ProfileStep() {
             onChange={(value) => {
               Keyboard.dismiss();
               setTown(value);
+              if (error) setError(null);
             }}
             testID="profile-municipality"
           />
           {municipalities.isError ? (
-            <Text tone="danger">{tc(problemBody)}</Text>
+            <>
+              <Text tone="danger" accessibilityLiveRegion="polite">
+                {tc(problemBody)}
+              </Text>
+              <PillButton
+                label={tc("retry")}
+                icon="rotate"
+                kind="quiet"
+                compact
+                fill={false}
+                loading={municipalities.isFetching}
+                onPress={() => void municipalities.refetch()}
+              />
+            </>
+          ) : null}
+          {error ? (
+            <Text tone="danger" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
           ) : null}
         </>
       ) : (

@@ -20,11 +20,12 @@ export function OfficialReplies({
   replies: ReadonlyArray<Reply>;
 }) {
   const t = useTranslations("comments");
+  const tn = useTranslations("consultations");
   const format = useFormatter();
   if (replies.length === 0) return null;
   return (
     <View style={styles.block}>
-      <GroupHeader title={t("officialReplies")} first />
+      <GroupHeader title={tn("timeline")} first />
       {replies.map((reply) => (
         <Card key={reply.id} style={styles.card}>
           <View style={styles.head}>

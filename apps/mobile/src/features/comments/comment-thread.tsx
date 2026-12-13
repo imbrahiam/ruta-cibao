@@ -22,7 +22,7 @@ import { PersonAvatar } from "@/ui/people";
 import { ErrorStateView, Skeleton, StateView } from "@/ui/states";
 import { IconButton } from "@/ui/surfaces";
 import { Text } from "@/ui/text";
-import { space, timing } from "@/ui/theme";
+import { radius, space, timing } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
 
 const PAGE_SIZE = 20;
@@ -124,6 +124,8 @@ export function CommentThread({
     comments.data?.pages.flatMap((page) => page.items) ?? []
   ).filter((comment) => !removed.has(comment.id));
   const total = comments.data?.pages[0]?.total ?? 0;
+  // Offline with nothing cached the query waits (paused) instead of failing.
+  const stalled = comments.isPending && comments.fetchStatus === "paused";
 
   if (
     official &&
@@ -136,11 +138,11 @@ export function CommentThread({
   return (
     <View style={styles.thread}>
       <GroupHeader title={t("title")} first />
-      {comments.isPending ? (
+      {comments.isPending && !stalled ? (
         <RowGroup>
           {[0, 1, 2].map((key) => (
             <View key={key} style={styles.row}>
-              <Skeleton width={44} height={44} rounded={22} />
+              <Skeleton width={44} height={44} rounded={radius.pill} />
               <View style={styles.body}>
                 <Skeleton width="40%" height={14} />
                 <Skeleton width="90%" height={16} />
@@ -148,10 +150,10 @@ export function CommentThread({
             </View>
           ))}
         </RowGroup>
-      ) : comments.isError && items.length === 0 ? (
+      ) : (comments.isError || stalled) && items.length === 0 ? (
         <ErrorStateView
           error={comments.error}
-          offline={isNetworkError(comments.error)}
+          offline={stalled || isNetworkError(comments.error)}
           layout="inline"
           onRetry={() => void refetch()}
         />

@@ -60,6 +60,8 @@ export default function ConsultationsScreen() {
   const { toggle } = useSupport();
   const { scrolled, onScroll } = useScrollEdge();
   const largeText = useLargeText();
+  // Offline with nothing cached the query waits (paused) instead of failing.
+  const stalled = feed.isPending && feed.fetchStatus === "paused";
 
   const featured = useMemo(
     () =>
@@ -101,7 +103,7 @@ export default function ConsultationsScreen() {
             icon="plus"
             label={t("new")}
             onPress={contribute}
-            variant="floating"
+            variant="glass"
           />
         }
         accessory={
@@ -129,11 +131,13 @@ export default function ConsultationsScreen() {
         // still pulled to refresh.
         <TabScrollMarker>
           <ScrollView
+            // The list ends above the tab bar, not under it.
+            contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={[styles.state, gutters]}
             onScroll={onScroll}
             scrollEventThrottle={16}
             refreshControl={
-              feed.isPending ? undefined : (
+              feed.isPending && !stalled ? undefined : (
                 <RefreshControl
                   refreshing={feed.isRefetching}
                   onRefresh={() => void feed.refetch()}
@@ -142,16 +146,17 @@ export default function ConsultationsScreen() {
               )
             }
           >
-            {feed.isPending ? (
+            {feed.isPending && !stalled ? (
               <FeedSkeleton
                 featureWidth={featureWidth}
                 withFeatured={selected === null}
               />
             ) : (
               <Reveal style={styles.fill}>
-                {feed.isError ? (
+                {feed.isError || stalled ? (
                   <ErrorStateView
                     error={feed.error}
+                    offline={stalled}
                     layout="inline"
                     onRetry={() => void feed.refetch()}
                   />
@@ -175,6 +180,8 @@ export default function ConsultationsScreen() {
         <Reveal style={styles.fill}>
           <FlashList
             renderScrollComponent={TabScrollView}
+            // Reaches the scroll view: the last row rests above the tab bar.
+            contentInsetAdjustmentBehavior="automatic"
             data={groups}
             onScroll={onScroll}
             scrollEventThrottle={16}

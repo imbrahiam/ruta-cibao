@@ -30,7 +30,7 @@ import { requestId } from "@/lib/ids";
 import { Field } from "@/ui/field";
 import { Icon } from "@/ui/icon";
 import { haptic } from "@/ui/pressable";
-import { Skeleton } from "@/ui/states";
+import { ErrorStateView, Skeleton } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { radius, space } from "@/ui/theme";
 
@@ -83,6 +83,8 @@ export default function ReportTrafficScreen() {
   );
   const categories = useQuery({
     queryKey: [...orpc.traffic.categories.queryOptions().queryKey],
+    // Offline the query must still run, to fall back on the saved copy.
+    networkMode: "always",
     queryFn: withOfflineFallback(
       () => api.traffic.categories(),
       offlineTrafficCategories,
@@ -92,6 +94,9 @@ export default function ReportTrafficScreen() {
 
   const report = useMutation(
     orpc.traffic.report.mutationOptions({
+      // Offline the default would park the send until the signal returns,
+      // with the form stuck sending: it must fail now and go to the outbox.
+      networkMode: "always",
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: orpc.traffic.active.key() });
         queryClient.invalidateQueries({
@@ -211,6 +216,12 @@ export default function ReportTrafficScreen() {
             />
           ))}
         </View>
+      ) : categories.isError ? (
+        <ErrorStateView
+          layout="inline"
+          error={categories.error}
+          onRetry={() => void categories.refetch()}
+        />
       ) : (
         <SignGrid
           categories={categories.data ?? []}

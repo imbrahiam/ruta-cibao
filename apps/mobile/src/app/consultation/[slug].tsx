@@ -126,6 +126,8 @@ export default function ConsultationScreen() {
 
   const missing =
     detail.error instanceof ORPCError && detail.error.code === "NOT_FOUND";
+  // Offline with nothing cached the query waits (paused) instead of failing.
+  const stalled = detail.isPending && detail.fetchStatus === "paused";
   const horizontal = {
     paddingLeft: insets.left + space.gutter,
     paddingRight: insets.right + space.gutter,
@@ -209,7 +211,7 @@ export default function ConsultationScreen() {
                     size={44}
                   />
                   <View style={styles.bylineText}>
-                    <Text variant="bodyStrong" numberOfLines={1}>
+                    <Text variant="bodyStrong" numberOfLines={2}>
                       {data.isMine
                         ? t("you")
                         : (data.openedBy ?? tt("resident"))}
@@ -331,7 +333,7 @@ export default function ConsultationScreen() {
             />
           ) : null}
         </Reveal>
-      ) : detail.isPending ? (
+      ) : detail.isPending && !stalled ? (
         <View
           style={[styles.loading, horizontal, { paddingTop: top + space.sm }]}
         >
@@ -359,6 +361,7 @@ export default function ConsultationScreen() {
           ) : (
             <ErrorStateView
               error={detail.error}
+              offline={stalled}
               onRetry={() => void detail.refetch()}
             />
           )}

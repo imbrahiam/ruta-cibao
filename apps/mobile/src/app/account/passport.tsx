@@ -33,7 +33,7 @@ export default function PassportScreen() {
           <RefreshControl
             refreshing={passport.isRefetching}
             onRefresh={() => void passport.refetch()}
-            tintColor={colors.accent}
+            tintColor={colors.accentInk}
           />
         ) : undefined
       }

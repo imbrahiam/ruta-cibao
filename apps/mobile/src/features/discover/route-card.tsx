@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useFormatter, useTranslations } from "use-intl";
-import { GlyphDisc } from "@/ui/category-badge";
+import { CategoryModel, KindWash, ModelSlot } from "@/ui/category-model";
+import { useCoverPhoto } from "@/ui/cover-photo";
 import { Icon, type IconName } from "@/ui/icon";
 import { ActivityRow } from "@/ui/list";
 import { PressableScale } from "@/ui/pressable";
@@ -27,6 +28,13 @@ export const ROUTE_CARD = {
 } as const;
 
 const TRACE_INSET = { x: 22, y: 16 } as const;
+/** Without a photo, the route's kind stands this large beside its shape. */
+const FIGURE = 68;
+const FIGURE_GAP = 14;
+/** Over a photo the route's shape is a small tile at the band's corner. */
+const TRACE_TILE = { size: 52, inset: 10, pad: 8 } as const;
+/** A route's photo in a list row at large text. */
+const ROW_IMAGE = 72;
 
 const DIFFICULTY_INK: Record<
   DiscoverRoute["difficulty"],
@@ -68,8 +76,78 @@ function MetaChip({
   );
 }
 
+const CYCLING = /bici|ciclo|cicl|bike|cycl/i;
+
+/** The model a route's kind is drawn with: the bike on two wheels, else the hiker. */
+function routeModel(route: DiscoverRoute): string {
+  return CYCLING.test(`${route.categoryId} ${route.categoryName}`)
+    ? "bike"
+    : "footprints";
+}
+
 /**
- * A route as a card: its own trace on a trail-green wash, then its name, the
+ * A route's picture: its photo edge to edge with its own shape on a small
+ * tile at the corner, or, with no photo, a trail-green wash with the walker
+ * (or the bike) standing beside the route's own shape, so the band is still a
+ * picture of this route and not a photo of somewhere else.
+ */
+function RouteBand({ route, width }: { route: DiscoverRoute; width: number }) {
+  const { colors, scheme } = useTheme();
+  const trail = badgeColors(PIN_TONES.trail, scheme);
+  const photo = useCoverPhoto(route.imageUrl);
+  if (!photo) {
+    return (
+      <View style={[styles.band, styles.drawn]}>
+        <KindWash color={PIN_TONES.trail} />
+        <CategoryModel icon={routeModel(route)} size={FIGURE} />
+        <RouteTrace
+          path={route.path}
+          width={width - TRACE_INSET.x * 2 - FIGURE - FIGURE_GAP}
+          height={ROUTE_CARD.traceHeight - TRACE_INSET.y * 2}
+          color={trail.ink}
+        />
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.band, { backgroundColor: colors.paper3 }]}>
+      {photo}
+      <View
+        style={[
+          styles.traceTile,
+          raised(scheme),
+          { backgroundColor: colors.card },
+        ]}
+      >
+        <RouteTrace
+          path={route.path}
+          width={TRACE_TILE.size - TRACE_TILE.pad * 2}
+          height={TRACE_TILE.size - TRACE_TILE.pad * 2}
+          color={trail.ink}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** A route's photo for a list row, or its kind's model on the trail's wash. */
+function RouteThumb({ route }: { route: DiscoverRoute }) {
+  const { colors } = useTheme();
+  const photo = useCoverPhoto(route.imageUrl);
+  return (
+    <View
+      style={[styles.rowImage, { backgroundColor: colors.paper3 }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {photo ?? <ModelSlot icon={routeModel(route)} color={PIN_TONES.trail} />}
+    </View>
+  );
+}
+
+/**
+ * A route as a card: its photo (or the walker beside its own trace on a
+ * trail-green wash) with its shape, then its name, the
  * difficulty, time and distance as chips, and its town. It opens the route's
  * page.
  */
@@ -87,7 +165,6 @@ export function RouteCard({
   const t = useTranslations("discover");
   const format = useFormatter();
   const { colors, scheme } = useTheme();
-  const trail = badgeColors(PIN_TONES.trail, scheme);
   const km = format.number(route.distanceMeters / 1000, {
     maximumFractionDigits: 1,
     minimumFractionDigits: 1,
@@ -106,14 +183,7 @@ export function RouteCard({
       style={[styles.card, raised(scheme), { width, height }]}
     >
       <View style={[styles.clip, { backgroundColor: colors.card }]}>
-        <View style={[styles.band, { backgroundColor: trail.wash }]}>
-          <RouteTrace
-            path={route.path}
-            width={width - TRACE_INSET.x * 2}
-            height={ROUTE_CARD.traceHeight - TRACE_INSET.y * 2}
-            color={trail.ink}
-          />
-        </View>
+        <RouteBand route={route} width={width} />
         <View style={styles.body}>
           <Text variant="heading" numberOfLines={2}>
             {route.name}
@@ -151,7 +221,7 @@ export function RouteCard({
 
 /**
  * A route as a list row, for large text where a shelf of cards would clip:
- * a 72 trail disc, the name, the town, and difficulty, time and distance.
+ * its photo (or its kind's model on the trail's wash), the name, the town, and difficulty, time and distance.
  */
 export function RouteRow({
   route,
@@ -178,7 +248,7 @@ export function RouteRow({
       meta={`${route.municipalityName}\n${facts}`}
       accessibilityLabel={`${route.name}, ${route.municipalityName}, ${facts}`}
       onPress={onPress}
-      leading={<GlyphDisc icon="trail" tone={PIN_TONES.trail} size={72} />}
+      leading={<RouteThumb route={route} />}
     />
   );
 }
@@ -198,6 +268,30 @@ const styles = StyleSheet.create({
     height: ROUTE_CARD.traceHeight,
     alignItems: "center",
     justifyContent: "center",
+  },
+  drawn: {
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    gap: FIGURE_GAP,
+    paddingHorizontal: TRACE_INSET.x,
+  },
+  traceTile: {
+    position: "absolute",
+    left: TRACE_TILE.inset,
+    bottom: TRACE_TILE.inset,
+    width: TRACE_TILE.size,
+    height: TRACE_TILE.size,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowImage: {
+    width: ROW_IMAGE,
+    height: ROW_IMAGE,
+    borderRadius: radius.option,
+    borderCurve: "continuous",
+    overflow: "hidden",
   },
   body: { flex: 1, padding: 14, gap: 8 },
   facts: { flexDirection: "row", gap: 6 },

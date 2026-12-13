@@ -8,40 +8,38 @@ import type { PlaceFeature } from "@/features/map/data";
 import { API_ORIGIN } from "@/lib/config";
 import { mediaUrl } from "@/lib/ids";
 import { PillButton } from "@/ui/button";
-import { PhotoFallback } from "@/ui/cover-photo";
+import { CategoryModel, KindWash, ModelSlot } from "@/ui/category-model";
 import { DETAIL_HEADER_ROW as HEADER_ROW } from "@/ui/detail-chrome";
-import { categoryIcon, Icon } from "@/ui/icon";
 import { usePhotoViewer } from "@/ui/photo-viewer";
 import { haptic, PressableScale } from "@/ui/pressable";
 import { Skeleton } from "@/ui/states";
 import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
-import {
-  badgeColors,
-  pinTone,
-  space,
-  timing,
-  useTheme,
-  withAlpha,
-} from "@/ui/theme";
+import { radius, space, timing } from "@/ui/theme";
 import { useAddPlacePhoto } from "./add-photo";
 import { photoCreditOf, useCreditLine } from "./photo-credit";
 import type { PlaceInfo } from "./place-data";
 
 /** The hero's height below the status bar; it also runs up under it. */
 export const PLACE_HERO_HEIGHT = 340;
-/** The place's photo and its empty slot in the map sheet's panel. */
-export const SHEET_PHOTO_HEIGHT = 150;
-export const SHEET_NO_PHOTO_HEIGHT = 120;
+/**
+ * The place's photo in the map sheet's panel: a rounded card on the sheet's
+ * gutter, in line with the action tiles above it.
+ */
+export const SHEET_PHOTO_HEIGHT = 160;
+/** Its empty slot there is a shorter row: the model, the line and the pill. */
+export const SHEET_NO_PHOTO_HEIGHT = 104;
+/** The kind's model in the sheet's empty slot, and on the page's. */
+const SHEET_MODEL = 72;
+const HERO_MODEL = 88;
+
 /** The system header row's height under the status bar; the hero's content clears it. */
 export { HEADER_ROW };
 /**
  * The no-photo slot's height below the status bar on the place page: the
  * header row and room for the glyph, a line and the add-photo pill.
  */
-export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 160;
-/** In dark, the category colour washes the card this lightly, so it reads as the colour, not as mud. */
-const DARK_WASH = 0.16;
+export const NO_PHOTO_HERO_HEIGHT = HEADER_ROW + 200;
 /** The top scrim under the clock and the glass buttons, in three stops. */
 const SCRIM_BELOW_STATUS_BAR = 64;
 const SCRIM = `linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25) 55%, rgba(0, 0, 0, 0))`;
@@ -92,9 +90,11 @@ export function PlacePhotos(props: { place: Place } | PanelPhotoProps) {
 }
 
 /**
- * A place with no photo yet keeps its photo slot: the frame in its category
- * colour, a short line and one compact button to add a photo, the slot's
- * only cue. In dark the wash is lighter than the shared one, over the card.
+ * A place with no photo yet keeps its photo slot, on its kind's soft wash:
+ * the kind's model, a short line and one compact button to add a photo. On
+ * the page it is a centred column under the header; in the map sheet (`row`)
+ * the model stands at the left with the line and the button beside it, so the
+ * slot is short and nothing in it floats in empty space.
  */
 function NoPhoto({
   placeId,
@@ -102,6 +102,7 @@ function NoPhoto({
   color,
   height,
   top = 0,
+  row = false,
 }: {
   placeId: string | null | undefined;
   icon: string;
@@ -109,70 +110,46 @@ function NoPhoto({
   height: number;
   /** Room left for the status bar and header when the slot runs under them. */
   top?: number;
+  row?: boolean;
 }) {
   const t = useTranslations("place");
-  const { colors, scheme } = useTheme();
   const photo = useAddPlacePhoto(placeId);
-  const compact = height < 200;
-  const glyph = compact ? 28 : 40;
-  const content = (
-    <>
-      <Text variant="callout" tone="secondary" style={styles.noPhotoLine}>
-        {t("noPhoto")}
-      </Text>
-      {placeId ? (
-        <PillButton
-          label={t("addPhoto")}
-          icon="imagePlus"
-          compact
-          fill={false}
-          kind="tonal"
-          loading={photo.busy}
-          onPress={photo.add}
-        />
-      ) : null}
-    </>
-  );
-  const frame = [compact ? styles.noPhotoCompact : null, { paddingTop: top }];
-  if (scheme === "dark") {
-    const tone = pinTone(color);
+  const add = placeId ? (
+    <PillButton
+      label={t("addPhoto")}
+      icon="imagePlus"
+      compact
+      fill={false}
+      kind="tonal"
+      loading={photo.busy}
+      onPress={photo.add}
+    />
+  ) : null;
+  if (row) {
     return (
-      <View style={{ height }}>
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            styles.noPhotoDark,
-            { backgroundColor: colors.card },
-            frame,
-          ]}
-        >
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: withAlpha(tone, DARK_WASH) },
-            ]}
-          />
-          <Icon
-            name={categoryIcon(icon)}
-            size={glyph}
-            color={badgeColors(tone, scheme).ink}
-            weight="semibold"
-          />
-          {content}
+      <View style={[styles.noPhotoRow, { minHeight: height }]}>
+        <KindWash color={color} />
+        <CategoryModel
+          icon={icon}
+          color={color}
+          size={SHEET_MODEL}
+          glyph={36}
+        />
+        <View style={styles.noPhotoCopy}>
+          <Text variant="label">{t("noPhoto")}</Text>
+          {add}
         </View>
       </View>
     );
   }
   return (
-    <View style={{ height }}>
-      <PhotoFallback
-        icon={categoryIcon(icon)}
-        color={color}
-        glyph={glyph}
-        style={frame}
-      >
-        {content}
-      </PhotoFallback>
+    <View style={[styles.noPhoto, { height, paddingTop: top }]}>
+      <KindWash color={color} />
+      <CategoryModel icon={icon} color={color} size={HERO_MODEL} glyph={44} />
+      <Text variant="label" style={styles.noPhotoLine}>
+        {t("noPhoto")}
+      </Text>
+      {add}
     </View>
   );
 }
@@ -273,10 +250,11 @@ function Hero({ place }: { place: Place }) {
               style={{ width, height }}
             >
               {failed.has(item) ? (
-                <PhotoFallback
-                  icon={categoryIcon(icon)}
+                <ModelSlot
+                  icon={icon}
                   color={color}
-                  glyph={40}
+                  portion={0.3}
+                  glyph={44}
                   style={{ paddingTop: insets.top + HEADER_ROW }}
                 />
               ) : (
@@ -350,18 +328,18 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
     );
     const credit = credits[0];
     return (
-      <View>
+      <View style={styles.panelFrame}>
         <PressableScale
           onPress={onOpen ?? (() => gallery.open(candidates, 0, credits))}
           disabled={loaded !== first}
-          style={styles.media}
+          style={[styles.rounded, styles.media]}
           accessibilityRole={onOpen ? "button" : "imagebutton"}
           accessibilityLabel={
             onOpen ? t("photoDetails", { name: item.name }) : t("photoOpen")
           }
         >
           {loaded !== first ? (
-            <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={0} />
+            <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={radius.card} />
           ) : null}
           <Image
             key={first}
@@ -380,44 +358,63 @@ function PanelPhotos({ feature, place, loading, onOpen }: PanelPhotoProps) {
       </View>
     );
   }
-  if (loading) return <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={0} />;
+  if (loading) {
+    return (
+      <View style={styles.panelFrame}>
+        <Skeleton height={SHEET_PHOTO_HEIGHT} rounded={radius.card} />
+      </View>
+    );
+  }
 
   // Every photo it had failed to load: the category frame, without the
   // call to add one, since the place does have photos.
   if (stored.length > 0) {
     return (
-      <PressableScale
-        onPress={onOpen}
-        disabled={!onOpen}
-        style={styles.media}
-        accessibilityRole={onOpen ? "button" : undefined}
-        accessibilityLabel={
-          onOpen ? t("photoDetails", { name: item.name }) : undefined
-        }
-      >
-        <PhotoFallback
-          icon={categoryIcon(item.icon)}
-          color={item.color}
-          glyph={32}
-        />
-      </PressableScale>
+      <View style={styles.panelFrame}>
+        <PressableScale
+          onPress={onOpen}
+          disabled={!onOpen}
+          style={[styles.rounded, styles.media]}
+          accessibilityRole={onOpen ? "button" : undefined}
+          accessibilityLabel={
+            onOpen ? t("photoDetails", { name: item.name }) : undefined
+          }
+        >
+          <ModelSlot
+            icon={item.icon}
+            color={item.color}
+            portion={0.5}
+            glyph={36}
+          />
+        </PressableScale>
+      </View>
     );
   }
   return (
-    <NoPhoto
-      placeId={item.id}
-      icon={item.icon}
-      color={item.color}
-      height={SHEET_NO_PHOTO_HEIGHT}
-    />
+    <View style={[styles.panelFrame, styles.rounded]}>
+      <NoPhoto
+        placeId={item.id}
+        icon={item.icon}
+        color={item.color}
+        height={SHEET_NO_PHOTO_HEIGHT}
+        row
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  noPhotoCompact: { gap: space.sm },
-  // PhotoFallback's own frame: centred, 12 between glyph, line and pill.
-  noPhotoDark: { alignItems: "center", justifyContent: "center", gap: 12 },
+  noPhoto: { alignItems: "center", justifyContent: "center", gap: 12 },
   noPhotoLine: { textAlign: "center", paddingHorizontal: space.gutter },
+  noPhotoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    padding: space.md,
+  },
+  noPhotoCopy: { flex: 1, alignItems: "flex-start", gap: space.sm },
+  /** The sheet's photo card sits on the gutter the header and tiles keep. */
+  panelFrame: { marginHorizontal: space.gutter },
   scrim: { position: "absolute", top: 0, left: 0, right: 0 },
   credit: {
     position: "absolute",
@@ -441,8 +438,10 @@ const styles = StyleSheet.create({
     borderRadius: STORY_HEIGHT / 2,
     backgroundColor: "#FFFFFF",
   },
-  media: {
-    height: SHEET_PHOTO_HEIGHT,
+  rounded: {
+    borderRadius: radius.card,
+    borderCurve: "continuous",
     overflow: "hidden",
   },
+  media: { height: SHEET_PHOTO_HEIGHT },
 });

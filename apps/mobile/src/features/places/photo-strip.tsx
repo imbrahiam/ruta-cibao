@@ -151,7 +151,7 @@ export function PhotoStrip({
                       <NativeImage
                         systemName={first ? "camera" : "photo.badge.plus"}
                         size={first ? FIRST_GLYPH : 24}
-                        color={colors.accent}
+                        color={colors.accentInk}
                       />
                       <NativeText
                         modifiers={[
@@ -201,7 +201,7 @@ export function PhotoStrip({
               <Icon
                 name={first ? "camera" : "imagePlus"}
                 size={first ? FIRST_GLYPH : 24}
-                color="accent"
+                color="accentInk"
               />
               {first ? (
                 <Text variant="heading">{t("add")}</Text>

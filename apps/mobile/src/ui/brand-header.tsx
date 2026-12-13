@@ -13,7 +13,7 @@ import { PersonAvatar } from "./people";
 import { PressableScale } from "./pressable";
 import { RankEmblem } from "./reputation";
 import { ScrollEdge } from "./scroll-edge";
-import { GlassSurface, useGlass } from "./surfaces";
+import { GlassGroup, GlassSurface, useGlass } from "./surfaces";
 import { Text } from "./text";
 import { floating, radius, space, useTheme } from "./theme";
 import { useToastBottomInset } from "./toast";
@@ -21,7 +21,7 @@ import { useToastBottomInset } from "./toast";
 /** The same round touch target as every header button; 48 beside the map's search capsule. */
 type HeaderButtonSize = 44 | 48;
 
-/** `floating` on a page header, `glass` over the map. */
+/** `glass` in every header and over the map; `floating` is the opaque card. */
 type HeaderButtonAppearance = "floating" | "glass";
 
 /** Declared by the notifications screen. */
@@ -84,12 +84,13 @@ function HeaderDisc({
 
 /**
  * Your account, from every header and the map: your face once signed in with
- * your rank's emblem on its edge, a person glyph in ink on a floating (or
- * glass) disc before that. Opens the account stack.
+ * your rank's emblem on its edge, a person glyph in ink on a glass disc
+ * before that (a floating card where glass is not drawn). The same control in
+ * every tab's header as beside the map's search. Opens the account stack.
  */
 export function AccountButton({
   size = 44,
-  appearance = "floating",
+  appearance = "glass",
 }: {
   size?: HeaderButtonSize;
   appearance?: HeaderButtonAppearance;
@@ -133,7 +134,7 @@ export function AccountButton({
  */
 export function NotificationsButton({
   size = 44,
-  appearance = "floating",
+  appearance = "glass",
   onlyWhenUnread = false,
 }: {
   size?: HeaderButtonSize;
@@ -194,8 +195,9 @@ const ANDROID_TAB_BAR = 80;
 
 /**
  * A tab's own header in place of the system bar: a large title on the page
- * surface, then on its row what you can do here (`IconButton variant="floating"`
+ * surface, then on its row what you can do here (`IconButton variant="glass"`
  * at 44 with an ink glyph), the notifications bell and your account button,
+ * one glass group as over the map,
  * and the tab's filters below. Pushed pages keep the system bar and its back
  * swipe.
  */
@@ -234,9 +236,11 @@ export function BrandHeader({
         >
           {title}
         </Text>
-        {trailing}
-        <NotificationsButton />
-        <AccountButton />
+        <GlassGroup style={styles.controls}>
+          {trailing}
+          <NotificationsButton />
+          <AccountButton />
+        </GlassGroup>
       </View>
       {accessory}
       <ScrollEdge visible={scrolled} color={colors.page} height={32} />
@@ -260,6 +264,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.gutter,
   },
   title: { flex: 1 },
+  controls: { flexDirection: "row", alignItems: "center", gap: 10 },
   disc: { alignItems: "center", justifyContent: "center" },
   count: {
     position: "absolute",

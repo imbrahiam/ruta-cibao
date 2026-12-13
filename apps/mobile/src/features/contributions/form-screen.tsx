@@ -8,7 +8,7 @@ import { askChoice } from "@/ui/confirm";
 import { FormStep } from "@/ui/form-step";
 import { Icon, type IconName } from "@/ui/icon";
 import { Text } from "@/ui/text";
-import { timing, useTheme } from "@/ui/theme";
+import { radius, timing, useTheme } from "@/ui/theme";
 
 /** The restored-draft notice's tile. */
 const NOTICE_TILE = 40;
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   tile: {
     width: NOTICE_TILE,
     height: NOTICE_TILE,
-    borderRadius: 12,
+    borderRadius: radius.field,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",

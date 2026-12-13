@@ -93,7 +93,7 @@ function Verification({ place, report }: { place: Place; report: boolean }) {
             ) : null}
             {place.myVerdict ? (
               <View style={styles.verdict}>
-                <Icon name="checkCircle" size={16} color="accent" />
+                <Icon name="checkCircle" size={16} color="accentInk" />
                 <Text variant="callout" tone="accent">
                   {t(`place.${place.myVerdict}`)}
                 </Text>

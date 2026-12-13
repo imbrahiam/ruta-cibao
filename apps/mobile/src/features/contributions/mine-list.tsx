@@ -135,7 +135,7 @@ export function MineList({
                 </View>
               ) : null}
               {item.note ? (
-                <Text variant="callout" tone="secondary" numberOfLines={4}>
+                <Text variant="callout" tone="secondary">
                   {item.note}
                 </Text>
               ) : null}
@@ -216,7 +216,7 @@ export function MineList({
           <RefreshControl
             refreshing={list.isRefetching}
             onRefresh={() => void list.refetch()}
-            tintColor={colors.accent}
+            tintColor={colors.accentInk}
           />
         }
       >

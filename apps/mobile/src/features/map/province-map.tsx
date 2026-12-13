@@ -153,8 +153,18 @@ export type ProvinceMapHandle = {
    * return point goes with it.
    */
   returnToModeCamera: (options?: { duration?: number }) => void;
-  /** Glides to where the person is, close enough that no stack hides the dot. */
-  locate: (point: Point, options?: { zoom?: number }) => void;
+  /**
+   * Glides to where the person is, close enough that no stack hides the dot,
+   * and lands it in the middle of the map nobody covers: below `top` (the
+   * filter chips; the search row when omitted) and above `cover` (the tab
+   * bar, the offline offer or an open sheet; the chrome when omitted). The
+   * landing is checked like a reveal's, so a frame that changes under the
+   * move (the tab bar coming back as a sheet leaves) is corrected.
+   */
+  locate: (
+    point: Point,
+    options?: { zoom?: number; top?: number; cover?: number },
+  ) => void;
 };
 
 type ProvinceMapProps = {
@@ -805,7 +815,7 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             track(duration);
           }
         },
-        locate: (point, { zoom } = {}) => {
+        locate: (point, { zoom, top, cover } = {}) => {
           // Going to where you are is a move of your own, like a pan.
           if (modeCamera.current) modeCamera.current.panned = true;
           // Asked for before the map could show it (the first fix at
@@ -815,19 +825,27 @@ export const ProvinceMap = forwardRef<ProvinceMapHandle, ProvinceMapProps>(
             const view = size.current;
             if (!view) return;
             moveId.current += 1;
-            after.current.check = null;
             // Close enough that the stack under the dot has come apart.
             const landing = splitZoom(
               placeIndexRef.current,
               point,
               zoom ?? Math.max(currentZoom(), LOCATE_ZOOM),
             );
-            void moveTo(
-              point,
-              landing,
-              bandCenter(revealBand(view, chrome.top, chrome.bottom, true)),
-              live && !reduced,
+            const target = bandCenter(
+              revealBand(view, top ?? chrome.top, cover ?? chrome.bottom, true),
             );
+            const animated = live && !reduced;
+            after.current.check = {
+              id: moveId.current,
+              point,
+              target,
+              zoom: landing,
+              from: Date.now() + (animated ? INTERRUPTED_MS : 0),
+              until: null,
+              nudges: 0,
+              busy: false,
+            };
+            void moveTo(point, landing, target, animated);
           });
         },
       }),

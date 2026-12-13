@@ -37,6 +37,7 @@ import { Field } from "@/ui/field";
 import { FormStep } from "@/ui/form-step";
 import { Icon } from "@/ui/icon";
 import { NativePicker } from "@/ui/native-picker";
+import { ErrorStateView } from "@/ui/states";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
@@ -175,6 +176,9 @@ export default function SubmitPlaceScreen() {
 
   const submit = useMutation(
     orpc.places.submit.mutationOptions({
+      // Offline the default would park the send until the signal returns,
+      // with the form stuck sending: it must fail now and go to the outbox.
+      networkMode: "always",
       onSuccess: finish,
       // The queued copy drops the storage keys; its photos go up again at
       // send time under the same request ids.
@@ -373,6 +377,13 @@ export default function SubmitPlaceScreen() {
         onChange={edit("category")}
         testID="place-category"
       />
+      {categories.isError ? (
+        <ErrorStateView
+          layout="inline"
+          error={categories.error}
+          onRetry={() => void categories.refetch()}
+        />
+      ) : null}
       <LocationField point={picked} title={t("place.location")} required />
       <Field
         label={t("place.address")}

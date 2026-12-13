@@ -9,7 +9,7 @@ import { categoryIcon } from "@/ui/icon";
 import { GroupHeader } from "@/ui/list";
 import { ErrorStateView, Skeleton, SkeletonLine, StateView } from "@/ui/states";
 import { Text } from "@/ui/text";
-import { radius, space, useLargeText, useTheme } from "@/ui/theme";
+import { CONTROL_CAP, radius, space, useTheme } from "@/ui/theme";
 import { type DiscoverPlace, useCategoryPlaces } from "./data";
 import { PlacePicture } from "./place-picture";
 
@@ -22,7 +22,6 @@ const ROW = 56;
 /** A place of the category on one line: the kind is the title and the town the group, so the row says only who. */
 function PlaceRow({ place }: { place: DiscoverPlace }) {
   const { colors } = useTheme();
-  const large = useLargeText();
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,11 +40,7 @@ function PlaceRow({ place }: { place: DiscoverPlace }) {
       <View style={styles.image} accessibilityElementsHidden>
         <PlacePicture place={place} />
       </View>
-      <Text
-        variant="bodyStrong"
-        numberOfLines={large ? 2 : 1}
-        style={styles.name}
-      >
+      <Text variant="bodyStrong" numberOfLines={2} style={styles.name}>
         {place.name}
       </Text>
     </Pressable>
@@ -72,7 +67,13 @@ function CountChip({ count }: { count: number }) {
   const { colors } = useTheme();
   return (
     <View style={[styles.count, { backgroundColor: colors.paper3 }]}>
-      <Text variant="callout" weight="600" tone="secondary" tabular>
+      <Text
+        variant="callout"
+        weight="600"
+        tone="secondary"
+        tabular
+        maxFontSizeMultiplier={CONTROL_CAP}
+      >
         {count}
       </Text>
     </View>
@@ -104,19 +105,22 @@ export function CategoryScreen({
   const category = categories.data?.find((item) => item.id === categoryId);
   const places = useCategoryPlaces(categoryId, municipalityId);
 
+  // Offline with nothing cached the query waits (paused) instead of failing.
+  const stalled = places.isPending && places.fetchStatus === "paused";
+
   let body: ReactNode;
-  if (places.isPending) {
-    body = <RowsSkeleton />;
-  } else if (places.isError) {
+  if (stalled || places.isError) {
     body = (
       <View style={styles.inlineError}>
         <ErrorStateView
           layout="inline"
-          offline={isNetworkError(places.error)}
+          offline={stalled || isNetworkError(places.error)}
           onRetry={() => void places.refetch()}
         />
       </View>
     );
+  } else if (places.isPending) {
+    body = <RowsSkeleton />;
   } else if (places.data.length === 0) {
     body = (
       <StateView
@@ -184,7 +188,7 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   count: {
     minWidth: 28,
-    height: 28,
+    minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
     alignItems: "center",

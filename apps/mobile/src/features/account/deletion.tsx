@@ -61,7 +61,7 @@ const DELETION_DETAILS = [
   {
     title: "deletedTitle",
     icon: "trash",
-    color: "danger",
+    color: "dangerInk",
     bullets: ["deletedAccount", "deletedContributions", "deletedDevice"],
   },
   {
@@ -156,6 +156,7 @@ export function DeleteAccountScreen() {
   const [receipt, setReceipt] = useState<ActiveReceipt | null>(null);
   const [checkingReceipt, setCheckingReceipt] = useState(true);
   const [confirmText, setConfirmText] = useState("");
+  const [confirmMissing, setConfirmMissing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<DeletionErrorKey | null>(null);
   const [failureBody, setFailureBody] = useState<
@@ -317,7 +318,11 @@ export function DeleteAccountScreen() {
   }, [executeDeletion, session.data?.session.createdAt, session.data?.user.id]);
 
   const handleSubmit = async () => {
-    if (!confirmed || submitting) return;
+    if (submitting) return;
+    if (!confirmed) {
+      setConfirmMissing(true);
+      return;
+    }
     setErrorKey(null);
     const latest = await authClient.getSession().catch(() => null);
     const createdAt =
@@ -377,7 +382,7 @@ export function DeleteAccountScreen() {
                     completed ? "receiptTitleCompleted" : "receiptTitlePending",
                   )}
                 </Text>
-                <Text tone="secondary" align="center" style={styles.body}>
+                <Text tone="secondary" align="center">
                   {t(completed ? "receiptBodyCompleted" : "receiptBodyPending")}
                 </Text>
               </View>
@@ -436,9 +441,7 @@ export function DeleteAccountScreen() {
             { paddingBottom: ACTION_BAR_SPACE + bottom },
           ]}
         >
-          <Text tone="secondary" style={styles.body}>
-            {t("lede")}
-          </Text>
+          <Text tone="secondary">{t("lede")}</Text>
 
           {DELETION_DETAILS.map(({ title, icon, color, bullets }) => (
             <Card
@@ -450,17 +453,12 @@ export function DeleteAccountScreen() {
                 <Text variant="heading">{t(title)}</Text>
               </View>
               {bullets.map((bullet) => (
-                <Text
-                  key={bullet}
-                  variant="subhead"
-                  tone="secondary"
-                  style={styles.body}
-                >
+                <Text key={bullet} variant="subhead" tone="secondary">
                   {t(bullet)}
                 </Text>
               ))}
               {title === "keptTitle" ? (
-                <Text variant="footnote" tone="tertiary" style={styles.body}>
+                <Text variant="footnote" tone="tertiary">
                   {t("offlineNote")}
                 </Text>
               ) : null}
@@ -476,7 +474,7 @@ export function DeleteAccountScreen() {
                 <Icon name="shieldAlert" size={18} color="warningInk" />
                 <Text variant="heading">{t("reauthNoticeTitle")}</Text>
               </View>
-              <Text variant="subhead" tone="secondary" style={styles.body}>
+              <Text variant="subhead" tone="secondary">
                 {t("reauthNoticeBody")}
               </Text>
             </Card>
@@ -503,7 +501,7 @@ export function DeleteAccountScreen() {
                     {t("lastAdminTitle")}
                   </Text>
                 ) : null}
-                <Text variant="subhead" tone="danger" style={styles.body}>
+                <Text variant="subhead" tone="danger">
                   {errorMessage}
                 </Text>
               </View>
@@ -514,10 +512,16 @@ export function DeleteAccountScreen() {
             testID="delete-account-confirm-input"
             label={t("confirmLabel", { word: confirmWord })}
             helper={t("confirmHelper")}
+            error={
+              confirmMissing && !confirmed
+                ? t("confirmError", { word: confirmWord })
+                : undefined
+            }
             placeholder={confirmWord}
             value={confirmText}
             onChangeText={(next) => {
               setConfirmText(next);
+              setConfirmMissing(false);
               if (errorKey) setErrorKey(null);
             }}
             autoCapitalize="characters"
@@ -545,7 +549,7 @@ export function DeleteAccountScreen() {
           <PillButton
             label={t("backToAccountAction")}
             icon="arrowLeft"
-            onPress={() => router.replace("/account")}
+            onPress={() => router.dismissTo("/account")}
             testID="delete-account-done"
           />
         </ActionBar>
@@ -571,7 +575,7 @@ export function DeleteAccountScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   content: {
-    padding: space.md,
+    padding: space.gutter,
     gap: space.md,
     paddingBottom: space.xxl + space.xl,
   },
@@ -582,9 +586,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-  },
-  body: {
-    lineHeight: 21,
   },
   errorBanner: {
     flexDirection: "row",

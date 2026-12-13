@@ -63,6 +63,8 @@ export function BlockedScreen() {
     ]);
 
   const items = blocks.data ?? [];
+  // Offline with nothing cached the query waits (paused) instead of failing.
+  const stalled = blocks.isPending && blocks.fetchStatus === "paused";
 
   return (
     <>
@@ -77,7 +79,7 @@ export function BlockedScreen() {
           <RefreshControl
             refreshing={blocks.isRefetching}
             onRefresh={() => void blocks.refetch()}
-            tintColor={colors.accent}
+            tintColor={colors.accentInk}
           />
         }
       >
@@ -87,11 +89,11 @@ export function BlockedScreen() {
             title={t("blocks.title")}
             body={t("blocks.signIn")}
           />
-        ) : blocks.isPending ? (
+        ) : blocks.isPending && !stalled ? (
           <Skeleton height={56} />
-        ) : blocks.isError && !blocks.data ? (
+        ) : (blocks.isError || stalled) && !blocks.data ? (
           <ErrorStateView
-            offline={isNetworkError(blocks.error)}
+            offline={stalled || isNetworkError(blocks.error)}
             onRetry={() => void blocks.refetch()}
           />
         ) : items.length === 0 ? (
@@ -121,6 +123,10 @@ export function BlockedScreen() {
                         kind="quiet"
                         fill={false}
                         disabled={unblock.isPending}
+                        loading={
+                          unblock.isPending &&
+                          unblock.variables?.blockId === item.id
+                        }
                         testID={`unblock-${item.id}`}
                         onPress={() => confirmUnblock(item.id, name)}
                       />

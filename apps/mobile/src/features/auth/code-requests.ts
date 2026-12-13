@@ -40,13 +40,21 @@ export async function requestCode(
   destination: string,
 ): Promise<RequestResult> {
   const key = keyOf(method, destination);
-  const result =
+  const send = () =>
     method === "phone"
-      ? await authClient.phoneNumber.sendOtp({ phoneNumber: destination })
-      : await authClient.emailOtp.sendVerificationOtp({
+      ? authClient.phoneNumber.sendOtp({ phoneNumber: destination })
+      : authClient.emailOtp.sendVerificationOtp({
           email: destination,
           type: "sign-in",
         });
+  let result: Awaited<ReturnType<typeof send>>;
+  try {
+    result = await send();
+  } catch {
+    // expected: no answer (offline, server down). The client throws instead
+    // of returning an error, and a caller left waiting would never release.
+    return { ok: false, error: "sendFailed" };
+  }
   const now = Date.now();
   if (!result.error) {
     update(key, {
