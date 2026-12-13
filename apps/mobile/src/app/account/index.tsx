@@ -257,32 +257,37 @@ export default function AccountScreen() {
             </RowGroup>
           ) : null}
 
-          <GroupHeader title={t("settings")} first />
-          <RowGroup>
-            {signedIn ? (
+          {/* One block, so the title sits its own 12 above its rows. */}
+          <View>
+            <GroupHeader title={t("settings")} first />
+            <RowGroup>
+              {signedIn ? (
+                <Row
+                  title={notificationSettings("title")}
+                  icon="bell"
+                  onPress={() => router.push("/account/notifications")}
+                  testID="account-notifications"
+                />
+              ) : null}
+              {signedIn ? (
+                <Row
+                  title={ts("blocks.title")}
+                  icon="eyeOff"
+                  onPress={() => router.push("/account/blocked")}
+                  testID="account-blocked"
+                />
+              ) : null}
               <Row
-                title={notificationSettings("title")}
-                icon="bell"
-                onPress={() => router.push("/account/notifications")}
-                testID="account-notifications"
+                title={to("rowTitle")}
+                chip={
+                  offline.ready ? { label: to("rowReadyValue") } : undefined
+                }
+                icon="cloudDownload"
+                onPress={() => router.push("/account/offline")}
+                testID="account-offline"
               />
-            ) : null}
-            {signedIn ? (
-              <Row
-                title={ts("blocks.title")}
-                icon="eyeOff"
-                onPress={() => router.push("/account/blocked")}
-                testID="account-blocked"
-              />
-            ) : null}
-            <Row
-              title={to("rowTitle")}
-              chip={offline.ready ? { label: to("rowReadyValue") } : undefined}
-              icon="cloudDownload"
-              onPress={() => router.push("/account/offline")}
-              testID="account-offline"
-            />
-          </RowGroup>
+            </RowGroup>
+          </View>
 
           <RowGroup>
             <Row
