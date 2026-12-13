@@ -34,3 +34,4 @@ scripts/checks/verify-*.ts
 
 # Expo builds are separate from the server.
 apps/mobile
+!apps/mobile/package.json

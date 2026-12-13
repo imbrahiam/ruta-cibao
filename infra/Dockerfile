@@ -10,6 +10,9 @@ FROM oven/bun:1.3.14-slim@sha256:d56a2534ffd262e92c12fd3249d3924d296d97086da773f
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/web/package.json ./apps/web/package.json
+# The lockfile covers every workspace: without the mobile manifest a frozen
+# install reports the lockfile as changed. Only the manifest is copied.
+COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY packages/contracts/package.json ./packages/contracts/package.json
 # Cache mount so a retry after a dropped connection resumes from what already
