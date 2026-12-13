@@ -1,7 +1,7 @@
 import { normalizePhone } from "@ruta/shared/phone";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useTranslations } from "use-intl";
 import {
   requestCode,
@@ -24,6 +24,7 @@ import { Segmented } from "@/ui/segmented";
 import { Text } from "@/ui/text";
 import { space } from "@/ui/theme";
 
+const TERMS_URL = "https://rutacibao.app/terms";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function SignInScreen() {
@@ -36,7 +37,7 @@ export default function SignInScreen() {
   >(null);
   const [sending, setSending] = useState(false);
   const input = useRef<TextInputHandle>(null);
-  // The terms wait until the keyboard is down on a short window.
+  // On a short window the terms shrink to one line, still a link.
   const compact = useCompactKeyboard();
 
   // The address the field currently holds, once it is complete.
@@ -172,7 +173,16 @@ export default function SignInScreen() {
         />
       )}
 
-      {compact ? null : (
+      {compact ? (
+        <Text
+          variant="callout"
+          tone="secondary"
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(TERMS_URL)}
+        >
+          {t("termsShort")}
+        </Text>
+      ) : (
         <Text variant="callout" tone="secondary">
           {t("terms")}
         </Text>

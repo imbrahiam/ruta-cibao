@@ -1859,6 +1859,7 @@
     "emailInvalid": "Escribe un correo válido.",
     "sendCode": "Enviar código",
     "terms": "Al continuar aceptas las condiciones de uso y la política de privacidad de Ruta Cibao.",
+    "termsShort": "Al continuar aceptas las condiciones de uso.",
     "verifyTitle": "Escribe el código",
     "verifyLede": "Lo enviamos a {destination}.",
     "change": "Cambiar",
