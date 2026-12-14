@@ -171,7 +171,7 @@ fun ContributionsScreen(onContribute: () -> Unit, onOpenConsultation: (String, B
                                 } else {
                                     Text(remember(notice) { noticeMessage(context, notice.messageKey, notice.params) }, style = if (notice.unread) Type.bodyStrong else Type.body, color = p.ink)
                                 }
-                                Text(listOfNotNull(relativeTimeText(notice.createdAt), if (notice.unread) stringResource(R.string.notifications_unread) else null).joinToString(" · "), style = Type.caption, color = p.ink3)
+                                Facts(listOf(Fact.time(relativeTimeText(notice.createdAt)), if (notice.unread) Fact(stringResource(R.string.notifications_unread), Icons.Outlined.MarkEmailUnread) else null), Type.caption, p.ink3)
                             }
                             notice.previewImage?.let { RemoteImage(it, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) }
                         }
@@ -233,10 +233,12 @@ private fun MineRow(item: PlacesContributionsItem, enabled: Boolean, onClick: ()
         Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = Metrics.gutter, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlyphDisc(categoryIcon(item.categoryIcon), tint = Tint.Neutral)
+        // A road report keeps the sign the map draws; anything else, its kind's badge.
+        if (item.kind == PlacesContributionsItem.Kind.Traffic) TrafficBadge(TrafficSignKind.of(item.name, item.categoryIcon), 40.dp)
+        else GlyphDisc(categoryBadgeIcon(item.categoryIcon) ?: categoryIcon(item.categoryIcon), tone = Tint.of(item.categoryColor).solid)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.name, style = Type.bodyStrong, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$kind · ${relativeTimeText(item.createdAt)}", style = Type.callout, color = p.ink3)
+            Facts(listOf(Fact(kind), Fact.time(relativeTimeText(item.createdAt))), Type.callout, p.ink3)
             // The team's reason, when they left one.
             val note = item.note
             if (!note.isNullOrBlank()) Text(note, style = Type.callout, color = p.ink2, maxLines = 3, modifier = Modifier.padding(top = 2.dp))
@@ -267,7 +269,7 @@ fun NewConsultationScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
         Field(state.title, vm::updateTitle, stringResource(R.string.consultations_title_label))
         Field(state.body, vm::updateBody, stringResource(R.string.consultations_body_label), minLines = 5, maxLines = 12)
         FormLabel(stringResource(R.string.consultations_category), NewConsultationUiState.Problem.Category in state.problems)
-        ChoiceFlow(state.categories, state.categories.firstOrNull { it.id == state.categoryId }, { it.name }, { categoryIcon(it.icon) }) { vm.selectCategory(it.id) }
+        ChoiceFlow(state.categories, state.categories.firstOrNull { it.id == state.categoryId }, { it.name }, { categoryIcon(it.icon) }, { category -> categoryBadgeIcon(category.icon)?.let { it to Tint.of(category.color).solid } }) { vm.selectCategory(it.id) }
         FormLabel(stringResource(R.string.consultations_municipality), NewConsultationUiState.Problem.Municipality in state.problems)
         ChoiceFlow(state.municipalities, state.municipalities.firstOrNull { it.id == state.municipalityId }, { it.name }) { vm.selectMunicipality(it.id) }
         FormLabel(stringResource(R.string.consultations_location))

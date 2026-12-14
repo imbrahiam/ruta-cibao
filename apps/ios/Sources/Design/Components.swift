@@ -184,6 +184,8 @@ struct Chip: View {
     let title: String
     var symbol: String?
     var model: PlaceModel?
+    /// The category's own colour, so its chip matches its pins.
+    var tone: Color?
     let selected: Bool
     /// Over the map: a white pill with a shadow, filled green when picked.
     var floating = false
@@ -198,8 +200,8 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: onBrand ? 5 : 7) {
-                if let model {
-                    CategoryArtwork(model: model, symbol: symbol ?? "", size: 16)
+                if model != nil || tone != nil {
+                    CategoryArtwork(model: model, symbol: symbol ?? "", size: 22, tone: tone, onBrand: onBrand)
                 } else if let symbol {
                     Image(systemName: symbol).font(.system(size: onBrand ? 12 : 13, weight: .regular))
                 }
@@ -337,16 +339,22 @@ struct GlyphDisc: View {
     var model: PlaceModel?
     var size: CGFloat = 40
     var tint: Tint = .neutral
+    /// The category's own colour from the data, when the caller has it.
+    var tone: Color?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        CategoryArtwork(
-            model: model ?? PlaceModel(icon: icon),
-            symbol: symbol ?? Glyph.symbol(icon),
-            size: size * 0.62
-        )
-            .foregroundStyle(tint.ink)
+        // A known kind brings its own colour and wash; the disc is that wash, not a second
+        // container around it.
+        let kind = model ?? PlaceModel(icon: icon)
+        let badge = (tone ?? kind?.tone.color).map { BadgeColors($0, dark: scheme == .dark) }
+        let ink: Color = if case .solid = tint { tint.ink } else { badge?.ink ?? tint.ink }
+        let wash: Color = if case .solid = tint { tint.fill } else { badge?.wash ?? tint.fill }
+        Image(systemName: kind?.symbol ?? symbol ?? Glyph.symbol(icon))
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(ink)
             .frame(width: size, height: size)
-            .background(tint.fill, in: Circle())
+            .background(wash, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -380,6 +388,39 @@ struct TeardropPin: View {
     }
 }
 
+/// A short fact under a title: a kind, a town, a time. Most lead with a small glyph.
+struct Fact: Hashable {
+    let text: String
+    var symbol: String?
+
+    init(_ text: String, symbol: String? = nil) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    static func town(_ name: String) -> Fact { Fact(name, symbol: "mappin") }
+    static func time(_ text: String) -> Fact { Fact(text, symbol: "clock") }
+    static func date(_ text: String) -> Fact { Fact(text, symbol: "calendar") }
+}
+
+/// Facts side by side in one run of text. Space and each fact's own glyph set them apart, never
+/// a dot. It wraps and truncates like any text.
+struct Facts: View {
+    private let facts: [Fact]
+
+    init(_ facts: [Fact?]) { self.facts = facts.compactMap { $0 }.filter { !$0.text.isEmpty } }
+
+    var body: some View {
+        facts.enumerated().reduce(Text(verbatim: "")) { line, entry in
+            let gap = Text(verbatim: entry.offset == 0 ? "" : "\u{2003}")
+            guard let symbol = entry.element.symbol else { return Text("\(line)\(gap)\(Text(verbatim: entry.element.text))") }
+            return Text("\(line)\(gap)\(Image(systemName: symbol))\(Text(verbatim: "\u{2009}" + entry.element.text))")
+        }
+        .imageScale(.small)
+        .accessibilityLabel(facts.map(\.text).joined(separator: ", "))
+    }
+}
+
 struct Avatar: View {
     let name: String?
     var size: CGFloat = 40
@@ -395,7 +436,7 @@ struct Avatar: View {
 
     private var initials: String {
         let parts = (name ?? "").split(separator: " ").prefix(2).compactMap(\.first)
-        return parts.isEmpty ? "·" : String(parts).uppercased()
+        return parts.isEmpty ? "?" : String(parts).uppercased()
     }
 }
 
@@ -614,7 +655,7 @@ struct StateView: View {
         VStack(spacing: 14) {
             Group {
                 if let model {
-                    CategoryArtwork(model: model, symbol: symbol ?? "", size: 38)
+                    CategoryArtwork(model: model, symbol: symbol ?? "", size: 56)
                 } else if let symbol {
                     Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(Color.ink3)
                 } else {

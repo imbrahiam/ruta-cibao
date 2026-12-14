@@ -305,12 +305,20 @@ Button labels choose whichever of black or white has the higher WCAG contrast ag
 resolved background colour. Contribution-tile glyphs stay white in light mode, and use
 contrast-aware ink in dark mode; their labels remain outside the colour fill.
 
-## 3D illustrations
+## Kind badges and road signs
 
-Two clay dioramas rendered in Blender: `Mailbox` (consultations, empty) and `Colmado` (place
-suggested; saved places, empty). The full-resolution renders live in `scripts/brand/illustrations/`; the app
-uses edge-faded HEIC copies in `apps/ios/Resources/Illustrations.xcassets`. The app icon is the web
+A kind of place or topic is drawn as a badge: its filled glyph in the category's own colour on a
+soft wash of that colour (`CategoryArtwork` and `GlyphDisc` on iOS, `CategoryBadge` and `GlyphDisc`
+on Android). On the green header the tile is white, and on a dark page the ink lifts toward white.
+The colour comes from the category's admin colour folded onto the pin palette, so a chip, a list
+row and a pin of the same kind match. Road notices keep their illustrated signs (`TrafficSign`),
+the same ones the map draws. The apps ship no 3D models or rendered illustrations; the two clay
+dioramas in `scripts/brand/illustrations/` are kept as brand source only. The app icon is the web
 logo, from `scripts/brand/generate-brand-assets.ts`.
+
+Facts under a title (kind, town, time) sit side by side in one run of text, each led by its own
+small glyph (`Facts`); values are never joined with a dot. A route card draws the route's own
+trace above its name.
 
 ## Map look and camera mode (iOS)
 

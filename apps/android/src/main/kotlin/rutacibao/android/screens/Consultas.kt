@@ -155,7 +155,7 @@ private fun FeatureCard(item: Consultation, onOpen: () -> Unit) {
             Text(item.title, style = Type.heading.copy(fontSize = 18.5.sp), color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(categoryIcon(item.categoryIcon), null, Modifier.size(12.dp), tint = lerp(tone, Color.White, 0.45f))
-                Text("${item.categoryName} · ${item.municipalityName}", style = Type.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.90f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Facts(listOf(Fact(item.categoryName), Fact.town(item.municipalityName)), Type.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), Color.White.copy(alpha = 0.90f))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(relativeTimeText(item.createdAt), style = Type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.76f))
@@ -192,9 +192,9 @@ private fun CompactRow(item: Consultation, showsStatus: Boolean, onOpen: () -> U
         Column(Modifier.weight(1f)) {
             Column(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.openedBy ?: stringResource(R.string.traffic_resident), style = Type.bodyStrong, color = p.ink)
-                Text("${item.municipalityName} · ${relativeTimeText(item.createdAt)}", style = Type.caption, color = p.ink3)
+                Facts(listOf(Fact.town(item.municipalityName), Fact.time(relativeTimeText(item.createdAt))), Type.caption, p.ink3)
                 Text(item.title, style = Type.body, color = p.ink)
-                Text(listOfNotNull(item.categoryName, if (showsStatus) statusLabel(item.statusValue) else null).joinToString(" · "), style = Type.caption, color = p.ink2)
+                Facts(listOf(Fact(item.categoryName, categoryIcon(item.categoryIcon)), if (showsStatus) Fact(statusLabel(item.statusValue), statusIcon(item.statusValue)) else null), Type.caption, p.ink2)
                 item.photos?.takeIf { it.isNotEmpty() }?.let { photos ->
                     var viewing by rememberSaveable(item.id) { mutableStateOf(false) }
                     RemoteImage(photos.first().url, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(12.dp)).clickable { viewing = true },
@@ -297,12 +297,12 @@ private fun Original(detail: ConsultationDetail, replies: Int, onSupport: () -> 
             ProfileAvatarButton(detail.openedBy, detail.openedByImage)
             Column(Modifier.weight(1f)) {
                 Text(if (detail.isMine) stringResource(R.string.consultations_you) else detail.openedBy ?: stringResource(R.string.traffic_resident), style = Type.bodyStrong, color = p.ink)
-                Text("${detail.municipalityName} · ${relativeTimeText(detail.createdAt)}", style = Type.caption, color = p.ink3)
+                Facts(listOf(Fact.town(detail.municipalityName), Fact.time(relativeTimeText(detail.createdAt))), Type.caption, p.ink3)
             }
         }
         Text(detail.title, style = Type.title, color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter))
         Text(detail.body, style = Type.body, color = p.ink, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 8.dp))
-        Text("${detail.categoryName} · ${statusLabel(detail.statusValue)}", style = Type.caption, color = p.ink2, modifier = Modifier.padding(horizontal = Metrics.gutter).padding(top = 12.dp))
+        Facts(listOf(Fact(detail.categoryName, categoryIcon(detail.categoryIcon)), Fact(statusLabel(detail.statusValue), statusIcon(detail.statusValue))), Type.caption, p.ink2, Modifier.padding(horizontal = Metrics.gutter).padding(top = 12.dp))
         val photos = detail.photos.orEmpty()
         if (photos.isNotEmpty()) PhotoStrip(photos.map { it.url }, Modifier.padding(top = 16.dp).rise(4), height = 240.dp)
         PostActions(detail.supported, detail.supportCount.toInt(), replies, detail.slug, detail.title, onSupport, onReply, Modifier.padding(horizontal = Metrics.gutter - 8.dp).padding(top = 2.dp))

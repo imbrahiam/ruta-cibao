@@ -42,7 +42,7 @@ private struct Desk: View {
                             .frame(width: 44, height: 44).background(Color.action, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.Gestion.weekly).type(.bodyStrong)
-                            Text("\(report.municipalityName) · \(period(report))").type(.callout, .ink3)
+                            Facts([.town(report.municipalityName), .date(period(report))]).type(.callout, .ink3)
                         }
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ink4)

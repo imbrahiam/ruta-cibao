@@ -69,16 +69,6 @@ private struct MapBody: View {
     private var state: MapUiState { model.state }
     private var vm: MapViewModel { model.vm }
 
-    /// The header's categories, the most colourful models first; ties keep the server's order.
-    private func vividFirst(_ categories: [MapCategory]) -> [MapCategory] {
-        categories.enumerated()
-            .sorted { lhs, rhs in
-                let l = PlaceModel(icon: lhs.element.icon)?.vividness ?? 0, r = PlaceModel(icon: rhs.element.icon)?.vividness ?? 0
-                return l == r ? lhs.offset < rhs.offset : l > r
-            }
-            .map(\.element)
-    }
-
     /// Pins that would sit on top of each other give way until the zoom separates them.
     private var places: [MapPlace] {
         guard let viewport else { return state.places }
@@ -305,8 +295,8 @@ private struct MapBody: View {
                 if !state.routes.isEmpty {
                     Chip(title: L10n.Map.routes, symbol: "figure.hiking", model: .adventure, selected: state.routesSelected, onBrand: true) { vm.toggleRoutes() }
                 }
-                ForEach(vividFirst(state.categories), id: \.id) { category in
-                    Chip(title: category.name, symbol: Glyph.symbol(category.icon), model: PlaceModel(icon: category.icon), selected: state.selectedCategories.contains(category.id), onBrand: true) { vm.toggleCategory(id: category.id) }
+                ForEach(state.categories, id: \.id) { category in
+                    Chip(title: category.name, symbol: Glyph.symbol(category.icon, filled: true), model: PlaceModel(icon: category.icon), tone: PinTone.of(hex: category.color).color, selected: state.selectedCategories.contains(category.id), onBrand: true) { vm.toggleCategory(id: category.id) }
                 }
             }
             .accessibilityLabel(L10n.Map.filterPlaces)

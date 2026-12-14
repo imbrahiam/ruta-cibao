@@ -90,7 +90,7 @@ private struct AccountScreen: View {
                                     .type(.heading)
                                     .lineLimit(1)
                                 if let rank = state.reputation?.rank, let pts = state.reputation?.points {
-                                    Text("\(rank.title) · \(L10n.Reputation.points(count: Int(pts)))")
+                                    Facts([Fact(rank.title), Fact(L10n.Reputation.points(count: Int(pts)), symbol: "star.fill")])
                                         .type(.caption, .brandDeep)
                                         .fontWeight(.semibold)
                                 } else if let place = state.municipalityName {
@@ -392,7 +392,7 @@ private struct SavedPage: View {
                                 GlyphDisc(icon: place.icon, tint: .neutral)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(place.name).type(.bodyStrong)
-                                    Text("\(place.categoryName) · \(place.municipalityName)").type(.callout, .ink3)
+                                    Facts([Fact(place.categoryName), .town(place.municipalityName)]).type(.callout, .ink3)
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink3)
@@ -428,7 +428,7 @@ private struct PassportPage: View {
                             GlyphDisc(symbol: "mappin", tint: stamp.place.map { .solid(PinTone.of(hex: $0.categoryColor).color) } ?? .neutral)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(stamp.place?.name ?? L10n.Account.passportRemoved).type(.bodyStrong)
-                                Text([stamp.place?.municipalityName, stamp.stampedAt.date.formatted(.dateTime.day().month(.abbreviated).year())].compactMap { $0 }.joined(separator: " · ")).type(.callout, .ink3)
+                                Facts([(stamp.place?.municipalityName).map(Fact.town), .date(stamp.stampedAt.date.formatted(.dateTime.day().month(.abbreviated).year()))]).type(.callout, .ink3)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "checkmark.seal").font(.system(size: 17, weight: .light)).foregroundStyle(Color.brand)

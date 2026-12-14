@@ -244,7 +244,7 @@ private val ToneInks = listOf(Color(0xFFA44E2C), Color(0xFF2C5D8F), Color(0xFF1F
 private fun toneIndex(name: String) = name.sumOf { it.code } % ToneFills.size
 
 private fun initialsOf(name: String?) =
-    name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "·" }
+    name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
 
 /**
  * Someone shown by face: their photo when they have one, their initials on a soft colour of

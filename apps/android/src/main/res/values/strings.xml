@@ -394,8 +394,8 @@
     <string name="discover_title">Descubrir</string>
     <string name="discover_all">Todo</string>
     <string name="discover_categories">Explorar por tipo</string>
-    <string name="discover_routes">Rutas para caminar</string>
-    <string name="discover_routes_body">Senderos con su recorrido, su tiempo y su dificultad.</string>
+    <string name="discover_routes">Rutas ecoturísticas</string>
+    <string name="discover_routes_body">Cada una con su trazado, su tiempo y su dificultad.</string>
     <string name="discover_todo">Qué hacer</string>
     <string name="discover_eat">Dónde comer</string>
     <string name="discover_shop">Compras del día</string>
@@ -873,7 +873,7 @@
     <string name="reports_metrics_median_response_none">Sin datos</string>
     <string name="reports_metrics_businesses_claimed">Solicitudes</string>
     <string name="reports_metrics_businesses_approved">Aprobadas</string>
-    <string name="reports_metrics_people_verified">Cédulas verificadas</string>
+    <string name="reports_metrics_people_verified">Residentes verificados</string>
     <string name="reports_metrics_people_contributors">Personas que aportaron</string>
     <string name="reports_no_activity">Sin actividad esta semana.</string>
     <string name="reports_eyebrow">Municipio</string>

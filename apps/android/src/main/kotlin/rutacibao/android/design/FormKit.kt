@@ -93,9 +93,17 @@ fun FormScreen(title: String, submit: String, onBack: () -> Unit, onSend: () -> 
 /** Wrapping chips for a short list of options. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChoiceFlow(items: List<T>, selected: T?, title: (T) -> String, icon: (T) -> ImageVector? = { null }, onPick: (T) -> Unit) {
+fun <T> ChoiceFlow(
+    items: List<T>, selected: T?, title: (T) -> String, icon: (T) -> ImageVector? = { null },
+    /** A kind of place or topic: its filled glyph and colour, drawn as a badge. */
+    badge: (T) -> Pair<ImageVector, Color>? = { null },
+    onPick: (T) -> Unit,
+) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { item -> Chip(title(item), item == selected, { onPick(item) }, icon = icon(item)) }
+        items.forEach { item ->
+            val kind = badge(item)
+            Chip(title(item), item == selected, { onPick(item) }, icon = icon(item), badgeIcon = kind?.first, tone = kind?.second)
+        }
     }
 }
 

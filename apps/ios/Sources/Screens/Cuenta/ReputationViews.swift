@@ -166,7 +166,7 @@ struct PersonAvatar: View {
 
     static func initials(of name: String?) -> String {
         let parts = (name ?? "").split(separator: " ").prefix(2).compactMap(\.first)
-        return parts.isEmpty ? "·" : String(parts).uppercased()
+        return parts.isEmpty ? "?" : String(parts).uppercased()
     }
 }
 

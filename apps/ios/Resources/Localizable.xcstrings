@@ -3991,7 +3991,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rutas para caminar"
+            "value": "Rutas ecoturísticas"
           }
         }
       }
@@ -4002,7 +4002,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Senderos con su recorrido, su tiempo y su dificultad."
+            "value": "Cada una con su trazado, su tiempo y su dificultad."
           }
         }
       }
@@ -8969,7 +8969,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cédulas verificadas"
+            "value": "Residentes verificados"
           }
         }
       }

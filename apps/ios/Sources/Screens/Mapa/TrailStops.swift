@@ -208,7 +208,7 @@ struct RoutePage: View {
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusCard, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(route.name).type(.title)
-                    Text("\(route.categoryName) · \(route.municipalityName)").type(.callout, .ink3)
+                    Facts([Fact(route.categoryName), .town(route.municipalityName)]).type(.callout, .ink3)
                 }
                 if let start = route.start {
                     ExternalDirectionsButton(title: L10n.Routes.toStart, name: route.name, coordinate: start)

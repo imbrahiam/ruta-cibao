@@ -1,5 +1,14 @@
 package rutacibao.android.design
 
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.ui.text.TextRange
 
 import androidx.compose.ui.text.input.TextFieldValue
@@ -196,7 +205,9 @@ fun Chip(
     badge: Int? = null,
     /** Off: still shown, dimmed and not tappable. */
     enabled: Boolean = true,
-    artwork: PlaceArtwork? = null,
+    /** A kind of place: its filled glyph and its colour, drawn as a badge instead of the plain icon. */
+    badgeIcon: ImageVector? = null,
+    tone: Color? = null,
 ) {
     val p = Ink.colors
     // On the green header: translucent white idle, solid white picked. On paper: the rest sit on
@@ -225,7 +236,7 @@ fun Chip(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (artwork != null) artwork.Image(Modifier.size(25.dp))
+        if (badgeIcon != null && tone != null) CategoryBadge(badgeIcon, tone, size = 24.dp, onBrand = onBrand)
         else if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = content)
         Text(text, style = Type.label.copy(fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), color = content, maxLines = 1)
         // Counts are badges, never "(3)".
@@ -305,15 +316,59 @@ fun Hairline(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
 
 /** A glyph on a soft disc in one of the landing's accents. Saturated colour stays on the map. */
 @Composable
-fun GlyphDisc(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 40.dp, tint: Tint = Tint.Neutral) {
-    Box(modifier.size(size).background(tint.fill(), CircleShape), Alignment.Center) {
-        Icon(icon, null, Modifier.size(size * 0.46f), tint = tint.ink())
+fun GlyphDisc(
+    icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 40.dp, tint: Tint = Tint.Neutral,
+    /** A category's own colour: the glyph takes it and the disc a soft wash of it. */
+    tone: Color? = null,
+) {
+    val dark = Ink.colors.isDark
+    val fill = when { tone == null -> tint.fill(); dark -> tone.copy(alpha = 0.3f); else -> tone.copy(alpha = 0.14f) }
+    val ink = when { tone == null -> tint.ink(); dark -> androidx.compose.ui.graphics.lerp(tone, Color.White, 0.45f); else -> tone }
+    Box(modifier.size(size).background(fill, CircleShape), Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.46f), tint = ink)
     }
+}
+
+/** A short fact under a title: a kind, a town, a time. Most lead with a small glyph. */
+data class Fact(val text: String, val icon: ImageVector? = null) {
+    companion object {
+        fun town(name: String) = Fact(name, Icons.Outlined.Place)
+        fun time(text: String) = Fact(text, Icons.Outlined.Schedule)
+        fun date(text: String) = Fact(text, Icons.Outlined.CalendarToday)
+    }
+}
+
+/**
+ * Facts side by side in one run of text. Space and each fact's own glyph set them apart, never a
+ * dot. It truncates like any text.
+ */
+@Composable
+fun Facts(facts: List<Fact?>, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1) {
+    val shown = facts.filterNotNull().filter { it.text.isNotEmpty() }
+    val glyph = if (style.fontSize.isSpecified) style.fontSize else 13.sp
+    val inline = HashMap<String, InlineTextContent>()
+    val line = buildAnnotatedString {
+        shown.forEachIndexed { index, fact ->
+            if (index > 0) append("\u2003")
+            if (fact.icon != null) {
+                appendInlineContent("fact$index", " ")
+                inline["fact$index"] = InlineTextContent(Placeholder(glyph, glyph, PlaceholderVerticalAlign.TextCenter)) {
+                    Icon(fact.icon, null, Modifier.fillMaxSize(), tint = color)
+                }
+                append("\u2009")
+            }
+            append(fact.text)
+        }
+    }
+    Text(
+        line, modifier.semantics { contentDescription = shown.joinToString(", ") { it.text } },
+        style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, inlineContent = inline,
+    )
 }
 
 @Composable
 fun Avatar(name: String?, size: Dp = 40.dp) {
-    val initials = name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "·" }
+    val initials = name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
     Box(Modifier.size(size).background(Ink.colors.paper3, CircleShape).clearAndSetSemantics {}, Alignment.Center) {
         Text(initials, style = Type.label.copy(fontSize = (size.value * 0.36f).sp), color = Ink.colors.ink2)
     }
