@@ -49,6 +49,7 @@ import { env } from "@/lib/env";
 import { streetAt } from "@/lib/map/roads";
 import { CONFIRMATION_WEIGHT } from "@/modules/places/trust";
 import { buildWeeklyReport, previousWeekStart } from "@/modules/reports/weekly";
+import { assertLocal } from "../ops/demo-env";
 
 /** Stable ids from names, so a second run updates rather than duplicates. */
 function idFor(kind: string, name: string): string {
@@ -1155,6 +1156,9 @@ async function main() {
   }
 
   // ── People ─────────────────────────────────────────────────────────────
+  const rebuild = process.argv.includes("--rebuild-reports");
+  const peopleOnly = process.argv.includes("--people-only");
+  if (rebuild || peopleOnly) assertLocal(env);
   const userIds = new Map<string, string>();
   const adminId = idFor("user", PEOPLE[0]?.name ?? "");
 
@@ -1220,6 +1224,10 @@ async function main() {
     }
   }
 
+  if (peopleOnly) {
+    process.stdout.write(adminId);
+    return;
+  }
   const ids = [...userIds.values()];
   const idOf = (person: Person) => userIds.get(person.name) as string;
   console.log(`people: ${ids.length}`);
@@ -1767,9 +1775,9 @@ async function main() {
      where audit_events.subject_type = 'traffic' and audit_events.subject_id = parent.id::text
        and audit_events.created_at < parent.created_at`);
 
-  // ── Last week's reports ────────────────────────────────────────────────
+  // ── Recent weeks' reports ────────────────────────────────────────────────
   // What Monday's job builds (figures only; the PDF is prepared on request),
-  // so Gestión's report row has one to open.
+  // extended to three weeks for the local contest demo.
   const week = previousWeekStart();
   // The catalogue was imported a moment ago, but in the province it tells of
   // it was on the map long before last week (as the cases and reports above
@@ -1779,15 +1787,20 @@ async function main() {
   // The places the desk published last week keep that date.
   //
   // This and the reports' reset below rewrite rows that were not seeded, so
-  // they run only on a hosted demo (`DEMO_DEPLOYMENT`) and only for the
-  // seed's municipalities.
-  if (env.DEMO_DEPLOYMENT) {
+  // they run only on a demo stack (a hosted one, `DEMO_DEPLOYMENT`, or the
+  // local one, which passes `--rebuild-reports`) and only for the seed's
+  // municipalities.
+  const weeks = (rebuild ? [2, 1, 0] : [0]).map(
+    (back) => new Date(week.getTime() - back * 7 * 24 * HOUR),
+  );
+  const [oldest = week] = weeks;
+  if (env.DEMO_DEPLOYMENT || rebuild) {
     await db
       .update(places)
-      .set({ publishedAt: new Date(week.getTime() - 7 * 24 * HOUR) })
+      .set({ publishedAt: new Date(oldest.getTime() - 7 * 24 * HOUR) })
       .where(
         and(
-          sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${week}`,
+          sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${oldest}`,
           inArray(places.municipalityId, [...MUNICIPALITY_IDS]),
           deskPublished.length > 0
             ? notInArray(places.id, deskPublished)
@@ -1800,7 +1813,7 @@ async function main() {
     // this run just wrote. The PDF is prepared again on request, and the
     // "generated" rows of the old build go, so a rerun leaves one per report.
     const reset = and(
-      eq(weeklyReports.periodStart, week),
+      inArray(weeklyReports.periodStart, weeks),
       inArray(weeklyReports.municipalityId, [...MUNICIPALITY_IDS]),
     );
     const stale = await db
@@ -1828,9 +1841,10 @@ async function main() {
       "weekly reports kept as they are (set DEMO_DEPLOYMENT=1 on a demo stack to rebuild them)",
     );
   }
-  for (const municipality of MUNICIPALITY_IDS)
-    await buildWeeklyReport(municipality, week);
-  console.log(`weekly reports: ${MUNICIPALITY_IDS.length}`);
+  for (const start of weeks)
+    for (const municipality of MUNICIPALITY_IDS)
+      await buildWeeklyReport(municipality, start);
+  console.log(`weekly reports: ${weeks.length * MUNICIPALITY_IDS.length}`);
 
   console.log(`notifications: ${notificationCount}`);
   console.log(

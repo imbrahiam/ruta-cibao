@@ -15,10 +15,22 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { SQL } from "bun";
+import { DEMO_ENV_FILE, demoEnv } from "../ops/demo-env";
 
 const TEST_NAME = /(?:^|[-_])(test|tests)(?:$|[-_])/i;
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 const root = path.resolve(import.meta.dir, "../..");
+
+// A demo-only checkout has no .env. Explicit test/CI settings still win.
+const demo = Bun.file(path.join(root, DEMO_ENV_FILE));
+if (
+  !process.env.DATABASE_URL &&
+  !process.env.S3_ENDPOINT &&
+  (await demo.exists())
+) {
+  const example = await Bun.file(path.join(root, ".env.example")).text();
+  Object.assign(process.env, demoEnv(example, await demo.text()));
+}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -75,6 +87,11 @@ const env = {
   DATABASE_URL: database.toString(),
   S3_BUCKET: bucket,
   S3_FORCE_PATH_STYLE: "1",
+  // Exercise staff verification even when the local demo skips it.
+  NODE_ENV: "test",
+  STAFF_STEP_UP_REQUIRED: "1",
+  LOCAL_DEMO_PHONES: "",
+  LOCAL_DEMO_OTP: "",
   RUN_DB_TESTS: "1",
   RUN_STORAGE_TESTS: "1",
 };
