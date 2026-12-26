@@ -266,20 +266,27 @@ async function dev(args: string[]): Promise<void> {
     },
   );
   const url = `http://localhost:${METRO_PORT}`;
-  await waitFor("Metro", 120, async () => {
-    if (metro.exitCode !== null) throw new Error("Metro stopped.");
-    return (await fetch(`${url}/status`)).ok;
-  });
-  await adb(
-    "shell",
-    "am",
-    "start",
-    "-a",
-    "android.intent.action.VIEW",
-    "-d",
-    `${DEV_SCHEME}://expo-development-client/?url=${encodeURIComponent(url)}`,
-    DEV_PACKAGE,
-  );
+  try {
+    await Promise.race([
+      waitFor("Metro", 120, async () => (await fetch(`${url}/status`)).ok),
+      metro.exited.then((code) => {
+        throw new Error(`Metro exited with ${code}.`);
+      }),
+    ]);
+    await adb(
+      "shell",
+      "am",
+      "start",
+      "-a",
+      "android.intent.action.VIEW",
+      "-d",
+      `${DEV_SCHEME}://expo-development-client/?url=${encodeURIComponent(url)}`,
+      DEV_PACKAGE,
+    );
+  } catch (error) {
+    metro.kill();
+    throw error;
+  }
   process.exitCode = await metro.exited;
 }
 
