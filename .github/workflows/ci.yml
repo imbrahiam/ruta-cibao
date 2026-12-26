@@ -13,6 +13,7 @@ jobs:
   check:
     name: Types, lint, tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       APP_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -66,8 +67,11 @@ jobs:
       - name: Quality gates
         run: bun run check:quality
 
-      - name: Unit tests
+      - name: Web unit tests
         run: bun run test
+
+      - name: Mobile unit tests
+        run: bun test apps/mobile
 
       - name: Migrations apply cleanly
         run: bun run db:migrate
@@ -115,6 +119,7 @@ jobs:
   docker:
     name: Docker ${{ matrix.target }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         target: [runner, worker, migrator, storage-init]
@@ -135,8 +140,8 @@ jobs:
           push: false
           load: true
           tags: ruta-cibao:ci-${{ matrix.target }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=ci-${{ matrix.target }}
+          cache-to: type=gha,scope=ci-${{ matrix.target }},mode=max
 
       - name: Enforce runtime image size budget
         env:
