@@ -7,7 +7,7 @@
  * it spends the reader's trust and then strands them. The checks are mechanical
  * so they can run on every pull request:
  *
- *   - `bun run <name>` must be a root script.
+ *   - `bun run <name>` must exist in the documented working directory.
  *   - `NAME_WITH_UNDERSCORES` in backticks must be an env var the code reads,
  *     or one documented in .env.example.
  *   - a relative Markdown link must resolve.
@@ -54,10 +54,14 @@ async function exists(relative: string): Promise<boolean> {
   }
 }
 
-const pkg = JSON.parse(await read("package.json")) as {
-  scripts?: Record<string, string>;
-};
-const scripts = new Set(Object.keys(pkg.scripts ?? {}));
+async function packageScripts(file: string) {
+  const pkg = JSON.parse(await read(file)) as {
+    scripts?: Record<string, string>;
+  };
+  return new Set(Object.keys(pkg.scripts ?? {}));
+}
+const scripts = await packageScripts("package.json");
+const mobileScripts = await packageScripts("apps/mobile/package.json");
 
 const envExample = await read(".env.example");
 const envKeys = new Set(
@@ -81,6 +85,7 @@ const appFiles = [
     new Bun.Glob("apps/mobile/src/**/*.{ts,tsx}").scan({ cwd: root }),
   )),
   "apps/mobile/app.config.ts",
+  "apps/mobile/scripts/android.ts",
   "apps/web/next.config.ts",
 ];
 const appSource = (
@@ -167,7 +172,10 @@ for (const file of docs) {
         }
         continue;
       }
-      if (!scripts.has(name)) {
+      const inMobile =
+        fence?.body.findLast((command) => /^\s*cd\s/.test(command))?.trim() ===
+        "cd apps/mobile";
+      if (!(inMobile ? mobileScripts : scripts).has(name)) {
         report(file, lineNumber, `names missing script "bun run ${name}"`);
       }
     }

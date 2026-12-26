@@ -93,7 +93,7 @@ It needs JDK 21 and an Android SDK in `ANDROID_HOME` or Android Studio's
 default folder, with these packages:
 
 ```bash
-sdkmanager platform-tools emulator "platforms/android-37.0" "build-tools/37.0.0" "ndk/27.1.12297006" "cmake/3.31.6" "system-images/android-36/google_apis/x86_64"
+sdkmanager platform-tools emulator "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.31.6" "system-images;android-36;google_apis;x86_64"
 ```
 
 On an Apple silicon Mac, use the `arm64-v8a` system image. Both Google APIs
@@ -170,7 +170,7 @@ The first APK command makes the APK for people, against
 `https://demo.rutacibao.app`. The second is for testing on the emulator with
 the local demo stack. Both build the preview variant, which installs beside the
 production app, for `arm64-v8a` and `x86_64`, and write it to
-`apps/mobile/build` (or `--out <folder>`).
+`apps/mobile/build/` (or `--out <folder>`).
 
 The APK is signed with this machine's own Android debug keystore, so one built
 elsewhere does not update it: uninstall first. Set
