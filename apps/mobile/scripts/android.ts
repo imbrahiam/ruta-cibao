@@ -108,6 +108,31 @@ async function windowsCmake(): Promise<string> {
   );
 }
 
+/**
+ * Local builds are signed with this machine's debug keystore. Gradle does not
+ * create it for a signing configuration the project declares, as Expo's does.
+ */
+async function ensureDebugKeystore(): Promise<void> {
+  const file = path.join(homedir(), ".android/debug.keystore");
+  if (await Bun.file(file).exists()) return;
+  await mkdir(path.dirname(file), { recursive: true });
+  const keytool = process.env.JAVA_HOME
+    ? path.join(process.env.JAVA_HOME, `bin/keytool${EXE}`)
+    : "keytool";
+  await run([
+    keytool,
+    "-genkeypair",
+    ...["-keystore", file, "-storepass", "android", "-keypass", "android"],
+    ...[
+      "-alias",
+      "androiddebugkey",
+      "-dname",
+      "CN=Android Debug,O=Android,C=US",
+    ],
+    ...["-keyalg", "RSA", "-keysize", "2048", "-validity", "10950"],
+  ]);
+}
+
 function buildEnvironment(variant: string, origin: string): Environment {
   if (!process.env.GOOGLE_MAPS_MOBILE_API_KEY) {
     console.warn(
@@ -130,6 +155,7 @@ async function gradle(
   abis: string,
   env: Environment,
 ): Promise<void> {
+  await ensureDebugKeystore();
   // A clean native project: values of the previous variant never leak into this one.
   await run(
     [
@@ -225,12 +251,15 @@ async function dev(args: string[]): Promise<void> {
     },
   });
   const env = buildEnvironment("development", values.origin);
+  const build = () => gradle(":app:assembleDebug", EMULATOR_ABI, env);
+  // The emulator needs its own share of the processor, so a rebuild goes first.
+  if (values["build-only"]) await build();
   await startEmulator(values.headless);
 
   const packages = await adb("shell", "pm", "list", "packages", DEV_PACKAGE);
   const installed = packages.split(/\r?\n/).includes(`package:${DEV_PACKAGE}`);
+  if (!installed && !values["build-only"]) await build();
   if (!installed || values["build-only"]) {
-    await gradle(":app:assembleDebug", EMULATOR_ABI, env);
     await adb(
       "install",
       "-r",
