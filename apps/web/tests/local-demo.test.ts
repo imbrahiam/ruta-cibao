@@ -9,6 +9,7 @@ import {
   demoEnv,
   newDemoEnvFile,
 } from "../../../scripts/ops/demo-env";
+import { describeReports, unfinished } from "../../../scripts/ops/demo-reports";
 
 test("the local demo rejects remote services and PostgreSQL host overrides", async () => {
   const example = await Bun.file(
@@ -62,4 +63,32 @@ test("the pinned roads load offline with longitude first and unique OSM ids", as
       },
     ]),
   ).toEqual([[2, null, "unclassified", [-71.123457, 19, -71, 20]]]);
+});
+
+test("a failed or pending weekly report is not finished, and is named", () => {
+  const base = {
+    municipalityId: "sabaneta",
+    periodStart: new Date("2026-12-14T04:00:00Z"),
+    failureReason: null,
+    pdfStorageKey: null,
+  };
+  const left = unfinished([
+    { ...base, id: "done", status: "ready", pdfStorageKey: "reports/a.pdf" },
+    { ...base, id: "unrendered", status: "ready" },
+    { ...base, id: "unbuilt", status: "pending" },
+    {
+      ...base,
+      id: "broken",
+      status: "failed",
+      failureReason: "metrics_failed",
+    },
+  ]);
+  expect(left.map((report) => report.id)).toEqual([
+    "unrendered",
+    "unbuilt",
+    "broken",
+  ]);
+  expect(describeReports(left)).toContain(
+    "sabaneta, week of 2026-12-14 (broken): failed, metrics_failed",
+  );
 });

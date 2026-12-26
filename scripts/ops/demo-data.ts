@@ -1,39 +1,55 @@
 /** Queue the demo PDFs, wait for the worker and print the database counts. */
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { weeklyReports } from "@/db/schema";
 import { dispatch } from "@/lib/jobs/dispatch";
 import { QUEUES } from "@/lib/jobs/queues";
 import { assertLocal } from "./demo-env";
+import { describeReports, type ReportState, unfinished } from "./demo-reports";
 
 const RENDER_TIMEOUT_MS = 120_000;
 
-const unrendered = () =>
-  db
-    .select({ id: weeklyReports.id })
-    .from(weeklyReports)
-    .where(
-      and(
-        eq(weeklyReports.status, "ready"),
-        isNull(weeklyReports.pdfStorageKey),
-      ),
-    );
+const unrendered = async () =>
+  unfinished(
+    await db
+      .select({
+        id: weeklyReports.id,
+        municipalityId: weeklyReports.municipalityId,
+        periodStart: weeklyReports.periodStart,
+        status: weeklyReports.status,
+        pdfStorageKey: weeklyReports.pdfStorageKey,
+        failureReason: weeklyReports.failureReason,
+      })
+      .from(weeklyReports),
+  );
+
+/** A failed report has no figures to render, so waiting would not help it. */
+function refuseFailed(reports: ReportState[]): void {
+  const failed = reports.filter((report) => report.status === "failed");
+  if (failed.length > 0) {
+    throw new Error(`weekly reports failed:\n${describeReports(failed)}`);
+  }
+}
 
 async function renderReports(): Promise<void> {
-  const pending = await unrendered();
-  for (const report of pending) {
+  let waiting = await unrendered();
+  refuseFailed(waiting);
+  const ready = waiting.filter((report) => report.status === "ready");
+  for (const report of ready) {
     await dispatch(QUEUES.reportsRender, { reportId: report.id });
   }
   const deadline = Date.now() + RENDER_TIMEOUT_MS;
-  while ((await unrendered()).length > 0) {
+  while (waiting.length > 0) {
     if (Date.now() > deadline) {
       throw new Error(
-        "the worker did not render the weekly PDFs; see .tooling/demo/worker.log",
+        `weekly reports without a PDF; see .tooling/demo/worker.log\n${describeReports(waiting)}`,
       );
     }
     await Bun.sleep(2_000);
+    waiting = await unrendered();
+    refuseFailed(waiting);
   }
-  console.log(`weekly report PDFs rendered now: ${pending.length}`);
+  console.log(`weekly report PDFs rendered now: ${ready.length}`);
 }
 
 async function counts(): Promise<void> {
