@@ -79,6 +79,9 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "android": "expo run:android",
+    "android:dev": "bun scripts/android.ts dev",
+    "android:apk": "bun scripts/android.ts apk",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor"
   },
