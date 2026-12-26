@@ -96,7 +96,8 @@ default folder, with these packages:
 sdkmanager platform-tools emulator "platforms/android-37.0" "build-tools/37.0.0" "ndk/27.1.12297006" "cmake/3.31.6" "system-images/android-36/google_apis/x86_64"
 ```
 
-On an Apple silicon Mac, use the `arm64-v8a` system image.
+On an Apple silicon Mac, use the `arm64-v8a` system image. Both Google APIs
+and Google Play images work.
 
 `adb` commands for this emulator always take `-s emulator-5582`, because
 another project may be running its own emulator on the same machine.
@@ -158,7 +159,14 @@ bun run android:apk
 bun run android:apk --origin http://localhost:3300
 ```
 
-The first command makes the APK for people, against
+For a local preview, forward both ports on the running emulator after each boot:
+
+```bash
+adb -s emulator-5582 reverse tcp:3300 tcp:3300
+adb -s emulator-5582 reverse tcp:3302 tcp:3302
+```
+
+The first APK command makes the APK for people, against
 `https://demo.rutacibao.app`. The second is for testing on the emulator with
 the local demo stack. Both build the preview variant, which installs beside the
 production app, for `arm64-v8a` and `x86_64`, and write it to

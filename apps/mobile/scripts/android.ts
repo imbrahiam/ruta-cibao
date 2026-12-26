@@ -19,7 +19,6 @@ const AVD = "ruta_pixel";
 const EMULATOR_PORT = 5582;
 const SERIAL = `emulator-${EMULATOR_PORT}`;
 const EMULATOR_ABI = process.arch === "arm64" ? "arm64-v8a" : "x86_64";
-const SYSTEM_IMAGE = `system-images;android-36;google_apis;${EMULATOR_ABI}`;
 
 const METRO_PORT = 8082;
 /** `bun run demo` at the repo root serves the API and the photos here. */
@@ -189,6 +188,22 @@ async function gradle(
   );
 }
 
+export async function systemImage(sdk: string, abi: string): Promise<string> {
+  for (const tag of ["google_apis", "google_apis_playstore"]) {
+    const parts = ["system-images", "android-36", tag, abi];
+    if (await Bun.file(path.join(sdk, ...parts, "system.img")).exists())
+      return parts.join(";");
+  }
+  throw new Error(
+    `Install an Android 36 Google APIs or Google Play system image for ${abi}.`,
+  );
+}
+
+export function checkAvd(response: string): void {
+  const name = response.split(/\r?\n/)[0];
+  if (name !== AVD) throw new Error(`${SERIAL} is ${name}, expected ${AVD}.`);
+}
+
 async function startEmulator(headless: boolean): Promise<void> {
   const booted = async () =>
     (await adb("shell", "getprop", "sys.boot_completed")) === "1";
@@ -205,7 +220,7 @@ async function startEmulator(headless: boolean): Promise<void> {
         "--name",
         AVD,
         "--package",
-        SYSTEM_IMAGE,
+        await systemImage(SDK, EMULATOR_ABI),
         "--device",
         "pixel_9",
       ],
@@ -256,6 +271,7 @@ async function dev(args: string[]): Promise<void> {
   if (values["build-only"]) await build();
   await startEmulator(values.headless);
 
+  checkAvd(await adb("emu", "avd", "name"));
   const packages = await adb("shell", "pm", "list", "packages", DEV_PACKAGE);
   const installed = packages.split(/\r?\n/).includes(`package:${DEV_PACKAGE}`);
   if (!installed && !values["build-only"]) await build();
@@ -344,7 +360,9 @@ async function apk(args: string[]): Promise<void> {
   console.log(`${file} (${megabytes} MB) uses ${values.origin}`);
 }
 
-const [task, ...rest] = process.argv.slice(2);
-if (task === "dev") await dev(rest);
-else if (task === "apk") await apk(rest);
-else throw new Error("Usage: bun scripts/android.ts <dev | apk> [options]");
+if (import.meta.main) {
+  const [task, ...rest] = process.argv.slice(2);
+  if (task === "dev") await dev(rest);
+  else if (task === "apk") await apk(rest);
+  else throw new Error("Usage: bun scripts/android.ts <dev | apk> [options]");
+}
