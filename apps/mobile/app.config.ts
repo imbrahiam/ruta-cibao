@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BRAND_COLORS } from "@ruta/shared/brand";
 import es from "@ruta/shared/messages/es.json" with { type: "json" };
@@ -175,6 +175,67 @@ const withAndroidNamespace: ConfigPlugin = (config) =>
           manifest,
         ),
       ]);
+      return mod;
+    },
+  ]);
+
+/** Whether a build talks to an API on this machine (through `adb reverse`). */
+export function usesLocalhost(origin: string | undefined): boolean {
+  if (!origin || !URL.canParse(origin)) return false;
+  const { protocol, hostname } = new URL(origin);
+  return protocol === "http:" && hostname === "localhost";
+}
+
+/**
+ * Android blocks plain HTTP in release builds. A release build made to test
+ * against a local API may use it, for localhost only. The files live in the
+ * release source set, and any other origin removes them, so a public build
+ * made from the same native project never keeps the exception.
+ */
+export async function writeReleaseCleartextRule(
+  platformRoot: string,
+  origin: string | undefined,
+): Promise<void> {
+  const release = join(platformRoot, "app/src/release");
+  const manifest = join(release, "AndroidManifest.xml");
+  const rule = join(release, "res/xml/network_security_config.xml");
+  if (!usesLocalhost(origin)) {
+    await Promise.all([
+      rm(manifest, { force: true }),
+      rm(rule, { force: true }),
+    ]);
+    return;
+  }
+  await mkdir(join(release, "res/xml"), { recursive: true });
+  await Promise.all([
+    writeFile(
+      manifest,
+      `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:networkSecurityConfig="@xml/network_security_config"/>
+</manifest>
+`,
+    ),
+    writeFile(
+      rule,
+      `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">localhost</domain>
+  </domain-config>
+</network-security-config>
+`,
+    ),
+  ]);
+}
+
+const withReleaseCleartextRule: ConfigPlugin = (config) =>
+  withDangerousMod(config, [
+    "android",
+    async (mod) => {
+      await writeReleaseCleartextRule(
+        mod.modRequest.platformProjectRoot,
+        process.env.EXPO_PUBLIC_API_ORIGIN,
+      );
       return mod;
     },
   ]);
@@ -400,7 +461,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // A free (personal) Apple team cannot sign the Push Notifications or
   // Associated Domains capabilities, so a local device build on one drops
   // them; push and universal links stay unavailable on that build.
-  const nativeConfig = withAccentColor(withAndroidNamespace(expo));
+  const nativeConfig = withAccentColor(
+    withReleaseCleartextRule(withAndroidNamespace(expo)),
+  );
   return process.env.APPLE_PERSONAL_TEAM === "1"
     ? withoutPersonalTeamEntitlements(nativeConfig)
     : nativeConfig;

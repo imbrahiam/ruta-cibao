@@ -104,3 +104,15 @@ export function assertLocal(env: Record<string, unknown>): void {
     }
   }
 }
+
+/** Read an existing demo or use the exact settings written on the first run. */
+export async function loadDemoEnv(
+  example: string,
+  filename: string,
+): Promise<Env> {
+  const file = Bun.file(filename);
+  if (await file.exists()) return demoEnv(example, await file.text());
+  const settings = newDemoEnvFile(example);
+  await Bun.write(filename, settings);
+  return demoEnv(example, settings);
+}

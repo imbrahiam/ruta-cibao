@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   compactWays,
   decodeRoadsSnapshot,
@@ -7,6 +10,7 @@ import {
 import {
   assertLocal,
   demoEnv,
+  loadDemoEnv,
   newDemoEnvFile,
 } from "../../../scripts/ops/demo-env";
 import { describeReports, unfinished } from "../../../scripts/ops/demo-reports";
@@ -91,4 +95,22 @@ test("a failed or pending weekly report is not finished, and is named", () => {
   expect(describeReports(left)).toContain(
     "sabaneta, week of 2026-12-14 (broken): failed, metrics_failed",
   );
+});
+
+test("the first demo run uses the same generated settings as later runs", async () => {
+  const example = await Bun.file(
+    new URL("../../../.env.example", import.meta.url),
+  ).text();
+  const filename = join(
+    await mkdtemp(join(tmpdir(), "ruta-demo-")),
+    "settings",
+  );
+  try {
+    const first = await loadDemoEnv(example, filename);
+    expect(first.APP_ENCRYPTION_KEY).toMatch(/^[a-f0-9]{64}$/);
+    expect(first.APNS_ENVIRONMENT).toBe("sandbox");
+    expect(first).toEqual(await loadDemoEnv(example, filename));
+  } finally {
+    await rm(dirname(filename), { recursive: true });
+  }
 });

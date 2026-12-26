@@ -67,18 +67,53 @@ cd apps/mobile
 bun ios
 ```
 
-**Android emulator**
+**Android emulator (Windows, macOS or Linux)**
+
+Start the local demo stack with `bun run demo` at the repo root (API on port
+3300, photos on 3302). Then:
 
 ```bash
 cd apps/mobile
-bun android
+bun run android:dev
 ```
 
-The iOS simulator reaches the local API at `http://localhost:3000`. For an
-Android Studio emulator, use `http://10.0.2.2:3000` as the API origin. Once the
-development client is installed, run `bun start` from the mobile workspace
-to restart Metro. Rebuild after changing native dependencies or config
-plugins.
+The command creates and starts the `ruta_pixel` emulator (Pixel 9, Spanish,
+Santo Domingo time) as `emulator-5582`, builds and installs the development
+client if it is missing, forwards the API, storage and Metro ports with
+`adb reverse`, starts Metro on port 8082 and opens the app. Run it again to
+continue: the client is only built once.
+
+| Option | Use |
+| --- | --- |
+| `--build-only` | Rebuild and install the client, then exit. Use it after changing native dependencies or config plugins. |
+| `--headless` | Start the emulator without a window. |
+| `--origin <url>` | Another API, `http://localhost:3300` by default. |
+
+It needs JDK 21 and an Android SDK in `ANDROID_HOME` or Android Studio's
+default folder, with these packages:
+
+```bash
+sdkmanager platform-tools emulator "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.31.6" "system-images;android-36;google_apis;x86_64"
+```
+
+On an Apple silicon Mac, use the `arm64-v8a` system image. Both Google APIs
+and Google Play images work.
+
+`adb` commands for this emulator always take `-s emulator-5582`, because
+another project may be running its own emulator on the same machine.
+
+### Long paths on Windows
+
+React Native's native modules produce object files with paths over 260
+characters, and a git worktree adds more. The `ninja` bundled with CMake 3.22,
+Gradle's default, fails on them. The Android commands above write the newest
+installed CMake (3.31 or later, whose `ninja` accepts long paths) to the
+generated `android/local.properties`. Windows must have long paths enabled
+(`LongPathsEnabled`, which Git for Windows and Python also offer to turn on).
+
+Don't build from a `subst` drive: React Native's codegen stops with "this and
+base files have different roots", because Node resolves modules to the real
+path. A junction gives Node the same two paths.
 
 ## Build configuration
 
@@ -115,6 +150,33 @@ bunx eas-cli build --platform android --profile production
 Use the simulator artifact on iOS Simulator or install a signed internal demo
 build on a registered iPhone. The production Android EAS profile builds the
 store artifact. Use the GitHub workflow below for the APK linked from the site.
+
+## Local Android demo APK
+
+```bash
+cd apps/mobile
+bun run android:apk
+bun run android:apk --origin http://localhost:3300
+```
+
+For a local preview, forward both ports on the running emulator after each boot:
+
+```bash
+adb -s emulator-5582 reverse tcp:3300 tcp:3300
+adb -s emulator-5582 reverse tcp:3302 tcp:3302
+```
+
+The first APK command makes the APK for people, against
+`https://demo.rutacibao.app`. The second is for testing on the emulator with
+the local demo stack. Both build the preview variant, which installs beside the
+production app, for `arm64-v8a` and `x86_64`, and write it to
+`apps/mobile/build/` (or `--out <folder>`).
+
+The APK is signed with this machine's own Android debug keystore, so one built
+elsewhere does not update it: uninstall first. Set
+`GOOGLE_MAPS_MOBILE_API_KEY` before building; without it the app works but
+the basemap is blank. Only a build whose origin is `http://localhost` may use
+plain HTTP, and only to `localhost`.
 
 ## Android APK release
 

@@ -18,9 +18,8 @@ import path from "node:path";
 import {
   assertLocal,
   DEMO_ENV_FILE,
-  demoEnv,
   type Env,
-  newDemoEnvFile,
+  loadDemoEnv,
   parseEnv,
 } from "./demo-env";
 
@@ -32,12 +31,7 @@ const PROJECT = "ruta-demo";
 
 async function loadEnv(): Promise<Env> {
   const example = await Bun.file(path.join(root, ".env.example")).text();
-  const file = Bun.file(path.join(root, DEMO_ENV_FILE));
-  if (!(await file.exists())) {
-    await Bun.write(file, newDemoEnvFile(example));
-    console.log(`wrote ${DEMO_ENV_FILE}`);
-  }
-  const env = demoEnv(example, await file.text());
+  const env = await loadDemoEnv(example, path.join(root, DEMO_ENV_FILE));
   assertLocal({
     ...env,
     DATABASE_URL: process.env.DATABASE_URL ?? env.DATABASE_URL,
