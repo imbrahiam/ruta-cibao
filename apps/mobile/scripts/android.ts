@@ -103,7 +103,7 @@ async function windowsCmake(): Promise<string> {
     .at(-1);
   if (usable) return path.join(root, usable);
   throw new Error(
-    "Windows builds need CMake 3.31 or later: sdkmanager cmake/3.31.6",
+    'Windows builds need CMake 3.31 or later. Run sdkmanager "cmake;3.31.6".',
   );
 }
 

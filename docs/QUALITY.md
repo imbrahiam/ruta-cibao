@@ -71,7 +71,9 @@ unless it carries a reason.
 `bun run check:docs` reads every Markdown file, including the historical
 archives, and checks:
 
-- every `bun run <name>` is a root script or an existing file;
+- every `bun run <name>` names an existing file or a package script. The checker
+  uses the mobile package after `cd apps/mobile` in a code block and the root
+  package otherwise.
 - every fenced `bash`/`sh` block is valid shell after placeholders are written
   as shell values rather than angle-bracket redirections;
 - every relative link resolves;
