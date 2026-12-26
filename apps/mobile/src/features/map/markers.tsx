@@ -26,7 +26,7 @@ import { SETTLE_MS, ViewMarker } from "./view-marker";
  * rim loses the marker.
  */
 const WHITE = "#FFFFFF";
-/** Room for the shadow, the selection ring and the add-photo badge. */
+/** Room for the shadow and the add-photo badge. */
 const PAD = 5;
 /**
  * A place's tile, and the little it grows while it is the one in hand: one
@@ -41,12 +41,10 @@ const REST_COMPACT = 40 / THUMB_SELECTED;
 /** Below this zoom, resting thumbnails are compact (and stacks fold to one card). */
 export const COMPACT_ZOOM = STACK_FAN_ZOOM;
 /**
- * Every tile keeps a white rim, like a stack's cards. Selecting one adds the
- * primary ring right outside that rim and nothing else: the rim keeps the
- * ring apart from a tile of the same colour, and white holds on both basemaps.
+ * Every tile has a rim, white like a stack's cards. Selecting one turns that
+ * same rim the primary colour: nothing is added around it.
  */
 const RIM = 3;
-const OUTLINE = 2.5;
 const STACK_CARD = 42;
 const STACK_STEP = 9;
 /** Below zoom 13 a stack is its front card alone, at this size. */
@@ -228,22 +226,19 @@ function ThumbFrame({
 }
 
 /**
- * A tile centred on its place, with no pointer under it. Selecting adds the
- * primary ring around its rim and springs it from 48 (40 when `compact`) to
- * 52; deselecting takes both back in 180 ms. Reduced motion: no motion.
+ * A tile centred on its place, with no pointer under it. Selecting springs it
+ * from 48 (40 when `compact`) to 52 (its rim's colour is the frame's own
+ * business); deselecting shrinks it back in 180 ms. Reduced motion: no motion.
  */
 function Standing({
   selected,
   compact = false,
   enters = false,
-  outline,
   children,
 }: {
   selected: boolean;
   compact?: boolean;
   enters?: boolean;
-  /** The selection ring's colour. */
-  outline: string;
   children: ReactNode;
 }) {
   const reduced = useReducedMotion();
@@ -271,20 +266,7 @@ function Standing({
   return (
     <View pointerEvents="none" collapsable={false} style={styles.standing}>
       <Animated.View collapsable={false} style={[styles.grows, animated]}>
-        <View>
-          {selected ? (
-            <View
-              style={[
-                styles.outline,
-                {
-                  borderRadius: Math.round(THUMB_SELECTED * 0.3) + OUTLINE,
-                  borderColor: outline,
-                },
-              ]}
-            />
-          ) : null}
-          {children}
-        </View>
+        {children}
       </Animated.View>
     </View>
   );
@@ -341,12 +323,7 @@ export function PlaceMarker({
       settle={SELECT_SETTLE}
       onPress={onPress}
     >
-      <Standing
-        selected={selected}
-        compact={compact}
-        enters={enters}
-        outline={colors.accentInk}
-      >
+      <Standing selected={selected} compact={compact} enters={enters}>
         <ThumbFrame
           photo={photo}
           tone={tone}
@@ -354,7 +331,7 @@ export function PlaceMarker({
           icon={categoryIcon(place.icon)}
           size={FRAME.size}
           ring={FRAME.ring}
-          ringColor={WHITE}
+          ringColor={selected ? colors.accentInk : WHITE}
           missing
           badge={BADGE / restScale(compact)}
           onSettled={onSettled}
@@ -401,7 +378,7 @@ export function RouteStartMarker({
       ready={settled}
       onPress={onPress}
     >
-      <Standing selected={false} compact={compact} outline={PIN_TONES.trail}>
+      <Standing selected={false} compact={compact}>
         <ThumbFrame
           photo={uri}
           tone={PIN_TONES.trail}
@@ -679,15 +656,6 @@ export function RouteMapOverlay({
 const styles = StyleSheet.create({
   standing: { padding: PAD, alignItems: "center" },
   grows: { alignItems: "center" },
-  outline: {
-    position: "absolute",
-    top: -OUTLINE,
-    right: -OUTLINE,
-    bottom: -OUTLINE,
-    left: -OUTLINE,
-    borderWidth: OUTLINE,
-    borderCurve: "continuous",
-  },
   badge: {
     position: "absolute",
     borderColor: WHITE,

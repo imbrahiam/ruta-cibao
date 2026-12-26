@@ -139,6 +139,7 @@ export function PlacePanel({
               place={place}
               contact={place.savedCopyAt ? place.offlineBusiness : business}
               fill="paper3"
+              compactHours
             />
             <PlaceVerification place={place} report />
             <NearbyPlaces

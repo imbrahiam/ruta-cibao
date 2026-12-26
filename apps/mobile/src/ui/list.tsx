@@ -98,23 +98,11 @@ export function Row({
   const body = (
     <View style={styles.row}>
       {icon ? (
-        <View
-          style={[
-            styles.tile,
-            {
-              backgroundColor: destructive
-                ? colors.dangerSoft
-                : (look?.wash ?? colors.paper3),
-            },
-          ]}
-        >
-          <Icon
-            name={icon}
-            size={20}
-            color={destructive ? colors.danger : (look?.ink ?? colors.text)}
-            weight="semibold"
-          />
-        </View>
+        <RowTile
+          icon={icon}
+          fill={destructive ? colors.dangerSoft : look?.wash}
+          ink={destructive ? colors.danger : look?.ink}
+        />
       ) : null}
       <View style={styles.rowText}>
         <Text variant="bodyStrong" tone={destructive ? "danger" : "primary"}>
@@ -210,6 +198,32 @@ export function Row({
     >
       {body}
     </Pressable>
+  );
+}
+
+/**
+ * A row's leading glyph on its 40 pt soft tile, for a block that lays out
+ * its own row (the place's hours) and must line up with the `Row`s around it.
+ */
+export function RowTile({
+  icon,
+  fill,
+  ink,
+}: {
+  icon: IconName;
+  fill?: string;
+  ink?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.tile, { backgroundColor: fill ?? colors.paper3 }]}>
+      <Icon
+        name={icon}
+        size={20}
+        color={ink ?? colors.text}
+        weight="semibold"
+      />
+    </View>
   );
 }
 

@@ -136,15 +136,11 @@ export const TRAFFIC_GROUND = {
 /** How far a road notice's tile reaches from its point. */
 export const TRAFFIC_REACH = TRAFFIC_MARKER_SIZE.width / 2;
 
-/** The selected marker's ring, as wide as a selected place's. */
-const SELECTED_RING = 2.5;
-
 /**
  * A notice on the map, in the same shape as a place: its symbol in white on
  * a rounded tile of its colour with a white rim, centred on its spot, no
- * pointer. Selected, it gains
- * the primary ring a selected place has, right outside the rim (drawn in the
- * shadow room, so nothing moves). A plain view; the map snapshots it.
+ * pointer. Selected, its rim turns the primary colour, as a selected place's
+ * does. A plain view; the map snapshots it.
  */
 export function TrafficMarker({
   kind,
@@ -162,24 +158,16 @@ export function TrafficMarker({
       style={{ padding: pad, alignItems: "center" }}
       collapsable={false}
     >
-      {selected ? (
-        <View
-          style={[
-            styles.selectedRing,
-            {
-              top: pad - SELECTED_RING,
-              width: size + SELECTED_RING * 2,
-              height: size + SELECTED_RING * 2,
-              borderRadius: corner + SELECTED_RING,
-              borderColor: colors.accentInk,
-            },
-          ]}
-        />
-      ) : null}
       <View
         style={[
           styles.markerTile,
-          { width: size, height: size, borderRadius: corner, padding: rim },
+          {
+            width: size,
+            height: size,
+            borderRadius: corner,
+            padding: rim,
+            backgroundColor: selected ? colors.accentInk : WHITE,
+          },
         ]}
       >
         <View
@@ -205,7 +193,6 @@ export function TrafficMarker({
 const styles = StyleSheet.create({
   badge: { alignItems: "center", justifyContent: "center" },
   markerTile: {
-    backgroundColor: WHITE,
     borderCurve: "continuous",
     shadowColor: "#000000",
     shadowOpacity: 0.2,
@@ -218,10 +205,5 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-  },
-  selectedRing: {
-    position: "absolute",
-    borderWidth: SELECTED_RING,
-    borderCurve: "continuous",
   },
 });

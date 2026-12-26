@@ -11,17 +11,18 @@ import { useIncreaseContrast } from "./a11y";
 /**
  * Design tokens for the Vínculo palette. Pine green marks interactive elements.
  *
- * No neutral is a bare grey: the light set is a warm paper (hue 100) under a
- * pine-tinted ink (hue 165), the dark set a pine-tinted charcoal under a warm
- * soft white. Derived in OKLCH at a chroma of 0.004 to 0.014, so surfaces step
- * by lightness alone.
+ * The light set is clean: white cards on a paper that is only a breath warm
+ * (never green: a stronger tint read as dirty on a phone), under a near
+ * neutral ink, so the pine and the category colours are the only colour on
+ * a screen. The dark set is a pine-tinted charcoal under a warm soft white.
+ * Surfaces step by lightness alone.
  *
  * The old token names (`background`, `surface`, `fill`, `accent`, ...) stay
  * and point at the Vínculo values, so screens keep working; the native names
  * (`paper2`, `line`, `brandSoft`, ...) are there too for new code.
  *
- * Contrast: `textTertiary` is the lightest text allowed (5.5:1 on a card,
- * 5.0:1 on the page, 4.7:1 on `paper3`). `accentInk` is the pine as text, a
+ * Contrast: `textTertiary` is the lightest text allowed (5.6:1 on a card,
+ * 5.1:1 on the page, 4.8:1 on `paper3`). `accentInk` is the pine as text, a
  * glyph, a ring or a native
  * control's tint (`seedColor`) on a surface: it lifts to mint in dark mode.
  * `accent` is the pine as a fill only; as ink on a dark card it falls to about
@@ -31,30 +32,30 @@ import { useIncreaseContrast } from "./a11y";
  */
 const light = {
   /** Sheets and the surface under a sheet's content. */
-  background: "#FEFDFA",
+  background: "#FFFFFF",
   /** The page on the tabs and pushed screens: a warm paper field cards sit on. */
-  page: "#F3F3ED",
-  paper2: "#F7F6F1",
-  paper3: "#ECEBE5",
-  line: "#E1E0D9",
-  card: "#FEFDFA",
+  page: "#F6F5F3",
+  paper2: "#F8F7F5",
+  paper3: "#EEEDEA",
+  line: "#E5E4E1",
+  card: "#FFFFFF",
 
   /** Inset grouped screens: the canvas, and the slab rows rest on. */
-  grouped: "#F3F3ED",
-  groupedRow: "#FEFDFA",
+  grouped: "#F6F5F3",
+  groupedRow: "#FFFFFF",
   /** Things floating over the map or content: sheets, search bar, map buttons. */
-  elevated: "#FEFDFA",
-  surface: "#FEFDFA",
-  inset: "#F7F6F1",
-  fill: "#F7F6F1",
-  fillPressed: "#ECEBE5",
-  separator: "#E1E0D9",
-  hairline: "#E1E0D9",
+  elevated: "#FFFFFF",
+  surface: "#FFFFFF",
+  inset: "#F8F7F5",
+  fill: "#F8F7F5",
+  fillPressed: "#EEEDEA",
+  separator: "#E5E4E1",
+  hairline: "#E5E4E1",
 
-  text: "#121A17",
-  textSecondary: "#525A56",
-  textTertiary: "#616A66",
-  textDisabled: "#ADB3B0",
+  text: "#151718",
+  textSecondary: "#57585A",
+  textTertiary: "#66686A",
+  textDisabled: "#B1B2B4",
 
   /** The mark's pine: the selected tab, links, the verified seal, map pins. */
   brand: "#28594A",
@@ -73,7 +74,7 @@ const light = {
   primaryPressed: "#1F4739",
   onPrimary: "#FFFFFF",
   /** A text field's resting border, and its border while focused. */
-  fieldBorder: "#A6A5A0",
+  fieldBorder: "#A8A7A4",
   fieldFocus: "#28594A",
   pin: "#28594A",
   onPin: "#FFFFFF",
@@ -94,9 +95,9 @@ const light = {
   heart: "#DF3549",
   /** "You are here" on the map. */
   locate: "#2D6CE0",
-  scrim: "rgba(18, 26, 23, 0.32)",
-  shadow: "#121A17",
-  glass: "rgba(254, 253, 250, 0.92)",
+  scrim: "rgba(21, 23, 24, 0.32)",
+  shadow: "#151718",
+  glass: "rgba(255, 255, 255, 0.92)",
 } as const;
 
 type PaletteShape = { [K in keyof typeof light]: string };
@@ -164,12 +165,12 @@ export type Palette = PaletteShape;
 /** Increase Contrast: text, lines and field borders darken; everything else is unchanged. */
 const lightContrast: Palette = {
   ...light,
-  textSecondary: "#373F3B",
-  textTertiary: "#525A56",
-  line: "#B8B8B1",
-  separator: "#B8B8B1",
-  hairline: "#B8B8B1",
-  fieldBorder: "#7B7A75",
+  textSecondary: "#3B3C3E",
+  textTertiary: "#57585A",
+  line: "#B9B8B5",
+  separator: "#B9B8B5",
+  hairline: "#B9B8B5",
+  fieldBorder: "#7B7A77",
 };
 const darkContrast: Palette = {
   ...dark,

@@ -121,7 +121,8 @@ function NoPhoto({
       icon="imagePlus"
       compact
       fill={false}
-      kind="tonal"
+      // An outline on the grey slot: a mint pill there fights the kind's colour.
+      kind="outline"
       loading={photo.busy}
       onPress={photo.add}
     />
