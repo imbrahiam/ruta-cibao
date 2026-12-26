@@ -317,7 +317,7 @@ per-request version worked in testing and then stopped dead: the public
 instances rate-limit by IP and eventually refuse the connection outright, and
 every lookup after that reached a citizen as "aquí no encontramos una calle" —
 the map blaming the road for a quota. `bun run db:roads` imports the province
-once into `roads` (~4,300 ways), rotating across Overpass mirrors; a lookup is
+from a pinned snapshot into `roads`. Only `--refresh` contacts Overpass. A lookup is
 then one indexed nearest-neighbour query answering in single-digit milliseconds
 with no network at all.
 

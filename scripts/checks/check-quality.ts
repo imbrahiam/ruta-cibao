@@ -21,6 +21,7 @@
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { bash } from "./bash";
 import { declaresTest, unmarkedCatchBodies } from "./quality-rules";
 
 const root = path.resolve(import.meta.dir, "../..");
@@ -44,6 +45,14 @@ async function exists(relative: string): Promise<boolean> {
 }
 
 async function isExecutable(relative: string): Promise<boolean> {
+  // Windows has no executable bit on disk; what Linux checks out is the mode
+  // recorded in the index.
+  if (process.platform === "win32") {
+    const listed = Bun.spawnSync(["git", "ls-files", "-s", "--", relative], {
+      cwd: root,
+    });
+    return listed.stdout.toString().startsWith("100755 ");
+  }
   try {
     const info = await stat(path.join(root, relative));
     return (info.mode & 0o111) !== 0;
@@ -235,7 +244,10 @@ const shellFiles = [
   ...(await filesUnder("infra", /\.sh$/)),
 ];
 for (const file of shellFiles) {
-  const syntax = Bun.spawnSync(["bash", "-n", path.join(root, file)], {
+  // Relative, with forward slashes: on Windows `bash` may be WSL's, which
+  // cannot open a `C:\` path.
+  const syntax = Bun.spawnSync([bash, "-n", file.replaceAll("\\", "/")], {
+    cwd: root,
     stderr: "pipe",
     stdout: "pipe",
   });

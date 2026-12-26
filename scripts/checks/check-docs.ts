@@ -23,6 +23,7 @@
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { bash } from "./bash";
 
 const root = path.resolve(import.meta.dir, "../..");
 const problems: string[] = [];
@@ -134,7 +135,7 @@ for (const file of docs) {
     if (fenceMark) {
       if (fence) {
         if (["bash", "sh", "shell"].includes(fence.language)) {
-          const syntax = Bun.spawnSync(["bash", "-n"], {
+          const syntax = Bun.spawnSync([bash, "-n"], {
             stdin: new TextEncoder().encode(fence.body.join("\n")),
             stderr: "pipe",
           });
