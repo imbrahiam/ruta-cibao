@@ -1,11 +1,8 @@
 /**
  * The background worker.
  *
- * Its own process, and its own container in the compose file. Two reasons, and
- * neither is throughput: a weekly PDF render holds a headless browser for tens
- * of seconds, which has no business inside a process serving map tiles; and the
- * app can be scaled to several instances without three of them racing the same
- * cron.
+ * Its own process keeps PDF rendering off the request path and lets the web
+ * app scale to several instances without racing the same cron.
  *
  * This process owns the queue schema — it is the only one that migrates, cron
  * runs here, and the schedules are declared rather than configured, so what

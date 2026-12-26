@@ -24,6 +24,45 @@ RPC plus a public OpenAPI API), Better Auth with phone (Twilio Verify) or email
 
 ## Run it locally
 
+### Contest demo on Windows or macOS
+
+Install Bun 1.3.14, Node 24 and Docker with Compose. Run `bun install --frozen-lockfile`
+once, then run **`bun run demo`** from the repository root. Docker may build
+Postgres and download storage on the first run. All map imports use local
+snapshots. The command waits for the API and weekly PDFs, prints counts and
+leaves the web server and worker running.
+
+- Open <http://localhost:3300/admin> or <http://localhost:3300/api/docs>.
+  Sign in as +18095550101 (admin). The generated, ignored `.env.demo` holds
+  `LOCAL_DEMO_OTP` for fictional numbers ending in 0101 through 0130.
+  Provider credentials are disabled. Use a checkout without a remote
+  database or storage endpoint in its environment.
+- Compose project `ruta-demo` binds Postgres to localhost port 3301 and
+  storage to <http://localhost:3302>. Logs and PIDs are in `.tooling/demo/`.
+  With no other database or storage configured, `bun run test:db` uses
+  disposable copies on these services.
+- Before presenting, run `bun run demo:seed` to refresh traffic, cases and
+  three weeks of reports. This replaces edits to the seeded cases.
+  Use `bun run demo:stop` to stop the stack. Add `--volumes` only to
+  erase this demo's database and storage.
+- To update the compressed OpenStreetMap roads snapshot from Overpass,
+  run `bun --env-file=.env.demo run db:roads --refresh`. Review the updated
+  snapshot before committing it.
+
+For the Android emulator, set `EXPO_PUBLIC_API_ORIGIN=http://localhost:3300`
+in the Expo development environment and restart Metro. Replace SERIAL with
+the emulator ID from `adb devices` and repeat after reconnecting.
+
+```sh
+adb -s SERIAL reverse tcp:3300 tcp:3300
+adb -s SERIAL reverse tcp:3302 tcp:3302
+```
+
+The first port serves the API and demo photos. The second keeps signed PDF
+and upload URLs valid. Better Auth accepts `rutacibao-dev://` in development.
+
+### Standard development stack
+
 You need [Bun](https://bun.sh) and Docker.
 
 ```bash
