@@ -1,0 +1,8 @@
+# Files that decide what passes, and risky paths. A merge to main deploys to production.
+/.github/                     @imbrahiam
+/scripts/check.sh             @imbrahiam
+/scripts/checks/              @imbrahiam
+/REVIEW.md                    @imbrahiam
+/biome.json                   @imbrahiam
+/infra/                       @imbrahiam
+/apps/web/drizzle/            @imbrahiam
