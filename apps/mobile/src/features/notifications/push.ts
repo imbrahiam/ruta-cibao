@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { api } from "@/lib/api";
 import { requestId } from "@/lib/ids";
+import { pushPermission } from "./permission-state";
 
 /**
  * Native push, the way the server expects it: the raw APNs device token (hex)
@@ -124,9 +125,8 @@ async function bind(
     let permission = await Notifications.getPermissionsAsync();
     if (
       askPermission &&
-      !permissionGranted(permission) &&
-      permission.canAskAgain &&
-      permission.status === "undetermined"
+      pushPermission(permission, permissionGranted(permission)) ===
+        "undetermined"
     ) {
       permission = await Notifications.requestPermissionsAsync({
         ios: { allowAlert: true, allowSound: true, allowBadge: true },

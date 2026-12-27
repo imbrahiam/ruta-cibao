@@ -19,14 +19,7 @@ import { isNetworkError } from "@/features/offline/fallback";
 import { transportProblem } from "@/features/offline/transport";
 import { orpc } from "@/lib/api";
 import { requestId } from "@/lib/ids";
-import {
-  ListRow,
-  ListSection,
-  ROW_GAP,
-  ROW_TILE,
-  Row,
-  RowGroup,
-} from "@/ui/list";
+import { ListSection, ROW_GAP, ROW_TILE, Row, RowGroup } from "@/ui/list";
 import { haptic } from "@/ui/pressable";
 import {
   ErrorStateView,
@@ -40,6 +33,7 @@ import { Chip } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import { metrics, radius, space, useTheme } from "@/ui/theme";
 import { useToast } from "@/ui/toast";
+import { pushPermission } from "./permission-state";
 import { permissionGranted, registerPush } from "./push";
 
 type Preferences = ApiOutputs["notifications"]["getPreferences"];
@@ -113,13 +107,7 @@ export default function NotificationSettingsScreen() {
   const refreshPermission = useCallback(async () => {
     try {
       const result = await Notifications.getPermissionsAsync();
-      setPermission(
-        permissionGranted(result)
-          ? "granted"
-          : result.status === "undetermined"
-            ? "undetermined"
-            : "denied",
-      );
+      setPermission(pushPermission(result, permissionGranted(result)));
     } catch {
       setPermission("unknown");
     }
@@ -232,18 +220,6 @@ export default function NotificationSettingsScreen() {
         : [...data[key], id],
     });
   };
-  const permissionLabel = {
-    granted: "permissionGranted",
-    denied: "permissionOff",
-    undetermined: "permissionUndetermined",
-    unknown: "permissionUnknown",
-  } as const;
-  const permissionTone = {
-    granted: "success",
-    denied: "warning",
-    undetermined: "neutral",
-    unknown: "neutral",
-  } as const;
   const refresh = async () => {
     setRefreshing(true);
     await Promise.allSettled([
@@ -331,9 +307,6 @@ export default function NotificationSettingsScreen() {
           />
         ) : (
           <Reveal style={styles.column}>
-            <Text variant="callout" tone="secondary">
-              {t("intro")}
-            </Text>
             {permission === "denied" ? (
               <PermissionWarning onOpen={() => void openSystemSettings()} />
             ) : null}
@@ -351,8 +324,8 @@ export default function NotificationSettingsScreen() {
                 }}
               />
             ) : null}
-            {/* Titled like "En este dispositivo" below, so the page's two
-                groups read at one size and the filters inside stay labels. */}
+            {/* The phone's own permission is said once, by the notice above,
+                and only while it stops the alerts. */}
             <ListSection title={t("received")}>
               <Row
                 title={t("caseUpdates")}
@@ -460,22 +433,6 @@ export default function NotificationSettingsScreen() {
                   testID="notifications-email"
                 />
               ) : null}
-            </ListSection>
-            <ListSection title={t("device")} footer={t("permissionHint")}>
-              <ListRow
-                title={t("permissionRow")}
-                chip={{
-                  label: t(permissionLabel[permission]),
-                  tone: permissionTone[permission],
-                }}
-                icon="settings"
-                onPress={
-                  permission === "denied"
-                    ? () => void openSystemSettings()
-                    : undefined
-                }
-                testID="notifications-permission"
-              />
             </ListSection>
           </Reveal>
         )}
