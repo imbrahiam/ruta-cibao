@@ -25,6 +25,7 @@ x-hardened: &hardened
 
 services:
   postgres:
+    mem_limit: 1g
     build:
       context: ./postgres
     image: ruta-cibao/postgres:18-postgis3.6-pgvector
@@ -61,6 +62,7 @@ services:
         condition: service_healthy
 
   app:
+    mem_limit: 1500m
     image: ${RUTA_REGISTRY:-ruta-cibao}/app:${RUTA_TAG:-local}
     build:
       context: ..
@@ -96,6 +98,7 @@ services:
     <<: *hardened
 
   worker:
+    mem_limit: 1g
     image: ${RUTA_REGISTRY:-ruta-cibao}/worker:${RUTA_TAG:-local}
     build:
       context: ..
