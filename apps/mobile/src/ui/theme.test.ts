@@ -123,22 +123,26 @@ test.each(cases)(
   },
 );
 
-test.each(SCHEMES)("%s filled controls carry their labels", (scheme) => {
-  const colors = palettes[scheme];
-  const pairs = [
-    ["onPrimary", "primary"],
-    ["onPrimary", "primaryPressed"],
-    ["onAccent", "accent"],
-    ["onPin", "pin"],
-    ["accentInk", "accentSoft"],
-  ] as const;
-  for (const [ink, fill] of pairs) {
-    expect(
-      contrast(colors[ink], colors[fill], colors[fill]),
-      `${ink} on ${fill}`,
-    ).toBeGreaterThanOrEqual(TEXT);
-  }
-  for (const tone of Object.values(PIN_TONES)) {
-    expect(contrast("#FFFFFF", tone, tone), tone).toBeGreaterThanOrEqual(TEXT);
-  }
-});
+for (const scheme of SCHEMES) {
+  test(`${scheme} filled controls carry their labels`, () => {
+    const colors = palettes[scheme];
+    const pairs = [
+      ["onPrimary", "primary"],
+      ["onPrimary", "primaryPressed"],
+      ["onAccent", "accent"],
+      ["onPin", "pin"],
+      ["accentInk", "accentSoft"],
+    ] as const;
+    for (const [ink, fill] of pairs) {
+      expect(
+        contrast(colors[ink], colors[fill], colors[fill]),
+        `${ink} on ${fill}`,
+      ).toBeGreaterThanOrEqual(TEXT);
+    }
+    for (const tone of Object.values(PIN_TONES)) {
+      expect(contrast("#FFFFFF", tone, tone), tone).toBeGreaterThanOrEqual(
+        TEXT,
+      );
+    }
+  });
+}
