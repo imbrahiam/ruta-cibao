@@ -26,6 +26,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -51,7 +52,12 @@ export function ClaimLine({ claim }: { claim: PendingClaim }) {
       onSelect={() => split?.select(claim.id)}
       title={claim.placeName}
       end={<Ago iso={claim.createdAt} />}
-      meta={`${claim.claimedBy ?? q("aNeighbour")} · ${claim.municipalityName}`}
+      meta={
+        <Where
+          what={claim.claimedBy ?? q("aNeighbour")}
+          town={claim.municipalityName}
+        />
+      }
       lead={
         <PersonAvatar
           name={claim.claimedBy}
@@ -207,7 +213,7 @@ export function ClaimDetail({ claim }: { claim: PendingClaim }) {
                   item={mapItem}
                   label={q("claimMapAlt", { name: claim.placeName })}
                   title={claim.placeName}
-                  subtitle={`${claim.municipalityName} · ${claim.categoryName}`}
+                  subtitle={`${claim.categoryName}, ${claim.municipalityName}`}
                   legend={[]}
                   anchor={place.data.location}
                 />

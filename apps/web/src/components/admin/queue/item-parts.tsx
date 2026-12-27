@@ -26,9 +26,8 @@ import { itemDomId, useItemFrame } from "../map/item-frame";
 import { MediaViewer } from "../media-viewer";
 
 /**
- * A short fact as a pill: a state in its colour, or a plain one (the town, a
- * length) on the muted surface. Facts read as chips, not as a sentence of
- * words strung together with dots.
+ * A short fact with its icon: the town, a length, or a state in its colour.
+ * Space sets facts apart, so there is no pill behind them and no dot between.
  */
 export function Chip({
   className,
@@ -40,8 +39,8 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap [&>svg]:size-3.5 [&>svg]:shrink-0",
-        className ?? "bg-muted text-foreground/80",
+        "inline-flex items-center gap-1 text-[13px] whitespace-nowrap [&>svg]:size-3.5 [&>svg]:shrink-0",
+        className ?? "text-muted-foreground",
       )}
     >
       {children}
@@ -120,10 +119,7 @@ export function ItemRow({
       aria-labelledby={titleId}
       aria-current={selected ? "true" : undefined}
       onClick={linked ? () => frame.onSelect(itemId) : undefined}
-      className={cn(
-        "grid gap-4 px-4 py-5 sm:px-5",
-        selected && "bg-primary/[0.06] shadow-[inset_3px_0_0_var(--primary)]",
-      )}
+      className={cn("grid gap-4 px-4 py-5 sm:px-5", selected && "bg-accent")}
     >
       <div className="flex min-w-0 gap-3">
         {lead}

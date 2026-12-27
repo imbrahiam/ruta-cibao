@@ -34,6 +34,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -158,7 +159,7 @@ export function CaseLine({ item }: { item: PendingCase }) {
       onSelect={() => split?.select(item.id)}
       title={item.title}
       end={<Ago iso={item.createdAt} />}
-      meta={`${item.categoryName} · ${item.municipalityName}`}
+      meta={<Where what={item.categoryName} town={item.municipalityName} />}
       flag={
         item.publicationStatus === "pending" ? (
           <Pill tone="amber">

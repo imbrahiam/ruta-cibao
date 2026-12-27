@@ -2,7 +2,7 @@
 
 import type { ApiOutputs, ModerationQueueName } from "@ruta/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, Clock, ImageOff } from "lucide-react";
+import { ArrowRight, Clock, ImageOff } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "use-intl";
@@ -15,6 +15,7 @@ import { ErrorPanel } from "./error-panel";
 import { ADMIN_SECTIONS, type AdminSection as NavSection } from "./nav";
 import { AdminPageHeader } from "./page-frame";
 import { PersonAvatar } from "./queue/person-avatar";
+import { Where } from "./queue/review-ui";
 import { useStaff } from "./staff-context";
 import { useAdminPrefetch } from "./use-admin-prefetch";
 
@@ -191,9 +192,6 @@ function Waiting({
 
       {count === 0 ? (
         <div className="flex flex-col items-center gap-2 px-5 pt-8 pb-12 text-center">
-          <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Check aria-hidden className="size-4" strokeWidth={3} />
-          </span>
           <p className="font-semibold">{o("upToDate")}</p>
           <p className="text-sm text-muted-foreground">{o("upToDateBody")}</p>
         </div>
@@ -274,7 +272,7 @@ function PeekRow({
       // Its photo when it has one (the evidence); else who opened it.
       lead = photo ? <Thumb src={photo} /> : who(c.openedBy);
       title = c.title;
-      meta = `${c.categoryName} · ${c.municipalityName}`;
+      meta = <Where what={c.categoryName} town={c.municipalityName} />;
       end = ago(c.createdAt);
       break;
     }
@@ -289,7 +287,9 @@ function PeekRow({
         />
       );
       title = c.placeName;
-      meta = `${c.claimedBy ?? o("anonymous")} · ${c.municipalityName}`;
+      meta = (
+        <Where what={c.claimedBy ?? o("anonymous")} town={c.municipalityName} />
+      );
       end = ago(c.createdAt);
       break;
     }
@@ -305,7 +305,7 @@ function PeekRow({
       const p = item as Queue["places"][number];
       lead = who(p.submittedBy, null, p.submitterResidentVerified);
       title = p.name;
-      meta = `${p.categoryName} · ${p.municipalityName}`;
+      meta = <Where what={p.categoryName} town={p.municipalityName} />;
       end = ago(p.createdAt);
       break;
     }
@@ -313,7 +313,12 @@ function PeekRow({
       const p = item as Queue["photos"][number];
       lead = <Thumb src={p.url} />;
       title = p.placeName;
-      meta = `${p.uploadedBy ?? o("anonymous")} · ${p.municipalityName}`;
+      meta = (
+        <Where
+          what={p.uploadedBy ?? o("anonymous")}
+          town={p.municipalityName}
+        />
+      );
       end = ago(p.createdAt);
       break;
     }

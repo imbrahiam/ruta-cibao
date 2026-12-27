@@ -62,13 +62,6 @@ export default function SupportPage() {
   return (
     <div className={styles.page}>
       <header className={styles.hero}>
-        <span
-          className={`${styles.heroIcon} ${styles.emoji}`}
-          aria-hidden="true"
-        >
-          🧭
-        </span>
-        <p className={styles.eyebrow}>{t("support")}</p>
         <h1>
           {t("supportHeadingLead")}{" "}
           <span className={styles.heroWord}>{t("supportHeadingWord")}</span>
@@ -94,15 +87,7 @@ export default function SupportPage() {
 
       <section className={styles.faq} aria-labelledby="support-faq-title">
         <div className={styles.sectionHeading}>
-          <h2 id="support-faq-title">
-            <span
-              className={`${styles.handEmoji} ${styles.emoji}`}
-              aria-hidden="true"
-            >
-              👋
-            </span>
-            {t("supportGuide.faqTitle")}
-          </h2>
+          <h2 id="support-faq-title">{t("supportGuide.faqTitle")}</h2>
         </div>
         <div className={styles.questions}>
           <FaqItem title={t("supportGuide.faqAccessTitle")}>

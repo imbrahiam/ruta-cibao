@@ -1,26 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import { Inter } from "next/font/google";
 import { getT, LOCALE } from "@/lib/web/i18n";
 import { site } from "@/lib/web/site";
 import "./globals.css";
 
 /*
- * Inter for text, Fraunces for display headlines. `next/font` fetches both at
- * build time and serves them from this origin, so a phone on a weak signal
- * makes no request to a font CDN.
+ * One family, Inter, for text and headlines. `next/font` fetches it at build
+ * time and serves it from this origin, so a phone on a weak signal makes no
+ * request to a font CDN.
  */
 const inter = Inter({
   subsets: ["latin", "latin-ext"],
   variable: "--font-inter",
   display: "swap",
   axes: ["opsz"],
-});
-
-const fraunces = Fraunces({
-  subsets: ["latin", "latin-ext"],
-  variable: "--font-fraunces",
-  display: "swap",
-  axes: ["opsz", "SOFT"],
 });
 
 export const viewport: Viewport = {
@@ -55,11 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // The desk's theme script sets `data-admin-theme` here before hydration;
     // this only silences that attribute mismatch on <html> itself.
-    <html
-      lang={LOCALE}
-      className={`${inter.variable} ${fraunces.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang={LOCALE} className={inter.variable} suppressHydrationWarning>
       <body>
         <a
           href="#contenido"

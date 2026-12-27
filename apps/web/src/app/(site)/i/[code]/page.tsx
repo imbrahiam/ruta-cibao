@@ -59,7 +59,7 @@ async function Invite({ params }: { params: Params }) {
   return (
     <div className="container-page py-12 md:py-20">
       <div className="flex max-w-xl flex-col">
-        <h1 className="t-h2 font-[family-name:var(--font-fraunces)] text-balance">
+        <h1 className="t-h2 text-balance">
           {t("invite.title", { name: found.name })}
         </h1>
         <p className="t-body-lg mt-4 text-pretty text-ink-2">

@@ -28,7 +28,7 @@ export function PublicPage({
         </header>
         {children}
         <nav className={styles.continue} aria-label={t("pages.continue")}>
-          <p className={styles.eyebrow}>{t("pages.continue")}</p>
+          <h2>{t("pages.continue")}</h2>
           <div className={styles.continueLinks}>
             {PAGES.filter((page) => page !== current).map((page) => (
               <Link key={page} href={`/${page}`}>

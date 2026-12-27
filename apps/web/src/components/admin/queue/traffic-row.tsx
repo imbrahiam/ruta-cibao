@@ -37,13 +37,13 @@ const REASON = { min: 10, max: 500 } as const;
 
 /** How bad, as a colour the eye finds before reading. */
 const SEVERITY_TONE = {
-  blocking: "bg-red-500/10 text-red-700 dark:text-red-300",
-  partial: "bg-amber-500/12 text-amber-800 dark:text-amber-300",
-  minor: "bg-sky-500/10 text-sky-800 dark:text-sky-300",
+  blocking: "font-medium text-red-700 dark:text-red-300",
+  partial: "font-medium text-amber-800 dark:text-amber-300",
+  minor: "font-medium text-sky-800 dark:text-sky-300",
 } as const;
 
 /**
- * What the report costs a driver, how far and where, as chips: the severity in
+ * What the report costs a driver, how far and where: the severity in
  * its colour (left out when the category already names it), the stretch's
  * length, the town.
  */
@@ -58,12 +58,12 @@ function ImpactChips({
   const format = useFormatter();
   const severity = report.severity ? a(report.severity) : null;
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {report.severity && severity !== report.categoryName ? (
         <Chip className={SEVERITY_TONE[report.severity]}>{severity}</Chip>
       ) : null}
       {report.lengthMeters !== null ? (
-        <Chip className="bg-muted text-foreground/80">
+        <Chip>
           <MoveHorizontal aria-hidden />
           {format.number(report.lengthMeters, {
             style: "unit",
@@ -73,7 +73,7 @@ function ImpactChips({
         </Chip>
       ) : null}
       {town ? (
-        <Chip className="bg-muted text-foreground/80">
+        <Chip>
           <MapPin aria-hidden />
           {report.municipalityName}
         </Chip>
@@ -101,7 +101,7 @@ function useImpactText() {
           }),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
 }
 
 /** When the report leaves the map: "Hasta 6:30 p. m." the same day. */

@@ -70,7 +70,6 @@ export function MunicipalityCards({ municipalities }: MunicipalityCardsProps) {
                   <span />
                   <span />
                 </span>
-                <span className={styles.number}>0{index + 1}</span>
               </div>
               <div className={styles.copy}>
                 <h3>{municipality.name}</h3>

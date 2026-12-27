@@ -58,7 +58,7 @@ export function MapPreview({
   label: string;
   /** Names the large map's window. */
   title: string;
-  /** One quiet line under the title there ("Sabaneta · Comedor"). */
+  /** One quiet line under the title there ("Comedor, Sabaneta"). */
   subtitle?: string;
   legend: LegendEntry[];
   /** One more line for the large map, e.g. a route's distance. */
