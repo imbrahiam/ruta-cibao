@@ -267,7 +267,7 @@ export function PdfActions({
         role="status"
         aria-live="polite"
         className={cn(
-          "max-w-60 text-xs text-muted-foreground not-empty:mt-1.5 whitespace-normal",
+          "max-w-60 text-[13px] text-muted-foreground not-empty:mt-1.5 whitespace-normal",
           row ? "text-right" : "text-left sm:text-right",
         )}
       >
@@ -281,7 +281,7 @@ export function PdfActions({
         ) : (
           <p
             role="alert"
-            className="mt-1.5 max-w-60 text-xs whitespace-normal text-destructive"
+            className="mt-1.5 max-w-60 text-[13px] whitespace-normal text-destructive"
           >
             {reports("pdfFailed")}
           </p>

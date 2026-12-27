@@ -362,7 +362,7 @@ function PeekRow({
             {meta}
           </span>
         </span>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
           {end}
         </span>
       </Link>

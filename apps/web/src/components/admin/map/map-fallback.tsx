@@ -45,14 +45,14 @@ export function MapFallback({
         />
         <div className="min-w-0">
           <p className="font-medium">{t("unavailable")}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {t(reason === "no-key" ? "noKey" : "blocked")}
           </p>
           {onRetry && reason === "blocked" ? (
             <Button
               variant="link"
               onClick={onRetry}
-              className="h-auto p-0 text-xs has-[>svg]:px-0 pointer-coarse:min-h-11"
+              className="h-auto p-0 text-[13px] has-[>svg]:px-0 pointer-coarse:min-h-11"
             >
               {t("retry")}
             </Button>
@@ -77,7 +77,7 @@ export function MapFallback({
                   ]
                 : [{ label: null, point: itemAnchor(item) }];
             return (
-              <li key={item.id} className="flex flex-col text-xs">
+              <li key={item.id} className="flex flex-col text-[13px]">
                 {items.length > 1 ? (
                   <span className="font-medium">{item.label}</span>
                 ) : null}
@@ -92,7 +92,7 @@ export function MapFallback({
                     <CoordinateLine point={point} />
                   </span>
                 ))}
-                <MapLinks point={itemAnchor(item)} className="text-xs" />
+                <MapLinks point={itemAnchor(item)} className="text-[13px]" />
               </li>
             );
           })}

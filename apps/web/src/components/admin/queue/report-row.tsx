@@ -120,7 +120,7 @@ export function ReportRow({ report }: { report: PlaceCorrection }) {
             <time
               dateTime={report.createdAt}
               title={when("receivedAt", report.createdAt)}
-              className="text-xs text-muted-foreground"
+              className="text-[13px] text-muted-foreground"
             >
               {format.relativeTime(new Date(report.createdAt), now)}
             </time>

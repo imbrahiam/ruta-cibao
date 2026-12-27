@@ -197,7 +197,7 @@ export function RouteDetail({ route }: { route: EcoRoute }) {
             key={label}
             className="flex flex-col gap-0.5 rounded-xl border px-4 py-3"
           >
-            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dt className="text-[13px] text-muted-foreground">{label}</dt>
             <dd className="text-xl font-semibold tracking-tight tabular-nums">
               {value}
             </dd>

@@ -133,7 +133,7 @@ function Expiry({ iso, short }: { iso: string; short?: boolean }) {
   const q = useTranslations("admin.queue");
   const expiry = useExpiry();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
       <Clock aria-hidden className="size-3.5" />
       <span className="sr-only">{q("expiresLabel")}: </span>
       {expiry(iso, short)}

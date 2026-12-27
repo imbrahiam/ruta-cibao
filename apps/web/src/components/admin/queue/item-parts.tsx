@@ -294,7 +294,7 @@ export function ClampedText({ children }: { children: string }) {
       {overflowing || expanded ? (
         <Button
           variant="link"
-          className="mt-1 h-auto p-0 text-xs has-[>svg]:px-0 pointer-coarse:min-h-11"
+          className="mt-1 h-auto p-0 text-[13px] has-[>svg]:px-0 pointer-coarse:min-h-11"
           aria-expanded={expanded}
           aria-controls={id}
           onClick={() => setExpanded((value) => !value)}

@@ -301,7 +301,7 @@ function Comparison({ children }: { children: ReactNode }) {
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-6 text-sm @lg:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1fr)]">
         <div
           aria-hidden
-          className="col-span-full grid grid-cols-subgrid pt-2 pb-2 text-xs font-medium text-muted-foreground"
+          className="col-span-full grid grid-cols-subgrid pt-2 pb-2 text-[13px] font-medium text-muted-foreground"
         >
           <span className="hidden @lg:block" />
           <span>{q("published")}</span>
@@ -384,7 +384,9 @@ function ClaimSection({
         <h3 id={id} className="text-sm font-semibold">
           {title}
         </h3>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+        {hint ? (
+          <p className="text-[13px] text-muted-foreground">{hint}</p>
+        ) : null}
       </div>
       {children}
     </section>

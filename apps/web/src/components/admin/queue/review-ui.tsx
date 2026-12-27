@@ -125,7 +125,9 @@ export function ReviewLine({
           >
             {title}
           </button>
-          <span className="shrink-0 text-xs text-muted-foreground">{end}</span>
+          <span className="shrink-0 text-[13px] text-muted-foreground">
+            {end}
+          </span>
         </div>
         <div className="flex h-6 items-center gap-2 text-[13px] text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{meta}</span>
@@ -239,7 +241,7 @@ export function FichaItem({
         wide && "sm:col-span-2",
       )}
     >
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-[15px] [overflow-wrap:anywhere] whitespace-pre-line">
         {children}
       </dd>
@@ -261,7 +263,7 @@ export function Quote({
   return (
     <figure className="flex flex-col gap-1.5 rounded-xl bg-muted px-4 py-3">
       {label || state ? (
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
           {label}
           {state}
         </figcaption>

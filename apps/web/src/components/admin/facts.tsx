@@ -78,7 +78,7 @@ export function PropertyRow({
       data-slot="property-row"
       className={cn("flex flex-col gap-1", className)}
     >
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-sm break-words">{children}</dd>
     </div>
   );
