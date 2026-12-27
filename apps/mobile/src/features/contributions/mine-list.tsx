@@ -203,7 +203,7 @@ export function MineList({
   } else if (state === "empty") {
     // The ways to start are right below, so the empty state has no button.
     body = queued ? null : (
-      <StateView icon="sparkles" title={t("empty")} body={t("emptyBody")} />
+      <StateView icon="stack" title={t("empty")} body={t("emptyBody")} />
     );
   } else {
     const groups = [

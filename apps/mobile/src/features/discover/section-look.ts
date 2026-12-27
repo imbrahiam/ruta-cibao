@@ -9,7 +9,7 @@ export const SECTION_LOOK = {
 } as const satisfies Record<string, { icon: IconName; tone: string }>;
 
 export const SHELF_LOOK: Record<ShelfId, { icon: IconName; tone: string }> = {
-  todo: { icon: "sparkles", tone: PIN_TONES.ochre },
+  todo: { icon: "binoculars", tone: PIN_TONES.ochre },
   eat: { icon: "utensils", tone: PIN_TONES.clay },
   shop: { icon: "shoppingBasket", tone: PIN_TONES.moss },
   stay: { icon: "bedDouble", tone: PIN_TONES.sky },

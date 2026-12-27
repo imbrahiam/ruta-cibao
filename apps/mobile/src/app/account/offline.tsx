@@ -352,13 +352,13 @@ export default function OfflineScreen() {
           </Reveal>
         ) : null}
 
-        <View>
-          <GroupHeader title={t("outboxSection")} first />
-          <RowGroup>
-            {outbox.items.length === 0 ? (
-              <Row title={t("outboxEmpty")} icon="send" />
-            ) : (
-              outbox.items.map((item) => (
+        {/* Nothing waiting, nothing to say: "Tus aportes" above already
+            tells how they are sent. */}
+        {outbox.items.length > 0 ? (
+          <View>
+            <GroupHeader title={t("outboxSection")} first />
+            <RowGroup>
+              {outbox.items.map((item) => (
                 <OutboxRowItem
                   key={item.requestId}
                   item={item}
@@ -384,10 +384,10 @@ export default function OfflineScreen() {
                     })
                   }
                 />
-              ))
-            )}
-          </RowGroup>
-        </View>
+              ))}
+            </RowGroup>
+          </View>
+        ) : null}
 
         {outbox.pendingCount > 0 ? (
           <PillButton

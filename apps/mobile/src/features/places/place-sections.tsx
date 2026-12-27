@@ -59,7 +59,7 @@ type Place = NonNullable<PlaceInfo>;
 const TRUST = {
   established: { tone: "success", icon: "shieldCheck" },
   confirmed: { tone: "success", icon: "checkCircle" },
-  new: { tone: "accent", icon: "sparkles" },
+  new: { tone: "accent", icon: "pinPlus" },
   doubted: { tone: "warning", icon: "helpCircle" },
 } satisfies Record<
   NonNullable<Place["trust"]>["state"],

@@ -217,7 +217,6 @@ export const ICONS = {
   shoppingBag: symbol("bag", "shopping_bag", "bag.fill"),
   shoppingBasket: symbol("basket", "shopping_basket", "basket.fill"),
   smartphone: symbol("iphone", "smartphone"),
-  sparkles: symbol("sparkles", "auto_awesome"),
   stack: symbol("rectangle.stack", "layers", "rectangle.stack.fill"),
   stamp: symbol("checkmark.seal", "approval", "checkmark.seal.fill"),
   store: since(

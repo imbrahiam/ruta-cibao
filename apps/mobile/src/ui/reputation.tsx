@@ -75,7 +75,7 @@ export function RankEmblem({
 }
 
 const BADGE_GLYPHS: Record<BadgeId, IconName> = {
-  firstContribution: "sparkles",
+  firstContribution: "send",
   traveller: "book",
   threeTowns: "map",
   watchful: "eye",
