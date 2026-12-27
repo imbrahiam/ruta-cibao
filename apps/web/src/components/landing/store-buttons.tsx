@@ -49,7 +49,7 @@ export function StoreButtons({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-col gap-x-6 gap-y-1 sm:flex-row sm:flex-wrap">
         {items.map(({ key, url, label, soon }) =>
           url ? (
             <a
@@ -69,12 +69,11 @@ export function StoreButtons({
               {label}
             </a>
           ) : (
-            // Not out yet: said at a glance, and not a control that leads nowhere.
+            // Not out yet: said in plain words, with nothing that looks pressable.
             <span
               key={key}
               className={cx(
-                buttonStyles({ variant: "secondary", size: "lg" }),
-                "cursor-default",
+                "inline-flex h-12 items-center gap-2 text-[16px] text-ink-2 [&_svg]:size-[18px] [&_svg]:shrink-0",
                 platform === key && "order-first",
               )}
             >

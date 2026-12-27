@@ -54,7 +54,6 @@ const STORE_LABELS = {
 
 export default function LandingPage() {
   const shown = SCREENS.filter((screen) => hasScreenshot(screen.file));
-  const stores = Boolean(site.iosUrl || site.androidUrl);
 
   return (
     <div className={styles.landing}>
@@ -232,10 +231,6 @@ export default function LandingPage() {
       >
         <div className={styles.downloadPanel}>
           <div className={styles.downloadContent}>
-            <p className={styles.downloadNote}>
-              <MapPin aria-hidden="true" size={15} />
-              {t("brand")}
-            </p>
             <h2 id="download-title" className={styles.sectionTitle}>
               {t("studio.downloadTitle")}
             </h2>
@@ -247,9 +242,6 @@ export default function LandingPage() {
                 labels={STORE_LABELS}
               />
             </div>
-            {!stores ? (
-              <p className={styles.availability}>{t("studio.availability")}</p>
-            ) : null}
           </div>
           <div className={styles.scanCard}>
             <div className={styles.qrFrame}>
@@ -259,7 +251,6 @@ export default function LandingPage() {
             <span>{t("scanHint")}</span>
           </div>
         </div>
-        <p className={styles.closingNote}>{t("closingNote")}</p>
       </section>
     </div>
   );

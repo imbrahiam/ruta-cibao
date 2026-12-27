@@ -137,7 +137,7 @@ export function CaseDetail({ slug }: { slug: string }) {
                         <span className="font-medium">
                           {response.author ?? c("officialAnonymous")}
                         </span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
+                        <span className="text-[13px] text-muted-foreground tabular-nums">
                           {day(new Date(response.createdAt))}{" "}
                           {format.dateTime(
                             new Date(response.createdAt),
@@ -376,7 +376,7 @@ function ReplyForm({ consultation }: { consultation: Detail }) {
                   <span className="text-sm font-medium">
                     {consultations(`statusLabel.${value}`)}
                   </span>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-[13px] text-muted-foreground">
                     {c(`statusHelp.${value}`)}
                   </span>
                 </span>
@@ -501,7 +501,7 @@ function PublicationControl({ consultation }: { consultation: Detail }) {
       <div className="flex flex-col gap-1">
         <PublicationTag status={current} />
         {current === "published" ? null : (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {c(`publicationHelp.${current}`)}
           </p>
         )}

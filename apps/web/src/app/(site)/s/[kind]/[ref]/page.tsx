@@ -19,7 +19,7 @@ function describe(content: ShareContent): {
         title: content.data.name,
         description:
           content.data.description?.slice(0, 200) ??
-          `${content.data.category.name} · ${content.data.municipality.name}`,
+          `${content.data.category.name}, ${content.data.municipality.name}`,
       };
     case "route":
       return {
@@ -29,12 +29,12 @@ function describe(content: ShareContent): {
     case "consultation":
       return {
         title: content.data.title,
-        description: `${content.data.municipalityName} · ${content.data.categoryName}`,
+        description: `${content.data.categoryName}, ${content.data.municipalityName}`,
       };
     case "traffic":
       return {
         title: content.data.categoryName,
-        description: `${content.data.municipalityName} · ${t("trafficNotice")}`,
+        description: `${content.data.municipalityName}. ${t("trafficNotice")}`,
       };
   }
 }

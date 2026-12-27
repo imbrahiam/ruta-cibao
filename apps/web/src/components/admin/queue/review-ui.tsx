@@ -1,23 +1,27 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
+import { type LucideIcon, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { useFormatter, useNow } from "use-intl";
 import { cn } from "@/lib/utils";
 import { PersonAvatar } from "./person-avatar";
 
+const PILL_OUTLINE = "h-6 rounded-full border px-2 font-medium";
 const PILL_TONE = {
-  neutral: "border-border text-foreground/75",
-  brand: "border-primary/45 text-primary",
-  red: "border-red-600/40 text-red-700 dark:border-red-400/40 dark:text-red-300",
-  amber:
-    "border-amber-600/45 text-amber-800 dark:border-amber-400/40 dark:text-amber-300",
-  blue: "border-sky-600/40 text-sky-800 dark:border-sky-400/40 dark:text-sky-300",
+  neutral: "text-muted-foreground",
+  brand: `${PILL_OUTLINE} border-primary/45 text-primary`,
+  red: `${PILL_OUTLINE} border-red-600/40 text-red-700 dark:border-red-400/40 dark:text-red-300`,
+  amber: `${PILL_OUTLINE} border-amber-600/45 text-amber-800 dark:border-amber-400/40 dark:text-amber-300`,
+  blue: `${PILL_OUTLINE} border-sky-600/40 text-sky-800 dark:border-sky-400/40 dark:text-sky-300`,
 } as const;
 
 export type PillTone = keyof typeof PILL_TONE;
 
-/** A short fact or state in an outlined pill; the colour carries the state. */
+/**
+ * A short fact or a state. A plain fact (the town, the kind) is words with an
+ * icon and nothing around them; only a state worth noticing gets the outlined
+ * pill, in the colour that carries it.
+ */
 export function Pill({
   tone = "neutral",
   icon: Icon,
@@ -30,12 +34,38 @@ export function Pill({
   return (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1 text-[13px] whitespace-nowrap",
         PILL_TONE[tone],
       )}
     >
       {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : null}
       {children}
+    </span>
+  );
+}
+
+/**
+ * The second line of a list item: what it is, then a pin and its town. Space
+ * and the pin set the facts apart; no dot is typed between them.
+ */
+export function Where({
+  what,
+  town,
+  children,
+}: {
+  what?: ReactNode;
+  town: string;
+  /** One more short fact between the two, e.g. a route's walking time. */
+  children?: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      {what ? <span className="truncate">{what}</span> : null}
+      {children ? <span className="shrink-0">{children}</span> : null}
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <MapPin aria-hidden className="size-3.5" />
+        {town}
+      </span>
     </span>
   );
 }
@@ -81,7 +111,7 @@ export function ReviewLine({
       aria-current={selected ? "true" : undefined}
       className={cn(
         "relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 transition-colors",
-        selected ? "bg-primary/[0.08]" : "hover:bg-accent/70",
+        selected ? "bg-accent" : "hover:bg-accent/70",
       )}
     >
       {lead}
@@ -95,7 +125,9 @@ export function ReviewLine({
           >
             {title}
           </button>
-          <span className="shrink-0 text-xs text-muted-foreground">{end}</span>
+          <span className="shrink-0 text-[13px] text-muted-foreground">
+            {end}
+          </span>
         </div>
         <div className="flex h-6 items-center gap-2 text-[13px] text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{meta}</span>
@@ -143,7 +175,7 @@ export function ReviewSheet({
   titleId: string;
   lead?: ReactNode;
   title: string;
-  /** Under the title: what kind of thing it is and where, as pills. */
+  /** Under the title: what kind of thing it is and where. */
   pills?: ReactNode;
   /** Ways out to the subject itself, at the title's end. */
   actions?: ReactNode;
@@ -165,7 +197,9 @@ export function ReviewSheet({
             {title}
           </h2>
           {pills ? (
-            <div className="flex flex-wrap items-center gap-1.5">{pills}</div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              {pills}
+            </div>
           ) : null}
         </div>
         {actions ? <div className="shrink-0">{actions}</div> : null}
@@ -207,7 +241,7 @@ export function FichaItem({
         wide && "sm:col-span-2",
       )}
     >
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-[15px] [overflow-wrap:anywhere] whitespace-pre-line">
         {children}
       </dd>
@@ -215,7 +249,7 @@ export function FichaItem({
   );
 }
 
-/** The sender's own words, set apart from the desk's: a tinted note. */
+/** The sender's own words, set apart from the desk's on a quiet grey note. */
 export function Quote({
   label,
   state,
@@ -227,9 +261,9 @@ export function Quote({
   children: ReactNode;
 }) {
   return (
-    <figure className="flex flex-col gap-1.5 rounded-xl bg-primary/[0.06] px-4 py-3">
+    <figure className="flex flex-col gap-1.5 rounded-xl bg-muted px-4 py-3">
       {label || state ? (
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
           {label}
           {state}
         </figcaption>

@@ -108,7 +108,7 @@ export function GlyphMarker({
   return (
     <span className="relative block">
       {mark}
-      <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-(--shadow-elevated)">
+      <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-2.5 py-1 text-[13px] font-semibold text-foreground shadow-(--shadow-elevated)">
         {name}
       </span>
     </span>

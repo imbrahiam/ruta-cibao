@@ -36,9 +36,7 @@ export default function ErrorPage({
           <span className="mb-4 flex size-12 items-center justify-center rounded-full bg-paper-2 text-ink-2">
             <CircleAlert aria-hidden className="size-6" />
           </span>
-          <h1 className="t-h2 font-[family-name:var(--font-fraunces)] text-balance">
-            {t("errorTitle")}
-          </h1>
+          <h1 className="t-h2 text-balance">{t("errorTitle")}</h1>
           <p className="t-body-lg mt-3 text-pretty text-ink-2">
             {t("errorBody")}
           </p>

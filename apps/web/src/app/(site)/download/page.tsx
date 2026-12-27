@@ -37,7 +37,6 @@ export default function DownloadPage() {
     >
       <section className={styles.panel} aria-labelledby="download-title">
         <div>
-          <p className={styles.eyebrow}>{t("brand")}</p>
           <h2 id="download-title">{t("pages.downloadPanelTitle")}</h2>
           <p className={styles.body}>{t("pages.downloadPanelBody")}</p>
           <div className={styles.stores}>
@@ -61,7 +60,6 @@ export default function DownloadPage() {
           </div>
           <h3>{t("scan")}</h3>
           <p>{t("scanHint")}</p>
-          <p>{t("pages.downloadQrBody")}</p>
         </div>
       </section>
 
@@ -72,25 +70,25 @@ export default function DownloadPage() {
         <ol className={styles.steps}>
           <li className={styles.step}>
             <span className={styles.stepNumber} aria-hidden="true">
-              01
+              1
             </span>
             <h3>{t("pages.downloadStepOneTitle")}</h3>
             <p>{t("pages.downloadStepOneBody")}</p>
           </li>
           <li className={styles.step}>
             <span className={styles.stepNumber} aria-hidden="true">
-              02
+              2
             </span>
             <h3>{t("pages.downloadStepTwoTitle")}</h3>
             <p>{t("pages.downloadStepTwoBody")}</p>
             <Link href="/experience" className={styles.textLink}>
               {t("pages.experience")}
-              <ArrowUpRight aria-hidden="true" size={14} />
+              <ArrowUpRight aria-hidden="true" size={16} />
             </Link>
           </li>
           <li className={styles.step}>
             <span className={styles.stepNumber} aria-hidden="true">
-              03
+              3
             </span>
             <h3>{t("pages.downloadStepThreeTitle")}</h3>
             <p>{t("pages.downloadStepThreeBody")}</p>

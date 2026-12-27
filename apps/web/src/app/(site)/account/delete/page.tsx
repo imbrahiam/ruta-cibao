@@ -18,7 +18,6 @@ export default function DeleteAccountPage() {
       lead={t("deleteIntro")}
       sections={[
         { title: t("deletion"), body: t("deleteBody") },
-        { title: t("deleteWebTitle"), body: t("deleteWebBody") },
         { title: t("deleteOfflineTitle"), body: t("deleteOffline") },
       ]}
     >

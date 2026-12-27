@@ -172,7 +172,6 @@
   --shadow-lg: var(--shadow-lg);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --ease-out: var(--ease-out);
@@ -342,25 +341,10 @@
 
 /* ── Type roles ─────────────────────────────────────────────────────────── */
 
-@utility t-display {
-  font-family: var(--font-display);
-  font-variation-settings: "SOFT" 50;
-  font-size: 42px;
-  font-weight: 450;
-  letter-spacing: -0.025em;
-  line-height: 1.04;
-  text-wrap: balance;
-  @media (width >= 50.625rem) {
-    font-size: 68px;
-  }
-}
-
 @utility t-h2 {
-  font-family: var(--font-display);
-  font-variation-settings: "SOFT" 50;
   font-size: 30px;
-  font-weight: 450;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1.1;
   text-wrap: balance;
   @media (width >= 50.625rem) {
@@ -397,15 +381,6 @@
   font-size: 14px;
   letter-spacing: -0.005em;
   line-height: 1.4;
-}
-
-@utility t-label {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  line-height: 1.3;
-  text-transform: uppercase;
 }
 
 @utility glass {

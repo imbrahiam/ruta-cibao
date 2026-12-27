@@ -40,7 +40,7 @@ export function MapLegend({
   return (
     <ul
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground",
+        "flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground",
         className,
       )}
     >

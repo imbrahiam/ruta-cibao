@@ -86,7 +86,7 @@ export function QueueMapLayout({
           <MapLegend entries={legend} />
           {context.length > 0 ? (
             // The same dot as on the map, named.
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
               <ContextDot scheme={scheme} />
               {t("publishedPlaces")}
             </span>

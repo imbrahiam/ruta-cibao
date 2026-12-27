@@ -38,7 +38,6 @@ export default function ExperiencePage() {
     >
       <section className={styles.split} aria-labelledby="places-title">
         <div className={styles.copy}>
-          <p className={styles.eyebrow}>{t("pages.experienceMapEyebrow")}</p>
           <h2 id="places-title">{t("pages.experienceMapTitle")}</h2>
           <p className={styles.body}>{t("pages.experienceMapBody")}</p>
           <p className={styles.detail}>
@@ -55,7 +54,6 @@ export default function ExperiencePage() {
       >
         <RoutesConcept />
         <div className={styles.copy}>
-          <p className={styles.eyebrow}>{t("pages.experienceRoutesEyebrow")}</p>
           <h2 id="routes-title">{t("pages.experienceRoutesTitle")}</h2>
           <p className={styles.body}>{t("pages.experienceRoutesBody")}</p>
           <p className={styles.detail}>
@@ -67,9 +65,6 @@ export default function ExperiencePage() {
 
       <section className={styles.split} aria-labelledby="community-title">
         <div className={styles.copy}>
-          <p className={styles.eyebrow}>
-            {t("pages.experienceCommunityEyebrow")}
-          </p>
           <h2 id="community-title">{t("pages.experienceCommunityTitle")}</h2>
           <p className={styles.body}>{t("pages.experienceCommunityBody")}</p>
           <div className={styles.features}>

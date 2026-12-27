@@ -268,13 +268,15 @@ export function WeeklyReportList() {
                           }
                           byline={
                             report.generatedAt || note ? (
-                              <span>
-                                {report.generatedAt
-                                  ? reports("generatedAt", {
+                              <span className="flex flex-wrap gap-x-4">
+                                {report.generatedAt ? (
+                                  <span>
+                                    {reports("generatedAt", {
                                       date: day(new Date(report.generatedAt)),
-                                    })
-                                  : null}
-                                {note ? ` · ${note}` : null}
+                                    })}
+                                  </span>
+                                ) : null}
+                                {note ? <span>{note}</span> : null}
                               </span>
                             ) : undefined
                           }

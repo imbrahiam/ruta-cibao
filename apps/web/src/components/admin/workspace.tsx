@@ -457,7 +457,7 @@ function AdminSidebar({
                                 {count ? (
                                   <span
                                     aria-hidden="true"
-                                    className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                    className="shrink-0 text-[13px] text-muted-foreground tabular-nums"
                                   >
                                     {count}
                                   </span>
@@ -499,7 +499,7 @@ function AdminSidebar({
         {countsUnavailable ? (
           <p
             role="status"
-            className="px-4 text-xs text-muted-foreground group-data-[collapsible=icon]:sr-only"
+            className="px-4 text-[13px] text-muted-foreground group-data-[collapsible=icon]:sr-only"
           >
             {t("shell.countsUnavailable")}
           </p>
@@ -525,7 +525,7 @@ function AdminSidebar({
                   </Avatar>
                   <span className="grid min-w-0 flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{name}</span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span className="truncate text-[13px] text-muted-foreground">
                       {role}
                     </span>
                   </span>

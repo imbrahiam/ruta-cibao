@@ -187,11 +187,13 @@ export default function TerritoryPage() {
           <article className={styles.municipality} key={municipality.name}>
             <MunicipalityPortrait kind={municipality.kind} />
             <div className={styles.municipalityCopy}>
-              <p className={styles.municipalityName}>
-                <MapPin aria-hidden="true" size={14} />
+              <h2>
+                <MapPin aria-hidden="true" size={22} strokeWidth={1.8} />
                 {t(municipality.name)}
+              </h2>
+              <p className={styles.municipalityHeadline}>
+                {t(`studio.${municipality.headline}`)}
               </p>
-              <h2>{t(`studio.${municipality.headline}`)}</h2>
               <p>{t(`pages.${municipality.body}`)}</p>
             </div>
           </article>

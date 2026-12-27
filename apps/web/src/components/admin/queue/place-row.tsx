@@ -29,6 +29,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -129,7 +130,7 @@ export function PlaceLine({ place }: { place: PendingPlace }) {
       onSelect={() => split?.select(place.id)}
       title={place.name}
       end={<Ago iso={place.createdAt} />}
-      meta={`${place.municipalityName} · ${place.categoryName}`}
+      meta={<Where what={place.categoryName} town={place.municipalityName} />}
       flag={
         place.submitterResidentVerified ? (
           <BadgeCheck

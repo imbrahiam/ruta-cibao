@@ -122,7 +122,7 @@ export function ContentReportRow({ report }: { report: ContentReport }) {
             ) : null}
           </Facts>
           {report.openReportCount > 1 ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               {q("openReports", { count: report.openReportCount })}
             </p>
           ) : null}

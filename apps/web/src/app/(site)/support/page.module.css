@@ -17,14 +17,6 @@
   text-align: center;
 }
 
-.heroIcon {
-  display: inline-grid;
-  width: 112px;
-  height: 112px;
-  place-items: center;
-  font-size: 88px;
-}
-
 .heroWord {
   position: relative;
   display: inline-block;
@@ -43,30 +35,7 @@
   transform: rotate(-1deg);
 }
 
-.emoji {
-  font-family:
-    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-weight: 400;
-  font-style: normal;
-}
-
-.handEmoji {
-  display: inline-block;
-  margin-right: 0.45em;
-  font-size: 1em;
-  vertical-align: -0.03em;
-}
-
-.eyebrow {
-  margin-top: 23px;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-}
-
 .hero h1 {
-  margin-top: 15px;
   font-size: clamp(40px, 5.5vw, 64px);
   font-weight: 400;
   line-height: 1.05;
@@ -78,7 +47,7 @@
   max-width: 590px;
   margin: 24px auto 0;
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.8;
   text-wrap: pretty;
 }
@@ -114,7 +83,7 @@
 .panelCopy > p {
   margin-top: 18px;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.8;
   text-wrap: pretty;
 }
@@ -241,7 +210,7 @@
   padding-inline: 10px;
   background: #cae9de;
   color: #354f46;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -274,7 +243,7 @@
 
 .messageCard > p {
   margin-top: 12px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   letter-spacing: -0.02em;
 }
@@ -315,7 +284,7 @@
   margin: 20px auto 0;
   padding-inline: 15px;
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.75;
   text-align: center;
   text-wrap: pretty;
@@ -357,7 +326,7 @@
   border-radius: 17px;
   padding: 20px 26px;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 1.6;
   transition: background-color 150ms ease;
@@ -405,7 +374,7 @@
 .answer {
   padding: 18px 74px 24px 26px;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.85;
   text-wrap: pretty;
 }
@@ -446,7 +415,7 @@
 .explore p {
   margin-top: 9px;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.7;
 }
 
@@ -505,7 +474,7 @@
 
   .heroIntro {
     margin-top: 20px;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .helpPanel {
@@ -534,7 +503,7 @@
   }
 
   .messageCard > p {
-    font-size: 13px;
+    font-size: 15px;
   }
 
   .spark {
@@ -550,12 +519,12 @@
   .questionTrigger {
     gap: 15px;
     padding: 19px;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .answer {
     padding: 16px 19px 21px;
-    font-size: 13px;
+    font-size: 16px;
   }
 
   .explore {

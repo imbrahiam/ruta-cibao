@@ -58,7 +58,7 @@ export function MapPreview({
   label: string;
   /** Names the large map's window. */
   title: string;
-  /** One quiet line under the title there ("Sabaneta · Comedor"). */
+  /** One quiet line under the title there ("Comedor, Sabaneta"). */
   subtitle?: string;
   legend: LegendEntry[];
   /** One more line for the large map, e.g. a route's distance. */
@@ -109,7 +109,7 @@ export function MapPreview({
                 >
                   {/* Top corner: the bottom one is Google's attribution, which
                     the chip used to cover. */}
-                  <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full border bg-card/95 px-2.5 py-1 text-xs font-medium shadow-(--shadow-elevated) group-hover:bg-card">
+                  <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full border bg-card/95 px-2.5 py-1 text-[13px] font-medium shadow-(--shadow-elevated) group-hover:bg-card">
                     <Maximize2 aria-hidden className="size-3" />
                     {t("expand")}
                   </span>
@@ -289,7 +289,7 @@ function PointFacts({
       <div
         className={cn(
           "flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 text-muted-foreground",
-          compact && "text-xs",
+          compact && "text-[13px]",
         )}
       >
         <span className="inline-flex items-center gap-1.5">

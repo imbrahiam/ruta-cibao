@@ -20,6 +20,7 @@ import {
   Quote,
   ReviewLine,
   ReviewSheet,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -146,7 +147,11 @@ export function RouteLine({ route }: { route: EcoRoute }) {
       onSelect={() => split?.select(route.id)}
       title={route.name}
       end={<Ago iso={route.createdAt} />}
-      meta={`${route.municipalityName} · ${distance} · ${duration}`}
+      meta={
+        <Where what={distance} town={route.municipalityName}>
+          {duration}
+        </Where>
+      }
       lead={<GlyphTile icon={Signpost} />}
     />
   );
@@ -192,7 +197,7 @@ export function RouteDetail({ route }: { route: EcoRoute }) {
             key={label}
             className="flex flex-col gap-0.5 rounded-xl border px-4 py-3"
           >
-            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dt className="text-[13px] text-muted-foreground">{label}</dt>
             <dd className="text-xl font-semibold tracking-tight tabular-nums">
               {value}
             </dd>
