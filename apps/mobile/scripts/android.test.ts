@@ -6,6 +6,8 @@ import { checkAvd, systemImage } from "./android";
 
 test("only ruta_pixel can receive the development app", () => {
   expect(() => checkAvd("ruta_pixel\r\nOK")).not.toThrow();
+  // What adb prints on Windows.
+  expect(() => checkAvd("ruta_pixel\r\r\nOK\r\r\n")).not.toThrow();
   expect(() => checkAvd("another_pixel\nOK")).toThrow("expected ruta_pixel");
 });
 

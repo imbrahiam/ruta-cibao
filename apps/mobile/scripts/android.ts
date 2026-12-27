@@ -200,7 +200,8 @@ export async function systemImage(sdk: string, abi: string): Promise<string> {
 }
 
 export function checkAvd(response: string): void {
-  const name = response.split(/\r?\n/)[0];
+  // Windows adb answers "ruta_pixel\r\r\nOK": the name keeps a stray return.
+  const name = response.split("\n")[0]?.trim();
   if (name !== AVD) throw new Error(`${SERIAL} is ${name}, expected ${AVD}.`);
 }
 
@@ -211,7 +212,7 @@ async function startEmulator(headless: boolean): Promise<void> {
 
   const emulator = path.join(SDK, `emulator/emulator${EXE}`);
   const avds = await Bun.$`${emulator} -list-avds`.text();
-  if (!avds.split(/\r?\n/).includes(AVD)) {
+  if (!avds.split("\n").some((line) => line.trim() === AVD)) {
     await run(
       [
         path.join(SDK, `cmdline-tools/latest/bin/avdmanager${BAT}`),
