@@ -1,0 +1,57 @@
+# Start with a signed-in Expo development build and no pending place suggestion.
+# Seed the iOS simulator photo library with a fixture before running.
+# maestro test -e NAME="Mirador de prueba" apps/mobile/e2e/flows/submit-place-photo.yaml
+appId: do.rutacibao.app.dev
+---
+- launchApp
+- tapOn: "Aportes"
+- tapOn:
+    id: "contribute-open"
+- tapOn:
+    id: "contribute-place"
+- waitForAnimationToEnd
+# The photo comes first: its tile is the form's first field.
+- tapOn: "Añadir una foto"
+- tapOn: "Elegir de la galería"
+- waitForAnimationToEnd
+# TODO: Inspect the system photo picker on-device and replace this iOS
+# coordinate with a selector for the seeded photo on each supported platform.
+- tapOn:
+    point: "17%,22%"
+- extendedWaitUntil:
+    visible: "Quitar la foto 1"
+    timeout: 10000
+- tapOn:
+    id: "place-name"
+- inputText: ${NAME}
+- tapOn:
+    id: "place-description"
+- inputText: "Mirador sobre el valle, con bancos y sombra por la tarde."
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "place-category"
+    direction: DOWN
+- tapOn:
+    id: "place-category"
+- tapOn: "Parque o plaza"
+- scrollUntilVisible:
+    element:
+      id: "location-field"
+    direction: DOWN
+- tapOn:
+    id: "location-field"
+- waitForAnimationToEnd
+- tapOn:
+    id: "pick-confirm"
+- waitForAnimationToEnd
+- tapOn:
+    id: "form-submit"
+- extendedWaitUntil:
+    visible: "Lugar enviado"
+    timeout: 30000
+- tapOn:
+    id: "sent-done"
+- extendedWaitUntil:
+    visible: "Aportes"
+    timeout: 10000

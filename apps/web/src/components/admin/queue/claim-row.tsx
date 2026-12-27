@@ -26,6 +26,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -51,7 +52,12 @@ export function ClaimLine({ claim }: { claim: PendingClaim }) {
       onSelect={() => split?.select(claim.id)}
       title={claim.placeName}
       end={<Ago iso={claim.createdAt} />}
-      meta={`${claim.claimedBy ?? q("aNeighbour")} · ${claim.municipalityName}`}
+      meta={
+        <Where
+          what={claim.claimedBy ?? q("aNeighbour")}
+          town={claim.municipalityName}
+        />
+      }
       lead={
         <PersonAvatar
           name={claim.claimedBy}
@@ -207,7 +213,7 @@ export function ClaimDetail({ claim }: { claim: PendingClaim }) {
                   item={mapItem}
                   label={q("claimMapAlt", { name: claim.placeName })}
                   title={claim.placeName}
-                  subtitle={`${claim.municipalityName} · ${claim.categoryName}`}
+                  subtitle={`${claim.categoryName}, ${claim.municipalityName}`}
                   legend={[]}
                   anchor={place.data.location}
                 />
@@ -295,7 +301,7 @@ function Comparison({ children }: { children: ReactNode }) {
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-6 text-sm @lg:grid-cols-[10.5rem_minmax(0,1fr)_minmax(0,1fr)]">
         <div
           aria-hidden
-          className="col-span-full grid grid-cols-subgrid pt-2 pb-2 text-xs font-medium text-muted-foreground"
+          className="col-span-full grid grid-cols-subgrid pt-2 pb-2 text-[13px] font-medium text-muted-foreground"
         >
           <span className="hidden @lg:block" />
           <span>{q("published")}</span>
@@ -378,7 +384,9 @@ function ClaimSection({
         <h3 id={id} className="text-sm font-semibold">
           {title}
         </h3>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+        {hint ? (
+          <p className="text-[13px] text-muted-foreground">{hint}</p>
+        ) : null}
       </div>
       {children}
     </section>

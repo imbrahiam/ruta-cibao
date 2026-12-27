@@ -48,7 +48,12 @@ import { z } from "zod";
 import { db, pool } from "@/db";
 import { auditEvents, categories, municipalities, places } from "@/db/schema";
 import { announcePlaceImport } from "./place-import-published";
-import { haversineMeters, slugify } from "./place-matching";
+import {
+  haversineMeters,
+  nameWords,
+  sameDistinctName,
+  slugify,
+} from "./place-matching";
 
 const SNAPSHOT = new URL(
   "./sources/content/santiago-rodriguez-overture-places.json",
@@ -133,6 +138,7 @@ const NAME_FIXES: Record<string, string> = {
   "5ae00fb0-deb5-4dfc-8482-877d094da1ef": "Carnicentro Sabaneta",
   "3520bdb6-05cf-4b17-b414-ab801b2e27c9": "Colmado Pérez",
   "3a991734-895e-4714-9ede-e6f9803854fa": "Parque Olegario Rodríguez",
+  "d530065f-b70b-4581-9eb9-49dafbdf489a": "La Plaza Bar & Restaurant",
 };
 
 const placeSchema = z.object({
@@ -199,14 +205,8 @@ export function isPlaceName(name: string): boolean {
   return /^[\p{Script=Latin}\d\s.,'’"&()/#+°º-]+$/u.test(name);
 }
 
-const STOP_WORDS = new Set(["de", "del", "la", "el", "los", "las", "y", "d"]);
-
 function nameTokens(name: string): Set<string> {
-  return new Set(
-    slugify(name)
-      .split("-")
-      .filter((token) => token.length > 1 && !STOP_WORDS.has(token)),
-  );
+  return new Set(nameWords(name));
 }
 
 /** Whether two names read as the same place: most words of the shorter are in the longer. */
@@ -223,12 +223,23 @@ export function sameName(a: string, b: string): boolean {
 
 type Known = { name: string; categoryId: string; x: number; y: number };
 
-/** Already on the map: the same name nearby, or the same kind of place at the same door. */
+/**
+ * Already on the map: the same name nearby, the same distinctive name (accents and case folded) in
+ * the same category within 600 m, or the same kind of place at the same door. A name that is only
+ * a kind or a chain ("Colmado", "Banreservas") never matches across 600 m: those are other doors.
+ */
 export function isKnown(place: OverturePlace, known: Known[]): boolean {
   const [lng, lat] = place.coordinates;
   return known.some((other) => {
     const meters = haversineMeters(other.x, other.y, lng, lat);
     if (meters <= 150 && sameName(other.name, place.name)) return true;
+    if (
+      meters <= 600 &&
+      other.categoryId === place.category &&
+      sameDistinctName(other.name, place.name)
+    ) {
+      return true;
+    }
     return meters <= 25 && other.categoryId === place.category;
   });
 }
@@ -310,11 +321,11 @@ async function refreshSnapshot(rawPath: string, release: string) {
       x: other.coordinates[0],
       y: other.coordinates[1],
     }));
-    // One business with two pages has two pins, sometimes a kilometre apart.
+    // One business with two pages has two pins, sometimes a kilometre apart. Two colmados are not.
     const repeated = kept.some(
       (other) =>
         other.municipality === place.municipality &&
-        slugify(other.name) === slugify(place.name),
+        sameDistinctName(other.name, place.name),
     );
     if (repeated || isKnown(place, existing) || isKnown(place, taken)) continue;
     kept.push(place);

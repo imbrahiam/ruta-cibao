@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { createRouterClient } from "@orpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { db, pool } from "@/db";
 import {
   auditEvents,
@@ -101,6 +102,34 @@ async function account(
     image: null,
     contactVerified: role !== "unverified",
   });
+}
+
+/** Reserves and uploads one small JPEG for a place suggestion; returns its storage key. */
+async function suggestionPhoto(
+  api: ReturnType<typeof clientFor>,
+  suggestionId: string,
+) {
+  const jpeg = await sharp({
+    create: { width: 24, height: 12, channels: 3, background: "#784620" },
+  })
+    .jpeg()
+    .toBuffer();
+  const reserved = await api.places.suggestionPhotoUpload({
+    requestId: key(),
+    suggestionId,
+    contentType: "image/jpeg",
+    sizeBytes: jpeg.byteLength,
+  });
+  if (reserved.status === "upload" && reserved.uploadUrl) {
+    const response = await fetch(reserved.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg" },
+      body: new Uint8Array(jpeg),
+    });
+    if (!response.ok)
+      throw new Error(`Photo upload failed: ${response.status}`);
+  }
+  return reserved.storageKey;
 }
 
 try {
@@ -300,8 +329,10 @@ try {
     (row) => row.kind === "business",
   );
   if (!businessCategory) throw new Error("Seed the business categories first");
+  const listingRequest = key();
   const listing = await visitorApi.places.submit({
-    requestId: key(),
+    requestId: listingRequest,
+    photoStorageKeys: [await suggestionPhoto(visitorApi, listingRequest)],
     name: `Verification storefront ${runId}`,
     description:
       "A fixture business with public contact details and opening hours.",

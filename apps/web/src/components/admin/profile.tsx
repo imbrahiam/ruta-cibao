@@ -73,7 +73,6 @@ export function ProfileDialog({
     }
   };
 
-  const contact = [staff.email, staff.phoneNumber].filter(Boolean).join(" · ");
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent className="sm:max-w-md">
@@ -98,16 +97,24 @@ export function ProfileDialog({
             />
           </FormField>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
-            {contact ? (
+            {staff.email || staff.phoneNumber ? (
               <>
                 <dt className="text-muted-foreground">{t("profileContact")}</dt>
-                <dd className="truncate" title={contact}>
-                  {contact}
+                <dd className="flex min-w-0 flex-col">
+                  {staff.email ? (
+                    <span className="truncate" title={staff.email}>
+                      {staff.email}
+                    </span>
+                  ) : null}
+                  {staff.phoneNumber ? <span>{staff.phoneNumber}</span> : null}
                 </dd>
               </>
             ) : null}
             <dt className="text-muted-foreground">{t("profileRole")}</dt>
-            <dd className="truncate">{scope ? `${role} · ${scope}` : role}</dd>
+            <dd className="flex min-w-0 flex-col">
+              <span>{role}</span>
+              {scope ? <span className="truncate">{scope}</span> : null}
+            </dd>
           </dl>
           <DialogFooter>
             <Button type="submit" disabled={saving}>

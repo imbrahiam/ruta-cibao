@@ -2,7 +2,8 @@ import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 import { categorySummary } from "./catalog";
-import { MAX_PHOTO_BYTES, mapPosition } from "./places";
+import { MAX_PHOTO_BYTES } from "./photos";
+import { mapPosition } from "./places";
 
 /**
  * Opening a case with the ayuntamiento.

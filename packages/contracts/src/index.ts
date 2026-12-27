@@ -74,6 +74,7 @@ export * from "./municipalities";
 export * from "./notifications";
 export * from "./offline";
 export * from "./passport";
+export * from "./photos";
 export * from "./places";
 export * from "./reports";
 export * from "./reputation";

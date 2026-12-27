@@ -1,0 +1,136 @@
+import { router } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import { useFormatter, useTranslations } from "use-intl";
+import { useAgo } from "@/i18n/ago";
+import { CoverPhoto } from "@/ui/cover-photo";
+import { Facts, townFact } from "@/ui/facts";
+import { categoryIcon, Icon } from "@/ui/icon";
+import { PressableScale } from "@/ui/pressable";
+import { OVER_PHOTO } from "@/ui/surfaces";
+import { StatusTag } from "@/ui/tags";
+import { Text } from "@/ui/text";
+import { pinTone, radius, space } from "@/ui/theme";
+import type { FeedItem } from "./feed";
+import { STATUS_STYLE } from "./status";
+
+export const FEATURE_WIDTH = 276;
+export const FEATURE_HEIGHT = 260;
+
+/** A case with photos, large: the first photo, a scrim, the title and the numbers. */
+export function FeatureCard({
+  item,
+  width,
+}: {
+  item: FeedItem;
+  width: number;
+}) {
+  const t = useTranslations("consultations");
+  const ago = useAgo();
+  const format = useFormatter();
+  const photo = item.photos?.[0];
+  const status = STATUS_STYLE[item.status];
+  return (
+    <PressableScale
+      onPress={() => router.push(`/consultation/${item.slug}`)}
+      scaleTo={0.98}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}. ${item.categoryName}, ${item.municipalityName}. ${t(`statusLabel.${item.status}`)}. ${t("supports", { count: item.supportCount })}`}
+      style={[
+        styles.card,
+        { width, backgroundColor: pinTone(item.categoryColor) },
+      ]}
+      testID={`consultation-feature-${item.slug}`}
+    >
+      {/* Without its photo (or when it fails) the card keeps the category's
+          own tone with its glyph, never a dark slab. */}
+      <CoverPhoto
+        source={photo?.url}
+        style={[StyleSheet.absoluteFill, styles.transparent]}
+        fallback={
+          <View style={styles.glyph}>
+            <Icon
+              name={categoryIcon(item.categoryIcon)}
+              size={56}
+              color={OVER_PHOTO.textSoft}
+              weight="regular"
+            />
+          </View>
+        }
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.scrim,
+          { experimental_backgroundImage: OVER_PHOTO.scrimBottom },
+        ]}
+      />
+      <View style={styles.status}>
+        <StatusTag
+          label={t(`statusLabel.${item.status}`)}
+          tone={status.tone}
+          icon={status.icon}
+          solid
+        />
+      </View>
+      <View style={styles.caption}>
+        <Text variant="title3" weight="700" tone="onInk" numberOfLines={3}>
+          {item.title}
+        </Text>
+        {/* Two facts, each whole: they share a line or take one each. */}
+        <Facts
+          facts={[
+            {
+              text: item.categoryName,
+              icon: categoryIcon(item.categoryIcon),
+            },
+            townFact(item.municipalityName),
+          ]}
+          tone="onInk"
+        />
+        <View style={styles.line}>
+          <Text variant="callout" tone="onInk" style={styles.flex}>
+            {ago(item.createdAt)}
+          </Text>
+          <View style={styles.count}>
+            <Icon
+              name="heart"
+              size={14}
+              color="onAccent"
+              filled={item.supported}
+            />
+            <Text variant="callout" tone="onInk" tabular numberOfLines={1}>
+              {format.number(item.supportCount)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    minHeight: FEATURE_HEIGHT,
+    borderRadius: radius.hero,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    justifyContent: "flex-end",
+  },
+  transparent: { backgroundColor: "transparent" },
+  glyph: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingBottom: FEATURE_HEIGHT * 0.35,
+  },
+  scrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "75%" },
+  status: { alignSelf: "flex-start", margin: space.md, marginBottom: "auto" },
+  caption: { padding: space.md, gap: space.xs },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
+  flex: { flex: 1 },
+  count: { flexDirection: "row", alignItems: "center", gap: 4 },
+});

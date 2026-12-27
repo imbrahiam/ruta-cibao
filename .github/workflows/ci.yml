@@ -13,6 +13,7 @@ jobs:
   check:
     name: Types, lint, tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       APP_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -66,14 +67,14 @@ jobs:
       - name: Quality gates
         run: bun run check:quality
 
-      - name: Unit tests
+      - name: Web unit tests
         run: bun run test
+
+      - name: Mobile unit tests
+        run: bun test apps/mobile
 
       - name: Migrations apply cleanly
         run: bun run db:migrate
-
-      - name: Database integration guarantees
-        run: RUN_DB_TESTS=1 bun test apps/web/tests
 
       - name: Start isolated object storage
         run: |
@@ -82,11 +83,20 @@ jobs:
             -v /tmp/ci-s3.json:/etc/ci-s3.json:ro \
             chrislusf/seaweedfs:4.48 server -dir=/data -s3 -s3.port=9000 \
             -s3.config=/etc/ci-s3.json -volume.max=0
+          ready=
           for _ in $(seq 1 60); do
-            curl -fsS http://localhost:9000/healthz && break
+            curl -fsS http://localhost:9000/healthz && ready=1 && break
             sleep 2
           done
+          if [ -z "$ready" ]; then
+            echo "::error::Object storage did not become ready"
+            docker logs storage
+            exit 1
+          fi
           bun -e 'import {S3Client,CreateBucketCommand} from "@aws-sdk/client-s3"; const client=new S3Client({endpoint:process.env.S3_ENDPOINT,region:"us-east-1",forcePathStyle:true,credentials:{accessKeyId:process.env.S3_ACCESS_KEY_ID,secretAccessKey:process.env.S3_SECRET_ACCESS_KEY}}); await client.send(new CreateBucketCommand({Bucket:process.env.S3_BUCKET}));'
+
+      - name: Database integration guarantees
+        run: RUN_DB_TESTS=1 bun test apps/web/tests
 
       # The first test to touch the database, the object store and the image library pays for
       # starting all three, which on a shared runner passes the default five seconds.
@@ -109,6 +119,7 @@ jobs:
   docker:
     name: Docker ${{ matrix.target }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         target: [runner, worker, migrator, storage-init]
@@ -129,8 +140,8 @@ jobs:
           push: false
           load: true
           tags: ruta-cibao:ci-${{ matrix.target }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=ci-${{ matrix.target }}
+          cache-to: type=gha,scope=ci-${{ matrix.target }},mode=max
 
       - name: Enforce runtime image size budget
         env:

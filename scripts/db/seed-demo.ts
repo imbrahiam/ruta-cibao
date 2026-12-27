@@ -23,7 +23,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appTargetHref } from "@ruta/shared/app-target";
 import { keyParam } from "@ruta/shared/open-keys";
 import { formatPhone } from "@ruta/shared/phone";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db, pool } from "@/db";
 import {
   auditEvents,
@@ -43,10 +43,13 @@ import {
   trafficConfirmations,
   trafficReports,
   user,
+  weeklyReports,
 } from "@/db/schema";
 import { env } from "@/lib/env";
 import { streetAt } from "@/lib/map/roads";
 import { CONFIRMATION_WEIGHT } from "@/modules/places/trust";
+import { buildWeeklyReport, previousWeekStart } from "@/modules/reports/weekly";
+import { assertLocal } from "../ops/demo-env";
 
 /** Stable ids from names, so a second run updates rather than duplicates. */
 function idFor(kind: string, name: string): string {
@@ -1153,6 +1156,9 @@ async function main() {
   }
 
   // ── People ─────────────────────────────────────────────────────────────
+  const rebuild = process.argv.includes("--rebuild-reports");
+  const peopleOnly = process.argv.includes("--people-only");
+  if (rebuild || peopleOnly) assertLocal(env);
   const userIds = new Map<string, string>();
   const adminId = idFor("user", PEOPLE[0]?.name ?? "");
 
@@ -1218,6 +1224,10 @@ async function main() {
     }
   }
 
+  if (peopleOnly) {
+    process.stdout.write(adminId);
+    return;
+  }
   const ids = [...userIds.values()];
   const idOf = (person: Person) => userIds.get(person.name) as string;
   console.log(`people: ${ids.length}`);
@@ -1562,6 +1572,9 @@ async function main() {
 
   // ── Trust votes on places ──────────────────────────────────────────────
   let confirmationCount = 0;
+  // Places the desk published last week: their publication date is the one
+  // their audit rows tell, and the catch-up below leaves them alone.
+  const deskPublished: string[] = [];
   for (const municipality of MUNICIPALITY_IDS) {
     const published = await db
       .select({ id: places.id })
@@ -1574,6 +1587,36 @@ async function main() {
     const neighbours = peopleOf(municipality);
 
     for (const [index, place] of published.entries()) {
+      // A few places went through the desk last week, so the weekly report's
+      // "Lugares" figures (counted from decisions, not from rows) have
+      // something to say beside the cases'.
+      const sender = neighbours[index % Math.max(neighbours.length, 1)];
+      if (index < 3 && sender) {
+        const week = previousWeekStart().getTime();
+        for (const [step, action] of [
+          "place.submitted",
+          "place.published",
+        ].entries()) {
+          const createdAt = new Date(
+            week + (20 + index * 26 + step * 5) * HOUR,
+          );
+          if (step === 1) {
+            deskPublished.push(place.id);
+            await db
+              .update(places)
+              .set({ publishedAt: createdAt })
+              .where(eq(places.id, place.id));
+          }
+          await audit(`place:${place.id}:${action}`, {
+            action,
+            subjectType: "place",
+            subjectId: place.id,
+            municipalityId: municipality,
+            actorUserId: step === 0 ? idOf(sender) : adminId,
+            createdAt,
+          });
+        }
+      }
       for (const [n, voter] of pick(
         neighbours,
         index,
@@ -1731,6 +1774,77 @@ async function main() {
       from traffic_reports parent
      where audit_events.subject_type = 'traffic' and audit_events.subject_id = parent.id::text
        and audit_events.created_at < parent.created_at`);
+
+  // ── Recent weeks' reports ────────────────────────────────────────────────
+  // What Monday's job builds (figures only; the PDF is prepared on request),
+  // extended to three weeks for the local contest demo.
+  const week = previousWeekStart();
+  // The catalogue was imported a moment ago, but in the province it tells of
+  // it was on the map long before last week (as the cases and reports above
+  // are): the report's "Total en el mapa" counts what was published by the
+  // week's end, and would read 0 next to a full map. Only imported rows move,
+  // and only their publication, so Descubrir's "recent" order is untouched.
+  // The places the desk published last week keep that date.
+  //
+  // This and the reports' reset below rewrite rows that were not seeded, so
+  // they run only on a demo stack (a hosted one, `DEMO_DEPLOYMENT`, or the
+  // local one, which passes `--rebuild-reports`) and only for the seed's
+  // municipalities.
+  const weeks = (rebuild ? [2, 1, 0] : [0]).map(
+    (back) => new Date(week.getTime() - back * 7 * 24 * HOUR),
+  );
+  const [oldest = week] = weeks;
+  if (env.DEMO_DEPLOYMENT || rebuild) {
+    await db
+      .update(places)
+      .set({ publishedAt: new Date(oldest.getTime() - 7 * 24 * HOUR) })
+      .where(
+        and(
+          sql`${places.status} = 'published' and not ${places.submitted} and coalesce(${places.publishedAt}, ${places.createdAt}) >= ${oldest}`,
+          inArray(places.municipalityId, [...MUNICIPALITY_IDS]),
+          deskPublished.length > 0
+            ? notInArray(places.id, deskPublished)
+            : undefined,
+        ),
+      );
+    // A report built by an earlier run (or by older code) is frozen at that
+    // run's figures and `buildWeeklyReport` leaves a ready one alone, so the
+    // demo's are put back to pending and rebuilt: they always match the data
+    // this run just wrote. The PDF is prepared again on request, and the
+    // "generated" rows of the old build go, so a rerun leaves one per report.
+    const reset = and(
+      inArray(weeklyReports.periodStart, weeks),
+      inArray(weeklyReports.municipalityId, [...MUNICIPALITY_IDS]),
+    );
+    const stale = await db
+      .select({ id: weeklyReports.id })
+      .from(weeklyReports)
+      .where(reset);
+    if (stale.length > 0) {
+      await db.delete(auditEvents).where(
+        and(
+          eq(auditEvents.action, "report.generated"),
+          eq(auditEvents.subjectType, "weekly_report"),
+          inArray(
+            auditEvents.subjectId,
+            stale.map((row) => row.id),
+          ),
+        ),
+      );
+    }
+    await db
+      .update(weeklyReports)
+      .set({ status: "pending", pdfStorageKey: null })
+      .where(reset);
+  } else {
+    console.log(
+      "weekly reports kept as they are (set DEMO_DEPLOYMENT=1 on a demo stack to rebuild them)",
+    );
+  }
+  for (const start of weeks)
+    for (const municipality of MUNICIPALITY_IDS)
+      await buildWeeklyReport(municipality, start);
+  console.log(`weekly reports: ${weeks.length * MUNICIPALITY_IDS.length}`);
 
   console.log(`notifications: ${notificationCount}`);
   console.log(

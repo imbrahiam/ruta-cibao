@@ -11,8 +11,9 @@ function flatten(node: ReactNode): ReactNode[] {
 }
 
 /**
- * Inline facts about a record. Never type a `·`, `|` or `—` between values:
- * the separator is drawn here, and empty values are skipped.
+ * Inline facts about a record, set apart by space alone. Never type a `·`,
+ * `|` or `—` between values, and draw no dot either: give a fact an icon when
+ * it needs telling apart (a pin for the town). Empty values are skipped.
  */
 export function MetaList({
   children,
@@ -24,28 +25,20 @@ export function MetaList({
   const items = flatten(children).filter((child) => child !== "");
   if (items.length === 0) return null;
   return (
-    // The list is pulled left by one gutter and the wrapper clips it, so the
-    // separator drawn in front of a line's first item is never visible, even
-    // when the facts wrap. The clip gets room above and below (padding taken
-    // back by a margin), so a seal on an avatar is not cut.
-    <div data-slot="meta-list" className="-my-1 overflow-hidden py-1">
-      <ul
-        className={cn(
-          "-ml-3 flex flex-wrap gap-y-1 text-sm text-muted-foreground",
-          className,
-        )}
-      >
-        {items.map((item, index) => (
-          <li
-            // biome-ignore lint/suspicious/noArrayIndexKey: static facts, never reordered
-            key={index}
-            className="relative flex items-center pl-3 before:absolute before:top-1/2 before:left-1 before:size-1 before:-translate-y-1/2 before:rounded-full before:bg-current before:opacity-40"
-          >
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul
+      data-slot="meta-list"
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground",
+        className,
+      )}
+    >
+      {items.map((item, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static facts, never reordered
+        <li key={index} className="flex items-center">
+          {item}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -85,7 +78,7 @@ export function PropertyRow({
       data-slot="property-row"
       className={cn("flex flex-col gap-1", className)}
     >
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-sm break-words">{children}</dd>
     </div>
   );

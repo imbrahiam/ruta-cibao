@@ -8,7 +8,20 @@ const validSubmission = {
   categoryId: "salud",
   municipalityId: "sabaneta",
   location: { lng: -71.35, lat: 19.48 },
+  photoStorageKeys: ["place-photos/one.jpg"],
 };
+
+function photoIssues(photoStorageKeys: unknown) {
+  const result = submitPlaceInput.safeParse({
+    ...validSubmission,
+    photoStorageKeys,
+  });
+  return result.success
+    ? []
+    : result.error.issues.filter(
+        (issue) => issue.path[0] === "photoStorageKeys",
+      );
+}
 
 describe("place submission boundary", () => {
   test("accepts a complete provincial place", () => {
@@ -31,6 +44,30 @@ describe("place submission boundary", () => {
         description: "Farmacia",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("place submission photos", () => {
+  test("a suggestion without photos is refused as photo_required", () => {
+    expect(photoIssues([])[0]?.message).toBe("photo_required");
+    expect(
+      submitPlaceInput.safeParse({
+        ...validSubmission,
+        photoStorageKeys: undefined,
+      }).success,
+    ).toBe(false);
+  });
+
+  test("one to three distinct photos are accepted", () => {
+    for (const count of [1, 2, 3]) {
+      const keys = Array.from({ length: count }, (_, index) => `key-${index}`);
+      expect(photoIssues(keys)).toHaveLength(0);
+    }
+  });
+
+  test("a fourth photo or a repeated key is refused", () => {
+    expect(photoIssues(["a", "b", "c", "d"])).not.toHaveLength(0);
+    expect(photoIssues(["a", "a"])[0]?.message).toBe("invalid_photo");
   });
 });
 

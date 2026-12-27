@@ -1,12 +1,29 @@
 import { appTargetHref } from "@ruta/shared/app-target";
 import { BRAND_COLORS } from "@ruta/shared/brand";
 import { directionsUrl } from "@ruta/shared/directions";
-import { Check, CircleAlert, MapPin, Navigation } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Clock,
+  Hourglass,
+  type LucideIcon,
+  MapPin,
+  MessageSquareReply,
+  MessagesSquare,
+  Mountain,
+  Navigation,
+  Ruler,
+  Shapes,
+  ThumbsUp,
+  TriangleAlert,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { CategoryPin } from "@/components/category/category-pin";
 import { QrCode } from "@/components/landing/qr-code";
 import { buttonStyles } from "@/components/site/button";
-import { Tag } from "@/components/site/tag";
+import { Status, type StatusTone } from "@/components/site/tag";
 import { cx } from "@/lib/web/cx";
 import { getFormatter, getT } from "@/lib/web/i18n";
 import { pathPoints } from "@/lib/web/path-preview";
@@ -16,15 +33,20 @@ import { CopyLink } from "./copy-link";
 import { ShareRow } from "./share-row";
 import { TrustBadge } from "./trust-badge";
 
-type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
-
-const STATUS_TONE: Record<string, Tone> = {
-  open: "neutral",
-  in_review: "warning",
-  answered: "accent",
-  resolved: "success",
-  rejected: "danger",
+const CASE_STATUS: Record<string, { icon: LucideIcon; tone: StatusTone }> = {
+  open: { icon: CircleDashed, tone: "neutral" },
+  in_review: { icon: Hourglass, tone: "warning" },
+  answered: { icon: MessageSquareReply, tone: "neutral" },
+  resolved: { icon: CircleCheck, tone: "success" },
+  rejected: { icon: CircleX, tone: "danger" },
 };
+const CASE_STATUS_FALLBACK = CASE_STATUS.open as (typeof CASE_STATUS)[string];
+
+/**
+ * One short fact under the title, led by the icon that says what it is. A
+ * place leads with its category's map pin instead, as `mark`.
+ */
+type Fact = { icon?: LucideIcon; mark?: ReactNode; text: string };
 
 /** The in-app link for a target; the scheme the native app registers. */
 function appLink(kind: ShareContent["kind"], ref: string): string {
@@ -55,8 +77,7 @@ export function ShareView({ content }: { content: ShareContent }) {
 function Sheet({
   content,
   title,
-  meta,
-  metaIcon,
+  facts,
   badge,
   status,
   primary,
@@ -65,10 +86,8 @@ function Sheet({
 }: {
   content: ShareContent;
   title: string;
-  /** Short facts, read as one line: "Monción · Comedor". */
-  meta: string[];
-  /** What leads the facts line; a place shows its category's map pin. */
-  metaIcon?: ReactNode;
+  /** Short facts in a row, each with its own icon: where, what kind, how far. */
+  facts: Fact[];
   /** Sits beside the facts on a wide screen, under them on a phone. */
   badge?: ReactNode;
   status?: ReactNode;
@@ -90,17 +109,23 @@ function Sheet({
         )}
       >
         <article className="flex min-w-0 flex-col">
-          <h1 className="t-h2 font-[family-name:var(--font-fraunces)] text-balance">
-            {title}
-          </h1>
-          <div className="mt-3 flex flex-col items-start gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
-            <p className="t-body flex items-center gap-2 text-ink-2">
-              {metaIcon ?? <MapPin aria-hidden className="size-4 shrink-0" />}
-              <span>{meta.join(" · ")}</span>
-            </p>
+          <h1 className="t-h2 text-balance">{title}</h1>
+          <div className="mt-4 flex flex-col items-start gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-5">
+            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[16px] text-ink-2">
+              {facts.map(({ icon: Icon, mark, text }) => (
+                <li key={text} className="flex items-center gap-1.5">
+                  {Icon ? (
+                    <Icon aria-hidden className="size-[18px] shrink-0" />
+                  ) : (
+                    mark
+                  )}
+                  {text}
+                </li>
+              ))}
+            </ul>
             {badge}
           </div>
-          {status ? <div className="mt-2">{status}</div> : null}
+          {status ? <div className="mt-3">{status}</div> : null}
 
           <div className="mt-6 flex flex-wrap gap-3">
             {primary ? (
@@ -204,22 +229,6 @@ function TakeAlong({
   );
 }
 
-/** A quiet status line: icon and words, never colour alone. */
-function StatusLine({
-  icon: Icon,
-  children,
-}: {
-  icon: typeof Check;
-  children: ReactNode;
-}) {
-  return (
-    <p className="t-small inline-flex items-center gap-1.5 text-ink-2">
-      <Icon aria-hidden className="size-4" />
-      {children}
-    </p>
-  );
-}
-
 function PlaceSheet({
   content,
 }: {
@@ -235,10 +244,18 @@ function PlaceSheet({
     <Sheet
       content={content}
       title={data.name}
-      meta={[data.municipality.name, data.category.name]}
-      metaIcon={
-        <CategoryPin icon={data.category.icon} color={data.category.color} />
-      }
+      facts={[
+        {
+          mark: (
+            <CategoryPin
+              icon={data.category.icon}
+              color={data.category.color}
+            />
+          ),
+          text: data.category.name,
+        },
+        { icon: MapPin, text: data.municipality.name },
+      ]}
       badge={
         trust === "confirmed" ? (
           <TrustBadge
@@ -249,12 +266,12 @@ function PlaceSheet({
           />
         ) : null
       }
-      // Doubt and age still say so, quietly, under the facts.
+      // Doubt still says so, quietly, under the facts.
       status={
-        trust === "doubted" || trust === "established" ? (
-          <StatusLine icon={trust === "doubted" ? CircleAlert : Check}>
-            {place(`trust.${trust}`)}
-          </StatusLine>
+        trust === "doubted" ? (
+          <Status icon={CircleAlert} tone="warning">
+            {place("trust.doubted")}
+          </Status>
         ) : null
       }
       primary={{
@@ -315,11 +332,11 @@ function RouteSheet({
     <Sheet
       content={content}
       title={data.name}
-      meta={[
-        data.municipalityName,
-        t(data.difficulty),
-        t("duration", { minutes: data.durationMinutes }),
-        t("distance", { distance: km }),
+      facts={[
+        { icon: MapPin, text: data.municipalityName },
+        { icon: Mountain, text: t(data.difficulty) },
+        { icon: Clock, text: t("duration", { minutes: data.durationMinutes }) },
+        { icon: Ruler, text: t("distance", { distance: km }) },
       ]}
       // Directions go to the trailhead: the walk itself is the app's job.
       primary={
@@ -373,10 +390,11 @@ function RouteSheet({
       {data.services.length > 0 ? (
         <section className="flex flex-col gap-2">
           <h2 className="t-h3">{routes("services")}</h2>
-          <ul className="flex flex-wrap gap-2">
+          <ul className="t-body flex flex-wrap gap-x-5 gap-y-1.5 text-ink-2">
             {data.services.map((service) => (
-              <li key={service}>
-                <Tag>{routes(`service.${service}`)}</Tag>
+              <li key={service} className="flex items-center gap-1.5">
+                <CircleCheck aria-hidden className="size-4 shrink-0" />
+                {routes(`service.${service}`)}
               </li>
             ))}
           </ul>
@@ -399,21 +417,25 @@ function ConsultationSheet({
   const consultations = getT("consultations");
   const format = getFormatter();
   const { data } = content;
+  const status = CASE_STATUS[data.status] ?? CASE_STATUS_FALLBACK;
 
   return (
     <Sheet
       content={content}
       title={data.title}
-      meta={[
-        data.municipalityName,
-        t("consultation"),
-        data.categoryName,
-        consultations("supports", { count: data.supportCount }),
+      facts={[
+        { icon: MessagesSquare, text: t("consultation") },
+        { icon: MapPin, text: data.municipalityName },
+        { icon: Shapes, text: data.categoryName },
+        {
+          icon: ThumbsUp,
+          text: consultations("supports", { count: data.supportCount }),
+        },
       ]}
       status={
-        <Tag tone={STATUS_TONE[data.status] ?? "neutral"}>
+        <Status icon={status.icon} tone={status.tone}>
           {consultations(`statusLabel.${data.status}`)}
-        </Tag>
+        </Status>
       }
     >
       <section className="flex flex-col gap-4">
@@ -422,25 +444,31 @@ function ConsultationSheet({
           <p className="t-body text-ink-2">{consultations("noResponses")}</p>
         ) : (
           <ol className="flex flex-col gap-3">
-            {data.responses.map((response) => (
-              <li
-                key={response.id}
-                className="flex flex-col gap-2 rounded-card bg-card p-5 shadow-ring"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Tag tone={STATUS_TONE[response.statusAfter] ?? "neutral"}>
-                    {consultations(`statusLabel.${response.statusAfter}`)}
-                  </Tag>
-                  <time
-                    dateTime={response.createdAt}
-                    className="t-small text-ink-3"
-                  >
-                    {format.dateTime(new Date(response.createdAt), "long")}
-                  </time>
-                </div>
-                <p className="t-body whitespace-pre-line">{response.body}</p>
-              </li>
-            ))}
+            {data.responses.map((response) => {
+              const after =
+                CASE_STATUS[response.statusAfter] ?? CASE_STATUS_FALLBACK;
+              return (
+                <li
+                  key={response.id}
+                  className="flex flex-col gap-2 rounded-card bg-card p-5 shadow-ring"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <Status icon={after.icon} tone={after.tone}>
+                      {consultations(`statusLabel.${response.statusAfter}`)}
+                    </Status>
+                    <time
+                      dateTime={response.createdAt}
+                      className="t-small text-ink-2"
+                    >
+                      {format.dateTime(new Date(response.createdAt), "long")}
+                    </time>
+                  </div>
+                  <p className="t-body-lg whitespace-pre-line">
+                    {response.body}
+                  </p>
+                </li>
+              );
+            })}
           </ol>
         )}
       </section>
@@ -463,27 +491,34 @@ function TrafficSheet({
     <Sheet
       content={content}
       title={data.categoryName}
-      meta={[
-        data.municipalityName,
-        t("traffic"),
+      facts={[
+        { icon: TriangleAlert, text: t("traffic") },
+        { icon: MapPin, text: data.municipalityName },
         ...(cleared
           ? []
           : [
-              t("validUntil", {
-                date: format.dateTime(new Date(data.expiresAt), {
-                  day: "numeric",
-                  month: "short",
-                  hour: "numeric",
-                  minute: "2-digit",
+              {
+                icon: Clock,
+                text: t("validUntil", {
+                  date: format.dateTime(new Date(data.expiresAt), {
+                    day: "numeric",
+                    month: "short",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  }),
                 }),
-              }),
+              },
             ]),
       ]}
       status={
         cleared ? (
-          <Tag tone="success">{traffic("cleared")}</Tag>
+          <Status icon={CircleCheck} tone="success">
+            {traffic("cleared")}
+          </Status>
         ) : data.severity ? (
-          <Tag tone="warning">{traffic(`severity.${data.severity}`)}</Tag>
+          <Status icon={TriangleAlert} tone="warning">
+            {traffic(`severity.${data.severity}`)}
+          </Status>
         ) : null
       }
     >

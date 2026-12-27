@@ -10,6 +10,7 @@ import {
 import { recordAudit } from "@/lib/audit";
 import { geocode, isGeocodingEnabled } from "@/lib/geocode";
 import { consumeRateLimit, getRequestClientKey } from "@/lib/rate-limit";
+import { revalidatePlaceCaches } from "@/modules/moderation/decide";
 import { browsePlaces, listContributions } from "@/modules/places/discover";
 import { cachedGooglePhotoAttribution } from "@/modules/places/google-photo";
 import {
@@ -88,6 +89,7 @@ export const placesRouter = {
         description: places.description,
         address: places.address,
         imageUrl: places.imageUrl,
+        imageAttribution: places.imageAttribution,
         ...thumbnailSelection,
         location: places.location,
         categoryId: categories.id,
@@ -98,6 +100,7 @@ export const placesRouter = {
         municipalityName: municipalities.name,
         publishedAt: places.publishedAt,
         createdByUserId: places.createdByUserId,
+        submitted: places.submitted,
       })
       .from(places)
       .innerJoin(categories, eq(categories.id, places.categoryId))
@@ -118,9 +121,9 @@ export const placesRouter = {
       });
     }
 
-    const [photos, trust, mine] = await Promise.all([
+    const [gallery, trust, mine] = await Promise.all([
       placePhotoUrls(context.db, viewer, row.id),
-      placeTrust(context.db, row.id, row.publishedAt),
+      placeTrust(context.db, row.id, row.publishedAt, row.submitted),
       viewer.kind === "anonymous"
         ? Promise.resolve([])
         : context.db
@@ -136,7 +139,8 @@ export const placesRouter = {
     ]);
 
     return {
-      photos,
+      photos: gallery.photos,
+      photoAttributions: gallery.attributions,
       trust,
       myVerdict: mine[0]?.verdict ?? null,
       isMine:
@@ -147,6 +151,7 @@ export const placesRouter = {
       description: row.description,
       address: row.address,
       imageUrl: row.imageUrl,
+      imageAttribution: row.imageAttribution,
       ...(await placeThumbnail(row)),
       thumbnailAttribution:
         !row.appThumbnailKey && row.googlePlaceId
@@ -199,10 +204,23 @@ export const placesRouter = {
       .orderBy(sql`ST_Distance(${places.location}::geography, ${origin})`)
       .limit(input.limit);
     return Promise.all(
-      rows.map(async ({ id, appThumbnailKey, googlePlaceId, ...row }) => ({
-        ...row,
-        ...(await placeThumbnail({ id, appThumbnailKey, googlePlaceId })),
-      })),
+      rows.map(
+        async ({
+          id,
+          appThumbnailKey,
+          appThumbnailCredit,
+          googlePlaceId,
+          ...row
+        }) => ({
+          ...row,
+          ...(await placeThumbnail({
+            id,
+            appThumbnailKey,
+            appThumbnailCredit,
+            googlePlaceId,
+          })),
+        }),
+      ),
     );
   }),
 
@@ -443,12 +461,24 @@ export const placesRouter = {
       requestPhotoUpload(context.db, context.viewer, input).catch(asPhotoError),
     ),
 
+  /** The same, for a photo that travels with a new place suggestion. */
+  suggestionPhotoUpload: impl.places.suggestionPhotoUpload
+    .use(member)
+    .handler(({ context, input }) =>
+      requestPhotoUpload(context.db, context.viewer, input).catch(asPhotoError),
+    ),
+
   /** Tells the app about a photo that finished uploading. */
   attachPhoto: impl.places.attachPhoto
     .use(member)
-    .handler(({ context, input }) =>
-      attachPhoto(context.db, context.viewer, input).catch(asPhotoError),
-    ),
+    .handler(async ({ context, input }) => {
+      const result = await attachPhoto(context.db, context.viewer, input).catch(
+        asPhotoError,
+      );
+      // Staff photos publish at once; the map's thumbnail must follow.
+      if (result.status === "published") revalidatePlaceCaches();
+      return result;
+    }),
 
   /** The active taxonomy, for the layer filter chips. */
   categories: impl.places.categories.handler(({ context }) =>

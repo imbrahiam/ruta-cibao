@@ -2,7 +2,17 @@ import { ORPCError } from "@orpc/server";
 import type { GenerateReportInput, WeeklyMetrics } from "@ruta/contracts";
 import { weeklyMetrics } from "@ruta/contracts";
 import { appTargetHref } from "@ruta/shared/app-target";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/db";
 import {
   auditEvents,
@@ -123,6 +133,17 @@ async function medianFirstReplyHours(
   return [{ medianHours: median == null ? null : Number(median) }];
 }
 
+/**
+ * A published place that was on the map when the week ended. It went on the
+ * map when it was published, not when it was written: a submission sent on
+ * Sunday and approved on Tuesday was not on Sunday's map, and an imported place
+ * is on the map from its import. `createdAt` stands in only for rows that
+ * predate `publishedAt`.
+ */
+export function onMapBy(end: Date): SQL {
+  return sql`${places.status} = 'published' and coalesce(${places.publishedAt}, ${places.createdAt}) < ${end}`;
+}
+
 export async function computeMetrics(
   municipalityId: string,
   start: Date,
@@ -142,7 +163,6 @@ export async function computeMetrics(
     trafficCleared,
     trafficExpired,
     trafficRemoved,
-    consultationsOpened,
     businessesClaimed,
     businessesApproved,
     peopleVerified,
@@ -156,7 +176,6 @@ export async function computeMetrics(
     countActions(municipalityId, start, end, ["traffic.cleared"]),
     countActions(municipalityId, start, end, ["traffic.expired"]),
     countActions(municipalityId, start, end, ["traffic.removed"]),
-    countActions(municipalityId, start, end, ["consultation.opened"]),
     countActions(municipalityId, start, end, ["business_claim.submitted"]),
     countActions(municipalityId, start, end, ["business_claim.approved"]),
     countActions(municipalityId, start, end, [
@@ -177,16 +196,16 @@ export async function computeMetrics(
     db
       .select({ total: sql<number>`count(*)::int` })
       .from(places)
-      .where(
-        and(
-          eq(places.municipalityId, municipalityId),
-          eq(places.status, "published"),
-          lt(places.createdAt, end),
-        ),
-      ),
+      .where(and(eq(places.municipalityId, municipalityId), onMapBy(end))),
 
+    // Every case figure comes from the cases themselves, so the week's new
+    // cases and the ones still waiting can never tell two stories.
     db
       .select({
+        opened: sql<number>`count(*) filter (
+          where ${consultations.createdAt} >= ${start}
+            and ${consultations.createdAt} < ${end}
+        )::int`,
         answered: sql<number>`count(*) filter (
           where ${consultations.answeredAt} >= ${start}
             and ${consultations.answeredAt} < ${end}
@@ -277,7 +296,7 @@ export async function computeMetrics(
       removed: trafficRemoved,
     },
     consultations: {
-      opened: consultationsOpened,
+      opened: caseCounts?.opened ?? 0,
       answered: caseCounts?.answered ?? 0,
       resolved: caseCounts?.resolved ?? 0,
       stillOpen: caseCounts?.stillOpen ?? 0,

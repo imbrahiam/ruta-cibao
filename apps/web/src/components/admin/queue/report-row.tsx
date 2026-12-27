@@ -20,6 +20,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -89,8 +90,8 @@ export function ReportRow({ report }: { report: PlaceCorrection }) {
       titleId={`${id}-title`}
       title={report.placeName}
       meta={
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Chip className="bg-amber-500/12 text-amber-800 dark:text-amber-300">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Chip className="font-medium text-amber-800 dark:text-amber-300">
             {q(`reportReason.${report.reason}`)}
           </Chip>
           <Chip>
@@ -119,7 +120,7 @@ export function ReportRow({ report }: { report: PlaceCorrection }) {
             <time
               dateTime={report.createdAt}
               title={when("receivedAt", report.createdAt)}
-              className="text-xs text-muted-foreground"
+              className="text-[13px] text-muted-foreground"
             >
               {format.relativeTime(new Date(report.createdAt), now)}
             </time>
@@ -154,7 +155,12 @@ export function ReportLine({ report }: { report: PlaceCorrection }) {
       onSelect={() => split?.select(report.id)}
       title={report.placeName}
       end={<Ago iso={report.createdAt} />}
-      meta={`${q(`reportReason.${report.reason}`)} · ${report.municipalityName}`}
+      meta={
+        <Where
+          what={q(`reportReason.${report.reason}`)}
+          town={report.municipalityName}
+        />
+      }
       lead={
         <PersonAvatar
           name={report.reportedBy}

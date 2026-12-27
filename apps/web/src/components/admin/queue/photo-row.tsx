@@ -19,6 +19,7 @@ import {
   ReviewLine,
   ReviewSheet,
   Sender,
+  Where,
 } from "./review-ui";
 import { useSplit } from "./split";
 import { type Body, useDecision } from "./use-decision";
@@ -80,7 +81,12 @@ export function PhotoLine({ photo }: { photo: PendingPhoto }) {
       onSelect={() => split?.select(photo.id)}
       title={photo.placeName}
       end={<Ago iso={photo.createdAt} />}
-      meta={`${photo.uploadedBy ?? q("aNeighbour")} · ${photo.municipalityName}`}
+      meta={
+        <Where
+          what={photo.uploadedBy ?? q("aNeighbour")}
+          town={photo.municipalityName}
+        />
+      }
       lead={<Thumb src={photo.url} />}
     />
   );

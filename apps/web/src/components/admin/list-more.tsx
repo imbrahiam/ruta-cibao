@@ -74,7 +74,7 @@ export function ListMore({
   return (
     <div ref={foot} className="flex flex-col gap-2 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-xs text-muted-foreground tabular-nums">
+        <p className="text-[13px] text-muted-foreground tabular-nums">
           {t("listShown", { shown: Math.min(shown, total), total })}
         </p>
         {hasMore ? (

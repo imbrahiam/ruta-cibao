@@ -11,9 +11,7 @@ Built for the FUNDESER **TechEmprende SR Conecta 2026** contest. MIT licensed.
 
 | Path | What it is |
 | --- | --- |
-| `apps/ios` | The citizen app for iPhone — SwiftUI |
-| `apps/android` | The citizen app for Android — Jetpack Compose |
-| `packages/kmp` | Kotlin Multiplatform core shared by both apps (API client, data, view models) |
+| `apps/mobile` | Expo app for iOS and Android |
 | `apps/web` | Next.js 16: the API, the admin panel, the landing and share pages |
 | `packages/contracts` | oRPC contracts shared by the API and the app |
 | `packages/shared` | Shared code and the Spanish text catalogue (`messages/es.json`) |
@@ -25,6 +23,45 @@ RPC plus a public OpenAPI API), Better Auth with phone (Twilio Verify) or email
 (Resend) sign-in, Biome.
 
 ## Run it locally
+
+### Contest demo on Windows or macOS
+
+Install Bun 1.3.14, Node 24 and Docker with Compose. Run `bun install --frozen-lockfile`
+once, then run **`bun run demo`** from the repository root. Docker may build
+Postgres and download storage on the first run. All map imports use local
+snapshots. The command waits for the API and weekly PDFs, prints counts and
+leaves the web server and worker running.
+
+- Open <http://localhost:3300/admin> or <http://localhost:3300/api/docs>.
+  Sign in as +18095550101 (admin). The generated, ignored `.env.demo` holds
+  `LOCAL_DEMO_OTP` for fictional numbers ending in 0101 through 0130.
+  Provider credentials are disabled. Use a checkout without a remote
+  database or storage endpoint in its environment.
+- Compose project `ruta-demo` binds Postgres to localhost port 3301 and
+  storage to <http://localhost:3302>. Logs and PIDs are in `.tooling/demo/`.
+  With no other database or storage configured, `bun run test:db` uses
+  disposable copies on these services.
+- Before presenting, run `bun run demo:seed` to refresh traffic, cases and
+  three weeks of reports. This replaces edits to the seeded cases.
+  Use `bun run demo:stop` to stop the stack. Add `--volumes` only to
+  erase this demo's database and storage.
+- To update the compressed OpenStreetMap roads snapshot from Overpass,
+  run `bun --env-file=.env.demo run db:roads --refresh`. Review the updated
+  snapshot before committing it.
+
+For the Android emulator, set `EXPO_PUBLIC_API_ORIGIN=http://localhost:3300`
+in the Expo development environment and restart Metro. Replace SERIAL with
+the emulator ID from `adb devices` and repeat after reconnecting.
+
+```sh
+adb -s SERIAL reverse tcp:3300 tcp:3300
+adb -s SERIAL reverse tcp:3302 tcp:3302
+```
+
+The first port serves the API and demo photos. The second keeps signed PDF
+and upload URLs valid. Better Auth accepts `rutacibao-dev://` in development.
+
+### Standard development stack
 
 You need [Bun](https://bun.sh) and Docker.
 
@@ -45,8 +82,9 @@ bun run dev                                       # landing + API + admin on :30
 
 With dependencies installed and `.env` configured, run `bun run dev` from the
 repository root. This starts only Next.js, not the background worker or
-Docker services. The public landing can be inspected without the native apps;
-database-backed requests still need Postgres.
+Docker services. The public landing can be inspected without the mobile app;
+database-backed requests still need Postgres. See the [mobile setup](docs/MOBILE.md)
+for running the Expo development client against this API.
 
 ### Which surface does what?
 
@@ -57,7 +95,7 @@ database-backed requests still need Postgres.
 | `/admin` | Municipal staff workspace; anonymous visitors see sign-in, and signing in does not grant a staff role |
 | `/s/[kind]/[ref]` | Public shared detail pages for places, routes, consultations and traffic notices |
 | `/privacy`, `/terms`, `/support`, `/account/delete` | Public privacy, terms, support and account-deletion pages |
-| `apps/ios`, `apps/android` | Citizen experience, including the interactive map and community participation |
+| `apps/mobile` | Citizen experience, including the interactive map and community participation |
 
 Public URLs and section anchors use English. Main calls to action navigate to
 `/experience`, `/territory` and `/download`; homepage section anchors remain
@@ -112,10 +150,9 @@ or report generation were performed.
 
 ### Identity
 
-Vínculo is the identity: two links of a chain on forest green (`#28594a`).
-`packages/shared/src/brand.ts` supplies its geometry and colors to the web logo;
-the iOS app draws the same paths in `MarkLinks`. The browser icon and the staff
-desk use `apps/web/public/brand/mark.svg`.
+Vínculo uses two links of a chain on forest green (`#28594a`).
+`packages/shared/src/brand.ts` supplies geometry and colours for the web and
+Expo app. The staff desk uses `apps/web/public/brand/mark.svg`.
 
 ## Scripts
 
@@ -132,7 +169,6 @@ desk use `apps/web/public/brand/mark.svg`.
 | `bun run db:generate` / `db:migrate` / `db:studio` | Write / apply / browse migrations and data |
 | `bun run db:seed` / `db:seed:demo` | Base catalogue / demo accounts and content |
 | `bun run db:boundaries` / `db:roads` | Municipal outlines / OSM road network |
-| `bun run gen:native` | Regenerate OpenAPI, Kotlin client, native strings and tokens |
 
 ## Repository layout
 
@@ -142,13 +178,10 @@ apps/
     src/          app routes, oRPC procedures, domain modules, db schema
     drizzle/      SQL migrations (forward-only)
     tests/        bun test suites
-  ios/            SwiftUI app (XcodeGen project)
-  android/        Jetpack Compose app
+  mobile/         Expo app for iOS and Android
 packages/
-  contracts/      API contract and the generated OpenAPI document
-  shared/         copy catalogue (es.json), brand and design tokens
-  kmp/            Kotlin Multiplatform core shared by both native apps
-native/           Gradle root for android + kmp: wrapper, version catalog, build-logic
+  contracts/      oRPC API contract and typed client
+  shared/         Spanish copy catalogue, brand and shared domain code
 scripts/
   db/             seed and import scripts; sources/ holds the pinned GeoJSON
   ops/            worker, staff grants, release, runtime preparation
@@ -156,7 +189,7 @@ scripts/
   brand/          icon generator and full-resolution illustrations
 infra/            Dockerfile, Compose, Caddy, Postgres image
   backup/         backup, off-site copy, restore and restore rehearsal
-docs/             architecture, deployment, operations, native, quality
+docs/             architecture, deployment, operations, mobile, quality
 ```
 
 ## Docs
@@ -164,7 +197,7 @@ docs/             architecture, deployment, operations, native, quality
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit together
 - [DEPLOYMENT.md](docs/DEPLOYMENT.md) — VPS with Docker Compose, and the contest demo
 - [OPERATIONS.md](docs/OPERATIONS.md) — runbook
-- [NATIVE.md](docs/NATIVE.md) — the native iOS and Android apps
+- [MOBILE.md](docs/MOBILE.md) — Expo setup, builds and device tests
 
 ## License and data
 

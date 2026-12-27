@@ -8,14 +8,13 @@ import {
   Clock,
   Mail,
   MessageSquareText,
-  RefreshCw,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { IntlProvider } from "use-intl/react";
 import { Button } from "@/components/site/button";
 import { Field, Input } from "@/components/site/field";
-import { Tag } from "@/components/site/tag";
+import { Status } from "@/components/site/tag";
 import { CodeInput } from "@/components/ui/code-input";
 import { formats, TIME_ZONE } from "@/i18n/config";
 import { api } from "@/lib/web/api";
@@ -243,7 +242,10 @@ function DeleteAccountCard() {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-5 rounded-card bg-card p-5 shadow-ring md:p-6">
-        <h2 className="t-h3">{t("deleteWebTitle")}</h2>
+        <div className="flex flex-col gap-2">
+          <h2 className="t-h3">{t("deleteWebTitle")}</h2>
+          <p className="t-body-lg text-ink-2">{t("deleteWebBody")}</p>
+        </div>
 
         {loadingViewer ? (
           <p className="t-body text-ink-2">{common("loading")}</p>
@@ -318,7 +320,7 @@ function DeleteAccountCard() {
                           setMethod(option);
                           setAuthError(null);
                         }}
-                        className={`press inline-flex h-10 items-center justify-center gap-2 rounded-full text-[14px] ${
+                        className={`press inline-flex h-10 items-center justify-center gap-2 rounded-full text-[15px] ${
                           method === option
                             ? "bg-card font-medium text-ink shadow-ring"
                             : "text-ink-2"
@@ -339,7 +341,6 @@ function DeleteAccountCard() {
                   <Field
                     htmlFor="del-phone"
                     label={admin("phone")}
-                    hint={admin("shell.phoneHint")}
                     error={authError}
                   >
                     <Input
@@ -347,6 +348,7 @@ function DeleteAccountCard() {
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel-national"
+                      placeholder="(809) 555-0100"
                       value={phone}
                       onChange={(event) =>
                         setPhone(formatPhoneChange(event, phone))
@@ -357,7 +359,6 @@ function DeleteAccountCard() {
                   <Field
                     htmlFor="del-email"
                     label={admin("email")}
-                    hint={admin("shell.emailHint")}
                     error={authError}
                   >
                     <Input
@@ -468,8 +469,7 @@ function DeleteAccountCard() {
             </Field>
           </div>
           <Button type="submit" disabled={receiptBusy}>
-            <RefreshCw aria-hidden />
-            {receiptBusy ? common("loading") : admin("refresh")}
+            {receiptBusy ? common("loading") : t("deleteCheckAction")}
           </Button>
         </form>
 
@@ -480,15 +480,13 @@ function DeleteAccountCard() {
             className="flex items-center gap-2.5 pt-1"
           >
             {receiptStatus === "completed" ? (
-              <Tag tone="success">
-                <CheckCircle2 aria-hidden className="size-3.5" />
+              <Status icon={CheckCircle2} tone="success">
                 {t("deleteStatusCompleted")}
-              </Tag>
+              </Status>
             ) : (
-              <Tag tone="warning">
-                <Clock aria-hidden className="size-3.5" />
+              <Status icon={Clock} tone="warning">
                 {t("deleteStatusPending")}
-              </Tag>
+              </Status>
             )}
           </div>
         ) : null}

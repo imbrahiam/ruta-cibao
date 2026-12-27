@@ -289,9 +289,10 @@ describe.skipIf(process.env.RUN_STORAGE_TESTS !== "1")(
           storageKey: reserved.storageKey,
         }),
       ).toEqual({ status: "pending" });
-      expect(await placePhotoUrls(db, { kind: "anonymous" }, placeId)).toEqual(
-        [],
-      );
+      expect(await placePhotoUrls(db, { kind: "anonymous" }, placeId)).toEqual({
+        photos: [],
+        attributions: {},
+      });
       const photos = await db
         .select()
         .from(placePhotos)
@@ -482,7 +483,7 @@ describe.skipIf(process.env.RUN_STORAGE_TESTS !== "1")(
         }),
       ).toEqual({ status: "published" });
       expect(
-        await placePhotoUrls(db, { kind: "anonymous" }, placeId),
+        (await placePhotoUrls(db, { kind: "anonymous" }, placeId)).photos,
       ).toHaveLength(1);
       expect(await requestPhotoUpload(db, staff, command)).toEqual({
         status: "published",

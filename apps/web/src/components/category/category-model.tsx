@@ -4,10 +4,8 @@ import { cn } from "@/lib/utils";
 /**
  * The little 3D models the apps draw for kinds of places, as pictures.
  *
- * They are rendered once from the iOS app's SceneKit models
- * (`apps/ios/Sources/Screens/Mapa/VehicleModels.swift`) into
- * `public/models/<name>.webp`, 256 px square on a clear background. Used
- * sparingly, where an object reads better than a line glyph.
+ * The WebP images in `public/models` are 256 px square on a clear background.
+ * Use them where an object reads better than a line glyph.
  */
 export type ModelName =
   | "adventure"

@@ -720,14 +720,27 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")(
       const stored = await db
         .insert(notifications)
         .values([
-          { userId: owner.userId, messageKey: "notifications.routeReviewed" },
-          { userId: owner.userId, messageKey: "notifications.routeReviewed" },
           {
             userId: owner.userId,
-            messageKey: "notifications.routeReviewed",
+            messageKey: "notifications.routePublished",
+            params: { name: "Ruta del río" },
+          },
+          {
+            userId: owner.userId,
+            messageKey: "notifications.routePublished",
+            params: { name: "Ruta del río" },
+          },
+          {
+            userId: owner.userId,
+            messageKey: "notifications.routePublished",
+            params: { name: "Ruta del río" },
             readAt,
           },
-          { userId: other.userId, messageKey: "notifications.routeReviewed" },
+          {
+            userId: other.userId,
+            messageKey: "notifications.routePublished",
+            params: { name: "Ruta del río" },
+          },
         ])
         .returning();
       const [first, second, alreadyRead, foreign] = stored;

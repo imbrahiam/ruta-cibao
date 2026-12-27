@@ -1,0 +1,32 @@
+import { StyleSheet, View } from "react-native";
+import { useTranslations } from "use-intl";
+import { useHomeTownName } from "@/features/account/use-home-town";
+import { GlyphDisc } from "@/ui/category-badge";
+import { SheetHeader } from "@/ui/sheet-header";
+import { Text } from "@/ui/text";
+import { space, useTheme } from "@/ui/theme";
+import { sheetContent } from "./sheet-style";
+
+/** What the resident seal beside a name means, asked by tapping it. */
+export function ResidentSheet() {
+  const { colors } = useTheme();
+  const t = useTranslations("reputation");
+  const ta = useTranslations("account");
+  const place = useHomeTownName();
+  return (
+    <View style={[sheetContent, { backgroundColor: colors.page }]}>
+      <SheetHeader title={ta("residentVerified")} />
+      <View style={styles.body}>
+        <GlyphDisc icon="verified" tint="brand" size={64} />
+        <Text tone="secondary" align="center" style={styles.text}>
+          {place ? t("residentBody", { place }) : t("residentBodyNoPlace")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { alignItems: "center", gap: space.md },
+  text: { paddingHorizontal: space.md },
+});

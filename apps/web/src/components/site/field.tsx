@@ -2,8 +2,12 @@ import { ChevronDown } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "@/lib/web/cx";
 
+/*
+ * The edge of a field is what says "type here", so it holds 3:1 against the
+ * card in both themes (WCAG 1.4.11); the hairline ring cards use does not.
+ */
 const CONTROL =
-  "w-full rounded-input bg-card text-ink shadow-ring outline-none transition-shadow duration-150 placeholder:text-ink-3 focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-soft)] focus-visible:outline-none aria-[invalid=true]:shadow-[0_0_0_1px_var(--danger)] disabled:bg-paper-2 disabled:text-ink-3";
+  "w-full rounded-input bg-card text-ink shadow-[0_0_0_1px_color-mix(in_srgb,var(--ink-3)_75%,var(--card))] outline-none transition-shadow duration-150 placeholder:text-ink-3 focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-soft)] focus-visible:outline-none aria-[invalid=true]:shadow-[0_0_0_1px_var(--danger)] disabled:bg-paper-2 disabled:text-ink-3";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cx(CONTROL, "h-11 px-3.5", className)} {...props} />;
@@ -66,7 +70,7 @@ export function Field({
     <div className={cx("flex flex-col gap-1.5", className)}>
       <label
         htmlFor={htmlFor}
-        className="flex items-baseline justify-between gap-3 text-[14px] font-medium text-ink"
+        className="flex items-baseline justify-between gap-3 text-[15px] font-medium text-ink"
       >
         {label}
         {optional ? (
@@ -85,7 +89,7 @@ export function Field({
       ) : hint ? (
         <p
           id={`${htmlFor}-hint`}
-          className="text-[14px] leading-snug text-ink-3"
+          className="text-[14px] leading-snug text-ink-2"
         >
           {hint}
         </p>

@@ -1,7 +1,12 @@
 import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
-import { mapPosition } from "./places";
+import {
+  commonsPhotoAttribution,
+  photoAttribution,
+  photoUploadFields,
+} from "./photos";
+import { mapPosition, photoUploadOutput } from "./places";
 
 export const difficulty = z.enum(["easy", "moderate", "hard"]);
 export const routeServices = z.enum([
@@ -27,7 +32,9 @@ export const submitRouteInput = z.object({
 });
 export type SubmitRouteInput = z.infer<typeof submitRouteInput>;
 export const browseRoutesInput = z.object({
-  scope: z.enum(["published", "mine", "pending"]).default("published"),
+  scope: z
+    .enum(["published", "mine", "pending", "managed"])
+    .default("published"),
   municipalityId: z.string().max(80).optional(),
   difficulty: difficulty.optional(),
   offset: z.number().int().min(0).max(100000).default(0),
@@ -45,6 +52,8 @@ export const routeOutput = z.object({
   id: z.uuid(),
   name: z.string(),
   description: z.string(),
+  imageUrl: z.string().nullable().optional(),
+  imageAttribution: photoAttribution.nullable().optional(),
   categoryId: z.string(),
   categoryName: z.string(),
   municipalityId: z.string(),
@@ -84,6 +93,17 @@ export const mapFeaturesOutput = z.object({
   features: z.array(communityFeature),
   truncated: z.boolean(),
 });
+export const routePhotoUploadInput = z.object({
+  ...photoUploadFields,
+  routeId: z.uuid(),
+});
+export const setRoutePhotoInput = z.object({
+  requestId: z.uuid(),
+  routeId: z.uuid(),
+  storageKey: z.string().min(1).max(500),
+  imageAttribution: commonsPhotoAttribution.optional(),
+});
+export type SetRoutePhotoInput = z.infer<typeof setRoutePhotoInput>;
 export const routeCategoriesOutput = z.array(
   z.object({ id: z.string(), name: z.string() }),
 );
@@ -120,6 +140,19 @@ export const routesContract = {
     .meta(openapi({ method: "POST", path: "/routes", successStatus: 201 }))
     .input(submitRouteInput)
     .output(submitRouteOutput),
+  photoUpload: oc
+    .meta(openapi({ method: "POST", path: "/routes/{routeId}/photo-upload" }))
+    .input(routePhotoUploadInput)
+    .output(photoUploadOutput),
+  setPhoto: oc
+    .meta(openapi({ method: "PUT", path: "/routes/{routeId}/photo" }))
+    .input(setRoutePhotoInput)
+    .output(
+      z.object({
+        imageUrl: z.string(),
+        imageAttribution: photoAttribution.nullable(),
+      }),
+    ),
   decide: oc
     .meta(openapi({ method: "POST", path: "/routes/{id}/decision" }))
     .input(decideRouteInput)

@@ -7,7 +7,7 @@
  * it spends the reader's trust and then strands them. The checks are mechanical
  * so they can run on every pull request:
  *
- *   - `bun run <name>` must be a root script.
+ *   - `bun run <name>` must exist in the documented working directory.
  *   - `NAME_WITH_UNDERSCORES` in backticks must be an env var the code reads,
  *     or one documented in .env.example.
  *   - a relative Markdown link must resolve.
@@ -23,6 +23,7 @@
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { bash } from "./bash";
 
 const root = path.resolve(import.meta.dir, "../..");
 const problems: string[] = [];
@@ -53,10 +54,14 @@ async function exists(relative: string): Promise<boolean> {
   }
 }
 
-const pkg = JSON.parse(await read("package.json")) as {
-  scripts?: Record<string, string>;
-};
-const scripts = new Set(Object.keys(pkg.scripts ?? {}));
+async function packageScripts(file: string) {
+  const pkg = JSON.parse(await read(file)) as {
+    scripts?: Record<string, string>;
+  };
+  return new Set(Object.keys(pkg.scripts ?? {}));
+}
+const scripts = await packageScripts("package.json");
+const mobileScripts = await packageScripts("apps/mobile/package.json");
 
 const envExample = await read(".env.example");
 const envKeys = new Set(
@@ -76,6 +81,11 @@ const appFiles = [
   ...(await Array.fromAsync(
     new Bun.Glob("scripts/**/*.{ts,sh}").scan({ cwd: root }),
   )),
+  ...(await Array.fromAsync(
+    new Bun.Glob("apps/mobile/src/**/*.{ts,tsx}").scan({ cwd: root }),
+  )),
+  "apps/mobile/app.config.ts",
+  "apps/mobile/scripts/android.ts",
   "apps/web/next.config.ts",
 ];
 const appSource = (
@@ -94,7 +104,18 @@ const infraSource = (
   )
 ).join("\n");
 
+const workflows = (
+  await Promise.all(
+    (
+      await readdir(path.join(root, ".github/workflows"))
+    )
+      .filter((file) => /\.ya?ml$/.test(file))
+      .map((file) => read(`.github/workflows/${file}`)),
+  )
+).join("\n");
+
 const codeSource = `${appSource}\n${infraSource}`;
+const documentedConfigSource = `${codeSource}\n${workflows}`;
 
 const docs = [
   "README.md",
@@ -119,7 +140,7 @@ for (const file of docs) {
     if (fenceMark) {
       if (fence) {
         if (["bash", "sh", "shell"].includes(fence.language)) {
-          const syntax = Bun.spawnSync(["bash", "-n"], {
+          const syntax = Bun.spawnSync([bash, "-n"], {
             stdin: new TextEncoder().encode(fence.body.join("\n")),
             stderr: "pipe",
           });
@@ -151,7 +172,10 @@ for (const file of docs) {
         }
         continue;
       }
-      if (!scripts.has(name)) {
+      const inMobile =
+        fence?.body.findLast((command) => /^\s*cd\s/.test(command))?.trim() ===
+        "cd apps/mobile";
+      if (!(inMobile ? mobileScripts : scripts).has(name)) {
         report(file, lineNumber, `names missing script "bun run ${name}"`);
       }
     }
@@ -159,7 +183,7 @@ for (const file of docs) {
     for (const match of line.matchAll(ENV_TOKEN)) {
       const name = match[1];
       if (!name || envKeys.has(name)) continue;
-      if (codeSource.includes(name)) continue;
+      if (documentedConfigSource.includes(name)) continue;
       report(
         file,
         lineNumber,

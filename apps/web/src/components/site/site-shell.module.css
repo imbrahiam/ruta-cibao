@@ -10,10 +10,9 @@
   --accent: #2a2a27;
   --on-accent: #fff;
   --accent-soft: #b7e2d2;
-  --font-display: var(--font-inter), sans-serif;
   --public-action-height: 44px;
   --public-action-padding: 11px 18px;
-  --public-action-font-size: 14px;
+  --public-action-font-size: 15px;
   --public-action-line-height: 20px;
   --public-glow-center: #a5e2cc80;
   --public-glow-edge: #ccece04d;
@@ -60,7 +59,7 @@
   padding: 10px 12px;
   border-radius: 999px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 20px;
   text-decoration: none;
   white-space: nowrap;
@@ -185,27 +184,22 @@
 .footerOrigin {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: #68665f;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
-.flag {
+.footerOrigin svg {
   flex-shrink: 0;
-  font-family:
-    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  font-size: 25px;
-  line-height: 1;
 }
 
 .footerGroup h2 {
-  margin-bottom: 12px;
-  color: #716e67;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .footerGroup ul,
@@ -226,7 +220,7 @@
   padding-inline: 12px;
   border-radius: 9px;
   color: #57554f;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   text-decoration: none;
 }
@@ -247,9 +241,9 @@
 
 .footerNotice {
   max-width: 550px;
-  color: #716e67;
-  font-size: 11px;
-  line-height: 1.8;
+  color: #68665f;
+  font-size: 14px;
+  line-height: 1.5;
   text-wrap: pretty;
 }
 
@@ -260,7 +254,7 @@
 }
 
 .footerLegal .footerLink {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 @media (max-width: 800px) {
@@ -328,21 +322,24 @@
   }
 }
 
+/* A phone keeps two rows: the brand with the one action, then the pages.
+   The staff entrance stays in the footer, where the team finds it. */
 @media (max-width: 600px) {
-  .headerInner {
-    grid-template-columns: 1fr;
+  .header {
+    padding: 16px 20px 8px;
   }
-  .brandLink,
-  .nav {
-    justify-self: center;
+  .headerInner {
+    gap: 8px 12px;
+  }
+  .nav .navLink {
+    display: none;
   }
   .pageLinks {
-    grid-column: 1;
-    grid-row: 3;
+    justify-content: space-between;
+    margin-inline: -8px;
   }
   .pageLinks a {
-    padding-inline: 10px;
-    font-size: 13px;
+    padding-inline: 8px;
   }
 }
 

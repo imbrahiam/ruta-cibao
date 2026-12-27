@@ -133,22 +133,6 @@
 .ticket > span:last-child {
   width: 75%;
 }
-.number {
-  position: absolute;
-  bottom: 20px;
-  left: 14px;
-  display: grid;
-  width: 31px;
-  height: 31px;
-  place-items: center;
-  border: 1px solid #fffdf8;
-  border-radius: 50%;
-  background: #fffdf8b8;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
 .pine .sheet {
   transform: rotate(5deg);
 }
@@ -182,10 +166,6 @@
   left: 23px;
   transform: rotate(-7deg);
 }
-.butter .number {
-  right: 15px;
-  left: auto;
-}
 .copy {
   padding: 20px 21px 22px;
 }
@@ -199,7 +179,7 @@
   max-width: 27ch;
   margin-top: 7px;
   color: #6e6c64;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.7;
   text-wrap: pretty;
 }
@@ -270,21 +250,10 @@
     right: auto;
     left: 10px;
   }
-  .number {
-    bottom: 15px;
-    left: 8px;
-    width: 25px;
-    height: 25px;
-    font-size: 9px;
-  }
-  .butter .number {
-    right: 8px;
-    left: auto;
-  }
   .copy {
     padding: 18px;
   }
   .copy p {
-    font-size: 11px;
+    font-size: 15px;
   }
 }

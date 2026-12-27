@@ -158,7 +158,8 @@ export async function browseConsultations(
       // Newest first rather than most-supported: a queue sorted by popularity
       // is a queue where a case affecting one household is never reached, and
       // that household is exactly who a civic platform is for.
-      .orderBy(desc(consultations.createdAt))
+      // The id breaks ties, so pages never skip or repeat a case.
+      .orderBy(desc(consultations.createdAt), desc(consultations.id))
       .offset(input.offset)
       .limit(input.limit),
 

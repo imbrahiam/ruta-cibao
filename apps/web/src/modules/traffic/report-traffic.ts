@@ -9,7 +9,7 @@ import {
   trafficReports,
 } from "@/db/schema";
 import { recordAudit } from "@/lib/audit";
-import { withIdempotency } from "@/lib/idempotency";
+import { storedIdempotentResponse, withIdempotency } from "@/lib/idempotency";
 import { enqueueJob } from "@/lib/jobs/outbox";
 import { QUEUES } from "@/lib/jobs/queues";
 import { streetAt } from "@/lib/map/roads";
@@ -39,6 +39,18 @@ const REPORT_POLICY = {
   windowMs: 60 * 60 * 1_000,
 };
 
+/**
+ * Every attempt, refused or not, before any lookup: the per-report allowance
+ * above is only spent on a report that will be filed, so on its own it left
+ * the street and PostGIS lookups of refused requests unthrottled. Generous,
+ * so retries and honest duplicates never reach it.
+ */
+const REQUEST_POLICY = {
+  scope: "traffic-report-request",
+  limit: 30,
+  windowMs: 60 * 60 * 1_000,
+};
+
 export class TrafficError extends Error {
   constructor(
     readonly reason:
@@ -65,6 +77,21 @@ export async function reportTraffic(
 ) {
   if (!isSubmittable(input.location))
     throw new TrafficError("outside_province");
+  // A replay of a report already filed returns its stored answer before any
+  // counter is touched: an outbox retry must not spend the allowance or be
+  // refused for it.
+  const stored = await storedIdempotentResponse<{
+    id: string;
+    expiresAt: string;
+  }>({ key: input.requestId, userId: viewer.userId, request: input });
+  if (stored)
+    return {
+      id: stored.id,
+      status: "active" as const,
+      expiresAt: new Date(stored.expiresAt).toISOString(),
+    };
+  const attempts = await consumeRateLimit(viewer.userId, REQUEST_POLICY);
+  if (!attempts.allowed) throw new TrafficError("rate_limited");
   // Resolve the confirmed way and extent from trusted OSM geometry. A missing
   // way must be reselected explicitly, never silently turned into a point.
   const street =
@@ -92,8 +119,6 @@ export async function reportTraffic(
       const age = Date.now() - new Date(input.observedAt).getTime();
       if (age > TRAFFIC_REPORT_TTL_MINUTES * 60000 || age < -60000)
         throw new TrafficError("stale_report");
-      const allowance = await consumeRateLimit(viewer.userId, REPORT_POLICY);
-      if (!allowance.allowed) throw new TrafficError("rate_limited");
       // A transaction owns one connection, so these run in sequence: parallel
       // queries on it are deprecated by pg and would not overlap anyway.
       const [category] = await tx
@@ -142,6 +167,16 @@ export async function reportTraffic(
         .limit(1);
 
       if (nearby) throw new TrafficError("duplicate", nearby.id);
+
+      // Counted only for a report that will be filed, and in this transaction
+      // so a failure below gives the attempt back: a refused duplicate or a
+      // point outside the province does not use up the hour's allowance.
+      const allowance = await consumeRateLimit(
+        viewer.userId,
+        REPORT_POLICY,
+        tx,
+      );
+      if (!allowance.allowed) throw new TrafficError("rate_limited");
 
       const expiresAt = new Date(
         new Date(input.observedAt).getTime() +

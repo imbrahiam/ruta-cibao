@@ -14,12 +14,7 @@
       "!**/dist",
       "!**/build",
       "!apps/web/drizzle",
-      "!apps/web/src/db/schema/auth.ts",
-      "!**/*.xcassets",
-      "!**/*.icon",
-      "!apps/ios/DerivedData",
-      "!apps/ios/DerivedData-device",
-      "!apps/ios/DerivedDataDevice"
+      "!apps/web/src/db/schema/auth.ts"
     ]
   },
   "formatter": {

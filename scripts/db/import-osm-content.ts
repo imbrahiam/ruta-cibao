@@ -195,6 +195,13 @@ const LANDMARK_PHOTOS: Record<string, string> = {
   "way/1177064553": "/places/play-moncion.webp",
 };
 
+/** Commons page behind each landmark photograph, all by the same author. */
+const LANDMARK_FILES: Record<string, string> = {
+  "/places/parque-moncion.webp": "Parque_moncion.jpg",
+  "/places/iglesia-moncion.webp": "Iglesia_moncion_san_antonio.jpg",
+  "/places/play-moncion.webp": "Estadiomoncion.jpg",
+};
+
 /**
  * Deterministic UUID v5 generator based on standard DNS namespace.
  * Guarantees stable IDs across repeated runs for any OSM element.
@@ -840,7 +847,17 @@ export async function importOsmContent(): Promise<{
     const id = osmUuid(osmType, osmId);
     const [place] = await db
       .update(places)
-      .set({ imageUrl: photo })
+      .set({
+        imageUrl: photo,
+        imageAttribution: LANDMARK_FILES[photo]
+          ? {
+              source: "commons",
+              author: "Albertduraan",
+              license: "CC BY-SA 4.0",
+              sourceUrl: `https://commons.wikimedia.org/wiki/File:${LANDMARK_FILES[photo]}`,
+            }
+          : null,
+      })
       .where(
         sql`${places.id} = ${id} AND ${places.createdByUserId} IS NULL AND ${places.imageUrl} IS NULL`,
       )

@@ -32,7 +32,7 @@
   max-width: 480px;
   margin: 22px auto 0;
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.65;
   text-wrap: pretty;
 }
@@ -102,7 +102,7 @@
   border-radius: 999px;
   padding: 10px 15px;
   color: var(--ink);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.5;
   text-decoration: none;
@@ -129,7 +129,7 @@
 }
 .body {
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.75;
   text-wrap: pretty;
 }
@@ -166,7 +166,7 @@
 .communityFeature > p {
   margin-top: 12px;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.75;
   text-wrap: pretty;
 }
@@ -176,7 +176,7 @@
   gap: 8px;
   margin-top: 18px;
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.7;
 }
 .detailLine svg {
@@ -239,7 +239,7 @@
   background: #f4f4ee;
 }
 .municipal h3 {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -247,7 +247,7 @@
   max-width: 56ch;
   margin-top: 5px;
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.7;
 }
 .municipal > a {
@@ -277,17 +277,6 @@
   padding: 57px 62px;
   background: #fff;
 }
-.downloadNote {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 20px;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-.downloadNote svg {
-  color: #8f957e;
-}
 .downloadContent .sectionTitle {
   max-width: 12ch;
   font-size: 48px;
@@ -295,7 +284,7 @@
 .downloadContent .body {
   max-width: 38ch;
   margin-top: 19px;
-  font-size: 14px;
+  font-size: 16px;
 }
 .storeActions {
   margin-top: 24px;
@@ -306,13 +295,6 @@
 }
 .storeActions :is(a, button):hover {
   background: #44443d;
-}
-.availability {
-  max-width: 49ch;
-  margin-top: 15px;
-  color: var(--ink-2);
-  font-size: 11px;
-  line-height: 1.65;
 }
 .scanCard {
   position: relative;
@@ -334,7 +316,7 @@
 .scanCard > p {
   max-width: 19ch;
   margin: 15px auto 0;
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.55;
 }
@@ -343,15 +325,8 @@
   max-width: 24ch;
   margin: 8px auto 0;
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: 15px;
   line-height: 1.6;
-}
-.closingNote {
-  margin-top: 30px;
-  color: #75736b;
-  font-size: 11px;
-  line-height: 1.6;
-  text-align: center;
 }
 
 @media (max-width: 1000px) {
@@ -381,7 +356,7 @@
   .heroIntro {
     max-width: 380px;
     margin-top: 19px;
-    font-size: 14px;
+    font-size: 16px;
   }
   .heroActions {
     margin: 22px 0 28px;
@@ -403,7 +378,7 @@
   .sectionHeading .body {
     max-width: 340px;
     margin-top: 17px;
-    font-size: 14px;
+    font-size: 16px;
   }
   .discoveryGrid {
     grid-template-columns: 1fr;
@@ -478,7 +453,7 @@
   .heroIntro {
     max-width: 300px;
     margin-top: 17px;
-    font-size: 13px;
+    font-size: 16px;
   }
   .heroActions {
     gap: 8px;
@@ -504,17 +479,17 @@
     font-size: 34px;
   }
   .sectionHeading .body {
-    font-size: 13px;
+    font-size: 16px;
   }
   .cardCopy {
     padding-right: 5px;
   }
   .cardCopy > p,
   .communityFeature > p {
-    font-size: 13px;
+    font-size: 16px;
   }
   .detailLine {
-    font-size: 11px;
+    font-size: 15px;
   }
   .downloadPanel {
     border-radius: 18px;
@@ -524,7 +499,7 @@
     font-size: 36px;
   }
   .downloadContent .body {
-    font-size: 13px;
+    font-size: 16px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { getT } from "@/lib/web/i18n";
@@ -16,10 +16,8 @@ export function SiteFooter() {
             <Logo label={t("brand")} />
           </Link>
           <p className={styles.footerOrigin}>
-            <span className={styles.flag} aria-hidden="true">
-              🇩🇴
-            </span>
-            <span>{t("province")}</span>
+            <MapPin size={18} aria-hidden="true" />
+            {t("province")}
           </p>
         </div>
         <nav className={styles.footerGroup} aria-label={t("pages.navLabel")}>
@@ -84,7 +82,7 @@ export function SiteFooter() {
                 className={styles.footerLink}
               >
                 {t("source")}
-                <ArrowUpRight size={13} aria-hidden="true" />
+                <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             </li>
           ) : null}

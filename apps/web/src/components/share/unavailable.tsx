@@ -30,7 +30,7 @@ export function Unavailable() {
           href="/download"
           className={buttonStyles({ variant: "secondary", size: "lg" })}
         >
-          {t("download")}
+          {landing("download")}
         </Link>
       </div>
     </div>

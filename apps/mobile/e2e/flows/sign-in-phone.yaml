@@ -1,0 +1,44 @@
+# Start with a signed-out Expo development build connected to a development API.
+# Sign in from the Account screen and complete the profile step if it appears.
+# Run with:
+#   maestro test -e PHONE=8095550106 -e CODE=<LOCAL_DEMO_OTP> apps/mobile/e2e/flows/sign-in-phone.yaml
+appId: do.rutacibao.app.dev
+---
+- launchApp
+- tapOn: "Aportes"
+- tapOn:
+    id: "account-button"
+- tapOn:
+    id: "account-sign-in"
+- tapOn:
+    id: "sign-in-phone"
+- inputText: ${PHONE}
+- tapOn:
+    id: "sign-in-send"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-code"
+    timeout: 10000
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible:
+      id: "profile-name|account-header"
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "profile-name"
+    commands:
+      - tapOn:
+          id: "profile-name"
+      - inputText: "Prueba Maestro"
+      - hideKeyboard
+      - tapOn:
+          id: "profile-municipality"
+      - tapOn: "Sabaneta"
+      - tapOn:
+          id: "profile-save"
+- extendedWaitUntil:
+    visible:
+      id: "account-header"
+    timeout: 10000
