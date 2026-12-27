@@ -292,6 +292,8 @@ export default function PickLocationScreen() {
       setDenied(false);
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
+        // Never Google's own "Precisión de la ubicación" dialog: a wall of text.
+        mayShowUserSettingsDialog: false,
       });
       moveTo(
         { lng: position.coords.longitude, lat: position.coords.latitude },

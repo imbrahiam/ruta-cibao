@@ -75,6 +75,8 @@ export async function currentProvincePoint() {
     (await Location.getLastKnownPositionAsync({ maxAge: 120_000 })) ??
     (await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
+      // Never Google's own "Precisión de la ubicación" dialog: a wall of text.
+      mayShowUserSettingsDialog: false,
     }));
   return inProvince(position.coords);
 }

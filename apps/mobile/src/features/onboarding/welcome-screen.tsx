@@ -204,26 +204,23 @@ export function WelcomeScreen() {
 
   // The step changes at the halfway point of a swipe, and a page plays its
   // entrance as soon as any of it shows.
-  const onScroll = useAnimatedScrollHandler(
-    (event) => {
-      const x = event.contentOffset.x;
-      offset.value = x;
-      if (width <= 0) return;
-      const last = PAGES.length - 1;
-      const page = Math.min(Math.max(x / width, 0), last);
-      const index = Math.round(page);
-      if (index !== nearest.value) {
-        nearest.value = index;
-        scheduleOnRN(setStep, index);
-      }
-      const visible = (1 << Math.floor(page)) | (1 << Math.ceil(page));
-      if ((visible & ~seen.value) !== 0) {
-        seen.value = seen.value | visible;
-        scheduleOnRN(setPlayed, seen.value);
-      }
-    },
-    [width],
-  );
+  const onScroll = useAnimatedScrollHandler((event) => {
+    const x = event.contentOffset.x;
+    offset.value = x;
+    if (width <= 0) return;
+    const last = PAGES.length - 1;
+    const page = Math.min(Math.max(x / width, 0), last);
+    const index = Math.round(page);
+    if (index !== nearest.value) {
+      nearest.value = index;
+      scheduleOnRN(setStep, index);
+    }
+    const visible = (1 << Math.floor(page)) | (1 << Math.ceil(page));
+    if ((visible & ~seen.value) !== 0) {
+      seen.value = seen.value | visible;
+      scheduleOnRN(setPlayed, seen.value);
+    }
+  });
 
   const parallax = useAnimatedStyle(() => ({
     transform: [{ translateX: reduced ? 0 : offset.value * PARALLAX }],

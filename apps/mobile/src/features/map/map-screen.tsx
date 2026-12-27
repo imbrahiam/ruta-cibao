@@ -723,6 +723,8 @@ export function MapScreen() {
         (await Location.getLastKnownPositionAsync({ maxAge: 120_000 })) ??
         (await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
+          // Never Google's own "Precisión de la ubicación" dialog: a wall of text.
+          mayShowUserSettingsDialog: false,
         }));
       if (version !== requestVersion.current) return;
       clearSelection();
@@ -759,31 +761,27 @@ export function MapScreen() {
   const offerBottom = tabBarInset + CONTROL_GAP;
   const restingEdge = height - tabBarInset - offerSpace;
   const [locateHidden, setLocateHidden] = useState(true);
+  // No dependency lists: on native the worklets capture what they read.
   const controlTop = useDerivedValue(
     () =>
       Math.min(animatedPosition.value, restingEdge) -
       CONTROL_GAP -
       CONTROL_SIZE,
-    [restingEdge],
   );
-  const locateStyle = useAnimatedStyle(
-    () => ({
-      opacity: interpolate(
-        controlTop.value,
-        [searchBottom, searchBottom + CONTROL_FADE],
-        [0, 1],
-        Extrapolation.CLAMP,
-      ),
-      transform: [{ translateY: controlTop.value }],
-    }),
-    [searchBottom],
-  );
+  const locateStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      controlTop.value,
+      [searchBottom, searchBottom + CONTROL_FADE],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
+    transform: [{ translateY: controlTop.value }],
+  }));
   useAnimatedReaction(
     () => controlTop.value < searchBottom + CONTROL_FADE / 2,
     (hide, before) => {
       if (hide !== before) scheduleOnRN(setLocateHidden, hide);
     },
-    [searchBottom],
   );
 
   const placesState = queryState(places);
