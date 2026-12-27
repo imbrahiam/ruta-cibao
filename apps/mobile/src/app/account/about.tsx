@@ -21,7 +21,6 @@ import { BrandMark } from "@/ui/brand";
 import { Icon } from "@/ui/icon";
 import { GroupHeader, Row, RowGroup } from "@/ui/list";
 import { Rise } from "@/ui/rise";
-import { StatusTag } from "@/ui/tags";
 import { Text } from "@/ui/text";
 import {
   metrics,
@@ -89,12 +88,12 @@ export default function AboutScreen() {
           </Text>
         </Rise>
         <Rise order={3}>
-          <StatusTag
-            label={t("version", {
+          <Text variant="callout" tone="secondary" align="center" tabular>
+            {t("version", {
               version: Application.nativeApplicationVersion ?? "",
               build: Application.nativeBuildVersion ?? "",
             })}
-          />
+          </Text>
         </Rise>
       </View>
 
@@ -189,11 +188,7 @@ export default function AboutScreen() {
             onPress={() => void Linking.openURL(WELCOME_PHOTO_SOURCE)}
             testID="about-photo"
           />
-          <Row
-            title={t("license")}
-            chip={{ label: t("licenseName") }}
-            icon="scale"
-          />
+          <Row title={t("license")} value={t("licenseName")} icon="scale" />
         </RowGroup>
       </Rise>
 

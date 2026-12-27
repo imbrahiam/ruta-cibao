@@ -311,24 +311,24 @@ export default function OfflineScreen() {
               <RowGroup>
                 <Row
                   title={t("versionDate")}
-                  chip={{ label: formatDate(offline.snapshot.generatedAt) }}
+                  value={formatDate(offline.snapshot.generatedAt)}
                   icon="clock"
                   testID="offline-version-date"
                 />
                 <Row
                   title={t("sizeLabel")}
-                  chip={{ label: formatBytes(offline.snapshot.sizeBytes) }}
+                  value={formatBytes(offline.snapshot.sizeBytes)}
                   icon="hardDrive"
                   testID="offline-version-size"
                 />
                 <Row
                   title={t("routesRowTitle")}
-                  chip={{ label: format.number(offline.snapshot.routeCount) }}
+                  value={format.number(offline.snapshot.routeCount)}
                   icon="trail"
                 />
                 <Row
                   title={t("roadsRowTitle")}
-                  chip={{ label: format.number(offline.snapshot.roadCount) }}
+                  value={format.number(offline.snapshot.roadCount)}
                   icon="route"
                 />
               </RowGroup>

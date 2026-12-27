@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Application from "expo-application";
 import { router } from "expo-router";
 import { useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -284,7 +283,7 @@ export default function AccountScreen() {
               <Row
                 title={appearance("title")}
                 icon="palette"
-                chip={{ label: appearance(choice) }}
+                value={appearance(choice)}
                 onPress={() => router.push("/account/appearance")}
                 testID="account-appearance"
               />
@@ -297,11 +296,6 @@ export default function AccountScreen() {
               <Row
                 title={t("aboutApp")}
                 icon="info"
-                chip={
-                  Application.nativeApplicationVersion
-                    ? { label: Application.nativeApplicationVersion }
-                    : undefined
-                }
                 onPress={() => router.push("/account/about")}
                 testID="account-about"
               />
