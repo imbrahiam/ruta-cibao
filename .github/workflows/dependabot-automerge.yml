@@ -1,0 +1,35 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot minor/patch group PR after "CI" passes on its exact head commit.
+# The merge uses GITHUB_TOKEN, so it does not trigger push workflows: no deploy runs until the next normal push.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the group PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          case "$BRANCH" in
+            dependabot/*/minor-and-patch-automerge-*|dependabot/*/security-automerge-*) ;;
+            *) echo "Not an auto-merge group: $BRANCH"; exit 0 ;;
+          esac
+          pr=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --author app/dependabot --state open \
+            --json number,headRefOid --jq ".[] | select(.headRefOid == \"$SHA\") | .number")
+          if [ -z "$pr" ]; then echo "No open Dependabot PR at $SHA"; exit 0; fi
+          gh pr merge "$pr" -R "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"

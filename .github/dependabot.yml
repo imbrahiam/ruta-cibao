@@ -1,0 +1,38 @@
+# Weekly dependency updates. Minor and patch updates arrive grouped in one PR, which
+# .github/workflows/dependabot-automerge.yml merges once CI passes. Majors wait for review.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Santo_Domingo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch-automerge:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      security-automerge:
+        applies-to: security-updates
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Santo_Domingo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch-automerge:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      security-automerge:
+        applies-to: security-updates
+        update-types: [minor, patch]
