@@ -14,6 +14,6 @@
     "@orpc/openapi": "2.0.0-beta.32",
     "@orpc/zod": "2.0.0-beta.32",
     "@ruta/shared": "workspace:*",
-    "zod": "4.5.4"
+    "zod": "4.6.7"
   }
 }
