@@ -7,7 +7,7 @@
     "@expo-google-fonts/material-symbols": "^0.4.56",
     "@expo/ui": "~58.1.1",
     "@formatjs/intl-locale": "^5.3.12",
-    "@formatjs/intl-pluralrules": "^6.3.16",
+    "@formatjs/intl-pluralrules": "^8.0.0",
     "@formatjs/intl-relativetimeformat": "^12.3.16",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@hookform/resolvers": "^6.0.0",
