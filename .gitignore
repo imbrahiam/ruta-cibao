@@ -38,7 +38,6 @@ google-services.json
 !.env.example
 
 # agent working files (kept local, never committed)
-AGENTS.md
 CLAUDE.md
 .mcp.json
 .mcp.json.lock

@@ -23,6 +23,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { bash } from "./bash";
 import { declaresTest, unmarkedCatchBodies } from "./quality-rules";
+import { uiCopyProblems } from "./ui-copy";
 
 const root = path.resolve(import.meta.dir, "../..");
 const problems: string[] = [];
@@ -234,6 +235,12 @@ for (const file of sourceFiles) {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Interface copy: every literal key has words, and the words follow the style.
+// ---------------------------------------------------------------------------
+
+for (const { where, message } of uiCopyProblems()) fail(where, message);
 
 // ---------------------------------------------------------------------------
 // Documents and shell: syntax, executable bit.

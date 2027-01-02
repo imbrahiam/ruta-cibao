@@ -140,7 +140,7 @@ async function medianFirstReplyHours(
  * is on the map from its import. `createdAt` stands in only for rows that
  * predate `publishedAt`.
  */
-export function onMapBy(end: Date): SQL {
+function onMapBy(end: Date): SQL {
   return sql`${places.status} = 'published' and coalesce(${places.publishedAt}, ${places.createdAt}) < ${end}`;
 }
 

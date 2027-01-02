@@ -25,7 +25,7 @@ import {
   ConsultationError,
   openConsultation,
 } from "@/modules/consultations/open-consultation";
-import { notify } from "@/modules/notifications/notify";
+import { type NotifyInput, notify } from "@/modules/notifications/notify";
 
 // Explicit opt-in: the caller must supply a dedicated database with migrations.
 describe.skipIf(process.env.RUN_DB_TESTS !== "1")(
@@ -182,7 +182,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")(
       ).toBe(true);
     });
     test("notification and event commit once; outbound work is durable", async () => {
-      const input = {
+      const input: NotifyInput = {
         dedupeKey: prefix,
         userId: applicantId,
         messageKey: "notifications.routePublished",
