@@ -15,6 +15,7 @@
 import { consultationStatusSchema } from "@ruta/contracts";
 import { type AppTarget, parseAppTarget } from "@ruta/shared/app-target";
 import { catalogues } from "@ruta/shared/messages";
+import type messages from "@ruta/shared/messages/es.json";
 import { keyParam, renderNotification } from "@ruta/shared/open-keys";
 import { and, eq, gt } from "drizzle-orm";
 import { createTranslator } from "next-intl";
@@ -50,11 +51,20 @@ export function inboxParams(
     : notice.params;
 }
 
+type NotificationCopy = typeof messages.notifications;
+
+/** Full path of a sentence in the catalogue: a stored key must exist there. */
+type NotificationMessageKey = {
+  [Key in keyof NotificationCopy]: NotificationCopy[Key] extends string
+    ? `notifications.${Key}`
+    : never;
+}[keyof NotificationCopy];
+
 export type NotifyInput = {
   dedupeKey?: string;
   userId: string;
   /** Key into `messages/<locale>.json`, e.g. `notifications.placeApproved`. */
-  messageKey: string;
+  messageKey: NotificationMessageKey;
   params?: Record<string, string | number>;
   /** Where tapping it should land. */
   href?: string;
